@@ -27,9 +27,13 @@ async (page, { origin, output }) => {
     await page.mouse.move(209, 472);
     await page.mouse.wheel(0, delta);
   };
-  const field = async (name, value) => {
+  const field = async (name, value, { tabsFromPrevious = 0 } = {}) => {
     const control = page.getByRole('textbox', { name, exact: typeof name === 'string' });
-    await control.click({ timeout: 15_000 });
+    if (tabsFromPrevious) {
+      for (let tab = 0; tab < tabsFromPrevious; tab++) await page.keyboard.press('Tab');
+    } else {
+      await control.click({ timeout: 15_000 });
+    }
     await page.waitForTimeout(120);
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(value, { delay: 24 });
@@ -86,8 +90,9 @@ async (page, { origin, output }) => {
     ['Pemasok', 'PEMASOK DEMO'],
     ['Berat bersih (kg)', '1250'],
     ['Jenis tebu', 'BL'],
-    [/^Catatan pemeriksaan foto(?:\s|$)/, 'Pemeriksaan foto nota sintetis'],
   ]) await field(name, value);
+  // Focus through Operator pada nota; a coordinate click on the counter field can land elsewhere.
+  await field('Catatan pemeriksaan foto', 'Pemeriksaan foto nota sintetis', { tabsFromPrevious: 2 });
   await submit('Simpan draf manual', '/manual-draft', 200);
   await page.getByText('Status: PENDING_VALIDATION', { exact: true }).waitFor({ timeout: 15_000 });
   await validateIntake('B');
