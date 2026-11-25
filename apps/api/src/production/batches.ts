@@ -76,6 +76,15 @@ export class Batches {
             return result.rows[0];
         });
     }
+    async readCosts(access: FactoryAccess, lotId: string) {
+        return found((await this.db.query(`WITH ${FACTORY_SCOPE_CTE}
+          SELECT c.version, c.cane_rupiah::text, c.operational_rupiah::text,
+            c.ingredient_rupiah::text, c.other_rupiah::text
+          FROM sobatnira.lots l JOIN authorized_scope a ON (l.tenant_id,l.factory_id)=(a."tenantId",a."factoryId")
+          LEFT JOIN sobatnira.lot_production_costs c
+            ON (c.tenant_id,c.factory_id,c.lot_id)=(l.tenant_id,l.factory_id,l.id)
+          WHERE l.id=$4`, [...scopeValues(access), lotId])).rows[0]);
+    }
     async costs(access: FactoryAccess, lotId: string, input: unknown) {
         const { version, ...b } = object(input, ['version', 'caneCostRupiah', 'operationalCostRupiah', 'ingredientCostRupiah', 'otherCostRupiah']);
         if (version !== undefined && (!Number.isSafeInteger(version) || Number(version) < 1))
@@ -83,10 +92,8 @@ export class Batches {
         const c = calculateProductionPreview({ ...b, caneNetKg: '1', rounding: 'HALF_UP', grades: [{ code: 'CHECK', weightKg: '1', pricePerKgRupiah: '0' }] }).costs;
         return this.juice.mutate(access, async (tx) => {
             await this.juice.lockLots(tx, access, [lotId]);
-            if (version !== undefined) {
-                const old = (await tx.query('SELECT version FROM sobatnira.lot_production_costs WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3', [access.tenantId, access.factoryId, lotId])).rows[0];
-                if (!old || old.version !== version) throw new ConflictException('Biaya sudah berubah. Muat ulang.');
-            }
+            const old = (await tx.query('SELECT version FROM sobatnira.lot_production_costs WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3', [access.tenantId, access.factoryId, lotId])).rows[0];
+            if (old?.version !== version) throw new ConflictException('Biaya sudah berubah. Muat ulang.');
             const approved = await tx.query('SELECT 1 FROM sobatnira.production_calculation_snapshots WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3', [access.tenantId, access.factoryId, lotId]);
             if (approved.rows.length)
                 throw new ConflictException('Biaya historis sudah dibekukan.');
@@ -524,6 +531,10 @@ export class BatchesController {
     a: FactoryAccess, 
     @Param('id')
     id: string) { return this.batches.approve(a, uuid(id)); }
+    @Get('lots/:id/costs')
+    readCosts(@CurrentFactory() a: FactoryAccess, @Param('id') id: string) {
+        return this.batches.readCosts(a, uuid(id));
+    }
     @Post('lots/:id/costs')
     @FactoryRoles('admin')
     @HttpCode(200)

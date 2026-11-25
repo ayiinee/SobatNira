@@ -519,6 +519,9 @@ class ReviewApi {
   Future<Json> createBatch(FactoryScope scope, Json draft) =>
       writeProduction([...scope._base, 'production', 'batches'], draft);
 
+  Future<Json> lotCosts(FactoryScope scope, String lotId) =>
+      _productionGet([...scope._base, 'production', 'lots', lotId, 'costs']);
+
   Future<Json> saveLotCosts(FactoryScope scope, String lotId, Json costs) =>
       writeProduction(
         [...scope._base, 'production', 'lots', lotId, 'costs'],

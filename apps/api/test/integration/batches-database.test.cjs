@@ -8,6 +8,40 @@ const {IntakeService}=require('../../dist/documents/intake.service');
 const {MillingService}=require('../../dist/milling/milling.service');
 const {Batches}=require('../../dist/production/batches');
 const {JuiceRepository}=require('../../dist/juice/juice.repository');
+
+test('lot costs require the version read by an editing session', async () => {
+  const fixture = await mobileClosureFixture({ consume: false });
+  try {
+    const path = `${fixture.root}/production/lots/${fixture.ids.lot}/costs`;
+    const costs = { caneCostRupiah: '100000', operationalCostRupiah: '20000',
+      ingredientCostRupiah: '5000', otherCostRupiah: '0' };
+    const empty = await fixture.request(path);
+    assert.equal(empty.status, 200);
+    assert.equal(empty.body.version, null);
+    assert.equal((await fixture.request(path, 'POST', costs)).status, 200);
+    const first = await fixture.request(path);
+    const second = await fixture.request(path);
+    assert.equal(first.body.version, 1);
+    assert.deepEqual(first.body, second.body);
+    const saved = await fixture.request(path, 'POST', { ...costs, version: first.body.version, caneCostRupiah: '110000' });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.version, 2);
+    for (const version of [second.body.version, undefined]) {
+      const stale = await fixture.request(path, 'POST', { ...costs, version, caneCostRupiah: '1' });
+      assert.equal(stale.status, 409);
+    }
+    const updated = await fixture.request(path, 'GET', undefined, 'fixture-owner');
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.version, 2);
+    assert.equal(updated.body.cane_rupiah, '110000');
+    assert.equal((await fixture.request(path, 'POST', { ...costs, version: 2 }, 'fixture-owner')).status, 403);
+    const outsideLot = path.replace(fixture.ids.lot, fixture.ids.siblingLot);
+    assert.equal((await fixture.request(outsideLot)).status, 404);
+  } finally {
+    await fixture.close();
+  }
+});
+
 test('batch approval freezes costs, consumes once, isolates scope and produces an exact report',async()=>{
  const f=await mobileClosureFixture({consume:false});
  try{

@@ -841,22 +841,36 @@ Future<Json?> showLotCostsForm(
   FactoryScope scope,
   String lotId,
   String kloterCode,
-) => _form(
-  context,
-  'Biaya kloter $kloterCode',
-  const [
-    _Field('Biaya tebu (Rp)', kind: _Input.money),
-    _Field('Biaya operasional (Rp)', kind: _Input.money),
-    _Field('Biaya bahan (Rp)', kind: _Input.money),
-    _Field('Biaya lain (Rp)', kind: _Input.money),
-  ],
-  (values) => api.saveLotCosts(scope, lotId, {
-    'caneCostRupiah': values[0],
-    'operationalCostRupiah': values[1],
-    'ingredientCostRupiah': values[2],
-    'otherCostRupiah': values[3],
-  }),
-);
+) {
+  int? version;
+  return _form(
+    context,
+    'Biaya kloter $kloterCode',
+    const [
+      _Field('Biaya tebu (Rp)', kind: _Input.money),
+      _Field('Biaya operasional (Rp)', kind: _Input.money),
+      _Field('Biaya bahan (Rp)', kind: _Input.money),
+      _Field('Biaya lain (Rp)', kind: _Input.money),
+    ],
+    (values) => api.saveLotCosts(scope, lotId, {
+      'version': ?version,
+      'caneCostRupiah': values[0],
+      'operationalCostRupiah': values[1],
+      'ingredientCostRupiah': values[2],
+      'otherCostRupiah': values[3],
+    }),
+    load: () async {
+      final costs = await api.lotCosts(scope, lotId);
+      version = costs['version'] as int?;
+      return [
+        costs['cane_rupiah'] as String?,
+        costs['operational_rupiah'] as String?,
+        costs['ingredient_rupiah'] as String?,
+        costs['other_rupiah'] as String?,
+      ];
+    },
+  );
+}
 
 enum _Input { text, reason, integer, date, quantity, money }
 
@@ -873,6 +887,7 @@ Future<Json?> _form(
   List<_Field> fields,
   Future<Json> Function(List<String>) save, {
   String? message,
+  Future<List<String?>> Function()? load,
 }) => showDialog<Json>(
   context: context,
   barrierDismissible: false,
@@ -881,6 +896,7 @@ Future<Json?> _form(
     fields: fields,
     save: save,
     message: message,
+    load: load,
   ),
 );
 
@@ -890,10 +906,12 @@ class _ProductionForm extends StatefulWidget {
     required this.fields,
     required this.save,
     this.message,
+    this.load,
   });
   final String title;
   final List<_Field> fields;
   final Future<Json> Function(List<String>) save;
+  final Future<List<String?>> Function()? load;
   final String? message;
 
   @override
@@ -906,8 +924,36 @@ class _ProductionFormState extends State<_ProductionForm> {
       .map((field) => TextEditingController(text: field.initial))
       .toList();
   bool _busy = false;
+  bool _needsReload = false;
+  bool _loading = false;
   List<String>? _pending;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.load != null) _reload();
+  }
+
+  Future<void> _reload() async {
+    setState(() {
+      _loading = true;
+      _needsReload = true;
+      _error = null;
+    });
+    try {
+      final values = await widget.load!();
+      if (!mounted) return;
+      for (final (index, value) in values.indexed) {
+        _inputs[index].text = value ?? '';
+      }
+      setState(() => _needsReload = false);
+    } catch (error) {
+      if (mounted) setState(() => _error = _errorText(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -963,6 +1009,11 @@ class _ProductionFormState extends State<_ProductionForm> {
             error.status != 429) {
           _pending = null;
         }
+        if (error is ReviewApiError &&
+            error.status == 409 &&
+            widget.load != null) {
+          _needsReload = true;
+        }
         _error = _errorText(error);
       });
     }
@@ -985,7 +1036,7 @@ class _ProductionFormState extends State<_ProductionForm> {
                 for (final (i, field) in widget.fields.indexed)
                   TextFormField(
                     controller: _inputs[i],
-                    enabled: _pending == null,
+                    enabled: _pending == null && !_needsReload,
                     maxLines: field.kind == _Input.reason ? 3 : 1,
                     maxLength: field.kind == _Input.reason ? 500 : null,
                     keyboardType: switch (field.kind) {
@@ -1015,9 +1066,17 @@ class _ProductionFormState extends State<_ProductionForm> {
           child: Text(widget.message == null ? 'Tutup' : 'Batal'),
         ),
         FilledButton(
-          onPressed: _busy ? null : _submit,
+          onPressed: _busy || _loading
+              ? null
+              : _needsReload
+              ? _reload
+              : _submit,
           child: Text(
-            _busy
+            _loading
+                ? 'Memuat biaya…'
+                : _needsReload
+                ? 'Muat biaya terbaru'
+                : _busy
                 ? 'Menyimpan…'
                 : _pending != null
                 ? 'Coba lagi'

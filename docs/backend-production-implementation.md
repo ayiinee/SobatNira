@@ -33,7 +33,8 @@ Prefix: `/tenants/:tenantId/factories/:factoryId/production`. Semua endpoint mem
 | GET `/batches?lotId=...&limit=20&offset=0` | Daftar batch dalam scope dengan filter kloter opsional |
 | GET `/batches/:id` | Status, grade, status biaya, dan volume yang masih perlu direservasi |
 | POST `/batches` | Buat batch dan hasil grade; UUID yang sama dengan payload sama adalah replay |
-| POST `/lots/:id/costs` | Simpan biaya sebelum pengesahan pertama |
+| GET `/lots/:id/costs` | Baca empat nilai biaya dan versi saat ini. Versi bernilai `null` jika belum ada biaya |
+| POST `/lots/:id/costs` | Simpan biaya sebelum pengesahan pertama. Kirim versi yang dibaca saat mengubah biaya |
 | POST `/batches/:id/approve` | Sahkan batch, konsumsi reservasi dan simpan snapshot secara atomik |
 | POST `/batches/:id/cancel` | Batalkan draf dan lepaskan reservasinya dalam satu transaksi |
 | POST `/batches/:id/corrections/:correctionId` | Buka draf koreksi dengan alasan dan UUID permintaan |
@@ -59,6 +60,7 @@ Contoh body batch:
 ```
 
 Biaya menerima empat string rupiah integer: `caneCostRupiah`, `operationalCostRupiah`, `ingredientCostRupiah`, `otherCostRupiah`.
+Pembacaan mengembalikan nilai `cane_rupiah`, `operational_rupiah`, `ingredient_rupiah`, dan `other_rupiah` sebagai string atau `null`. Pengguna admin dapat membuat biaya pertama tanpa versi. Perubahan berikutnya wajib menyertakan `version` dari pembacaan terakhir. Jika versi hilang atau usang pada biaya yang sudah ada, API mengembalikan `409` dan klien perlu memuat ulang.
 
 Urutan: receipt dan milling sah → buat batch → simpan biaya kloter → reservasi nira menggunakan UUID batch melalui endpoint juice yang sudah ada → approve batch. Approval mengunci kloter dan batch, memeriksa asal/kategori/volume reservasi, lalu mengonsumsi reservasi dan membuat snapshot dalam transaksi yang sama. Retry approval mengembalikan snapshot yang sama.
 
