@@ -185,6 +185,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(430, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final nextFactory = Completer<http.Response>();
+      var costVersion = 1;
       final api = ReviewApi(
         'local-token',
         client: MockClient((request) async {
@@ -209,9 +210,33 @@ void main() {
           if (request.url.path.endsWith(
             '/factories/B/production/lots/draft/costs',
           )) {
-            expect(request.method, 'POST');
             expect(request.headers['authorization'], 'Bearer local-token');
+            if (request.method == 'GET') {
+              return _json({
+                'version': costVersion,
+                'cane_rupiah': '200000',
+                'operational_rupiah': costVersion == 1 ? '66000' : '88000',
+                'ingredient_rupiah': '25000',
+                'other_rupiah': '0',
+              });
+            }
+            expect(request.method, 'POST');
+            if (costVersion == 1) {
+              expect(jsonDecode(request.body), {
+                'version': 1,
+                'caneCostRupiah': '200000',
+                'operationalCostRupiah': '77000',
+                'ingredientCostRupiah': '25000',
+                'otherCostRupiah': '0',
+              });
+              costVersion = 2;
+              return http.Response(
+                '{"message":"Biaya sudah berubah. Muat ulang."}',
+                409,
+              );
+            }
             expect(jsonDecode(request.body), {
+              'version': 2,
               'caneCostRupiah': '200000',
               'operationalCostRupiah': '88000',
               'ingredientCostRupiah': '25000',
@@ -341,9 +366,22 @@ void main() {
       await tester.tap(find.text('Isi biaya'));
       await tester.pumpAndSettle();
       final inputs = find.byType(TextFormField);
-      for (final (index, value) in ['200000', '88000', '25000', '0'].indexed) {
-        await tester.enterText(inputs.at(index), value);
-      }
+      final operational = inputs.at(1);
+      expect(
+        tester.widget<TextFormField>(operational).controller!.text,
+        '66000',
+      );
+      await tester.enterText(operational, '77000');
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Biaya sudah berubah. Muat ulang.'), findsOneWidget);
+      expect(find.text('Simpan'), findsNothing);
+      await tester.tap(find.text('Muat biaya terbaru'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(operational).controller!.text,
+        '88000',
+      );
       await tester.tap(find.text('Simpan'));
       await tester.pumpAndSettle();
       expect(find.text('Rp88.000'), findsOneWidget);
