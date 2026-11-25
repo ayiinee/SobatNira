@@ -27,10 +27,17 @@ async (page, { origin, output }) => {
     await page.mouse.move(209, 472);
     await page.mouse.wheel(0, delta);
   };
-  const field = async (name, value, { tabsFromPrevious = 0 } = {}) => {
+  const field = async (name, value, { tabThrough = [] } = {}) => {
     const control = page.getByRole('textbox', { name, exact: typeof name === 'string' });
-    if (tabsFromPrevious) {
-      for (let tab = 0; tab < tabsFromPrevious; tab++) await page.keyboard.press('Tab');
+    if (tabThrough.length) {
+      for (const label of [...tabThrough, name]) {
+        await page.keyboard.press('Tab');
+        await page.getByRole('textbox', { name: label, exact: true })
+          .evaluate(element => {
+            if (element !== document.activeElement) element.focus();
+          });
+        await page.waitForTimeout(120);
+      }
     } else {
       await control.click({ timeout: 15_000 });
     }
@@ -92,7 +99,7 @@ async (page, { origin, output }) => {
     ['Jenis tebu', 'BL'],
   ]) await field(name, value);
   // Focus through Operator pada nota; a coordinate click on the counter field can land elsewhere.
-  await field('Catatan pemeriksaan foto', 'Pemeriksaan foto nota sintetis', { tabsFromPrevious: 2 });
+  await field('Catatan pemeriksaan foto', 'Pemeriksaan foto nota sintetis', { tabThrough: ['Operator pada nota'] });
   await submit('Simpan draf manual', '/manual-draft', 200);
   await page.getByText('Status: PENDING_VALIDATION', { exact: true }).waitFor({ timeout: 15_000 });
   await validateIntake('B');
