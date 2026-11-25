@@ -121,7 +121,6 @@ async (page, { origin, output }) => {
   }
 
   await button('Kembali').click();
-  await button('Kembali').click();
   await button('Kloter').click();
   await button(/OCR-A-UJI/).click();
   await scroll(1800);
