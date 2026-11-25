@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
-import { Workbook } from 'exceljs';
+import ExcelJS from 'exceljs';
 import { Pool } from 'pg';
 import plugin, { createBridge } from '../integrations/openclaw/index.mjs';
 import database from '../dist/documents/database.js';
@@ -181,7 +181,8 @@ async function boot() {
   await waitFor(async () => (await fetch(`${url(ports.api)}/internal/v1/whatsapp/ready`, { signal: AbortSignal.timeout(1_000),
     headers: { 'X-Internal-Service-Token': process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN },
   })).ok, 'NestJS intake belum siap. Periksa worker, token adapter, dan migration OCR.');
-  await waitFor(async () => (await fetch(`${url(ports.ai)}/health`,{ signal: AbortSignal.timeout(1_000) })).ok, 'FastAPI belum aktif');
+  await waitFor(async () => (await fetch(`${url(ports.ai)}/health`,{ signal: AbortSignal.timeout(1_000) })).ok,
+    'FastAPI belum aktif. Periksa startup uv dan dependensi OCR.', 90_000);
   const readiness = await fetch(`${url(ports.ai)}/internal/v1/ocr/ready`, { signal: AbortSignal.timeout(120_000),
     headers: { 'X-Internal-Service-Token': process.env.AI_SERVICE_INTERNAL_TOKEN } });
   if (!readiness.ok) throw new Error('PaddleOCR belum siap');
@@ -467,7 +468,7 @@ async function smoke(ocrOnly = false) {
         await writeFile(resolve(acceptanceOutput, `owner-rekap.${format}`), Buffer.from(await artifact.arrayBuffer()));
       }
       for (const filename of ['owner-flutter.xlsx', 'owner-rekap.xlsx']) {
-        const workbook = new Workbook();
+        const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.readFile(resolve(acceptanceOutput, filename));
         const summary = workbook.getWorksheet('Ringkasan');
         assert.ok(summary, `${filename}: lembar Ringkasan tidak tersedia`);
