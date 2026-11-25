@@ -183,8 +183,15 @@ async function boot() {
   })).ok, 'NestJS intake belum siap. Periksa worker, token adapter, dan migration OCR.');
   await waitFor(async () => (await fetch(`${url(ports.ai)}/health`,{ signal: AbortSignal.timeout(1_000) })).ok,
     'FastAPI belum aktif. Periksa startup uv dan dependensi OCR.', 90_000);
-  const readiness = await fetch(`${url(ports.ai)}/internal/v1/ocr/ready`, { signal: AbortSignal.timeout(120_000),
-    headers: { 'X-Internal-Service-Token': process.env.AI_SERVICE_INTERNAL_TOKEN } });
+  let readiness;
+  try {
+    readiness = await fetch(`${url(ports.ai)}/internal/v1/ocr/ready`, {
+      signal: AbortSignal.timeout(190_000),
+      headers: { 'X-Internal-Service-Token': process.env.AI_SERVICE_INTERNAL_TOKEN },
+    });
+  } catch (error) {
+    throw new Error('PaddleOCR tidak merespons pemeriksaan kesiapan. Periksa unduhan model dan log FastAPI.', { cause: error });
+  }
   if (!readiness.ok) throw new Error('PaddleOCR belum siap');
   plugin.register({ config: {}, pluginConfig: { accountId: 'local', mediaDir: staging }, logger: { warn: () => {}, info: console.log },
     on(name, callback) { if (name === 'reply_dispatch') handler = callback; }, registerService(value) { service = value; },

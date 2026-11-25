@@ -61,7 +61,7 @@ Untuk uji penerimaan tim, gunakan Flutter **3.44.6** (Dart **3.12.2**), Chrome, 
 | `apps/ai` | `uv sync --locked --extra paddle --python 3.13.18` |
 | `apps/mobile` | `flutter pub get --enforce-lockfile` |
 
-Panggilan pertama PaddleOCR mengunduh model. Gunakan `PADDLE_PDX_CACHE_HOME` untuk memilih direktori cache. Di PowerShell gunakan `npm.cmd` jika eksekusi `npm.ps1` diblokir.
+Panggilan pertama PaddleOCR mengunduh model. Gunakan `PADDLE_PDX_CACHE_HOME` untuk memilih direktori cache. Jika cache masih kosong, jalankan `uv run --locked --extra paddle python -c "from ocr_service import paddle_engine; paddle_engine()"` dari `apps/ai` sebelum memulai acceptance. Gunakan direktori cache yang sama untuk kedua perintah. Di PowerShell gunakan `npm.cmd` jika eksekusi `npm.ps1` diblokir.
 
 ## Mode lokal sintetis
 
