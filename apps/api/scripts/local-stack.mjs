@@ -5,6 +5,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import { Workbook } from 'exceljs';
 import { Pool } from 'pg';
 import plugin, { createBridge } from '../integrations/openclaw/index.mjs';
 import database from '../dist/documents/database.js';
@@ -365,7 +366,7 @@ async function smoke(ocrOnly = false) {
     return { status: response.status, data: await response.json() };
   };
   const code = acceptance ? 'SMOKE-UJI' : `SMOKE-${lotA.id.slice(0, 8)}`;
-  console.log(`Nota sah. Pada detail ${lotA.code}, buat batch ${code}, wajan 1, masak setelah penggilingan, 40000 mL, hasil fisik 26 kg, grade A 25 kg, Rp20000/kg.`);
+  console.log(`Nota sah. Pada detail ${lotA.code}, buat batch ${code}, wajan 1, masak setelah penggilingan, 40000 mL, hasil fisik 25 kg, grade A 25 kg, Rp20000/kg.`);
   console.log('Isi biaya Rp100000, Rp20000, Rp5000, Rp0. Reservasi nira lalu sahkan batch.');
   const batch = await waitFor(async () => (await db.query(`SELECT id, quantity_ml::text AS volume
       FROM sobatnira.production_batches WHERE lot_id=$1 AND code=$2 AND status='approved'`, [lotA.id, code])).rows[0],
@@ -464,6 +465,19 @@ async function smoke(ocrOnly = false) {
           { headers: { Authorization: `Bearer ${ownerToken}` }, signal: AbortSignal.timeout(10_000) });
         assert.equal(artifact.status, 200);
         await writeFile(resolve(acceptanceOutput, `owner-rekap.${format}`), Buffer.from(await artifact.arrayBuffer()));
+      }
+      for (const filename of ['owner-flutter.xlsx', 'owner-rekap.xlsx']) {
+        const workbook = new Workbook();
+        await workbook.xlsx.readFile(resolve(acceptanceOutput, filename));
+        const summary = workbook.getWorksheet('Ringkasan');
+        assert.ok(summary, `${filename}: lembar Ringkasan tidak tersedia`);
+        const totals = new Map();
+        summary.eachRow(row => totals.set(row.getCell(1).value, row.getCell(2).value));
+        const expected = report.data.result.totals;
+        assert.equal(totals.get('Gula final (kg)'), expected.finalSugarKg, filename);
+        assert.equal(totals.get('Nilai produksi (Rp)'), expected.productionValueRupiah, filename);
+        assert.equal(totals.get('Total biaya (Rp)'), expected.totalCostRupiah, filename);
+        assert.equal(totals.get('Margin produksi (Rp)'), expected.productionMarginRupiah, filename);
       }
       const script = resolve(root, 'apps/api/scripts/read-acceptance-pdf.py');
       await requireExit(child(process.env.UV_BIN ?? 'uv',

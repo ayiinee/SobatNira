@@ -21,10 +21,17 @@ def main(folder: Path):
         if expected not in content:
             raise ValueError(f"PDF Rekap tidak memuat {expected}")
     (folder / "rekap.txt").write_text(content + "\n", encoding="utf-8")
-    owner = extract(folder / "owner-rekap.pdf")
-    for expected in ("OCR-A-UJI", "Gula final (kg) | 25", "Margin produksi (Rp) | 375000"):
-        if expected not in owner:
-            raise ValueError(f"PDF owner tidak memuat {expected}")
+    for filename in ("owner-flutter.pdf", "owner-rekap.pdf"):
+        owner = extract(folder / filename)
+        for expected in (
+            "OCR-A-UJI",
+            "Gula final (kg) | 25",
+            "Nilai produksi (Rp) | 500000",
+            "Total biaya (Rp) | 125000",
+            "Margin produksi (Rp) | 375000",
+        ):
+            if expected not in owner:
+                raise ValueError(f"{filename} tidak memuat {expected}")
 
 
 if __name__ == "__main__":

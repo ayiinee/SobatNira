@@ -28,9 +28,7 @@ async (page, { origin, output }) => {
     await page.mouse.wheel(0, delta);
   };
   const field = async (name, value) => {
-    const control = name === 'ID ekspor'
-      ? page.getByRole('textbox', { name: /^ID ekspor(?:\s|$)/ })
-      : page.getByRole('textbox', { name, exact: true });
+    const control = page.getByRole('textbox', { name, exact: typeof name === 'string' });
     await control.click({ timeout: 15_000 });
     await page.waitForTimeout(120);
     await page.keyboard.press('ControlOrMeta+A');
@@ -88,7 +86,7 @@ async (page, { origin, output }) => {
     ['Pemasok', 'PEMASOK DEMO'],
     ['Berat bersih (kg)', '1250'],
     ['Jenis tebu', 'BL'],
-    ['Catatan pemeriksaan foto', 'Pemeriksaan foto nota sintetis'],
+    [/^Catatan pemeriksaan foto(?:\s|$)/, 'Pemeriksaan foto nota sintetis'],
   ]) await field(name, value);
   await submit('Simpan draf manual', '/manual-draft', 200);
   await page.getByText('Status: PENDING_VALIDATION', { exact: true }).waitFor({ timeout: 15_000 });
@@ -118,16 +116,41 @@ async (page, { origin, output }) => {
   await button('Tambah batch').click({ timeout: 15_000 });
   for (const [name, value] of [
     ['Kode batch', 'SMOKE-UJI'], ['Nomor wajan', '1'], ['Waktu pemasakan', '2026-11-16T10:00:00+07:00'],
-    ['Volume nira (mL)', '40000'], ['Hasil fisik (kg)', '26'], ['Grade', 'A'], ['Berat grade (kg)', '25'],
+    ['Volume nira (mL)', '40000'], ['Hasil fisik (kg)', '25'], ['Grade', 'A'], ['Berat grade (kg)', '25'],
     ['Harga per kg (Rp)', '20000'],
   ]) await field(name, value);
   await submit('Simpan', '/production/batches', 201);
-  await button('Isi biaya kloter').click();
+  const costsRead = () => page.waitForResponse(response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/costs'));
+  const [initialCosts] = await Promise.all([costsRead(), button('Isi biaya kloter').click()]);
+  if (!initialCosts.ok() || (await initialCosts.json()).version !== null) {
+    throw new Error('Form biaya harus membuka versi kosong pada kloter baru.');
+  }
   for (const [name, value] of [
-    ['Biaya tebu (Rp)', '100000'], ['Biaya operasional (Rp)', '20000'],
+    ['Biaya tebu (Rp)', '99999'], ['Biaya operasional (Rp)', '20000'],
     ['Biaya bahan (Rp)', '5000'], ['Biaya lain (Rp)', '0'],
   ]) await field(name, value);
-  await submit('Simpan', '/costs', 200);
+  // Write via a second client while the Flutter form is still open.
+  const concurrentSave = await page.request.post(initialCosts.url(), {
+    headers: { Authorization: await initialCosts.request().headerValue('authorization') },
+    data: { caneCostRupiah: '100000', operationalCostRupiah: '20000',
+      ingredientCostRupiah: '5000', otherCostRupiah: '0' },
+  });
+  if (!concurrentSave.ok() || (await concurrentSave.json()).version !== 1) {
+    throw new Error('Klien kedua gagal menyimpan biaya awal.');
+  }
+  await submit('Simpan', '/costs', 409);
+  await waitForText('Biaya sudah berubah. Muat ulang.');
+  const [latestCosts] = await Promise.all([costsRead(), button('Muat biaya terbaru').click()]);
+  const latest = await latestCosts.json();
+  if (!latestCosts.ok() || latest.version !== 1 || latest.cane_rupiah !== '100000') {
+    throw new Error('Simpanan usang mengubah biaya atau versi terbaru.');
+  }
+  const saved = await submit('Simpan', '/costs', 200);
+  const savedCosts = await saved.json();
+  if (savedCosts.version !== 2 || savedCosts.cane_rupiah !== '100000') {
+    throw new Error('Form tidak menyimpan ulang nilai dan versi biaya terbaru.');
+  }
   await submit('Reservasi nira', '/juice/reservations', 201);
   await button('Validasi').click();
   await submit('Konfirmasi', '/approve', 200);
@@ -180,7 +203,7 @@ async (page, { origin, output }) => {
   await waitForText('File siap diunduh', 30_000);
   await button('Kembali').click();
   await button('Ekspor laporan').click();
-  await field('ID ekspor', ` ${id} `);
+  await field(/^ID ekspor(?:\s|$)/, ` ${id} `);
   await button('Cek status').click();
   await waitForText('File siap diunduh');
   for (const [format, signature] of [['pdf', '25504446'], ['xlsx', '504b0304']]) {
@@ -205,6 +228,7 @@ async (page, { origin, output }) => {
     timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
     notesValidated: 3,
     grade: 'A',
+    lotCostConflict: 409,
     publishedPhotos: ['penerimaan', 'penggilingan'],
     ownerDownloads: ['pdf', 'xlsx'],
   };
