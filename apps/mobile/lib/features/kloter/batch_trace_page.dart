@@ -190,6 +190,7 @@ class _TraceState extends State<BatchTracePage> {
                       context,
                       id: entry['sourceBatchId'] as String?,
                       title: 'Grade ${entry['gradeCode']}',
+                      linkLabel: 'Lihat batch sumber',
                       detail:
                           '${_kg(entry['weightKg'])} · ${_statusLabel(entry['state'])}',
                       unidentified: 'Saldo awal tanpa asal batch',
@@ -205,6 +206,7 @@ class _TraceState extends State<BatchTracePage> {
                       context,
                       id: entry['batchId'] as String,
                       title: 'Batch penerima rework',
+                      linkLabel: 'Lihat batch penerima',
                       detail:
                           '${_kg(entry['weightKg'])} · ${_statusLabel(entry['state'])}',
                     ),
@@ -225,7 +227,7 @@ class _TraceState extends State<BatchTracePage> {
                     internalAddSemanticForOnTap: true,
                     title: Text(entry['reason'] as String),
                     subtitle: Text(
-                      '${_statusLabel(entry['status'])} · ${_localDate(context, entry['updatedAt'])}',
+                      '${_statusLabel(entry['status'])} · ${_localDate(entry['updatedAt'])}',
                     ),
                     childrenPadding: const EdgeInsets.fromLTRB(
                       NiraSpace.lg,
@@ -277,6 +279,17 @@ class _TraceState extends State<BatchTracePage> {
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _TraceReference('ID batch', row['batchId'] as String),
+              for (final entry in inputs)
+                if (entry['sourceBatchId'] case final String id)
+                  _TraceReference(
+                    'ID batch sumber · Grade ${entry['gradeCode']}',
+                    id,
+                  ),
+              for (final entry in recipients)
+                _TraceReference(
+                  'ID batch penerima',
+                  entry['batchId'] as String,
+                ),
               if (source != null)
                 for (final (key, label) in const [
                   ('documentId', 'ID nota sumber'),
@@ -309,10 +322,11 @@ class _TraceState extends State<BatchTracePage> {
     required String? id,
     required String title,
     required String detail,
+    required String linkLabel,
     String? unidentified,
   }) => _TraceRow(
     title: title,
-    detail: '$detail\n${id ?? unidentified}',
+    detail: '$detail\n${id == null ? unidentified : linkLabel}',
     onTap: id == null
         ? null
         : () => Navigator.of(context).push<void>(
@@ -345,13 +359,10 @@ String _statusLabel(Object? status) => switch (status) {
   _ => status?.toString() ?? '—',
 };
 
-String _localDate(BuildContext context, Object? value) {
+String _localDate(Object? value) {
   final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
   if (date == null) return 'Waktu belum tersedia';
-  final time = MaterialLocalizations.of(
-    context,
-  ).formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: true);
-  return '${formatDate(date)} · $time';
+  return formatDateTime(date);
 }
 
 String _correctionValues(Object? value) {

@@ -767,38 +767,52 @@ class BatchReviewActions extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: NiraButton(
-          label,
-          verified || !enabled ? null : () => _confirm(context),
-          visualDensity: VisualDensity.standard,
-          minimumHeight: reviewedActionHeight,
-        ),
-      ),
-      if (verified && (onReopen != null || onCorrection != null)) ...[
-        const SizedBox(width: NiraSpace.sm),
-        IconButton.filled(
-          tooltip: onCorrection == null
-              ? 'Batalkan validasi batch'
-              : 'Buka koreksi batch',
-          onPressed: onCorrection ?? () => _confirm(context),
-          style: IconButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            foregroundColor: Colors.white,
-            minimumSize: const Size.square(reviewedActionHeight),
-            visualDensity: VisualDensity.standard,
-            iconSize: 20,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(niraRadius),
-            ),
+  Widget build(BuildContext context) {
+    if (verified && onCorrection != null) {
+      return Tooltip(
+        message: 'Buka koreksi batch',
+        excludeFromSemantics: true,
+        child: OutlinedButton.icon(
+          onPressed: onCorrection,
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          label: const Text('Buka koreksi batch'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, reviewedActionHeight),
           ),
-          icon: const Icon(Icons.close_rounded),
         ),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: NiraButton(
+            label,
+            verified || !enabled ? null : () => _confirm(context),
+            visualDensity: VisualDensity.standard,
+            minimumHeight: reviewedActionHeight,
+          ),
+        ),
+        if (verified && onReopen != null) ...[
+          const SizedBox(width: NiraSpace.sm),
+          IconButton.filled(
+            tooltip: 'Batalkan validasi batch',
+            onPressed: () => _confirm(context),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.square(reviewedActionHeight),
+              visualDensity: VisualDensity.standard,
+              iconSize: 20,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(niraRadius),
+              ),
+            ),
+            icon: const Icon(Icons.undo_rounded),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class EditableFields extends StatelessWidget {
@@ -840,7 +854,7 @@ class EditableFields extends StatelessWidget {
   Widget _field(DemoField field) {
     final editable = onEdit != null && (canEdit?.call(field) ?? true);
     return Semantics(
-      label: editable ? 'Edit ${field.label}' : '${field.label}, terkunci',
+      label: editable ? 'Edit ${field.label}' : null,
       button: editable,
       child: InkWell(
         onTap: editable ? () => onEdit!(field) : null,
@@ -890,12 +904,10 @@ class EditableFields extends StatelessWidget {
                           ),
                         ),
                 ),
-                const SizedBox(width: NiraSpace.xs),
-                Icon(
-                  editable ? Icons.edit_rounded : Icons.lock_outline,
-                  color: niraMuted,
-                  size: 20,
-                ),
+                if (editable) ...[
+                  const SizedBox(width: NiraSpace.xs),
+                  const Icon(Icons.edit_rounded, color: niraLeaf, size: 20),
+                ],
               ],
             ),
           ),

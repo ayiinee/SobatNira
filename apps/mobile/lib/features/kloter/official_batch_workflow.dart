@@ -649,8 +649,22 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         ),
       ),
       if (batch['source_document_id'] != null)
-        Text(
-          'Sumber nota: ${batch['source_document_id']} ? ${batch['source_block']} ? ${batch['source_row']} ? revisi ${batch['source_revision_id']}',
+        NiraOutline(
+          ExpansionTile(
+            internalAddSemanticForOnTap: true,
+            title: const Text('Referensi nota produksi'),
+            subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
+            children: [
+              ListTile(
+                title: const Text('ID nota'),
+                subtitle: SelectableText('${batch['source_document_id']}'),
+              ),
+              ListTile(
+                title: const Text('ID revisi'),
+                subtitle: SelectableText('${batch['source_revision_id']}'),
+              ),
+            ],
+          ),
         ),
       if (batch['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
         const Text('Nilai dan margin belum tersedia karena rework.'),
@@ -710,7 +724,8 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         for (final source
             in (batch['reservations'] as List? ?? const []).cast<Json>())
           Text(
-            '${source['lotCode']}: ${millilitersToLiters(source['quantityMl'] as String)} L · ${source['state']}',
+            '${source['lotCode']}: ${millilitersToLiters(source['quantityMl'] as String)} L · '
+            '${juiceReservationStatus(source['state'])}',
           ),
         TextButton(
           onPressed: () => _run(

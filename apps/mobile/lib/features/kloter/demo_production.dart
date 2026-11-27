@@ -25,6 +25,12 @@ String formatDate(DateTime date, {bool short = false}) {
 
 String formatMonth(DateTime date) => '${monthName(date)} ${date.year}';
 
+String formatDateTime(DateTime time) {
+  final hour = time.hour.toString().padLeft(2, '0');
+  final minute = time.minute.toString().padLeft(2, '0');
+  return '${formatDate(time)} · $hour:$minute';
+}
+
 String formatQuantity(num? number, [String unit = '']) {
   if (number == null) return 'Belum tersedia';
   final parts = number

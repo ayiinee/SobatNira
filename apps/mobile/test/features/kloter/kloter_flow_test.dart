@@ -543,7 +543,7 @@ void main() {
     expect(find.byTooltip('Batalkan validasi batch'), findsNothing);
     await tap(tester, find.byTooltip('Kembali'));
     await tap(tester, find.text('Batch 1'));
-    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
     expect(
       tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
       isNull,
@@ -579,7 +579,7 @@ void main() {
           .descendant(of: find.byWidget(card), matching: find.byType(Material))
           .first,
     );
-    expect(material.color, const Color(0xFFCFA331));
+    expect(material.color, niraPaper);
   });
 
   testWidgets('pratinjau foto bisa diperbesar, dizoom dan ditutup', (

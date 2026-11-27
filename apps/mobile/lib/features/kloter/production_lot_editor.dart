@@ -6,6 +6,7 @@ import '../../widgets/page_frame.dart';
 import '../../sobatnira_ui.dart';
 
 import '../pekerjaan/review_api.dart';
+import 'demo_production.dart' show formatDateTime;
 import 'production_catalog_page.dart';
 
 class ProductionLotEditor extends StatefulWidget {
@@ -148,7 +149,6 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final labels = MaterialLocalizations.of(context);
     return PopScope(
       canPop: !_saving,
       child: NiraPageScaffold(
@@ -160,9 +160,50 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
         title: Text(widget.lot == null ? 'Tambah kloter' : 'Edit kloter'),
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(
+              niraPageInset(context),
+              NiraSpace.md,
+              niraPageInset(context),
+              NiraSpace.xl,
+            ),
             children: [
-              Text(widget.scope.factoryName),
+              Text(
+                widget.scope.factoryName,
+                style: niraText(NiraType.body, color: niraLeaf),
+              ),
+              const SizedBox(height: NiraSpace.lg),
+              NiraOutline(
+                Column(
+                  children: [
+                    ListTile(
+                      title: const Text('Pemasok'),
+                      subtitle: Text(_supplierName ?? 'Pilih pemasok aktif'),
+                      trailing: _official
+                          ? const Icon(Icons.lock_outline)
+                          : const Icon(Icons.chevron_right),
+                      onTap: _official || _saving ? null : _supplier,
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: NiraSpace.md,
+                      endIndent: NiraSpace.md,
+                    ),
+                    ListTile(
+                      title: const Text('Waktu penerimaan'),
+                      subtitle: Text(
+                        '${formatDateTime(_receivedAt)} (waktu perangkat)',
+                      ),
+                      trailing: Icon(
+                        _official
+                            ? Icons.lock_outline
+                            : Icons.calendar_today_outlined,
+                      ),
+                      onTap: _official || _saving ? null : _pickTime,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: NiraSpace.lg),
               TextField(
                 controller: _code,
                 enabled: !_saving,
@@ -171,26 +212,6 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
                   labelText: 'Kode kloter (opsional)',
                 ),
               ),
-              ListTile(
-                title: const Text('Pemasok'),
-                subtitle: Text(_supplierName ?? 'Pilih pemasok aktif'),
-                trailing: _official
-                    ? const Icon(Icons.lock_outline)
-                    : const Icon(Icons.chevron_right),
-                onTap: _official || _saving ? null : _supplier,
-              ),
-              ListTile(
-                title: const Text('Waktu penerimaan'),
-                subtitle: Text(
-                  '${labels.formatFullDate(_receivedAt)} · ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(_receivedAt))} (waktu perangkat)',
-                ),
-                trailing: Icon(
-                  _official
-                      ? Icons.lock_outline
-                      : Icons.calendar_today_outlined,
-                ),
-                onTap: _official || _saving ? null : _pickTime,
-              ),
               if (_official)
                 const Text(
                   'Penerimaan sudah disahkan. Perubahan pemasok dan waktu memerlukan koreksi nota.',
@@ -198,6 +219,7 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
               if (_saving)
                 const NiraLoading(label: 'Menyimpan kloter…', compact: true),
               if (_error != null) Text(_error!),
+              const SizedBox(height: NiraSpace.lg),
               FilledButton(
                 onPressed: _saving ? null : _save,
                 child: const Text('Simpan kloter'),

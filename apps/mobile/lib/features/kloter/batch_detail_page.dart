@@ -317,7 +317,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
                 (code: code, weight: '—', price: '—'),
         ];
 
-  String get _totalWeight => _data?.totalWeight ?? '${_batch.gradeWeight}Kg';
+  String get _totalWeight => _data?.totalWeight ?? '${_batch.gradeWeight} kg';
   String get _productionValue =>
       _data?.value ?? demoMoney(_batch.productionValue);
 
@@ -338,7 +338,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     DetailSectionTitle(_official ? 'Data proses batch' : 'Ringkasan proses'),
     const SizedBox(height: NiraSpace.sm),
     EditableFields(
-      showEquals: true,
       fields: detailFields(
         batchSummaryLabels,
         _data?.summary ?? _batch.review.fields,
@@ -358,7 +357,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
         weight: NiraValue(
           entry.weight == '–' || entry.weight == '—'
               ? entry.weight
-              : '${entry.weight}${_official ? ' kg' : 'Kg'}',
+              : '${entry.weight} kg',
           style: niraText(NiraType.body),
         ),
         price: NiraValue(
@@ -402,9 +401,15 @@ class _BatchDetailPageState extends State<BatchDetailPage>
 
   List<Widget> _cooking() => [
     const DetailSectionTitle('Data pemasakan'),
+    if (_official || _reviewed) ...[
+      const SizedBox(height: NiraSpace.xs),
+      Text(
+        'Data baca-saja',
+        style: niraText(NiraType.caption, color: niraLeaf),
+      ),
+    ],
     const SizedBox(height: NiraSpace.sm),
     EditableFields(
-      showEquals: true,
       fields: detailFields(
         batchCookingLabels,
         _data?.cooking ?? _batch.cooking,
@@ -424,7 +429,11 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   List<Widget> _grade() => [
     const DetailSectionTitle('Hasil dan Grade'),
     const SizedBox(height: NiraSpace.xs),
-    Text('Hasil timbang', style: niraText(NiraType.caption, color: niraMuted)),
+    if (widget.officialGradeActions == null && (_official || _reviewed))
+      Text(
+        'Data baca-saja',
+        style: niraText(NiraType.caption, color: niraLeaf),
+      ),
     const SizedBox(height: NiraSpace.md),
     DetailMetrics([
       (
@@ -451,7 +460,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
             onTap: _official || _reviewed ? null : () => _editGrade(grade.code),
           ),
           price: NiraValue(
-            grade.price == '—' ? '—' : '${grade.price}/Kg',
+            grade.price == '—' ? '—' : '${grade.price}/kg',
             label: 'Harga grade ${grade.code}',
             abbreviate: false,
             alignment: Alignment.centerRight,
@@ -488,7 +497,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       context,
       label: 'Berat grade $grade',
       initial: _batch.grade == grade ? _batch.gradeWeight : '',
-      unit: 'Kg',
+      unit: 'kg',
     );
     if (mounted && value != null) _demo.setGrade(_batch, grade, value);
   }
@@ -660,52 +669,57 @@ class _GradeWeight extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: onTap == null
-        ? 'Berat grade $grade, terkunci'
-        : 'Edit berat grade $grade',
-    button: onTap != null,
-    child: Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(niraRadius),
-        side: const BorderSide(color: niraMuted),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Padding(
+  Widget build(BuildContext context) {
+    if (onTap == null) {
+      return NiraValue(
+        weight == '—' || weight == '–' ? weight : '$weight kg',
+        label: 'Berat grade $grade',
+        abbreviate: false,
+        style: niraText(NiraType.body),
+      );
+    }
+    return Semantics(
+      label: 'Edit berat grade $grade',
+      button: true,
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(niraRadius),
+          side: const BorderSide(color: niraMuted),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: NiraSpace.sm,
+                    vertical: NiraSpace.xs,
+                  ),
+                  child: NiraValue(
+                    weight,
+                    label: 'Berat grade $grade',
+                    abbreviate: false,
+                    revealOnTap: onTap == null,
+                    style: niraText(NiraType.body),
+                  ),
+                ),
+              ),
+              Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: NiraSpace.sm,
                   vertical: NiraSpace.xs,
                 ),
-                child: NiraValue(
-                  weight,
-                  label: 'Berat grade $grade',
-                  abbreviate: false,
-                  revealOnTap: onTap == null,
-                  style: niraText(NiraType.body),
-                ),
+                color: niraLine,
+                child: Text('kg', style: niraText(NiraType.caption)),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: NiraSpace.sm,
-                vertical: NiraSpace.xs,
-              ),
-              color: niraMuted,
-              child: Text(
-                'Kg',
-                style: niraText(NiraType.caption, color: Colors.white),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

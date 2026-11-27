@@ -237,13 +237,10 @@ class _StockAmount extends StatelessWidget {
   );
 }
 
-String _stockDate(BuildContext context, Object? value) {
+String _stockDate(Object? value) {
   final date = value is String ? DateTime.tryParse(value)?.toLocal() : null;
   if (date == null) return 'Waktu tidak tersedia';
-  final time = MaterialLocalizations.of(
-    context,
-  ).formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: true);
-  return '${formatDate(date)} · $time';
+  return formatDateTime(date);
 }
 
 String _movementLabel(Object? kind) => switch (kind) {
@@ -573,7 +570,7 @@ class _SugarStockState extends State<SugarStockPage> {
                     icon: Icons.factory_outlined,
                     title: widget.scope.factoryName,
                     description: active
-                        ? 'Stok aktif sejak ${_stockDate(context, state['activatedAt'])}'
+                        ? 'Stok aktif sejak ${_stockDate(state['activatedAt'])}'
                         : 'Saldo awal gula belum dicatat.',
                   ),
                   if (lot != null || widget.synthetic)
@@ -756,7 +753,7 @@ class _SugarStockState extends State<SugarStockPage> {
                       row['quantityDeltaKg'],
                     ),
                     Text(
-                      'Grade ${row['gradeCode']} · ${_stockDate(context, row['createdAt'])}',
+                      'Grade ${row['gradeCode']} · ${_stockDate(row['createdAt'])}',
                       style: niraText(NiraType.body, color: niraLeaf),
                     ),
                     Text(

@@ -6,6 +6,7 @@ import '../../sobatnira_ui.dart';
 import '../../widgets/page_frame.dart';
 import '../pekerjaan/review_api.dart';
 import '../pekerjaan/production_api.dart';
+import 'demo_production.dart' show formatDateTime;
 
 class LotClosurePage extends StatefulWidget {
   const LotClosurePage({
@@ -152,11 +153,8 @@ class _LotClosurePageState extends State<LotClosurePage> {
     }
   }
 
-  String _time(Object value) {
-    final time = DateTime.parse(value as String).toLocal();
-    final labels = MaterialLocalizations.of(context);
-    return '${labels.formatFullDate(time)} · ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
-  }
+  String _time(Object value) =>
+      formatDateTime(DateTime.parse(value as String).toLocal());
 
   Widget _person(String label, Object value) =>
       ListTile(title: Text(label), subtitle: SelectableText('$value'));
@@ -226,17 +224,46 @@ class _LotClosurePageState extends State<LotClosurePage> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ListTile(
-                      title: const Text('Status kloter'),
-                      subtitle: Text(closed ? 'Ditutup' : 'Terbuka'),
-                    ),
-                    if (closed) ...[
-                      ListTile(
-                        title: const Text('Waktu penutupan'),
-                        subtitle: Text(_time(status['closedAt'] as String)),
+                    const SizedBox(height: NiraSpace.md),
+                    NiraOutline(
+                      Column(
+                        children: [
+                          ListTile(
+                            leading: Icon(
+                              closed
+                                  ? Icons.lock_outline
+                                  : Icons.lock_open_outlined,
+                            ),
+                            title: const Text('Status kloter'),
+                            subtitle: Text(closed ? 'Ditutup' : 'Terbuka'),
+                          ),
+                          if (closed) ...[
+                            ListTile(
+                              title: const Text('Waktu penutupan'),
+                              subtitle: Text(
+                                _time(status['closedAt'] as String),
+                              ),
+                            ),
+                            _person(
+                              'Ditutup oleh',
+                              status['closedBy'] as String,
+                            ),
+                          ] else
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                NiraSpace.md,
+                                0,
+                                NiraSpace.md,
+                                NiraSpace.md,
+                              ),
+                              child: Text(
+                                'Pengesahan penggilingan, saldo nira, reservasi, dan kesiapan batch diperiksa sebelum penutupan.',
+                              ),
+                            ),
+                        ],
                       ),
-                      _person('Ditutup oleh', status['closedBy'] as String),
-                    ],
+                    ),
+                    const SizedBox(height: NiraSpace.md),
                     FilledButton(
                       onPressed: _working ? null : () => _change(status),
                       child: Text(
@@ -258,9 +285,11 @@ class _LotClosurePageState extends State<LotClosurePage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (rows.isEmpty)
-                            const ListTile(
-                              title: Text(
-                                'Belum ada riwayat pada halaman ini.',
+                            const NiraOutline(
+                              ListTile(
+                                title: Text(
+                                  'Belum ada riwayat pada halaman ini.',
+                                ),
                               ),
                             ),
                           for (final entry in rows)
