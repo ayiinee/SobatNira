@@ -335,12 +335,14 @@ class DocumentPreview extends StatelessWidget {
     required this.batch,
     this.photo,
     this.loadOriginal,
+    this.thumbnailHeight,
     super.key,
   });
 
   final bool batch;
   final ImageProvider? photo;
   final Future<Uint8List?> Function()? loadOriginal;
+  final double? thumbnailHeight;
 
   static String asset(bool batch) =>
       'assets/sobatnira/art/nota-${batch ? 'batch' : 'tebu'}.jpg';
@@ -356,53 +358,104 @@ class DocumentPreview extends StatelessWidget {
         _DocumentViewer(batch: batch, photo: photo, loadOriginal: loadOriginal),
   );
 
+  void _open(BuildContext context) =>
+      open(context, batch: batch, photo: photo, loadOriginal: loadOriginal);
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Material(
+  Widget build(BuildContext context) {
+    final fullThumbnail = batch && photo != null;
+    final image = Image(
+      image: photo ?? AssetImage(asset(batch)),
+      width: double.infinity,
+      fit: fullThumbnail || thumbnailHeight != null
+          ? BoxFit.contain
+          : BoxFit.cover,
+      semanticLabel: photo == null
+          ? 'Buka pratinjau nota sintetis'
+          : 'Buka pratinjau nota sah',
+    );
+    if (thumbnailHeight case final height?) {
+      return Material(
+        color: niraGreen.withValues(alpha: .04),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
+          side: BorderSide(color: niraLine),
+        ),
         clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(niraRadius),
-        child: InkWell(
-          onTap: () => open(
-            context,
-            batch: batch,
-            photo: photo,
-            loadOriginal: loadOriginal,
-          ),
-          child: Stack(
+        child: SizedBox(
+          height: height,
+          child: Row(
             children: [
-              AspectRatio(
-                aspectRatio: 2.4,
-                child: Image(
-                  image: photo ?? AssetImage(asset(batch)),
-                  fit: BoxFit.cover,
-                  semanticLabel: photo == null
-                      ? 'Buka pratinjau nota sintetis'
-                      : 'Buka pratinjau nota sah',
+              Expanded(
+                child: InkWell(
+                  onTap: () => _open(context),
+                  child: Padding(
+                    padding: const EdgeInsets.all(NiraSpace.xs),
+                    child: image,
+                  ),
                 ),
               ),
-              Positioned(
-                top: NiraSpace.xs,
-                right: NiraSpace.xs,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: NiraSpace.xs),
                 child: IconButton(
                   tooltip: 'Perbesar foto',
-                  onPressed: () => open(
-                    context,
-                    batch: batch,
-                    photo: photo,
-                    loadOriginal: loadOriginal,
-                  ),
-                  style: IconButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: () => _open(context),
+                  color: niraGreen,
                   icon: const Icon(Icons.open_in_full, size: 20),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    ],
-  );
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(niraRadius),
+          child: InkWell(
+            onTap: () => _open(context),
+            child: fullThumbnail
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    child: image,
+                  )
+                : Stack(
+                    children: [
+                      AspectRatio(aspectRatio: 2.4, child: image),
+                      Positioned(
+                        top: NiraSpace.xs,
+                        right: NiraSpace.xs,
+                        child: IconButton(
+                          tooltip: 'Perbesar foto',
+                          onPressed: () => _open(context),
+                          style: IconButton.styleFrom(
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.open_in_full, size: 20),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        if (fullThumbnail) ...[
+          const SizedBox(height: NiraSpace.xs),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => _open(context),
+              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+              icon: const Icon(Icons.open_in_full, size: 18),
+              label: const Text('Perbesar foto'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class ApprovedDocumentPreview extends StatelessWidget {
@@ -411,6 +464,7 @@ class ApprovedDocumentPreview extends StatelessWidget {
     required this.batch,
     required this.fallback,
     this.loadOriginal,
+    this.thumbnailHeight,
     super.key,
   });
 
@@ -418,22 +472,25 @@ class ApprovedDocumentPreview extends StatelessWidget {
   final bool batch;
   final Widget fallback;
   final Future<Uint8List?> Function()? loadOriginal;
+  final double? thumbnailHeight;
+
+  Widget _frame(Widget child) => thumbnailHeight == null
+      ? AspectRatio(aspectRatio: 2.4, child: child)
+      : SizedBox(height: thumbnailHeight, child: child);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: photo,
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) {
-        return const AspectRatio(
-          aspectRatio: 2.4,
-          child: NiraLoading(label: 'Memuat foto nota…', compact: true),
+        return _frame(
+          const NiraLoading(label: 'Memuat foto nota…', compact: true),
         );
       }
       final bytes = snapshot.data;
       if (bytes == null) {
-        return AspectRatio(
-          aspectRatio: 2.4,
-          child: DecoratedBox(
+        return _frame(
+          DecoratedBox(
             decoration: BoxDecoration(
               color: const Color(0xFFF0F3EF),
               border: Border.all(color: niraLine),
@@ -450,6 +507,7 @@ class ApprovedDocumentPreview extends StatelessWidget {
         batch: batch,
         photo: MemoryImage(bytes),
         loadOriginal: loadOriginal,
+        thumbnailHeight: thumbnailHeight,
       );
     },
   );

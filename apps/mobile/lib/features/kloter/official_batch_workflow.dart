@@ -623,7 +623,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     final costSaved = batch['costSaved'] == true;
     final remaining = batch['remainingMl'] as String;
     return [
-      const SizedBox(height: NiraSpace.md),
       if (batch['status'] == 'draft') ...[
         EditableFields(
           onEdit: null,
@@ -644,6 +643,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               api: widget.api,
               scope: widget.scope,
               batchId: _id,
+              batchCode: widget.initial['code'] as String,
             ),
           ),
         ),

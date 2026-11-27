@@ -135,7 +135,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           section: _selected,
           padding: EdgeInsets.fromLTRB(
             inset,
-            NiraSpace.lg,
+            connected ? NiraSpace.md : NiraSpace.lg,
             inset,
             NiraSpace.sm,
           ),
@@ -154,9 +154,14 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             ),
           ],
           children: [
-            if (connected)
+            if (connected) ...[
+              DetailSectionTitle(
+                intake ? 'Foto nota kedatangan' : 'Foto nota produksi',
+              ),
+              const SizedBox(height: NiraSpace.sm),
               ApprovedDocumentPreview(
                 batch: false,
+                thumbnailHeight: 112,
                 photo: _photo(intake),
                 loadOriginal:
                     widget.approvedPhotoOriginal == null ||
@@ -171,10 +176,10 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                         'Foto, bukti, dan revisi di Pekerjaan',
                         widget.onOpenPekerjaan!,
                       ),
-              )
-            else
+              ),
+            ] else
               const DocumentPreview(batch: false),
-            const SizedBox(height: NiraSpace.xl),
+            SizedBox(height: connected ? NiraSpace.md : NiraSpace.xl),
             const DetailSectionTitle('Ringkasan proses'),
             const SizedBox(height: NiraSpace.sm),
             DetailMetrics([

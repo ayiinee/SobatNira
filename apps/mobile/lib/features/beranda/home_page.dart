@@ -644,7 +644,7 @@ class _LotDetailState extends State<_LotDetail> {
               api: _api,
               scope: _scope,
               synthetic: _synthetic,
-              lotId: _id,
+              lot: (id: _id, code: _lot.code),
             ),
             if (snapshot.hasError) _LoadFailed(snapshot.error!, _reload),
           ],
