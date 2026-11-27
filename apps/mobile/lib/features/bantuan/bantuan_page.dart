@@ -92,7 +92,7 @@ class _BantuanPageState extends State<BantuanPage> {
     tab: NiraTab.beranda,
     hideNavigationWhileEditing: true,
     onNavigate: widget.onNavigate,
-    subtitle: 'Ceritakan kendala atau pertanyaanmu.',
+    subtitle: phone == null ? null : 'Ceritakan kendala atau pertanyaanmu.',
     children: [
       if (loading)
         const NiraLoading(label: 'Memuat kontak bantuan…')
@@ -103,18 +103,28 @@ class _BantuanPageState extends State<BantuanPage> {
           onRetry: () => setState(() => _profile = widget.loadProfile?.call()),
         )
       else if (phone == null)
-        const SettingsNote(
-          'Kontak WhatsApp bantuan belum diatur untuk pabrik ini.',
+        const SettingsMessage(
+          icon: Icons.support_agent_outlined,
+          title: 'Kontak bantuan belum tersedia',
+          message: 'Kontak WhatsApp bantuan belum diatur untuk pabrik ini.',
+          pending: true,
         )
       else ...[
-        Text(
-          'Hubungi melalui WhatsApp',
-          style: niraText(NiraType.section, weight: FontWeight.w600),
-        ),
-        const SizedBox(height: NiraSpace.xs),
-        SelectableText(
-          display ?? phone,
-          style: niraText(NiraType.body, weight: FontWeight.w600),
+        SettingsPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: NiraSpace.xs,
+            children: [
+              const SettingsInfoRow(
+                icon: Icons.chat_outlined,
+                title: 'Hubungi melalui WhatsApp',
+              ),
+              SelectableText(
+                display ?? phone,
+                style: niraText(NiraType.body, weight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: NiraSpace.lg),
         Form(

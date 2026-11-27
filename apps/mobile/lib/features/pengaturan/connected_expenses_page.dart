@@ -160,7 +160,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
       tab: widget.fromSettings ? NiraTab.pengaturan : NiraTab.beranda,
       onNavigate: widget.onNavigate,
       subtitle: [
-        if (widget.fromSettings) _production.scope.factoryName,
+        _production.scope.factoryName,
         if (widget.fromSettings)
           'Semua tanggal'
         else
@@ -215,51 +215,65 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
               approved.isEmpty &&
               (widget.fromSettings ||
                   (!_pager.loading && _pager.error == null && !_pager.hasMore)))
-            if (widget.fromSettings)
-              const SettingsMessage(
-                icon: Icons.inbox_outlined,
-                message: 'Belum ada biaya operasional tercatat.',
-              )
-            else
-              const SettingsNote('Belum ada biaya operasional tercatat.'),
+            const SettingsMessage(
+              icon: Icons.inbox_outlined,
+              message: 'Belum ada biaya operasional tercatat.',
+            ),
           if (editable.isNotEmpty) ...[
             const SettingsNote(
               'Empat komponen biaya tersimpan bersama dan dapat diperbarui sebelum batch pertama divalidasi.',
             ),
+            const SizedBox(height: NiraSpace.md),
             for (final lot in editable)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(lot.code),
-                subtitle: Text(
-                  _saved.containsKey(lot.id)
-                      ? _costValue(_saved[lot.id]?['operational_rupiah'])
-                      : lot.supplier,
-                ),
-                trailing: _saved.containsKey(lot.id)
-                    ? const Tooltip(
-                        message: 'Biaya tersimpan',
-                        child: Icon(
-                          Icons.check_circle_outline,
-                          color: niraGreen,
-                        ),
-                      )
-                    : TextButton(
-                        onPressed: () => _save(lot),
-                        child: const Text('Isi biaya'),
-                      ),
-              ),
-          ],
-          for (final lot in approved.values)
-            if (widget.fromSettings)
               Padding(
                 padding: const EdgeInsets.only(bottom: NiraSpace.md),
                 child: SettingsPanel(
                   padding: EdgeInsets.zero,
-                  child: _approvedCosts(lot),
+                  child: ListTile(
+                    title: Text(
+                      lot.code,
+                      style: niraText(
+                        NiraType.section,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(lot.supplier),
+                        Text(
+                          _saved.containsKey(lot.id)
+                              ? _costValue(
+                                  _saved[lot.id]?['operational_rupiah'],
+                                )
+                              : 'Biaya belum diisi',
+                        ),
+                      ],
+                    ),
+                    trailing: _saved.containsKey(lot.id)
+                        ? const Tooltip(
+                            message: 'Biaya tersimpan',
+                            child: Icon(
+                              Icons.check_circle_outline,
+                              color: niraGreen,
+                            ),
+                          )
+                        : TextButton(
+                            onPressed: () => _save(lot),
+                            child: const Text('Isi biaya'),
+                          ),
+                  ),
                 ),
-              )
-            else
-              _approvedCosts(lot),
+              ),
+          ],
+          for (final lot in approved.values)
+            Padding(
+              padding: const EdgeInsets.only(bottom: NiraSpace.md),
+              child: SettingsPanel(
+                padding: EdgeInsets.zero,
+                child: _approvedCosts(lot),
+              ),
+            ),
           if (!widget.fromSettings &&
               !_synthetic &&
               _production.scope.role == 'admin') ...[
@@ -288,68 +302,47 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
             if (grade['pricePerKgRupiah'] case final String price)
               (code, price),
     };
-    if (widget.fromSettings) {
-      return ExpansionTile(
-        internalAddSemanticForOnTap: true,
-        tilePadding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
-        childrenPadding: const EdgeInsets.fromLTRB(
-          NiraSpace.lg,
-          NiraSpace.xs,
-          NiraSpace.lg,
-          NiraSpace.lg,
-        ),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        iconColor: niraGreen,
-        collapsedIconColor: niraGreen,
-        title: Text(
-          lot['code'] as String,
-          style: niraText(NiraType.section, weight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          lot['supplier'] as String,
-          style: niraText(NiraType.body, color: niraLeaf),
-        ),
-        minTileHeight: 68,
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(height: NiraSpace.lg, color: niraLine),
-          _heading('Komponen biaya'),
-          for (final (key, label) in _costFields)
-            _amountRow(label, _costValue(costs?[key])),
-          if (prices.isNotEmpty) ...[
-            const Divider(height: NiraSpace.xl, color: niraLine),
-            _heading('Harga jual per grade'),
-            for (final (code, price) in prices)
-              _amountRow('Grade $code', '${reportMoney(price)}/kg'),
-          ],
-          if (!_synthetic) ...[
-            const SizedBox(height: NiraSpace.md),
-            OutlinedButton(
-              onPressed: () => _requestCorrection(lot),
-              child: const Text('Ajukan koreksi biaya'),
-            ),
-          ],
-        ],
-      );
-    }
     return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      title: Text(lot['code'] as String),
-      subtitle: Text(lot['supplier'] as String),
+      internalAddSemanticForOnTap: true,
+      tilePadding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        NiraSpace.lg,
+        NiraSpace.xs,
+        NiraSpace.lg,
+        NiraSpace.lg,
+      ),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      iconColor: niraGreen,
+      collapsedIconColor: niraGreen,
+      title: Text(
+        lot['code'] as String,
+        style: niraText(NiraType.section, weight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        lot['supplier'] as String,
+        style: niraText(NiraType.body, color: niraLeaf),
+      ),
+      minTileHeight: 68,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Divider(height: NiraSpace.lg, color: niraLine),
+        _heading('Komponen biaya'),
         for (final (key, label) in _costFields)
-          ListTile(title: Text(label), subtitle: Text(_costValue(costs?[key]))),
-        if (!_synthetic)
-          TextButton(
+          _amountRow(label, _costValue(costs?[key])),
+        if (prices.isNotEmpty) ...[
+          const Divider(height: NiraSpace.xl, color: niraLine),
+          _heading('Harga jual per grade'),
+          for (final (code, price) in prices)
+            _amountRow('Grade $code', '${reportMoney(price)}/kg'),
+        ],
+        if (!_synthetic) ...[
+          const SizedBox(height: NiraSpace.md),
+          OutlinedButton(
             onPressed: () => _requestCorrection(lot),
             child: const Text('Ajukan koreksi biaya'),
           ),
-        for (final (code, price) in prices)
-          ListTile(
-            title: Text('Grade $code'),
-            subtitle: Text('${reportMoney(price)}/kg'),
-          ),
+        ],
       ],
     );
   }

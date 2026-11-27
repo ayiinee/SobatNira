@@ -5,6 +5,8 @@ import '../../widgets/nira_loading.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/page_frame.dart';
 import '../pekerjaan/review_api.dart';
+import '../kloter/demo_production.dart' show formatDateTime;
+import 'settings_widgets.dart';
 
 class OperatorHistoryPage extends StatefulWidget {
   const OperatorHistoryPage({
@@ -93,8 +95,14 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(widget.scope.factoryName),
-              Text(widget.phone),
+              SettingsPanel(
+                child: SettingsInfoRow(
+                  icon: Icons.person_outline,
+                  title: widget.phone,
+                  description: widget.scope.factoryName,
+                ),
+              ),
+              const SizedBox(height: NiraSpace.lg),
               NiraPageBody(
                 height: _pageHeight,
                 firstPage: _offset == 0,
@@ -102,8 +110,9 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (entries.isEmpty)
-                      const ListTile(
-                        title: Text('Belum ada riwayat operator.'),
+                      const SettingsMessage(
+                        icon: Icons.history_outlined,
+                        message: 'Belum ada riwayat operator.',
                       ),
                     for (final entry in entries) _event(context, entry),
                   ],
@@ -127,21 +136,27 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
     final before = entry['before'] as Json?;
     final after = entry['after'] as Json;
     final time = DateTime.parse(entry['occurredAt'] as String).toLocal();
-    final labels = MaterialLocalizations.of(context);
-    return Card(
-      child: ListTile(
-        title: Text(
-          entry['action'] == 'created'
-              ? 'Operator ditambahkan'
-              : 'Operator diperbarui',
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: NiraSpace.md),
+      child: SettingsPanel(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          internalAddSemanticForOnTap: true,
+          leading: const Icon(Icons.history, color: niraLeaf),
+          title: Text(
+            entry['action'] == 'created'
+                ? 'Operator ditambahkan'
+                : 'Operator diperbarui',
+          ),
+          subtitle: Text(formatDateTime(time)),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          childrenPadding: const EdgeInsets.fromLTRB(
+            NiraSpace.lg,
+            0,
+            NiraSpace.lg,
+            NiraSpace.md,
+          ),
           children: [
-            Text(
-              '${labels.formatCompactDate(time)} · '
-              '${labels.formatTimeOfDay(TimeOfDay.fromDateTime(time))}',
-            ),
             if (before == null)
               Text('${after['displayName']} · ${_status(after)}')
             else ...[
@@ -150,6 +165,7 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
               if (before['isActive'] != after['isActive'])
                 Text('${_status(before)} → ${_status(after)}'),
             ],
+            const SizedBox(height: NiraSpace.xs),
             SelectableText('ID akun ${entry['actorId']}'),
           ],
         ),

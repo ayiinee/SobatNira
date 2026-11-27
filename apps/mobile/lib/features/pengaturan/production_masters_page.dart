@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+
+import '../../sobatnira_ui.dart';
+import '../../widgets/nira_loading.dart';
+import '../../widgets/page_frame.dart';
+import '../kloter/demo_production.dart' show formatDateTime;
+import 'settings_widgets.dart';
 import '../pekerjaan/review_api.dart';
 import '../kloter/sugar_stock_page.dart';
 
@@ -66,10 +72,14 @@ class _MastersState extends State<ProductionMastersPage> {
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: Text(widget.kind == 'wok' ? 'Master wajan' : 'Master grade'),
+          title: Text(
+            '${row == null ? 'Tambah' : 'Ubah'} '
+            '${widget.kind == 'wok' ? 'wajan' : 'grade'}',
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: NiraSpace.md,
               children: [
                 TextField(
                   controller: code,
@@ -95,6 +105,7 @@ class _MastersState extends State<ProductionMastersPage> {
                     ),
                   ),
                 SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text('Aktif untuk pilihan baru'),
                   value: active,
                   onChanged: (value) => update(() => active = value),
@@ -142,19 +153,23 @@ class _MastersState extends State<ProductionMastersPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.kind == 'wok' ? 'Wajan produksi' : 'Grade produksi'),
-    ),
+  Widget build(BuildContext context) => NiraPageScaffold(
+    title: Text(widget.kind == 'wok' ? 'Wajan produksi' : 'Grade produksi'),
     body: FutureBuilder<Json>(
       future: _data,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return Center(
-            child: Text(
-              snapshot.hasError ? 'Master belum tersedia.' : 'Memuat master…',
-            ),
-          );
+          return snapshot.hasError
+              ? Center(
+                  child: SettingsLoadError(
+                    accessDenied:
+                        snapshot.error is ReviewApiError &&
+                        (snapshot.error as ReviewApiError).status == 403,
+                    message: 'Daftar master belum bisa dimuat.',
+                    onRetry: () => setState(() => _data = _load()),
+                  ),
+                )
+              : const NiraLoading(label: 'Memuat master…');
         }
         final rows = (snapshot.requireData['items'] as List)
             .cast<Json>()
@@ -164,61 +179,129 @@ class _MastersState extends State<ProductionMastersPage> {
         for (final r in rows) {
           latest.putIfAbsent(r['code'] as String, () => r);
         }
+        final wok = widget.kind == 'wok';
+        final usage = (snapshot.requireData['usage'] as List? ?? [])
+            .cast<Json>();
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            niraPageInset(context),
+            NiraSpace.md,
+            niraPageInset(context),
+            NiraSpace.xl,
+          ),
           children: [
-            const Text(
-              'Perubahan berlaku untuk pilihan baru. Riwayat batch tetap memakai versi sebelumnya.',
+            Text(
+              widget.scope.factoryName,
+              style: niraText(NiraType.body, color: niraLeaf),
             ),
-            if (widget.kind == 'wok')
-              const Text(
-                'Kapasitas berupa informasi. Batas minimum dan campuran gula–nira belum ditetapkan.',
+            const SizedBox(height: NiraSpace.md),
+            SettingsMessage(
+              icon: Icons.history_outlined,
+              title: 'Versi master produksi',
+              message:
+                  'Perubahan berlaku untuk pilihan baru. Riwayat batch tetap memakai versi sebelumnya.',
+            ),
+            const SizedBox(height: NiraSpace.md),
+            if (_error case final error?)
+              SettingsMessage(
+                icon: Icons.error_outline,
+                message: error,
+                pending: true,
               ),
-            if (_error != null) Text(_error!),
             if (_pending != null)
               FilledButton(
                 onPressed: _busy ? null : () => _save(_pending!),
                 child: const Text('Periksa ulang permintaan yang sama'),
               ),
+            if (_busy)
+              const NiraLoading(label: 'Menyimpan master…', compact: true),
             if (widget.scope.role == 'admin')
-              FilledButton(
+              FilledButton.icon(
                 onPressed: _busy || _pending != null ? null : () => _edit(null),
-                child: const Text('Tambah master'),
+                icon: const Icon(Icons.add),
+                label: const Text('Tambah master'),
               ),
-            for (final r in latest.values)
-              ListTile(
-                title: Text('${r['code']} · ${r['name']}'),
-                subtitle: Text(
-                  'Versi ${r['version']} · ${r['active'] == true ? 'Aktif' : 'Nonaktif'}${widget.kind == 'wok' ? ' · ${r['capacityLiters']} L' : ''}',
+            const SizedBox(height: NiraSpace.lg),
+            _heading(wok ? 'Daftar wajan' : 'Daftar grade'),
+            if (latest.isEmpty)
+              SettingsMessage(
+                icon: Icons.inbox_outlined,
+                message: wok
+                    ? 'Belum ada wajan produksi.'
+                    : 'Belum ada grade produksi.',
+              ),
+            for (final row in latest.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: NiraSpace.sm),
+                child: SettingsPanel(
+                  padding: EdgeInsets.zero,
+                  child: ListTile(
+                    title: Text('${row['code']} · ${row['name']}'),
+                    subtitle: Text(
+                      'Versi ${row['version']} · ${row['active'] == true ? 'Aktif' : 'Nonaktif'}'
+                      '${wok ? ' · ${row['capacityLiters']} L' : ''}',
+                    ),
+                    trailing: widget.scope.role == 'admin'
+                        ? IconButton(
+                            tooltip: 'Ubah master',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: _busy || _pending != null
+                                ? null
+                                : () => _edit(row),
+                          )
+                        : null,
+                  ),
                 ),
-                trailing: widget.scope.role == 'admin'
-                    ? IconButton(
-                        tooltip: 'Ubah master',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: _busy || _pending != null
-                            ? null
-                            : () => _edit(r),
-                      )
-                    : null,
               ),
-            if (widget.kind == 'wok') ...[
-              const Text('Pemakaian batch fisik sah, dihitung sekali'),
-              for (final u
-                  in (snapshot.requireData['usage'] as List).cast<Json>())
-                Text('Wajan ${u['wokNumber']}: ${u['batchCount']} batch'),
+            if (wok) ...[
+              const SizedBox(height: NiraSpace.lg),
+              _heading('Pemakaian wajan'),
+              const SettingsNote(
+                'Batch fisik sah dihitung sekali. Kapasitas wajan hanya informasi. '
+                'Batas minimum dan campuran gula–nira masih menunggu konfirmasi.',
+              ),
+              if (usage.isEmpty) const Text('Belum ada pemakaian tercatat.'),
+              for (final row in usage)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Wajan ${row['wokNumber']}'),
+                  trailing: Text('${row['batchCount']} batch'),
+                ),
             ],
-            const Divider(),
-            const Text('Riwayat versi'),
-            for (final r in rows)
+            const SizedBox(height: NiraSpace.lg),
+            _heading('Riwayat versi'),
+            if (rows.isEmpty)
+              const SettingsMessage(
+                icon: Icons.history_outlined,
+                message: 'Belum ada versi yang tercatat.',
+              ),
+            for (final row in rows)
               ListTile(
-                title: Text('${r['code']} · versi ${r['version']}'),
-                subtitle: Text(
-                  '${r['name']} · ${r['reason']} · ${r['createdAt']}',
-                ),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history, color: niraLeaf),
+                title: Text('${row['code']} · versi ${row['version']}'),
+                subtitle: Text(_versionNote(row)),
               ),
           ],
         );
       },
     ),
   );
+
+  Widget _heading(String title) => Padding(
+    padding: const EdgeInsets.only(bottom: NiraSpace.sm),
+    child: Text(
+      title,
+      style: niraText(NiraType.section, weight: FontWeight.w700),
+    ),
+  );
+
+  String _versionNote(Json row) {
+    final time = DateTime.tryParse('${row['createdAt']}')?.toLocal();
+    return [
+      row['name'],
+      row['reason'],
+      if (time != null) formatDateTime(time),
+    ].whereType<String>().where((part) => part.isNotEmpty).join(' · ');
+  }
 }

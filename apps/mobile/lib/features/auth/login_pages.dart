@@ -11,16 +11,18 @@ class LoginWelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _LoginScaffold(
     children: [
-      const _LoginLogo(width: 290),
-      const SizedBox(height: NiraSpace.xl),
+      const Icon(Icons.eco_outlined, size: 46, color: niraGreen),
+      const SizedBox(height: NiraSpace.md),
       Semantics(
         header: true,
         child: Text(
           'SobatNira',
           textAlign: TextAlign.center,
-          style: niraText(NiraType.title, weight: FontWeight.w700),
+          style: niraText(NiraType.hero, weight: FontWeight.w700),
         ),
       ),
+      const SizedBox(height: NiraSpace.sm),
+      const _LoginLogo(width: 148),
       const SizedBox(height: NiraSpace.xl),
       NiraButton('Masuk', onContinue, shadow: false),
     ],
@@ -104,8 +106,6 @@ class _LoginFormPageState extends State<LoginFormPage> {
         ),
       ),
       children: [
-        const _LoginLogo(width: 200),
-        const SizedBox(height: NiraSpace.xl),
         Semantics(
           header: true,
           child: Text(
@@ -113,6 +113,8 @@ class _LoginFormPageState extends State<LoginFormPage> {
             style: niraText(NiraType.title, weight: FontWeight.w700),
           ),
         ),
+        const SizedBox(height: NiraSpace.sm),
+        const _LoginLogo(width: 120, alignment: Alignment.centerLeft),
         const SizedBox(height: NiraSpace.xl),
         AutofillGroup(
           onDisposeAction: AutofillContextAction.cancel,
@@ -265,12 +267,14 @@ class _LoginScaffold extends StatelessWidget {
 }
 
 class _LoginLogo extends StatelessWidget {
-  const _LoginLogo({required this.width});
+  const _LoginLogo({required this.width, this.alignment = Alignment.center});
 
   final double width;
+  final Alignment alignment;
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) => Align(
+    alignment: alignment,
     child: Image.asset(
       'assets/sobatnira/art/ukaisya-logo.png',
       width: width,
