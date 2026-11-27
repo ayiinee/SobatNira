@@ -374,7 +374,12 @@ async function smoke(ocrOnly = false) {
   assert.equal(batch.volume, '40000');
   const reservation = (await db.query(`SELECT request_id, origin_lot_id, quantity_ml::text AS volume
       FROM sobatnira.juice_reservations WHERE batch_id=$1 AND state='consumed'`, [batch.id])).rows;
-  assert.deepEqual(reservation, [{ request_id: batch.id, origin_lot_id: lotA.id, volume: '40000' }]);
+  assert.deepEqual(
+    reservation.map(({ origin_lot_id, volume }) => ({ origin_lot_id, volume })),
+    [{ origin_lot_id: lotA.id, volume: '40000' }],
+  );
+  const [{ request_id: reservationRequestId }] = reservation;
+  if (browser) assert.equal(reservationRequestId, browser.reservationRequestId);
   const batchPath = `/production/batches/${batch.id}`;
   const approvePath = `${batchPath}/approve`;
   const snapshot = await scopedRequest(approvePath, 'POST');
@@ -387,7 +392,7 @@ async function smoke(ocrOnly = false) {
   assert.equal(postedSnapshot.output_snapshot.productionMarginRupiah, '375000');
   assert.equal((await scopedRequest(approvePath, 'POST')).data.id, snapshot.data.id);
   const reservationReplay = await scopedRequest(`/lots/${lotA.id}/juice/reservations`, 'POST', {
-    requestId: batch.id, batchId: batch.id, originLotId: lotA.id, quantityMl: '40000',
+    requestId: reservationRequestId, batchId: batch.id, originLotId: lotA.id, quantityMl: '40000',
   });
   assert.equal(reservationReplay.data.state, 'consumed');
   const availability = await scopedRequest(`/lots/${lotA.id}/juice/availability`);

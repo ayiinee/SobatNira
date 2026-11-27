@@ -159,7 +159,8 @@ async (page, { origin, output }) => {
   await page.getByRole('menuitem', { name: /OCR-A-UJI/ }).click();
   await field('Volume nira (L)', '40');
   await reveal(button('Tambah reservasi'));
-  await submit('Tambah reservasi', '/juice/reservations', 201);
+  const reservation = await submit('Tambah reservasi', '/juice/reservations', 201);
+  const { requestId: reservationRequestId } = reservation.request().postDataJSON();
   await waitForText('Sisa kebutuhan: 0 L');
   await button('Kembali').click();
   await button('Validasi').click();
@@ -237,6 +238,7 @@ async (page, { origin, output }) => {
     origin,
     timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
     notesValidated: 3,
+    reservationRequestId,
     grade: 'A',
     publishedPhotos: ['penerimaan', 'penggilingan'],
     ownerDownloads: ['pdf', 'xlsx'],
