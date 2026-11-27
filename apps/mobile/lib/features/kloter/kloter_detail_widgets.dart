@@ -292,6 +292,7 @@ class DocumentLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     label: label,
     button: true,
     onTap: onTap,

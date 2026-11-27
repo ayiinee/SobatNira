@@ -11,7 +11,7 @@ class ReviewStatusLabel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
     decoration: BoxDecoration(
-      color: const Color(0x26000000),
+      color: pending ? const Color(0xFFF1E5C8) : const Color(0x26000000),
       borderRadius: BorderRadius.circular(4),
     ),
     child: Row(
@@ -20,7 +20,7 @@ class ReviewStatusLabel extends StatelessWidget {
         ExcludeSemantics(
           child: Icon(
             pending ? Icons.schedule_rounded : Icons.check_circle_rounded,
-            color: Colors.white,
+            color: pending ? niraGreen : Colors.white,
             size: 12,
           ),
         ),
@@ -30,7 +30,7 @@ class ReviewStatusLabel extends StatelessWidget {
             label ?? (pending ? 'Perlu ditinjau' : 'Tervalidasi'),
             style: niraText(
               NiraType.caption,
-              color: Colors.white,
+              color: pending ? niraGreen : Colors.white,
               weight: FontWeight.w600,
             ),
           ),

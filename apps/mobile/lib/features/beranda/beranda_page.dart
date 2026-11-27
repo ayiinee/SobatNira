@@ -6,6 +6,7 @@ import '../../widgets/nira_loading.dart';
 import '../../widgets/summary_card.dart';
 import '../../widgets/adaptive_value.dart';
 import '../kloter/demo_production.dart';
+import '../kloter/kloter_detail_widgets.dart' show DetailMetrics;
 import '../kloter/kloter_card.dart';
 import '../kloter/connected_lot_pager.dart';
 import '../kloter/lot_page_footer.dart';
@@ -299,7 +300,7 @@ class _BerandaPageState extends State<BerandaPage> {
   );
 
   Widget _tabs([ScrollController? controller]) => NiraTabs(
-    labels: const ['Tinjau', 'Tuntas'],
+    labels: [widget.pager == null ? 'Tinjau' : 'Terbuka', 'Tuntas'],
     selected: _selected,
     inset: 27,
     wideIndicator: true,
@@ -324,7 +325,11 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget _emptyList() => Padding(
     padding: const EdgeInsets.symmetric(vertical: NiraSpace.lg),
     child: Text(
-      widget.kloter.isEmpty
+      widget.pager != null
+          ? (_selected == 0
+                ? 'Belum ada kloter terbuka yang sesuai.'
+                : 'Belum ada kloter tuntas yang sesuai.')
+          : widget.kloter.isEmpty
           ? 'Belum ada kloter di pabrik ini.'
           : _selected == 0
           ? 'Tidak ada kloter yang perlu ditinjau.'
@@ -576,14 +581,10 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
           ),
         ),
         const SizedBox(height: NiraSpace.md),
-        NiraSummaryPair(
-          first: NiraSummaryCard(
-            'Tebu diterima (kg)',
-            widget.summary?.cane ?? '—',
-            boxes: true,
-          ),
-          second: NiraSummaryCard('Jumlah kloter', widget.summary?.lots ?? '—'),
-        ),
+        DetailMetrics([
+          ('Tebu diterima (kg)', widget.summary?.cane ?? '—'),
+          ('Jumlah kloter', widget.summary?.lots ?? '—'),
+        ], centerAll: true),
       ],
     ),
   );
