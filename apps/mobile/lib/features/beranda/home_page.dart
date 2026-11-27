@@ -344,13 +344,14 @@ class _NiraHomeState extends State<NiraHome> {
     await _navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => NiraPageScaffold(
-          title: Text(widget.scope!.factoryName),
+          title: const Text('Pekerjaan'),
           tab: NiraTab.pengaturan,
           onNavigate: _navigate,
           body: SafeArea(
             child: PekerjaanPage(
               api: widget.api!,
               factoryId: widget.scope!.factoryId,
+              factoryName: widget.scope!.factoryName,
               active: true,
               onNavigate: _navigate,
             ),

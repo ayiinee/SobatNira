@@ -15,6 +15,7 @@ class PekerjaanPage extends StatefulWidget {
   const PekerjaanPage({
     this.api,
     this.factoryId,
+    this.factoryName,
     this.onNavigate,
     required this.active,
     super.key,
@@ -22,6 +23,7 @@ class PekerjaanPage extends StatefulWidget {
   final ValueChanged<NiraTab>? onNavigate;
   final ReviewApi? api;
   final String? factoryId;
+  final String? factoryName;
   final bool active;
 
   @override
@@ -213,8 +215,10 @@ class _PekerjaanPageState extends State<PekerjaanPage>
         children: [
           Expanded(
             child: Text(
-              'Pekerjaan',
-              style: Theme.of(context).textTheme.headlineSmall,
+              widget.factoryName ?? 'Pekerjaan',
+              style: widget.factoryName == null
+                  ? Theme.of(context).textTheme.headlineSmall
+                  : niraText(NiraType.body, color: niraLeaf),
             ),
           ),
           if (_session != null)
@@ -284,9 +288,22 @@ class _PekerjaanPageState extends State<PekerjaanPage>
                   child: tasks.isEmpty
                       ? _queueMessage(
                           icon: Icons.inbox_outlined,
-                          message: _documentType == null && _received == null
-                              ? 'Belum ada laporan pada status ini.'
-                              : 'Belum ada laporan yang sesuai filter.',
+                          message:
+                              'Belum ada nota yang sesuai pada status '
+                              '“${reviewTaskStatus(_status)}”.',
+                          action: _documentType == null && _received == null
+                              ? null
+                              : TextButton(
+                                  onPressed: () => setState(() {
+                                    _documentType = null;
+                                    _received = null;
+                                    _page = 1;
+                                    _load();
+                                  }),
+                                  child: const Text(
+                                    'Hapus filter jenis dan tanggal',
+                                  ),
+                                ),
                         )
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

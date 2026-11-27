@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../sobatnira_ui.dart';
+
 import 'review_api.dart';
 
 class ManualNoteForm extends StatefulWidget {
@@ -32,6 +34,7 @@ class _ManualNoteFormState extends State<ManualNoteForm> {
   Widget _field(String path, String label, {bool numeric = false}) =>
       TextFormField(
         key: ValueKey(path),
+        readOnly: widget.saving,
         maxLength: 300,
         keyboardType: numeric
             ? const TextInputType.numberWithOptions(decimal: true)
@@ -78,6 +81,7 @@ class _ManualNoteFormState extends State<ManualNoteForm> {
     key: _form,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: NiraSpace.md,
       children: [
         Text(
           'Isi nota dari foto asli',
@@ -105,8 +109,11 @@ class _ManualNoteFormState extends State<ManualNoteForm> {
           _field('header.shift', 'Shift'),
           _field('header.chef', 'Chef'),
           for (var block = 0; block < _rows.length; block++) ...[
-            const SizedBox(height: 12),
-            Text('Blok tebu ${block + 1}'),
+            const Divider(height: 1, color: niraLine),
+            Text(
+              'Blok tebu ${block + 1}',
+              style: niraText(NiraType.section, weight: FontWeight.w700),
+            ),
             _field('cane_blocks.$block.cane_label', 'Label tebu'),
             for (var row = 0; row < _rows[block]; row++) ..._batch(block, row),
             TextButton(
@@ -136,6 +143,7 @@ class _ManualNoteFormState extends State<ManualNoteForm> {
           _field('header.receiving_operator', 'Operator pada nota'),
         ],
         TextFormField(
+          readOnly: widget.saving,
           maxLength: 1000,
           decoration: const InputDecoration(
             labelText: 'Catatan pemeriksaan foto',

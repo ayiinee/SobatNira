@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/nira_loading.dart';
-import '../../widgets/summary_card.dart';
 import '../../widgets/adaptive_value.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/kloter_detail_widgets.dart' show DetailMetrics;
