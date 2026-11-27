@@ -181,10 +181,12 @@ void main() {
         );
         expect(saveButton, findsOneWidget);
         final printButton = find.widgetWithText(FilledButton, 'Cetak laporan');
+        final saveRect = tester.getRect(saveButton);
+        final printRect = tester.getRect(printButton);
+        expect(saveRect.overlaps(printRect), isFalse);
         expect(
-          tester.getTopLeft(saveButton).dy -
-              tester.getBottomLeft(printButton).dy,
-          greaterThanOrEqualTo(8),
+          saveRect.left > printRect.right || saveRect.top > printRect.bottom,
+          isTrue,
         );
         printing.completed = Completer<void>();
         await tester.tap(find.text('Cetak laporan'));

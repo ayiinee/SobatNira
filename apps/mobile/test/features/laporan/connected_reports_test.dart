@@ -208,9 +208,8 @@ void main() {
           ('Rentang tanggal', DateTime(2025, 10, 14), DateTime(2025, 10, 17)),
           ('Tahun ini', DateTime(2025), DateTime(2026)),
         ]) {
-          final calendar = find.byTooltip('Filter tanggal laporan');
-          await tester.ensureVisible(calendar);
-          await tester.tap(calendar);
+          final calendar = find.text('Periode laporan');
+          await tester.tap(calendar.hitTestable());
           await tester.pumpAndSettle();
           await tester.tap(find.text(label));
           await tester.pumpAndSettle();
@@ -377,7 +376,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Margin per kloter (1000)'), findsOneWidget);
+      expect(find.text('Margin per kloter (ribu Rp)'), findsOneWidget);
       await tester.ensureVisible(find.text('Pemasok satu'));
       await tester.tap(find.text('Pemasok satu'));
       await tester.pumpAndSettle();

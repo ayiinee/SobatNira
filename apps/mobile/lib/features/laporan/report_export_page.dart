@@ -14,6 +14,7 @@ import 'printable_report.dart';
 import 'production_recap_section.dart';
 import 'report_paginated_list.dart';
 import 'report_pdf.dart';
+import 'report_date_button.dart';
 
 class ReportExportPage extends StatefulWidget {
   const ReportExportPage({
@@ -141,26 +142,26 @@ class _ReportExportPageState extends State<ReportExportPage> {
       return NiraScaffold(
         tab: NiraTab.beranda,
         onNavigate: widget.onNavigate,
-        bottomAction: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: NiraSpace.md,
+        bottomAction: OverflowBar(
+          spacing: NiraSpace.sm,
+          overflowSpacing: NiraSpace.xs,
+          alignment: MainAxisAlignment.center,
+          overflowAlignment: OverflowBarAlignment.center,
           children: [
-            NiraButton(
-              _busy ? 'Menyiapkan laporan…' : 'Cetak laporan',
-              enabled ? () => _export(report) : null,
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: enabled ? () => _export(report) : null,
+              icon: const Icon(Icons.print_outlined, size: 20),
+              label: Text(_busy ? 'Menyiapkan laporan…' : 'Cetak laporan'),
             ),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 48),
                 backgroundColor: Colors.white,
                 side: const BorderSide(color: niraLine),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-                ),
               ),
               onPressed: enabled ? () => _export(report, save: true) : null,
-              icon: const Icon(Icons.file_download_outlined),
+              icon: const Icon(Icons.file_download_outlined, size: 20),
               label: const Text('Simpan PDF'),
             ),
           ],
@@ -183,47 +184,9 @@ class _ReportExportPageState extends State<ReportExportPage> {
                     style: niraText(NiraType.body, weight: FontWeight.w600),
                   ),
                   const SizedBox(height: NiraSpace.sm),
-                  NiraOutline(
-                    InkWell(
-                      onTap: _busy ? null : _filter,
-                      child: Padding(
-                        padding: const EdgeInsets.all(NiraSpace.md),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.calendar_month,
-                              color: niraGreen,
-                              size: 22,
-                            ),
-                            const SizedBox(width: NiraSpace.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Periode laporan',
-                                    style: niraText(
-                                      NiraType.caption,
-                                      color: niraLeaf,
-                                    ),
-                                  ),
-                                  const SizedBox(height: NiraSpace.xs),
-                                  Text(
-                                    report.period,
-                                    style: niraText(
-                                      NiraType.body,
-                                      weight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: NiraSpace.xs),
-                            const Icon(Icons.expand_more, size: 20),
-                          ],
-                        ),
-                      ),
-                    ),
+                  ReportPeriodControl(
+                    period: report.period,
+                    onPressed: _busy ? null : _filter,
                   ),
                   if (widget.reports case final reports?) ...[
                     CheckboxListTile(
@@ -289,12 +252,12 @@ class _ReportExportPageState extends State<ReportExportPage> {
                         Expanded(
                           child: Text(
                             'Pemasok / Kloter',
-                            style: niraText(NiraType.caption, color: niraMuted),
+                            style: niraText(NiraType.caption, color: niraLeaf),
                           ),
                         ),
                         Text(
                           report.valueLabel,
-                          style: niraText(NiraType.caption, color: niraMuted),
+                          style: niraText(NiraType.caption, color: niraLeaf),
                         ),
                       ],
                     ),

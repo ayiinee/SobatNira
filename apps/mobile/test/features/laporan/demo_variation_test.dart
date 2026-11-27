@@ -78,7 +78,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('72Kg'), findsWidgets);
+      expect(find.text('72 kg'), findsWidgets);
       expect(find.text('Batch 3'), findsOneWidget);
       expect(find.text('Batch 4'), findsNothing);
       await tap(find.byTooltip('Kembali'));
@@ -90,7 +90,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('126Kg'), findsWidgets);
+      expect(find.text('126 kg'), findsWidgets);
       expect(find.text('Batch 4'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

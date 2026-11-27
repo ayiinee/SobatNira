@@ -53,10 +53,10 @@ class ReportDetailPage extends StatelessWidget {
       ? row!.supplier.substring(6)
       : 'A';
   String get displayedSugar => report == null
-      ? '${lot.sugarKg}Kg'
+      ? '${lot.sugarKg} kg'
       : _kg(officialLot?['filteredSugarKg'] ?? calculation?['finalSugarKg']);
   String get displayedGrade =>
-      report == null ? '${gradeTotal}Kg' : _kg(gradeResult?['weightKg']);
+      report == null ? '$gradeTotal kg' : _kg(gradeResult?['weightKg']);
 
   List<(String, String)> get lotMetrics => [
     (
@@ -95,7 +95,7 @@ class ReportDetailPage extends StatelessWidget {
           if (_gradeKg(source) > 0)
             (
               source.code,
-              '${_gradeKg(source)}Kg',
+              '${_gradeKg(source)} kg',
               '${demoNumber(_gradeKg(source) / gradeTotal * 100, decimals: 1)}%',
             ),
       ];
@@ -104,7 +104,7 @@ class ReportDetailPage extends StatelessWidget {
       for (final (index, weight) in lot.batchWeights.indexed)
         (
           'Batch ${index + 1}',
-          '${weight}Kg',
+          '$weight kg',
           '${demoNumber(weight / lot.sugarKg * 100, decimals: 1)}%',
         ),
     ];

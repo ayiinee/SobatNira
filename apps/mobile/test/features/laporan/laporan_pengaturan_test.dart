@@ -81,14 +81,14 @@ void main() {
     expect(find.text('Rendemen'), findsWidgets);
     expect(find.byType(TextField), findsNothing);
     expect(
-      tester.getCenter(find.bySemanticsLabel('Filter tanggal laporan')).dx,
-      greaterThan(tester.getCenter(find.byTooltip('Jenis grafik')).dx),
+      tester.getCenter(find.text('Periode laporan')).dy,
+      lessThan(tester.getCenter(find.byTooltip('Jenis grafik')).dy),
     );
 
-    await tap(tester, find.bySemanticsLabel('Filter tanggal laporan'));
+    await tap(tester, find.text('Periode laporan'));
     await tap(tester, find.text('Hari ini'));
     expect(find.text('Data tidak ditemukan'), findsOneWidget);
-    await tap(tester, find.bySemanticsLabel('Filter tanggal laporan'));
+    await tap(tester, find.text('Periode laporan'));
     await tap(tester, find.text('Reset'));
     expect(find.text('Sugeng'), findsOneWidget);
 
@@ -299,6 +299,10 @@ void main() {
     expect(find.text('Pemasok Uji'), findsNothing);
     await tap(tester, find.text('Nota Kedatangan Truk'));
     await tap(tester, find.text('Nota Produksi').last);
-    expect(find.text('isi_kg · kg'), findsOneWidget);
+    expect(find.text('isi_kg · kg'), findsNothing);
+    final technical = find.text('Rincian pemetaan OCR');
+    await tester.scrollUntilVisible(technical, 180);
+    await tap(tester, technical);
+    expect(find.text('isi_kg'), findsOneWidget);
   });
 }

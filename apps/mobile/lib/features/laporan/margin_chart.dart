@@ -16,9 +16,9 @@ String marginChartLabel(double thousands) =>
     : chartTick(thousands);
 
 class MarginChart extends StatefulWidget {
-  const MarginChart({required this.rows, required this.onFilter, super.key});
+  const MarginChart({required this.rows, this.onFilter, super.key});
   final List<AnalyticsRow> rows;
-  final VoidCallback onFilter;
+  final VoidCallback? onFilter;
 
   @override
   State<MarginChart> createState() => _MarginChartState();
@@ -45,12 +45,14 @@ class _MarginChartState extends State<MarginChart> {
             children: [
               Expanded(
                 child: Text(
-                  'Margin per kloter (1000)',
+                  'Margin per kloter (ribu Rp)',
                   style: niraText(NiraType.body, weight: FontWeight.w700),
                 ),
               ),
-              const SizedBox(width: NiraSpace.sm),
-              ReportDateButton(onPressed: widget.onFilter),
+              if (widget.onFilter case final filter?) ...[
+                const SizedBox(width: NiraSpace.sm),
+                ReportDateButton(onPressed: filter),
+              ],
             ],
           ),
           const SizedBox(height: NiraSpace.sm),

@@ -29,3 +29,30 @@ class ReportDateButton extends StatelessWidget {
     ),
   );
 }
+
+class ReportPeriodControl extends StatelessWidget {
+  const ReportPeriodControl({
+    required this.period,
+    required this.onPressed,
+    this.label = 'Periode laporan',
+    super.key,
+  });
+
+  final String period;
+  final VoidCallback? onPressed;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => NiraOutline(
+    ListTile(
+      leading: const Icon(Icons.calendar_today_outlined, size: 20),
+      title: Text(label, style: niraText(NiraType.caption, color: niraLeaf)),
+      subtitle: Text(
+        period,
+        style: niraText(NiraType.body, weight: FontWeight.w700),
+      ),
+      trailing: const Icon(Icons.expand_more),
+      onTap: onPressed,
+    ),
+  );
+}
