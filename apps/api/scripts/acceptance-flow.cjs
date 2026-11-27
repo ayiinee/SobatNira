@@ -26,14 +26,22 @@ async (page, { origin, output }) => {
   const scroll = async delta => {
     await page.mouse.move(209, 472);
     await page.mouse.wheel(0, delta);
+    await page.waitForTimeout(160);
+  };
+  const reveal = async control => {
+    for (let step = 0; step < 20; step++) {
+      const bounds = await control.count() === 1 ? await control.boundingBox() : null;
+      if (bounds && bounds.y > 48 && bounds.y + bounds.height < 870) return;
+      await scroll(bounds && bounds.y < 48 ? -420 : 420);
+    }
+    await control.waitFor({ timeout: 5000 });
   };
   const field = async (name, value) => {
     const control = name === 'ID ekspor'
       ? page.getByRole('textbox', { name: /^ID ekspor(?:\s|$)/ })
       : page.getByRole('textbox', { name, exact: true });
+    await reveal(control);
     if (name === 'Catatan pemeriksaan foto') {
-      await scroll(1800);
-      await control.scrollIntoViewIfNeeded();
       await control.click({ timeout: 15_000 });
       await control.fill(value);
       await waitForText(`${1000 - value.length} characters remaining`);
@@ -71,7 +79,7 @@ async (page, { origin, output }) => {
   };
   const capture = name => page.screenshot({ path: `${output}/${name}.png` });
   const validateIntake = async lot => {
-    await scroll(3000);
+    await reveal(button('Validasi revisi ini'));
     await button('Validasi revisi ini').click({ timeout: 15_000 });
     await button(new RegExp(`OCR-${lot}-UJI`)).click();
     await submit('Sahkan dan catat stok', '/validate', 200);
@@ -102,7 +110,7 @@ async (page, { origin, output }) => {
   if (savedDraft.request().postDataJSON().note !== 'Pemeriksaan foto nota sintetis') {
     throw new Error('Catatan pemeriksaan foto tidak terkirim dari formulir.');
   }
-  await page.getByText('Status: PENDING_VALIDATION', { exact: true }).waitFor({ timeout: 15_000 });
+  await waitForText('Menunggu validasi');
   await validateIntake('B');
 
   await button('Kembali').click();
@@ -110,7 +118,7 @@ async (page, { origin, output }) => {
   await page.getByRole('menuitem', { name: 'Menunggu validasi' }).click();
   await button(/Nota Produksi Operator/).click();
   await page.getByText('Nota Produksi', { exact: true }).waitFor();
-  await scroll(15000);
+  await reveal(button('Validasi revisi ini'));
   await button('Validasi revisi ini').click({ timeout: 15_000 });
   for (const [lot, liters] of [['A', '90'], ['B', '85']]) {
     await page.getByText(`Penggilingan DEMO-${lot}`, { exact: true }).waitFor();
@@ -125,21 +133,35 @@ async (page, { origin, output }) => {
   await button('Kembali').click();
   await button('Kloter').click();
   await button(/OCR-A-UJI/).click();
-  await scroll(1800);
-  await button('Tambah batch').click({ timeout: 15_000 });
+  await reveal(button('Tambah batch'));
+  await button('Tambah batch').click();
+  await field('Kode batch', 'SMOKE-UJI');
+  await field('Nomor wajan', '1');
+  await reveal(button('Masukkan waktu secara manual'));
+  await button('Masukkan waktu secara manual').click();
+  await field('Waktu pemasakan (format ISO)', '2026-11-16T10:00:00+07:00');
   for (const [name, value] of [
-    ['Kode batch', 'SMOKE-UJI'], ['Nomor wajan', '1'], ['Waktu pemasakan', '2026-11-16T10:00:00+07:00'],
-    ['Volume nira (mL)', '40000'], ['Hasil fisik (kg)', '25'], ['Grade', 'A'], ['Berat grade (kg)', '25'],
-    ['Harga per kg (Rp)', '20000'],
+    ['Volume nira (L)', '40'], ['Hasil fisik (kg)', '25'], ['Kode grade 1', 'A'],
+    ['Berat grade 1 (kg)', '25'], ['Harga grade 1 per kg (Rp)', '20000'],
   ]) await field(name, value);
-  await submit('Simpan', '/production/batches', 201);
+  await reveal(button('Simpan draf'));
+  await submit('Simpan draf', '/production/batches', 201);
+  await reveal(button('Isi biaya kloter'));
   await button('Isi biaya kloter').click();
   for (const [name, value] of [
     ['Biaya tebu (Rp)', '100000'], ['Biaya operasional (Rp)', '20000'],
     ['Biaya bahan (Rp)', '5000'], ['Biaya lain (Rp)', '0'],
   ]) await field(name, value);
   await submit('Simpan', '/costs', 200);
-  await submit('Reservasi nira', '/juice/reservations', 201);
+  await reveal(button('Reservasi nira'));
+  await button('Reservasi nira').click();
+  await button('Asal nira').click();
+  await page.getByRole('menuitem', { name: /OCR-A-UJI/ }).click();
+  await field('Volume nira (L)', '40');
+  await reveal(button('Tambah reservasi'));
+  await submit('Tambah reservasi', '/juice/reservations', 201);
+  await waitForText('Sisa kebutuhan: 0 L');
+  await button('Kembali').click();
   await button('Validasi').click();
   await submit('Konfirmasi', '/approve', 200);
   await button('Kembali').click();
@@ -184,9 +206,9 @@ async (page, { origin, output }) => {
   await button('Masuk').click();
   await button('Laporan').click();
   await button('Ekspor laporan').click();
-  await button('Pilih periode ekspor').click();
+  await button(/Pilih periode ekspor/).click();
   await button(/^Tahun ini /).click();
-  const created = await submit('Buat laporan', '/report-exports', 202);
+  const created = await submit('Buat ekspor', '/report-exports', 202);
   const { id } = await created.json();
   await waitForText('File siap diunduh', 30_000);
   await button('Kembali').click();
