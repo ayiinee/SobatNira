@@ -41,15 +41,15 @@ async (page, { origin, output }) => {
       ? page.getByRole('textbox', { name: /^ID ekspor(?:\s|$)/ })
       : page.getByRole('textbox', { name, exact: true });
     await reveal(control);
+    await control.dispatchEvent('click');
+    await page.waitForTimeout(120);
+    if (!await control.evaluate(element => element === document.activeElement)) {
+      await control.click({ timeout: 15_000 });
+    }
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(value, { delay: 24 });
     if (name === 'Catatan pemeriksaan foto') {
-      await control.click({ timeout: 15_000 });
-      await control.fill(value);
       await waitForText(`${1000 - value.length} characters remaining`);
-    } else {
-      await control.click({ timeout: 15_000 });
-      await page.waitForTimeout(120);
-      await page.keyboard.press('ControlOrMeta+A');
-      await page.keyboard.type(value, { delay: 24 });
     }
     if (await control.inputValue() !== value) throw new Error('Input was not retained: ' + name);
   };
@@ -117,7 +117,8 @@ async (page, { origin, output }) => {
   await button(/Perlu tinjauan manual$/).click();
   await page.getByRole('menuitem', { name: 'Menunggu validasi' }).click();
   await button(/Nota Produksi Operator/).click();
-  await page.getByText('Nota Produksi', { exact: true }).waitFor();
+  await waitForText('Nota Produksi Menunggu validasi');
+  await waitForText('Foto bukti');
   await reveal(button('Validasi revisi ini'));
   await button('Validasi revisi ini').click({ timeout: 15_000 });
   for (const [lot, liters] of [['A', '90'], ['B', '85']]) {
@@ -155,7 +156,7 @@ async (page, { origin, output }) => {
   await submit('Simpan', '/costs', 200);
   await reveal(button('Reservasi nira'));
   await button('Reservasi nira').click();
-  await button('Asal nira').click();
+  await button(/^Asal nira/).click();
   await page.getByRole('menuitem', { name: /OCR-A-UJI/ }).click();
   await field('Volume nira (L)', '40');
   await reveal(button('Tambah reservasi'));
