@@ -37,9 +37,8 @@ async (page, { origin, output }) => {
     await control.waitFor({ timeout: 5000 });
   };
   const field = async (name, value) => {
-    const control = name === 'ID ekspor'
-      ? page.getByRole('textbox', { name: /^ID ekspor(?:\s|$)/ })
-      : page.getByRole('textbox', { name, exact: true });
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const control = page.getByRole('textbox', { name: new RegExp('^' + escaped + '(?:\\s|$)') });
     await reveal(control);
     await control.dispatchEvent('click');
     await page.waitForTimeout(120);
