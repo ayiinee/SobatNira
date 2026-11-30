@@ -315,7 +315,9 @@ async function smoke(ocrOnly = false) {
   console.log(`1. Nota Kedatangan Truk ${truckTask} → ${lotA.code}`);
   console.log(`2. Draf manual ${manualTask} → ${lotB.code}`);
   console.log(`3. Nota Produksi ${productionTask} → ${lotA.label} : ${lotA.code} : 90 L, ${lotB.label} : ${lotB.code} : 85 L`);
-  const browser = acceptanceOutput ? await runAcceptanceBrowser(browserOrigin, acceptanceOutput) : null;
+  const { reservationRequestId: browserReservationRequestId, ...browserEvidence } = acceptanceOutput
+    ? await runAcceptanceBrowser(browserOrigin, acceptanceOutput)
+    : {};
   const approved = async (tasks, timeout) => waitFor(async () =>
     (await db.query("SELECT count(*)::int AS count FROM admin_review_tasks WHERE id=ANY($1::uuid[]) AND status='VALIDATED'",
       [tasks])).rows[0].count === tasks.length, 'Smoke menunggu validasi dari Flutter', timeout);
@@ -379,7 +381,7 @@ async function smoke(ocrOnly = false) {
     [{ origin_lot_id: lotA.id, volume: '40000' }],
   );
   const [{ request_id: reservationRequestId }] = reservation;
-  if (browser) assert.equal(reservationRequestId, browser.reservationRequestId);
+  if (acceptanceOutput) assert.equal(reservationRequestId, browserReservationRequestId);
   const batchPath = `/production/batches/${batch.id}`;
   const approvePath = `${batchPath}/approve`;
   const snapshot = await scopedRequest(approvePath, 'POST');
@@ -476,7 +478,7 @@ async function smoke(ocrOnly = false) {
         ['run', '--locked', '--extra', 'paddle', 'python', script, acceptanceOutput], resolve(root, 'apps/ai')),
       'PDF Rekap gagal diverifikasi.');
       await writeFile(resolve(acceptanceOutput, 'acceptance.json'), JSON.stringify({
-        version: 1, browser,
+        version: 1, browser: browserEvidence,
         intakeKg: [lotA, lotB].map(lot => intake.find(row => row.lot_id === lot.id).weight),
         milledCaneKg: milling.map(row => row.cane),
         producedJuiceLiters: milling.map(row => row.juice),
