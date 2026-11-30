@@ -139,9 +139,11 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             inset,
             NiraSpace.sm,
           ),
+          scrollHeader:
+              MediaQuery.textScalerOf(context).scale(NiraType.body) > 20,
           header: [
             const DetailTitle('Detail kloter'),
-            KloterHeading(kloter),
+            KloterHeading(kloter, compact: true),
             const SizedBox(height: 12),
             NiraTabs(
               labels: const ['Tebu masuk', 'Penggilingan'],
@@ -179,27 +181,12 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             ] else
               const DocumentPreview(batch: false),
             SizedBox(height: connected ? NiraSpace.md : NiraSpace.xl),
-            const DetailSectionTitle('Ringkasan proses'),
-            const SizedBox(height: NiraSpace.sm),
-            DetailMetrics([
+            KloterDetailSummary('Ringkasan proses', [
               if (intake) ...[
-                (
-                  'Tebu bersih',
-                  connected && kloter.netWeightKg == null ? '—' : kloter.weight,
-                ),
-                (
-                  'Brix tebu',
-                  kloter.brix == null
-                      ? '—'
-                      : formatQuantity(kloter.brix, '°Bx'),
-                ),
+                ('Tebu bersih', kloterDetailWeight(kloter)),
+                ('Brix tebu', formatQuantity(kloter.brix, '°Bx')),
               ] else if (connected)
-                (
-                  'Nira dihasilkan',
-                  kloter.juiceLiters == null
-                      ? '—'
-                      : formatQuantity(kloter.juiceLiters, 'L'),
-                )
+                ('Nira dihasilkan', formatQuantity(kloter.juiceLiters, 'L'))
               else
                 (
                   'Nira batch tercatat',

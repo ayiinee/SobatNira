@@ -8,6 +8,7 @@ import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/note_photo_preview.dart';
 import '../../widgets/page_header.dart';
+import '../../widgets/summary_card.dart';
 import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
@@ -19,6 +20,7 @@ class KloterDetailBody extends StatelessWidget {
     required this.header,
     required this.padding,
     required this.children,
+    this.scrollHeader = false,
     super.key,
   });
 
@@ -26,12 +28,13 @@ class KloterDetailBody extends StatelessWidget {
   final List<Widget> header;
   final EdgeInsets padding;
   final List<Widget> children;
+  final bool scrollHeader;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final titleSize = MediaQuery.textScalerOf(context).scale(NiraType.title);
-      if (constraints.maxHeight < 200 + titleSize * 3) {
+      if (scrollHeader || constraints.maxHeight < 200 + titleSize * 3) {
         return CustomScrollView(
           key: ValueKey(section),
           slivers: [
@@ -72,27 +75,148 @@ class DetailTitle extends StatelessWidget {
 }
 
 class KloterHeading extends StatelessWidget {
-  const KloterHeading(this.kloter, {super.key});
+  const KloterHeading(
+    this.kloter, {
+    this.inset,
+    this.compact = false,
+    super.key,
+  });
   final DemoKloter kloter;
+  final double? inset;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(horizontal: niraPageInset(context)),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          kloter.code,
-          style: niraText(NiraType.title, weight: FontWeight.w700),
+    padding: EdgeInsets.symmetric(horizontal: inset ?? niraPageInset(context)),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: niraSummaryGradient,
+        borderRadius: BorderRadius.circular(niraRadius),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(compact ? NiraSpace.md : NiraSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: NiraSpace.sm,
+          children: [
+            if (!compact)
+              Text(
+                'ID kloter',
+                style: niraText(NiraType.body, color: Colors.white),
+              ),
+            Text(
+              kloter.code,
+              style: niraText(
+                compact ? NiraType.title : NiraType.metric,
+                color: niraYellow,
+                weight: FontWeight.w700,
+              ),
+            ),
+            KloterDetailFacts(
+              [
+                ('Pemasok', kloter.supplier),
+                ('Tanggal penerimaan', formatDate(kloter.date)),
+              ],
+              color: Colors.white,
+              valueSize: compact ? NiraType.body : NiraType.section,
+            ),
+          ],
         ),
-        const SizedBox(height: NiraSpace.xs),
-        Text(kloter.supplier, style: niraText(NiraType.body)),
-        const SizedBox(height: NiraSpace.xs),
-        Text(formatDate(kloter.date), style: niraText(NiraType.body)),
-      ],
+      ),
     ),
   );
 }
+
+class KloterDetailFacts extends StatelessWidget {
+  const KloterDetailFacts(
+    this.facts, {
+    this.color = niraGreen,
+    this.valueSize = NiraType.section,
+    super.key,
+  });
+
+  final List<(String, String)> facts;
+  final Color color;
+  final double valueSize;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final minWidth =
+          MediaQuery.textScalerOf(context).scale(valueSize) *
+          (facts.length == 3 ? 5 : 7.5);
+      final columns =
+          ((constraints.maxWidth + NiraSpace.md) / (minWidth + NiraSpace.md))
+              .floor()
+              .clamp(1, facts.length);
+      final width =
+          (constraints.maxWidth - NiraSpace.md * (columns - 1)) / columns;
+      return Wrap(
+        spacing: NiraSpace.md,
+        runSpacing: NiraSpace.md,
+        children: [
+          for (final (label, value) in facts)
+            SizedBox(
+              width: width,
+              child: Semantics(
+                container: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: NiraSpace.xs,
+                  children: [
+                    Text(
+                      label,
+                      style: niraText(
+                        NiraType.body,
+                        color: color == niraGreen ? niraLeaf : color,
+                      ),
+                    ),
+                    Text(
+                      value == '—' ? 'Belum tercatat' : value,
+                      style: niraText(
+                        valueSize,
+                        color: color,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class KloterDetailSummary extends StatelessWidget {
+  const KloterDetailSummary(this.title, this.metrics, {super.key});
+
+  final String title;
+  final List<(String, String)> metrics;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: NiraSpace.sm,
+    children: [
+      Semantics(
+        container: true,
+        headingLevel: 2,
+        child: DetailSectionTitle(title),
+      ),
+      NiraOutline(
+        Padding(
+          padding: const EdgeInsets.all(NiraSpace.md),
+          child: KloterDetailFacts(metrics, valueSize: NiraType.title),
+        ),
+      ),
+    ],
+  );
+}
+
+String kloterDetailWeight(DemoKloter kloter) =>
+    kloter.weight.replaceFirst(RegExp(r'\s*kg$', caseSensitive: false), ' kg');
 
 class DetailMetrics extends StatelessWidget {
   const DetailMetrics(

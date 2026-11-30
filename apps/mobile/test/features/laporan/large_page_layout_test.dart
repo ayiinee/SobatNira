@@ -85,7 +85,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: name);
           if (tab != null) {
-            await tester.tap(find.text(tab).first);
+            final target = find.text(tab).first;
+            await tester.ensureVisible(target);
+            await tester.pumpAndSettle();
+            await tester.tap(target);
             await tester.pumpAndSettle();
           }
           if (expandRecap) {
