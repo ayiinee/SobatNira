@@ -80,15 +80,22 @@ void main() {
     expect(find.text('Tebu diterima (kg)'), findsOneWidget);
     expect(find.text('Rendemen'), findsWidgets);
     expect(find.byType(TextField), findsNothing);
+    expect(find.text('Periode laporan'), findsNothing);
+    final calendar = find.byTooltip('Filter tanggal laporan');
+    final chartType = find.byTooltip('Jenis grafik');
     expect(
-      tester.getCenter(find.text('Periode laporan')).dy,
-      lessThan(tester.getCenter(find.byTooltip('Jenis grafik')).dy),
+      tester.getCenter(calendar).dx,
+      greaterThan(tester.getCenter(chartType).dx),
+    );
+    expect(
+      tester.getCenter(calendar).dy,
+      closeTo(tester.getCenter(chartType).dy, 1),
     );
 
-    await tap(tester, find.text('Periode laporan'));
+    await tap(tester, calendar);
     await tap(tester, find.text('Hari ini'));
     expect(find.text('Data tidak ditemukan'), findsOneWidget);
-    await tap(tester, find.text('Periode laporan'));
+    await tap(tester, calendar);
     await tap(tester, find.text('Reset'));
     expect(find.text('Sugeng'), findsOneWidget);
 

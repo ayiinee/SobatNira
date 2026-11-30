@@ -202,13 +202,20 @@ void main() {
         await tester.tap(find.text(tab).first);
         await tester.pumpAndSettle();
         expect(find.byKey(ValueKey(plot)), findsOneWidget);
+        final production = tab == 'Produksi';
+        expect(
+          find.text('Filter data laporan'),
+          production ? findsNothing : findsOneWidget,
+        );
         for (final (label, start, before) in [
           ('Minggu ini', DateTime(2025, 10, 13), DateTime(2025, 10, 20)),
           ('Bulan ini', DateTime(2025, 10), DateTime(2025, 11)),
           ('Rentang tanggal', DateTime(2025, 10, 14), DateTime(2025, 10, 17)),
           ('Tahun ini', DateTime(2025), DateTime(2026)),
         ]) {
-          final calendar = find.text('Periode laporan');
+          final calendar = production
+              ? find.byTooltip('Filter tanggal laporan')
+              : find.text('Periode laporan');
           await tester.tap(calendar.hitTestable());
           await tester.pumpAndSettle();
           await tester.tap(find.text(label));

@@ -107,8 +107,6 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _productionHeader() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _periodControl(),
-      const SizedBox(height: NiraSpace.md),
       NiraSummaryPair(
         first: NiraSummaryCard(
           'Gula final',
@@ -122,10 +120,7 @@ class _LaporanPageState extends State<LaporanPage> {
           boxes: true,
         ),
       ),
-      if (_reports case final reports?) ...[
-        ConnectedReportStatus(reports: reports),
-        _dimensionsButton(reports),
-      ],
+      if (_reports case final reports?) ConnectedReportStatus(reports: reports),
       ..._exportAction(),
       const SizedBox(height: NiraSpace.md),
       _chartCard(),
@@ -227,7 +222,11 @@ class _LaporanPageState extends State<LaporanPage> {
 
   Widget _chartCard({bool margin = false}) => margin
       ? MarginChart(rows: _rows.where((row) => row.value != '—').toList())
-      : ProductionChart(analytics: widget.analytics, reports: _reports);
+      : ProductionChart(
+          analytics: widget.analytics,
+          reports: _reports,
+          onFilter: _dateFilter,
+        );
 
   Widget _rendemenTable(Widget header) => _tableSection(
     title: 'Rendemen',
