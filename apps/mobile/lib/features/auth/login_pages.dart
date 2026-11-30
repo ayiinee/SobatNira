@@ -11,18 +11,7 @@ class LoginWelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _LoginScaffold(
     children: [
-      const Icon(Icons.eco_outlined, size: 46, color: niraGreen),
-      const SizedBox(height: NiraSpace.md),
-      Semantics(
-        header: true,
-        child: Text(
-          'SobatNira',
-          textAlign: TextAlign.center,
-          style: niraText(NiraType.hero, weight: FontWeight.w700),
-        ),
-      ),
-      const SizedBox(height: NiraSpace.sm),
-      const _LoginLogo(width: 148),
+      const _LoginLogo(width: 290),
       const SizedBox(height: NiraSpace.xl),
       NiraButton('Masuk', onContinue, shadow: false),
     ],
