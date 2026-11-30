@@ -10,6 +10,7 @@ import '../../widgets/nira_loading.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/page_frame.dart';
 import '../../widgets/entity_card.dart';
+import '../../widgets/note_photo_preview.dart';
 import '../kloter/demo_production.dart' show formatDate;
 
 import 'review_api.dart';
@@ -380,6 +381,9 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
               taskId: _taskId,
               asset: asset,
               evidence: _evidence,
+              alignment: task['document_type'] == 'TRUCK_ARRIVAL_NOTE'
+                  ? NotePhotoPreview.intakeAlignment
+                  : Alignment.center,
             ),
             if (intake != null ||
                 milling.isNotEmpty ||
@@ -690,12 +694,14 @@ class _Photo extends StatefulWidget {
     required this.taskId,
     required this.asset,
     required this.evidence,
+    required this.alignment,
     super.key,
   });
   final ReviewApi api;
   final String taskId;
   final String asset;
   final List<Json> evidence;
+  final Alignment alignment;
 
   @override
   State<_Photo> createState() => _PhotoState();
@@ -710,31 +716,33 @@ class _PhotoState extends State<_Photo> {
     try {
       final bytes = await widget.api.photo(widget.taskId, widget.asset);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => Dialog(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: 'Tutup foto asli',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-              Flexible(
-                child: InteractiveViewer(
-                  maxScale: 8,
-                  child: Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Foto asli nota',
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (context) => Dialog(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: 'Tutup foto asli',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ),
-              ),
-            ],
+                Flexible(
+                  child: InteractiveViewer(
+                    maxScale: 8,
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Foto asli nota',
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -775,88 +783,106 @@ class _PhotoState extends State<_Photo> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton.icon(
-          onPressed: _openingOriginal ? null : _openOriginal,
-          icon: const Icon(Icons.zoom_in),
-          label: Text(
-            _openingOriginal ? 'Memuat foto asli…' : 'Buka foto asli',
-          ),
-        ),
-      ),
-      _preview(),
-    ],
+  Widget build(BuildContext context) => NotePhotoPreview(
+    opening: _openingOriginal,
+    onOpen: _openingOriginal ? null : _openOriginal,
+    thumbnail: _preview(),
   );
 
   Widget _preview() => FutureBuilder<(Uint8List, double)>(
     future: _image,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return const Text(
-          'Preview belum dapat dimuat. Buka foto asli untuk meninjau nota.',
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              NiraSpace.sm,
+              48,
+              NiraSpace.sm,
+              NiraSpace.sm,
+            ),
+            child: Text(
+              'Pratinjau belum dapat dimuat. Ketuk ikon perbesar untuk membuka foto asli.',
+              textAlign: TextAlign.center,
+            ),
+          ),
         );
       }
       if (!snapshot.hasData) {
-        return const NiraLoading(label: 'Memuat foto nota…');
+        return const NiraLoading(label: 'Memuat foto nota…', compact: true);
       }
       final (bytes, ratio) = snapshot.requireData;
-      return Align(
-        alignment: Alignment.center,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(niraRadius),
-          child: ColoredBox(
-            color: niraGreen.withValues(alpha: .05),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: 208 * ratio),
-              child: AspectRatio(
-                aspectRatio: ratio,
-                child: LayoutBuilder(
-                  builder: (context, size) => Stack(
-                    children: [
-                      Positioned.fill(
-                        child: Image.memory(
-                          bytes,
-                          fit: BoxFit.fill,
-                          cacheWidth: 640,
-                          semanticLabel: 'Preview nota dengan penanda evidence',
-                        ),
-                      ),
-                      for (final box in widget.evidence.where(
-                        (item) =>
-                            item['asset_id'] == widget.asset &&
-                            item['coordinate_space'] ==
-                                'ORIGINAL_IMAGE_NORMALIZED',
-                      ))
-                        _box(box, size),
-                    ],
+      final boxes = widget.evidence
+          .where(
+            (item) =>
+                item['asset_id'] == widget.asset &&
+                item['coordinate_space'] == 'ORIGINAL_IMAGE_NORMALIZED',
+          )
+          .map((item) => item['bbox'])
+          .whereType<List>()
+          .where((dims) => dims.length == 4 && dims.every((v) => v is num))
+          .map(
+            (dims) => Rect.fromLTWH(
+              (dims[0] as num).toDouble(),
+              (dims[1] as num).toDouble(),
+              (dims[2] as num).toDouble(),
+              (dims[3] as num).toDouble(),
+            ),
+          )
+          .where((box) => box.isFinite && !box.isEmpty)
+          .toList();
+      final focus = boxes.firstOrNull?.center;
+      final alignment = focus == null
+          ? widget.alignment
+          : Alignment(
+              (2 * focus.dx - 1).clamp(-1.0, 1.0),
+              (2 * focus.dy - 1).clamp(-1.0, 1.0),
+            );
+      return InkWell(
+        excludeFromSemantics: true,
+        canRequestFocus: false,
+        onTap: _openingOriginal ? null : _openOriginal,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final viewport = constraints.biggest;
+            final height = viewport.aspectRatio > ratio
+                ? viewport.width / ratio
+                : viewport.height;
+            // The photo and its evidence share the same scaled rectangle.
+            final imageRect = alignment.inscribe(
+              Size(height * ratio, height),
+              Offset.zero & viewport,
+            );
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: imageRect,
+                  child: Image.memory(
+                    bytes,
+                    fit: BoxFit.fill,
+                    cacheWidth: 640,
+                    semanticLabel: 'Pratinjau foto bukti nota',
                   ),
                 ),
-              ),
-            ),
-          ),
+                for (final box in boxes)
+                  Positioned(
+                    left: imageRect.left + box.left * imageRect.width,
+                    top: imageRect.top + box.top * imageRect.height,
+                    width: box.width * imageRect.width,
+                    height: box.height * imageRect.height,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.fromBorderSide(
+                          BorderSide(color: Colors.orange, width: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       );
     },
   );
-
-  Widget _box(Json box, BoxConstraints size) {
-    final dims = (box['bbox'] as List).cast<num>();
-    return Positioned(
-      left: dims[0] * size.maxWidth,
-      top: dims[1] * size.maxHeight,
-      width: dims[2] * size.maxWidth,
-      height: dims[3] * size.maxHeight,
-      child: const DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.fromBorderSide(
-            BorderSide(color: Colors.orange, width: 2),
-          ),
-        ),
-      ),
-    );
-  }
 }

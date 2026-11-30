@@ -160,8 +160,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
               ),
               const SizedBox(height: NiraSpace.sm),
               ApprovedDocumentPreview(
-                batch: false,
-                thumbnailHeight: 112,
+                batch: !intake,
                 photo: _photo(intake),
                 loadOriginal:
                     widget.approvedPhotoOriginal == null ||

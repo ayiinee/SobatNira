@@ -337,6 +337,7 @@ void main() {
       find.text('Dikonfirmasi Operator Demo pada revisi 2'),
       findsOneWidget,
     );
+    await tester.scrollUntilVisible(find.text('Berat bersih'), 150);
     expect(find.text('Berat bersih'), findsOneWidget);
     expect(find.text('header.net_weight_kg'), findsNothing);
     expect(find.textContaining('1250 kg'), findsOneWidget);
