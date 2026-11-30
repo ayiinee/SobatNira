@@ -45,7 +45,8 @@ class _BatchDraftState extends State<BatchDraftPage> {
   );
   final _liters = TextEditingController();
   final _physical = TextEditingController();
-  final _grades = <List<TextEditingController>>[];
+  final _grade = TextEditingController();
+  final _price = TextEditingController();
   late final Future<Json> _sources = widget.api.batchSources(
     widget.scope,
     widget.lotId,
@@ -68,23 +69,8 @@ class _BatchDraftState extends State<BatchDraftPage> {
   Json? _pending;
 
   @override
-  void initState() {
-    super.initState();
-    _addGrade();
-  }
-
-  void _addGrade() =>
-      _grades.add(List.generate(3, (_) => TextEditingController()));
-  @override
   void dispose() {
-    for (final c in [
-      _code,
-      _wok,
-      _time,
-      _liters,
-      _physical,
-      ..._grades.expand((r) => r),
-    ]) {
+    for (final c in [_code, _wok, _time, _liters, _physical, _grade, _price]) {
       c.dispose();
     }
     super.dispose();
@@ -94,11 +80,13 @@ class _BatchDraftState extends State<BatchDraftPage> {
     String label,
     TextEditingController controller, {
     bool number = false,
+    bool readOnly = false,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: TextField(
       controller: controller,
       enabled: !_busy && _pending == null,
+      readOnly: readOnly,
       onChanged: (_) => setState(() {}),
       keyboardType: number
           ? const TextInputType.numberWithOptions(decimal: true)
@@ -110,11 +98,14 @@ class _BatchDraftState extends State<BatchDraftPage> {
   void _prefill(Json? candidate) {
     setState(() {
       _source = candidate;
-      if (candidate == null) return;
+      if (candidate == null) {
+        _physical.clear();
+        _grade.clear();
+        return;
+      }
       _wok.text = '${candidate['wokNumber'] ?? ''}';
       _physical.text = '${candidate['physicalWeightKg'] ?? ''}';
-      _grades.first[0].text = '${candidate['grade'] ?? ''}';
-      _grades.first[1].text = _physical.text;
+      _grade.text = '${candidate['grade'] ?? ''}';
       final finish = candidate['finishTime'];
       if (finish is String &&
           DateTime.tryParse(finish) != null &&
@@ -137,6 +128,14 @@ class _BatchDraftState extends State<BatchDraftPage> {
       if (volume == null || wok == null || time == null) {
         throw const FormatException();
       }
+      final weight = productionWeightUnits(_physical.text);
+      if (weight == null ||
+          weight <= BigInt.zero ||
+          _grade.text.trim().isEmpty) {
+        setState(() => _error = 'Isi satu kode grade dan HASIL (kg) positif.');
+        return;
+      }
+      final resultKg = productionWeight(weight);
       _pending ??= {
         'id': _id,
         'kind': _kind,
@@ -145,21 +144,18 @@ class _BatchDraftState extends State<BatchDraftPage> {
         'wokNumber': wok,
         'occurredAt': time.toUtc().toIso8601String(),
         'quantityMl': volume,
-        'physicalWeightKg': _physical.text.replaceAll(',', '.'),
+        'physicalWeightKg': resultKg,
         'grades': [
-          for (final g in _grades)
-            {
-              'code': g[0].text.trim(),
-              'weightKg': g[1].text.replaceAll(',', '.'),
-              'pricePerKgRupiah': g[2].text,
-            },
+          {
+            'code': _grade.text.trim(),
+            'weightKg': resultKg,
+            'pricePerKgRupiah': _price.text,
+          },
         ],
         if (_source != null) 'source': _source!['source'],
         if (_masters.any((r) => r['kind'] == 'wok' && r['code'] == _wok.text) &&
-            _grades.every(
-              (g) => _masters.any(
-                (r) => r['kind'] == 'grade' && r['code'] == g[0].text,
-              ),
+            _masters.any(
+              (r) => r['kind'] == 'grade' && r['code'] == _grade.text,
             ))
           'masterReferences': {
             'wok': {
@@ -168,11 +164,10 @@ class _BatchDraftState extends State<BatchDraftPage> {
               )) ...{'code': r['code'], 'version': r['version']},
             },
             'grades': [
-              for (final g in _grades)
-                for (final r in _masters.where(
-                  (r) => r['kind'] == 'grade' && r['code'] == g[0].text,
-                ))
-                  {'code': r['code'], 'version': r['version']},
+              for (final r in _masters.where(
+                (r) => r['kind'] == 'grade' && r['code'] == _grade.text,
+              ))
+                {'code': r['code'], 'version': r['version']},
             ],
           },
       };
@@ -199,13 +194,6 @@ class _BatchDraftState extends State<BatchDraftPage> {
 
   @override
   Widget build(BuildContext context) {
-    final weights = _grades
-        .map((g) => productionWeightUnits(g[1].text))
-        .toList();
-    final total = weights.any((w) => w == null)
-        ? null
-        : weights.fold(BigInt.zero, (a, b) => a + b!);
-    final physical = productionWeightUnits(_physical.text);
     return Scaffold(
       appBar: AppBar(title: const Text('Tambah batch')),
       body: ListView(
@@ -229,14 +217,24 @@ class _BatchDraftState extends State<BatchDraftPage> {
                   const Text('Isi awal dari nota sah (opsional)'),
                   for (final row in rows)
                     TextButton(
-                      onPressed: _busy || _pending != null
+                      onPressed:
+                          _busy ||
+                              _pending != null ||
+                              row['grade'] == null ||
+                              row['physicalWeightKg'] == null
                           ? null
                           : () => _prefill(row),
                       child: Text(
                         '${(row['source'] as Json)['block']} · ${(row['source'] as Json)['rowReference']} · Wajan ${row['wokNumber']}',
                       ),
                     ),
-                  if (_source != null) Text('Sumber: ${_source!['source']}'),
+                  if (_source != null)
+                    TextButton(
+                      onPressed: _busy || _pending != null
+                          ? null
+                          : () => _prefill(null),
+                      child: const Text('Lepas sumber nota'),
+                    ),
                 ],
               );
             },
@@ -306,37 +304,27 @@ class _BatchDraftState extends State<BatchDraftPage> {
           const Text(
             'Volume nira diisi manual. ISI dan HASIL pada nota tetap kg.',
           ),
-          _field('Hasil fisik (kg)', _physical, number: true),
-          for (final (index, g) in _grades.indexed) ...[
-            Text('Grade ${index + 1}'),
-            _field('Kode grade ${index + 1}', g[0]),
+          _field(
+            'Hasil fisik (kg)',
+            _physical,
+            number: true,
+            readOnly: _source != null,
+          ),
+          _field('Kode grade', _grade, readOnly: _source != null),
+          if (_source == null)
             Wrap(
               children: [
                 for (final r in _masters.where((r) => r['kind'] == 'grade'))
                   TextButton(
                     onPressed: _busy || _pending != null
                         ? null
-                        : () => setState(() => g[0].text = r['code'] as String),
+                        : () =>
+                              setState(() => _grade.text = r['code'] as String),
                     child: Text('${r['code']} \u00b7 ${r['name']}'),
                   ),
               ],
             ),
-            _field('Berat grade ${index + 1} (kg)', g[1], number: true),
-            _field('Harga grade ${index + 1} per kg (Rp)', g[2], number: true),
-          ],
-          if (_grades.length < 100)
-            TextButton(
-              onPressed: _busy || _pending != null
-                  ? null
-                  : () => setState(_addGrade),
-              child: const Text('Tambah grade'),
-            ),
-          Text(
-            'Total grade: ${total == null ? 'Periksa isian' : productionWeight(total)} kg',
-          ),
-          Text(
-            'Selisih dari berat fisik: ${total == null || physical == null ? 'Periksa isian' : productionWeight(total - physical)} kg',
-          ),
+          _field('Harga grade per kg (Rp)', _price, number: true),
           if (_error != null) Text(_error!),
           FilledButton(
             onPressed: _busy ? null : _save,
