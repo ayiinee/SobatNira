@@ -262,7 +262,11 @@ class _KloterListPageState extends State<KloterListPage> {
         : dates;
     final inset = niraPageInset(context);
     final tabs = NiraTabs(
-      labels: ['Semua', pager == null ? 'Perlu Ditinjau' : 'Terbuka', 'Tuntas'],
+      labels: [
+        'Semua',
+        pager == null ? 'Perlu Ditinjau' : 'Perlu diuji',
+        'Tuntas',
+      ],
       height: 42,
       inset: 12,
       selected: _activeTab,

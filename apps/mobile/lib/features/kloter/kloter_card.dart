@@ -15,7 +15,7 @@ class KloterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pending = kloter.status == KloterStatus.review;
-    final foreground = pending ? niraGreen : Colors.white;
+    const foreground = Colors.white;
     final titleColor = pending ? foreground : niraYellow;
     final status = kloter.record == null
         ? (pending ? 'Perlu ditinjau' : 'Tervalidasi')
@@ -29,11 +29,11 @@ class KloterCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(niraRadius),
         ),
         child: Material(
-          color: pending ? niraPaper : niraGreen,
+          color: pending ? const Color(0xFFCFA331) : niraGreen,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(niraRadius),
             side: BorderSide(
-              color: pending ? niraGold : const Color(0xFF286348),
+              color: pending ? niraOchre : const Color(0xFF286348),
               width: 1,
             ),
           ),
@@ -72,6 +72,7 @@ class KloterCard extends StatelessWidget {
                               ),
                               ReviewStatusLabel(
                                 pending: pending,
+                                onGoldSurface: pending,
                                 label: kloter.record == null
                                     ? null
                                     : pending
