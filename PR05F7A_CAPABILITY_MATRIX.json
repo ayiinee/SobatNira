@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "base": "c071e545ba19896acb457229d105975677b24348",
+  "branch": "fix/pr05f7a-legacy-worker-isolation",
+  "statuses": ["PASS", "FAIL", "BLOCKED", "NOT_RUN", "NOT_IMPLEMENTED"],
+  "adversarial": [
+    {"id": 1, "status": "PASS", "outcome": "legacy update denied; current unmarked recovery allowed"},
+    {"id": 2, "status": "PASS", "outcome": "legacy cannot update an expired marked row"},
+    {"id": 3, "status": "PASS", "outcome": "one current claim under PostgreSQL contention"},
+    {"id": 4, "status": "PASS", "outcome": "old completion and cascading registration delete denied"},
+    {"id": 5, "status": "PASS", "outcome": "matching late receipt reconciled"},
+    {"id": 6, "status": "PASS", "outcome": "conflicting receipt rejected"},
+    {"id": 7, "status": "PASS", "outcome": "duplicate receipt idempotent"},
+    {"id": 8, "status": "PASS", "outcome": "replacement process quarantined the old lease"},
+    {"id": 9, "status": "PASS", "outcome": "expired ambiguity and unprovable legacy retry held"},
+    {"id": 10, "status": "PASS", "outcome": "independent factory claims, unsigned and user scope denied"},
+    {"id": 11, "status": "PASS", "outcome": "absent inventory leaves gate blocked"},
+    {"id": 12, "status": "PASS", "outcome": "incorrect or untrusted inventory leaves gate blocked"},
+    {"id": 13, "status": "PASS", "outcome": "synthetic signed single cohort accepted"},
+    {"id": 14, "status": "PASS", "outcome": "rollback released claim without reusing its token"},
+    {"id": 15, "status": "PASS", "outcome": "zero ambiguous resends after process restart"},
+    {"id": 16, "status": "PASS", "outcome": "terminal receipt preserved"}
+  ],
+  "capabilities": [
+    {"id": "fcm_claim_authority", "status": "PASS"},
+    {"id": "independent_process_evidence", "status": "PASS", "scope": "synthetic signer keys and target"},
+    {"id": "factory_isolation", "status": "PASS"},
+    {"id": "whatsapp_openclaw", "status": "PASS", "scope": "local provider stubs"},
+    {"id": "nest_fastapi_paddleocr", "status": "PASS", "scope": "native offline CPU inference"},
+    {"id": "gemini_openrouter_langflow", "status": "PASS", "scope": "local stubs"},
+    {"id": "owner_reporting_execution_journal", "status": "PASS"},
+    {"id": "dashboard", "status": "PASS"},
+    {"id": "guarded_official_tables_unchanged", "status": "PASS"},
+    {"id": "real_rollout", "status": "BLOCKED", "verification": "NOT_RUN"},
+    {"id": "remote_receipt_lookup", "status": "NOT_IMPLEMENTED"},
+    {"id": "fcm_operator_post_restart_settlement", "status": "NOT_IMPLEMENTED"},
+    {"id": "live_providers_staging_production", "status": "NOT_RUN"},
+    {"id": "flutter", "status": "NOT_RUN"}
+  ]
+}

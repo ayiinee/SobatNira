@@ -1,0 +1,382 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "capabilities": [
+    {
+      "id": "openclaw",
+      "name": "OpenClaw bridge and routing",
+      "status": "PASS",
+      "provider": "Local bridge invocation",
+      "provider_status": "PASS",
+      "execution_id": null,
+      "input": "Synthetic transport events",
+      "output": "Scoped intake and owner commands routed",
+      "evidence": [
+        "draft-safety",
+        "db-regression"
+      ],
+      "confidence": null,
+      "validation": "No arbitrary tool execution or recursively called agent",
+      "human_review": "Required for official writes",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "task-history",
+      "name": "OCR task ownership and persistence",
+      "status": "PASS",
+      "provider": "NestJS and disposable PostgreSQL",
+      "provider_status": "PASS",
+      "execution_id": "14f726fe-674b-47e5-9c5c-4ba536cd28bd",
+      "input": "Duplicate deliveries and competing claims",
+      "output": "One active job, bounded retries and stored attempt history",
+      "evidence": [
+        "ocr-attempt-record",
+        "db-regression"
+      ],
+      "confidence": null,
+      "validation": "Claims and revisions fenced",
+      "human_review": "Ambiguous drafts held",
+      "error": null,
+      "duration_ms": 12533
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter intent and narration",
+      "status": "PASS",
+      "provider": "Scripted OpenRouter HTTP responses",
+      "provider_status": "PASS",
+      "execution_id": null,
+      "input": "Provider fault matrix",
+      "output": "Allowlisted enum or safe help fallback",
+      "evidence": [
+        "provider-fault-tests"
+      ],
+      "confidence": null,
+      "validation": "Maximum two calls and rejected duplicate output",
+      "human_review": "No business writes",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini selective reread",
+      "status": "PASS",
+      "provider": "Scripted Gemini HTTP responses",
+      "provider_status": "PASS",
+      "execution_id": null,
+      "input": "Invalid and rate-limited rereads",
+      "output": "Classified faults preserve the Paddle candidate",
+      "evidence": [
+        "provider-fault-tests"
+      ],
+      "confidence": null,
+      "validation": "Three rereads per document maximum",
+      "human_review": "Candidate disagreements require review",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "paddle-native",
+      "name": "Native production OCR journey",
+      "status": "PASS",
+      "provider": "Local FastAPI and PaddleOCR CPU",
+      "provider_status": "PASS",
+      "execution_id": "7f496d2b-480a-4853-aaa2-d40606453c76",
+      "input": "Generated ruled sheet",
+      "output": "Extracted rows via HTTP from the real worker",
+      "evidence": [
+        "native-journey"
+      ],
+      "confidence": null,
+      "validation": "Original media digest and physical row gate",
+      "human_review": "Uncertain row remains subject to clarification",
+      "error": null,
+      "duration_ms": 59098
+    },
+    {
+      "id": "human-review",
+      "name": "Operator clarification and review queue",
+      "status": "PASS",
+      "provider": "NestJS review and synthetic bridge",
+      "provider_status": "PASS",
+      "execution_id": "85ea9aaf-7ff7-4b44-9c19-6950a6699f11",
+      "input": "Synthetic OCR ambiguity",
+      "output": "Revision-bound corrections create one pending task",
+      "evidence": [
+        "clarification-history",
+        "db-regression"
+      ],
+      "confidence": null,
+      "validation": "Stale revisions and other factories denied",
+      "human_review": "Authorized review mandatory",
+      "error": null,
+      "duration_ms": 343
+    },
+    {
+      "id": "fcm",
+      "name": "Android review notification",
+      "status": "PASS",
+      "provider": "Mock FCM client",
+      "provider_status": "PASS",
+      "execution_id": null,
+      "input": "429, service errors and invalid registrations",
+      "output": "Scoped retry and terminal classification",
+      "evidence": [
+        "draft-safety",
+        "provider-fault-tests"
+      ],
+      "confidence": null,
+      "validation": "Notification carries screen only",
+      "human_review": "Review remains in NestJS",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "owner",
+      "name": "Owner Assistant and analytics",
+      "status": "PASS",
+      "provider": "Scoped NestJS read API",
+      "provider_status": "PASS",
+      "execution_id": "4d4d9304-3131-4633-a666-6bc7ba7d4e25",
+      "input": "Bound synthetic owner session",
+      "output": "Traceability and persisted report results",
+      "evidence": [
+        "owner-regression",
+        "report-snapshot"
+      ],
+      "confidence": null,
+      "validation": "Other factory and unsupported approval denied",
+      "human_review": "No agent official approval",
+      "error": null,
+      "duration_ms": 413
+    },
+    {
+      "id": "pdf-xlsx",
+      "name": "Private PDF and XLSX export",
+      "status": "PASS",
+      "provider": "Local report worker",
+      "provider_status": "PASS",
+      "execution_id": "4d4d9304-3131-4633-a666-6bc7ba7d4e25",
+      "input": "Idempotent dated request",
+      "output": "Private downloadable files and bounded notice",
+      "evidence": [
+        "pdf-artifact",
+        "xlsx-artifact"
+      ],
+      "confidence": null,
+      "validation": "Pending draft excluded from official totals",
+      "human_review": "Human approval still required",
+      "error": null,
+      "duration_ms": 413
+    },
+    {
+      "id": "langflow",
+      "name": "Langflow insight adapter POC",
+      "status": "PASS",
+      "provider": "Mock NestJS response",
+      "provider_status": "PASS",
+      "execution_id": null,
+      "input": "Synthetic insight request",
+      "output": "Framework-independent adapter contract tested",
+      "evidence": [
+        "langflow-contract"
+      ],
+      "confidence": null,
+      "validation": "Standalone Langflow runtime not exercised",
+      "human_review": "Read-only insight",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "lab",
+      "name": "Read-only execution display contract",
+      "status": "PASS",
+      "provider": "FastAPI lab and synthetic matrix",
+      "provider_status": "PASS",
+      "execution_id": null,
+      "input": "Sanitized execution metadata",
+      "output": "Capabilities and per-run evidence shown",
+      "evidence": [
+        "dashboard-api-tests"
+      ],
+      "confidence": null,
+      "validation": "Rejects private references and duplicate execution IDs",
+      "human_review": "Read-only",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "runtime-role",
+      "name": "Deployment least-privilege verification",
+      "status": "BLOCKED",
+      "provider": "Deployment-specific database role",
+      "provider_status": "NOT_RUN",
+      "execution_id": null,
+      "input": "Configured credential authority inspected in source",
+      "output": "Effective deployment grants unknown",
+      "evidence": [],
+      "confidence": null,
+      "validation": "Privileged direct SQL can bypass application gates",
+      "human_review": "Requires isolated credential review",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "live-providers",
+      "name": "Live external provider acceptance",
+      "status": "NOT_RUN",
+      "provider": "WhatsApp, OpenRouter, Gemini and FCM",
+      "provider_status": "NOT_RUN",
+      "execution_id": null,
+      "input": "No live authorization",
+      "output": "Local fixtures exercised the contracts",
+      "evidence": [],
+      "confidence": null,
+      "validation": "Operational load and delivery unverified",
+      "human_review": "Outside local scope",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "production-media",
+      "name": "Connected R2 media acceptance",
+      "status": "NOT_RUN",
+      "provider": "Private R2",
+      "provider_status": "NOT_RUN",
+      "execution_id": null,
+      "input": "Local private disk was used",
+      "output": "No staging bucket result",
+      "evidence": [],
+      "confidence": null,
+      "validation": "Connected bucket policy unverified",
+      "human_review": "Outside local scope",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "global-ledger",
+      "name": "Universal agent execution ledger",
+      "status": "NOT_IMPLEMENTED",
+      "provider": "Existing per-domain records",
+      "provider_status": "NOT_IMPLEMENTED",
+      "execution_id": null,
+      "input": "Orchestration source inspection",
+      "output": "Document, report and receipt history use separate tables",
+      "evidence": [],
+      "confidence": null,
+      "validation": "No unified durable history for every model classification",
+      "human_review": "Domain workflows retain authorization",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "direct-openai",
+      "name": "Direct OpenAI adapter",
+      "status": "NOT_IMPLEMENTED",
+      "provider": "None",
+      "provider_status": "NOT_IMPLEMENTED",
+      "execution_id": null,
+      "input": "Repository inventory",
+      "output": "Pinned OpenRouter and Gemini paths are present",
+      "evidence": [],
+      "confidence": null,
+      "validation": "No direct API client entry point",
+      "human_review": "Outside existing architecture",
+      "error": null,
+      "duration_ms": null
+    }
+  ],
+  "executions": [
+    {
+      "agent": "DocumentProcessor",
+      "provider": "Synthetic HTTP OCR fixture",
+      "task_id": "f3e28fc7-cff2-4d20-ae85-b9fc0dd4cafa",
+      "execution_id": "14f726fe-674b-47e5-9c5c-4ba536cd28bd",
+      "correlation_id": "7c28df75-8073-4756-a096-5630bf8a01bf",
+      "status": "PASS",
+      "lifecycle_status": "COMPLETED",
+      "started_at": "2026-11-26T23:26:50.373Z",
+      "completed_at": "2026-11-26T23:27:02.906Z",
+      "duration_ms": 12533,
+      "retry_count": 1,
+      "input": "Generated truck fixture",
+      "output": "Second attempt completed after HTTP 503",
+      "evidence": [
+        "ocr-attempt-record",
+        "truck-clarification"
+      ],
+      "validation": "Revision and source digest matched",
+      "human_review": "Authorized draft confirmation exercised",
+      "error": "ocr_unavailable"
+    },
+    {
+      "agent": "DocumentProcessor",
+      "provider": "FastAPI and PaddleOCR CPU",
+      "task_id": "2a1cfa39-a730-4def-b85b-a6bd84c0357c",
+      "execution_id": "7f496d2b-480a-4853-aaa2-d40606453c76",
+      "correlation_id": "c3cf2118-8885-47e5-b4bf-04d22eca7afc",
+      "status": "PASS",
+      "lifecycle_status": "COMPLETED",
+      "started_at": "2026-11-26T23:31:12.130Z",
+      "completed_at": "2026-11-26T23:32:11.228Z",
+      "duration_ms": 59098,
+      "retry_count": 1,
+      "input": "Generated ruled production sheet",
+      "output": "Six production rows extracted",
+      "evidence": [
+        "ocr-attempt-record",
+        "original-image-digest",
+        "same-row-proof"
+      ],
+      "validation": "Original-frame geometry checked",
+      "human_review": "Ambiguous row held for clarification",
+      "error": "ocr_rate_limited"
+    },
+    {
+      "agent": "OpenClaw Operator",
+      "provider": "Synthetic WhatsApp transport",
+      "task_id": "379796ab-fede-47d3-b6b4-7e2550cee27d",
+      "execution_id": "85ea9aaf-7ff7-4b44-9c19-6950a6699f11",
+      "correlation_id": "4090f680-9b43-44f6-848b-1c88b7efacec",
+      "status": "PASS",
+      "lifecycle_status": "PENDING_VALIDATION",
+      "started_at": "2026-11-26T23:32:11.305Z",
+      "completed_at": "2026-11-26T23:32:11.648Z",
+      "duration_ms": 343,
+      "retry_count": 1,
+      "input": "Ambiguous production row",
+      "output": "One pending validation task",
+      "evidence": [
+        "clarification-history",
+        "review-task-record"
+      ],
+      "validation": "Both outputs verified via the operator workflow",
+      "human_review": "Authorized reviewer approval still required",
+      "error": "missing_receipt"
+    },
+    {
+      "agent": "Owner Assistant",
+      "provider": "NestJS private PDF and XLSX",
+      "task_id": "4d4d9304-3131-4633-a666-6bc7ba7d4e25",
+      "execution_id": "4d4d9304-3131-4633-a666-6bc7ba7d4e25",
+      "correlation_id": null,
+      "status": "PASS",
+      "lifecycle_status": "READY",
+      "started_at": "2026-11-26T23:32:11.648Z",
+      "completed_at": "2026-11-26T23:32:12.061Z",
+      "duration_ms": 413,
+      "retry_count": 0,
+      "input": "Scoped owner lineage and dated report request",
+      "output": "Private PDF and XLSX ready",
+      "evidence": [
+        "report-snapshot",
+        "pdf-artifact",
+        "xlsx-artifact"
+      ],
+      "validation": "Pending production excluded from official totals",
+      "human_review": "Production draft remains pending",
+      "error": null
+    }
+  ]
+}

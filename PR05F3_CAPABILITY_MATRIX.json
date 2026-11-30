@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "base_sha": "c071e545ba19896acb457229d105975677b24348",
+  "branch": "feat/pr05f3-execution-ledger",
+  "database": "Disposable PostgreSQL 17.12",
+  "status_values": ["PASS", "FAIL", "BLOCKED", "NOT_RUN", "NOT_IMPLEMENTED"],
+  "capabilities": [
+    {"id":"capture","status":"PASS","ledger_keys":["capture"],"verified":"Synthetic WhatsApp and OpenClaw accepted an image once despite replay."},
+    {"id":"openclaw_direct_help","status":"PASS","ledger_keys":["openclaw_help"],"verified":"A replayed direct help message for an active operator produced one durable result. Unknown operator and group chat produced no execution."},
+    {"id":"document_processor","status":"PASS","ledger_keys":["ocr","ocr_upstream","ocr_fixture"],"verified":"Queued work, OCR transport failure, retry, pending review and superseded revision were visible as separate events."},
+    {"id":"paddleocr","status":"PASS","ledger_keys":["paddle"],"verified":"Native offline PaddleOCR processed synthetic images through FastAPI; fixture OCR is separately classified."},
+    {"id":"gemini","status":"PASS","ledger_keys":["gemini"],"verified":"Synthetic selective reread attempt metadata reached PostgreSQL; Python tests exercised offline provider contracts.","limitation":"No live provider calls or result recovered from a lost FastAPI response."},
+    {"id":"openrouter","status":"PASS","ledger_keys":["openrouter","owner_openrouter"],"verified":"Mocked 429 and fallback success produced separate attempts under a common task. Repeated event delivery produced one record per event."},
+    {"id":"clarification_review","status":"PASS","ledger_keys":["clarification","review"],"verified":"Clarification, changed revision, stale denial, and authorized synthetic review left scoped history."},
+    {"id":"notifications","status":"PASS","ledger_keys":["whatsapp_notice","fcm"],"verified":"Existing WhatsApp notices and mocked FCM retry produced persisted transitions."},
+    {"id":"owner_assistant","status":"PASS","ledger_keys":["owner_query"],"verified":"Scoped NestJS owner request emitted running and terminal events without copying query results."},
+    {"id":"analytics","status":"PASS","ledger_keys":["analytics"],"verified":"Scoped analytics and production insight used official NestJS read contracts."},
+    {"id":"reporting","status":"PASS","ledger_keys":["report","report_notice"],"verified":"Synthetic private PDF/XLSX generation and report notices used existing business report records."},
+    {"id":"langflow_downstream","status":"PASS","ledger_keys":["analytics"],"verified":"Existing Langflow REST stub exercised the same scoped NestJS production-insight contract."},
+    {"id":"langflow_execution_identity","status":"PASS","ledger_keys":["langflow"],"verified":"The existing adapter and local REST stub verified success, classified failure, incomplete history and deduplication. The NestJS endpoint enforced owner scope and the POC secret."},
+    {"id":"langflow_downstream_correlation","status":"NOT_IMPLEMENTED","ledger_keys":[],"limitation":"The Langflow POC gateway and adapter run in separate processes and do not exchange the run ID."},
+    {"id":"started_before_migration","status":"NOT_IMPLEMENTED","ledger_keys":[],"limitation":"Historical records were preserved; automatic backfill was excluded."},
+    {"id":"dashboard","status":"PASS","verified":"Chrome loaded scoped PostgreSQL-backed history, paginated, filtered, displayed a persisted retry timeline and denied a non-owner."},
+    {"id":"security","status":"PASS","verified":"Synthetic cross-factory and cross-document denials, malformed references, credential exclusion, deduplication and append-only checks passed."},
+    {"id":"delivery_recovery","status":"PASS","verified":"Sink failure kept the outbox row, a restarted NestJS process drained it, and replay did not duplicate history."},
+    {"id":"load_pagination","status":"PASS","verified":"Two concurrent synthetic producers staged 10000 events. Drain and GET pagination were measured on 5001 scoped executions."},
+    {"id":"deployed_sql_grants","status":"BLOCKED","limitation":"No deployment role inventory was available. A disposable privileged role reproduced a DDL bypass and the transaction was rolled back."},
+    {"id":"live_services","status":"NOT_RUN","limitation":"Production, staging credentials, actual WhatsApp and live provider endpoints were outside local verification."},
+    {"id":"langflow_runtime","status":"NOT_RUN","limitation":"The current POC used a REST stub. No full Langflow runtime was started."},
+    {"id":"flutter","status":"NOT_RUN","limitation":"PR-05F3 made no Flutter changes relative to the prior overlay."}
+  ]
+}
