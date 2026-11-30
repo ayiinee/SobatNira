@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
 const { resolve } = require('node:path');
 const test = require('node:test');
-const { ConfigurationError, loadConfiguration } = require('../dist/config/backend.config.js');
+const { ConfigurationError, loadConfiguration, loadMigrationConfiguration } = require('../dist/config/backend.config.js');
 const { postgresClientOptions } = require('../dist/connections/connection-checks.js');
 
 test('loads a chosen env file without mutating process env, with deployment overrides', () => {
@@ -30,6 +30,36 @@ test('starter runs without cloud credentials and retains local defaults', () => 
   assert.equal(config.postgres, undefined);
   assert.equal(config.r2, undefined);
   assert.equal(config.redis, undefined);
+});
+
+test('role-separated runtime requires distinct logins for the same target and rejects migration credentials', () => {
+  const url = username => 'postgres://'+username+':synthetic-secret@127.0.0.1:5432/fixture';
+  const env = { DATABASE_ROLE_SEPARATION:'true', DATABASE_URL:url('application'),
+    DATABASE_OCR_URL:url('ocr'), DATABASE_REPORTING_URL:url('reporting') };
+  const runtime = loadConfiguration({envFile:false,env});
+  assert.equal(runtime.postgres.url,env.DATABASE_URL);
+  assert.equal(runtime.postgresRoles.ocr.url,env.DATABASE_OCR_URL);
+  assert.equal(runtime.postgresRoles.reporting.url,env.DATABASE_REPORTING_URL);
+  for (const overrides of [
+    {DATABASE_OCR_URL:env.DATABASE_URL}, {DATABASE_REPORTING_URL:undefined},
+    {DATABASE_REPORTING_URL:url('reporting').replace('/fixture','/another')},
+    {DATABASE_REPORTING_URL:url('reporting')+'?user=application'},
+    {DATABASE_MIGRATION_URL:url('migration')},
+  ]) assert.throws(()=>loadConfiguration({envFile:false,env:{...env,...overrides}}), error =>
+    error instanceof ConfigurationError && !error.message.includes('synthetic-secret'));
+  assert.throws(()=>loadMigrationConfiguration({envFile:false,env}),/DATABASE_MIGRATION_URL/);
+  const migration = loadMigrationConfiguration({envFile:false,env:{DATABASE_ROLE_SEPARATION:'true',
+    DATABASE_MIGRATION_URL:url('migration')}});
+  assert.equal(migration.postgres.url,url('migration'));
+  assert.equal(migration.databaseDeploymentRole,true);
+  assert.equal(migration.postgresRoles,undefined);
+  const key='a'.repeat(64);
+  assert.throws(()=>loadConfiguration({envFile:false,env:{...env,DATABASE_FACTORY_ISOLATION:'true'}}),
+    /DATABASE_FACTORY_ASSERTION_KEY/);
+  assert.equal(loadConfiguration({envFile:false,env:{...env,DATABASE_FACTORY_ISOLATION:'true',
+    DATABASE_FACTORY_ASSERTION_KEY:key}}).factoryAssertionKey,key);
+  assert.throws(()=>loadConfiguration({envFile:false,env:{...env,DATABASE_FACTORY_ASSERTION_KEY:key}}),
+    /DATABASE_FACTORY_ISOLATION/);
 });
 
 test('rejects malformed/partial configuration while redacting supplied values', () => {

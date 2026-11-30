@@ -124,8 +124,8 @@ export class JuiceRepository {
         quantity_ml::text AS volume, (SELECT trim_scale(COALESCE(sum(r.quantity_ml),0))::text
           FROM sobatnira.juice_reservations r WHERE r.batch_id=b.id AND r.tenant_id=b.tenant_id
             AND r.factory_id=b.factory_id AND r.state<>'released') AS reserved
-        FROM sobatnira.production_batches b WHERE b.tenant_id=$1 AND b.factory_id=$2 AND b.id=$3 FOR SHARE OF b`,
-        [...scope, input.batchId]);
+        FROM sobatnira.api_lock_batch($1,$2,$3,$4,true) b`,
+        [...scope, input.batchId, access.userId]);
       if (batch && (batch.lot_id !== lotId || batch.is_synthetic !== input.synthetic ||
           batch.status !== 'draft' || compareDecimals(sumDecimals([batch.reserved, input.quantityMl]), batch.volume) > 0)) {
         throw new ConflictException('Reservasi harus sesuai draf, asal kloter, dan volume batch.');

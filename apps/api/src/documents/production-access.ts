@@ -20,3 +20,8 @@ export const ACTIVE_REVIEW_ACCESS_SQL = `EXISTS (
  AND rfm.is_active AND rtm.is_active AND rf.is_active AND rt.is_active
  AND upper(rfm.role)=a.role
 )`;
+
+export const ACTIVE_OPERATOR_FACTORY_SQL = `EXISTS (
+ SELECT 1 FROM sobatnira.factories f JOIN sobatnira.tenants t ON t.id=f.tenant_id
+ WHERE f.id=o.factory_id AND f.is_active AND t.is_active
+)`;

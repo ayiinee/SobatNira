@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "base_sha": "c071e545ba19896acb457229d105975677b24348",
+  "branch": "fix/pr05f4-database-authority",
+  "postgresql": "17.12",
+  "status_values": ["PASS", "FAIL", "BLOCKED", "NOT_RUN", "NOT_IMPLEMENTED"],
+  "capabilities": [
+    {"id":"migration_role","status":"PASS","evidence":"Non-superuser migration role applied and replayed both ledgers. Runtime logins could not write them."},
+    {"id":"runtime_ddl","status":"PASS","evidence":"Application, OCR and reporting logins were denied DDL, role assumption and protected sequence access."},
+    {"id":"guarded_batch_sql","status":"PASS","evidence":"Protected batch and grade DML denied. Fixed functions reject wrong actor, unequal weight, stale revision and different logical row."},
+    {"id":"concurrent_batch_posting","status":"PASS","evidence":"Exact replay created one event. Competing IDs on one row yielded one success and one conflict."},
+    {"id":"rollback","status":"PASS","evidence":"A rejected grade left no batch, grade or event."},
+    {"id":"historical_records","status":"PASS","evidence":"Legacy multi-grade data remained readable. Changed output requires a valid correction and final correction records are immutable."},
+    {"id":"factory_api_scope","status":"PASS","evidence":"An unauthorized factory was rejected over HTTP, and fixed batch SQL rejected an actor without the required membership."},
+    {"id":"database_geometry","status":"BLOCKED","limitation":"SQL verifies one persisted approved logical row. Physical image geometry and provenance remain validated by NestJS."},
+    {"id":"raw_service_identity_scope","status":"BLOCKED","limitation":"The raw reporting login reads across synthetic factories. The raw application login can supply actor IDs to allowed functions and maintains supporting DML grants."},
+    {"id":"deployment_ownership_and_grants","status":"BLOCKED","limitation":"Effective staging and production ACLs, ownership and role memberships were unavailable for this authorized local-only run."},
+    {"id":"worker_role","status":"PASS","evidence":"Native OCR passed with a dedicated login. Worker attempts to write approval, confirmation, validated tasks and stock were denied."},
+    {"id":"reporting_role","status":"PASS","evidence":"Reports and ledger used read-only transactions under the reporting login. Direct writes, raw OCR reads and collector execution were denied."},
+    {"id":"openclaw_baileys","status":"PASS","evidence":"Local synthetic intake, duplicate delivery, help and notices passed."},
+    {"id":"document_processor_paddleocr","status":"PASS","evidence":"Native offline PaddleOCR, candidate matching, retry and revision fencing passed."},
+    {"id":"gemini_openrouter","status":"PASS","evidence":"Stubbed provider attempts, retry and sanitized history passed."},
+    {"id":"human_review_fcm","status":"PASS","evidence":"Synthetic authorized review and mock FCM delivery with retry passed."},
+    {"id":"owner_analytics_reports","status":"PASS","evidence":"Scoped reads and local PDF/XLSX passed with split role routing."},
+    {"id":"langflow_adapter","status":"PASS","evidence":"The existing adapter passed against a local REST stub."},
+    {"id":"ledger_dashboard","status":"PASS","evidence":"Restricted collection, recovery, pagination and Chrome owner flow passed."},
+    {"id":"legacy_authority_activation","status":"NOT_IMPLEMENTED","limitation":"No automatic transfer of existing database object ownership or hosted ACLs."},
+    {"id":"external_and_flutter","status":"NOT_RUN","limitation":"Full Langflow runtime, live WhatsApp, live provider, real R2, staging, production and Flutter execution."}
+  ]
+}

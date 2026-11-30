@@ -654,6 +654,37 @@
                 "row_reference": {
                   "type": "string"
                 },
+                "output_verification": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "photo": {
+                      "type": "object",
+                      "required": ["revision_id", "submission_id", "source_asset_id", "source_sha256"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "revision_id": { "type": "string", "format": "uuid" },
+                        "submission_id": { "type": "string", "format": "uuid" },
+                        "source_asset_id": { "type": "string", "format": "uuid" },
+                        "source_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                      }
+                    },
+                    "human": {
+                      "type": "object",
+                      "required": ["submission_id", "fields"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "submission_id": { "type": "string", "format": "uuid" },
+                        "fields": {
+                          "type": "array",
+                          "uniqueItems": true,
+                          "minItems": 1,
+                          "items": { "enum": ["grade", "hasil_kg"] }
+                        }
+                      }
+                    }
+                  }
+                },
                 "draft_batch_id": {
                   "type": [
                     "string",

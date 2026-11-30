@@ -22,5 +22,6 @@ function useTransactionFixture(database, client) {
       throw error;
     }
   };
+  database.readOnlyTransaction = (work) => database.transaction(work);
 }
 module.exports = { useTransactionFixture };

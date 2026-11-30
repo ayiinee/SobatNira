@@ -56,7 +56,8 @@ export class ProductionRework {
 
   reserve(access: FactoryAccess, batchId: string,input: unknown) {
     return this.inventory.command(access,input,'rework-reserve:'+batchId,async(tx,b,synthetic)=>{
-      const batch=found((await tx.query('SELECT * FROM sobatnira.production_batches WHERE tenant_id=$1 AND factory_id=$2 AND id=$3 FOR UPDATE',[...keys(access),batchId])).rows[0]);
+      const batch=found((await tx.query('SELECT * FROM sobatnira.api_lock_batch($1,$2,$3,$4,false)',
+        [...keys(access),batchId,access.userId])).rows[0]);
       const enabled=(await tx.query('SELECT rework_enabled FROM sobatnira.production_inventory_state WHERE tenant_id=$1 AND factory_id=$2 AND is_synthetic=$3',[...keys(access),synthetic])).rows[0];
       if(!enabled?.rework_enabled || batch.status!=='draft' || batch.kind!=='rework' || batch.is_synthetic!==synthetic)
         throw new ConflictException('Rework belum aktif atau batch/kategori tidak sesuai.');

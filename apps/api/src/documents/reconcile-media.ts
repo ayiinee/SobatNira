@@ -1,7 +1,14 @@
 import { Database } from './database';
 import { MediaStorage } from './media';
+import { asService } from '../auth/factory-principal';
 
-export async function reconcileMedia(db: Database, media: MediaStorage, remove = false) {
+export function reconcileMedia(db: Database, media: MediaStorage, remove = false) {
+  return asService('reconcile',()=>scanMedia(db,media,remove));
+}
+
+async function scanMedia(db:Database,media:MediaStorage,remove:boolean) {
+  const {rows:[profile]}=await db.query<{ active:boolean }>('SELECT sobatnira.factory_isolation_active() AS active');
+  if (profile.active && !db.factoryIsolation) throw new Error('Factory media identity is required.');
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const result = { candidates: 0, removed: 0, mode: remove ? 'cleanup' : 'report' };
   for await (const object of media.originals()) {

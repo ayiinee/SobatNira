@@ -25,9 +25,11 @@ export function text(input: unknown, field: string, max: number): string {
   return result;
 }
 
+export const PRODUCTION_CODE = /^[A-Za-z0-9_-]+$/;
+
 export function caneTypeCode(input: unknown, field: string): string {
   const code = text(input, field, 40);
-  if (!/^[A-Za-z0-9_-]+$/.test(code)) throw new BadRequestException(`${field} tidak valid.`);
+  if (!PRODUCTION_CODE.test(code)) throw new BadRequestException(`${field} tidak valid.`);
   return code;
 }
 

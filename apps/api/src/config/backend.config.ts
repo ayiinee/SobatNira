@@ -5,6 +5,7 @@ import { parseEnv } from 'node:util';
 
 export const BACKEND_CONFIG = Symbol('BACKEND_CONFIG');
 export const DEFAULT_ENV_FILE = resolve(__dirname, '../../.env');
+export interface PostgresSettings { url: string; caFile?: string; caPem?: string }
 
 export interface BackendConfig {
   appName: string;
@@ -18,7 +19,10 @@ export interface BackendConfig {
   aiBaseUrl: string;
   batchClosure?: { baseUrl: string; timeoutMs: number };
   supabase?: { url: string; publishableKey: string; secretKey?: string };
-  postgres?: { url: string; caFile?: string; caPem?: string };
+  postgres?: PostgresSettings;
+  databaseDeploymentRole?: boolean;
+  postgresRoles?: { ocr: PostgresSettings; reporting: PostgresSettings };
+  factoryAssertionKey?: string;
   databasePool?: { businessMax: number; documentsMax: number; idleMs: number; connectMs: number; statementMs: number };
   redis?: { url: string };
   catalogCache?: { enabled: boolean; ttlSeconds: number; timeoutMs: number };
@@ -50,7 +54,7 @@ export function isLoopback(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
 }
 
-export function loadConfiguration(options: ConfigOptions = {}): BackendConfig {
+function configurationEnvironment(options: ConfigOptions) {
   let fileEnv: NodeJS.ProcessEnv = {};
   if (options.envFile !== false) {
     try {
@@ -62,7 +66,25 @@ export function loadConfiguration(options: ConfigOptions = {}): BackendConfig {
     }
   }
   // Process environment wins; parsing never mutates process.env.
-  const env = { ...fileEnv, ...(options.env ?? process.env) };
+  return { ...fileEnv, ...(options.env ?? process.env) };
+}
+
+export function loadMigrationConfiguration(options: ConfigOptions = {}) {
+  const env = configurationEnvironment(options);
+  const dedicated = env.DATABASE_MIGRATION_URL?.trim();
+  if (!dedicated && env.DATABASE_ROLE_SEPARATION?.trim() === 'true')
+    throw new ConfigurationError(['DATABASE_MIGRATION_URL']);
+  const config = loadConfiguration({ envFile:false, env:{
+    ...env, DATABASE_URL:dedicated || env.DATABASE_URL, DATABASE_ROLE_SEPARATION:'false',
+    DATABASE_MIGRATION_URL:undefined, DATABASE_OCR_URL:undefined, DATABASE_REPORTING_URL:undefined,
+    DATABASE_FACTORY_ISOLATION:'false', DATABASE_FACTORY_ASSERTION_KEY:undefined,
+  } });
+  if (dedicated) config.databaseDeploymentRole = true;
+  return config;
+}
+
+export function loadConfiguration(options: ConfigOptions = {}): BackendConfig {
+  const env = configurationEnvironment(options);
   const invalid: string[] = [];
   const value = (key: string, fallback = '') => env[key]?.trim() || fallback;
   const required = (key: string) => {
@@ -149,16 +171,49 @@ export function loadConfiguration(options: ConfigOptions = {}): BackendConfig {
     };
   }
 
-  if (value('DATABASE_URL')) {
-    const databaseUrl = value('DATABASE_URL');
-    const parsed = url('DATABASE_URL', databaseUrl, ['postgres:', 'postgresql:']);
-    if (parsed && (!parsed.username || !parsed.pathname.slice(1))) invalid.push('DATABASE_URL');
-    config.postgres = {
-      url: databaseUrl,
+  const database = (key: string) => {
+    const raw = value(key);
+    const parsed = url(key, raw, ['postgres:', 'postgresql:']);
+    if (parsed && (!parsed.username || !parsed.pathname.slice(1))) invalid.push(key);
+    return { connection: {
+      url: raw,
       caFile: value('DATABASE_SSL_CA_FILE') || undefined,
       caPem: value('DATABASE_SSL_CA_PEM') || undefined,
-    };
+    }, parsed };
+  };
+  const primary = value('DATABASE_URL') ? database('DATABASE_URL') : undefined;
+  if (primary) {
+    config.postgres = primary.connection;
   } else if (value('DATABASE_SSL_CA_FILE') || value('DATABASE_SSL_CA_PEM')) invalid.push('DATABASE_URL');
+  const separated = value('DATABASE_ROLE_SEPARATION','false');
+  if (!['true','false'].includes(separated)) invalid.push('DATABASE_ROLE_SEPARATION');
+  if (separated === 'true') {
+    if (!primary) invalid.push('DATABASE_URL');
+    if (value('DATABASE_MIGRATION_URL')) invalid.push('DATABASE_MIGRATION_URL');
+    const ocr = database('DATABASE_OCR_URL'), reporting = database('DATABASE_REPORTING_URL');
+    const targets = [primary?.parsed,ocr.parsed,reporting.parsed];
+    if (targets.every((target): target is URL => target !== undefined)) {
+      try {
+        const names = new Set(targets.map(target=>decodeURIComponent(target.username)));
+        const databases = new Set(targets.map(target=>JSON.stringify(
+          [target.hostname,target.port||'5432',decodeURIComponent(target.pathname)])));
+        if (names.size !== targets.length || databases.size !== 1 ||
+            targets.some(target=>[...target.searchParams.keys()].some(key=>key!=='sslmode')))
+          invalid.push('DATABASE_ROLE_SEPARATION');
+      } catch { invalid.push('DATABASE_ROLE_SEPARATION'); }
+    }
+    config.postgresRoles = {ocr:ocr.connection,reporting:reporting.connection};
+  } else if (value('DATABASE_OCR_URL') || value('DATABASE_REPORTING_URL') || value('DATABASE_MIGRATION_URL')) {
+    invalid.push('DATABASE_ROLE_SEPARATION');
+  }
+  const isolated = value('DATABASE_FACTORY_ISOLATION','false');
+  const assertionKey = value('DATABASE_FACTORY_ASSERTION_KEY');
+  if (!['true','false'].includes(isolated) || (isolated === 'true' && separated !== 'true'))
+    invalid.push('DATABASE_FACTORY_ISOLATION');
+  if (isolated === 'true') {
+    if (!/^[a-f0-9]{64}$/i.test(assertionKey)) invalid.push('DATABASE_FACTORY_ASSERTION_KEY');
+    else config.factoryAssertionKey = assertionKey;
+  } else if (assertionKey) invalid.push('DATABASE_FACTORY_ISOLATION');
 
   if (value('REDIS_URL')) {
     const redisUrl = value('REDIS_URL');

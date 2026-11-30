@@ -486,7 +486,12 @@ void main() {
       await tester.scrollUntilVisible(weight, 150);
       await tester.tap(weight);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), '28,5');
+      // One grade per batch: the correction edits grade, HASIL and price together.
+      expect(find.text('Edit grade dan hasil'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Berat hasil (kg)'),
+        '28,5',
+      );
       final readsBeforeEdit = detailReads;
       await tester.tap(find.text('Simpan'));
       await tester.pumpAndSettle();

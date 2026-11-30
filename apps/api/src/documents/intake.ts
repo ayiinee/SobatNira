@@ -8,7 +8,9 @@ import { correctField } from './revisions';
 import { closeClarifications, describeQuestion, openClarifications, Question } from './clarifications';
 import { enqueueNotice } from './notices';
 import { operatorChecks } from './operator-readiness';
+import { withOutputIssues } from './output-evidence';
 import { enqueueReviewPush } from './review-push';
+import { ACTIVE_OPERATOR_FACTORY_SQL } from './production-access';
 
 type Operator = { id: string; factory_id: string };
 type PhotoPreparation = { factoryId: string; key: string | null; documentId?: string; revisionId?: string };
@@ -42,7 +44,7 @@ const quotedSubmission = `SELECT s.* FROM document_submissions s
 
 function canRetake(revision: Revision) {
   const checks = revision.operator_status === 'PENDING' && revision.extraction
-    ? operatorChecks(revision.extraction, revision.issues) : null;
+    ? operatorChecks(revision.extraction, revision.issues, revision.submission_id) : null;
   return revision.operator_status !== 'CONFIRMED' &&
     (['NEEDS_CLARIFICATION','MANUAL_REVIEW_REQUIRED','FAILED_FINAL'].includes(revision.processing_status) ||
       Boolean(checks?.questions.size || checks?.documentBlocked)) &&
@@ -65,7 +67,7 @@ export async function audit(db: PoolClient, revision: Revision, action: string, 
 }
 
 export async function editRevision(db: PoolClient, base: Revision, next: Note, path: string, source: 'OPERATOR' | 'ADMIN') {
-  const issues = base.issues.filter((issue) => issue.field_path !== path);
+  const issues = withOutputIssues(next, base.issues.filter((issue) => issue.field_path !== path), base.submission_id);
   const checks = operatorChecks(next, issues);
   const { rows: [revision] } = await db.query<Revision>(`INSERT INTO document_revisions
     (document_id, submission_id, parent_revision_id, version, processing_status, operator_status, extraction, issues)
@@ -83,8 +85,10 @@ export class Intake {
   constructor(private readonly db: Database, private readonly media: MediaStorage) {}
 
   private async operator(db: PoolClient, event: Inbound) {
-    const { rows: [operator] } = await db.query<Operator>(`SELECT id, factory_id FROM operator_contacts
-      WHERE phone_e164=$1 AND active FOR UPDATE`, [event.sender_phone_e164]);
+    const { rows: [operator] } = await db.query<Operator>(`SELECT o.id,o.factory_id FROM operator_contacts o
+      JOIN sobatnira.factories f ON f.id=o.factory_id JOIN sobatnira.tenants t ON t.id=f.tenant_id
+      WHERE o.phone_e164=$1 AND o.active AND f.is_active AND t.is_active FOR UPDATE OF o FOR SHARE OF f,t`,
+    [event.sender_phone_e164]);
     if (!operator) throw new ForbiddenException('OPERATOR_NOT_ACTIVE');
     return operator;
   }
@@ -174,11 +178,15 @@ export class Intake {
           throw new ConflictException('STALE_OR_UNAVAILABLE_RETAKE');
         }
         // A verified quote in the same factory conversation supports an explicit shift handoff.
-        const { rows: [source] } = await db.query<{ explicit_new: boolean }>(`SELECT s.explicit_new FROM document_submissions s
+        const { rows: [source] } = await db.query<{ explicit_new: boolean; provider_timestamp: string }>(`SELECT s.explicit_new,
+          m.event->>'provider_timestamp' AS provider_timestamp FROM document_submissions s
           JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
           WHERE s.id=$1 AND m.event->>'chat_id'=$2 AND (m.operator_id=$3 OR $4::boolean)`,
         [previous?.submission_id, event.chat_id, operator.id, !!quoted && !retakeRevision]);
         if (!source) throw new NotFoundException('Rujukan nota tidak tersedia pada percakapan ini');
+        if (Date.parse(event.provider_timestamp) < Date.parse(source.provider_timestamp)) {
+          throw new ConflictException('STALE_PHOTO');
+        }
         if (retakeRevision) submissionExplicitNew = source.explicit_new;
         else {
           if (document.document_type !== 'PRODUCTION_NOTE') throw new ConflictException('Hanya nota produksi mendukung foto revisi');
@@ -228,13 +236,15 @@ export class Intake {
 
   async status(phone: string, documentId: string, revisionId: string) {
     const { rows: [revision] } = await this.db.query<Revision & { factory_id: string; follow_up: unknown;
-      review_status: string | null; failed_notice: boolean; sent_questions: (string | null)[]; previous_extraction: Note | null;
+      review_status: string | null; failed_notice: boolean; unknown_notice: boolean;
+      sent_questions: (string | null)[]; previous_extraction: Note | null;
       photo_recorded_at: string | null; operator_id: string; chat_id: string; document_type: DocumentType;
       selected_document_type: string | null }>(`SELECT r.*,o.id AS operator_id,m.event->>'chat_id' AS chat_id,
       d.document_type,${operatorTypeHint('r')} AS selected_document_type,
       CASE WHEN m.outcome->>'revision_id'=r.id::text THEN m.outcome->>'recorded_at' END AS photo_recorded_at,
       (SELECT t.status FROM admin_review_tasks t WHERE t.revision_id=r.id ORDER BY t.created_at DESC,t.id LIMIT 1) AS review_status,
       EXISTS(SELECT 1 FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='FAILED') AS failed_notice,
+      EXISTS(SELECT 1 FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='UNKNOWN_DELIVERY') AS unknown_notice,
       ARRAY(SELECT n.question_id FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='SENT') AS sent_questions,
       (SELECT p.extraction FROM document_revisions p WHERE p.id=r.parent_revision_id AND p.submission_id=r.submission_id) AS previous_extraction,
       d.factory_id,(SELECT e.details FROM audit_events e WHERE e.revision_id=r.id AND e.action='OPERATOR_FOLLOW_UP_REQUESTED' LIMIT 1) AS follow_up
@@ -242,13 +252,13 @@ export class Intake {
       JOIN document_revisions requested ON requested.id=$3 AND requested.document_id=d.id AND requested.submission_id=r.submission_id
       JOIN operator_contacts o ON o.factory_id=d.factory_id
       JOIN document_submissions s ON s.id=r.submission_id JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
-      WHERE o.phone_e164=$1 AND o.active AND d.id=$2 AND m.operator_id=o.id`,
+      WHERE o.phone_e164=$1 AND o.active AND d.id=$2 AND m.operator_id=o.id AND ${ACTIVE_OPERATOR_FACTORY_SQL}`,
     [phone, documentId, revisionId]);
     if (!revision) throw new NotFoundException('Revisi aktif tidak ditemukan');
-    const { factory_id, review_status, previous_extraction, failed_notice, sent_questions, operator_id, chat_id,
+    const { factory_id, review_status, previous_extraction, failed_notice, unknown_notice, sent_questions, operator_id, chat_id,
       document_type, selected_document_type, ...stored } = revision;
     const pending = revision.operator_status === 'PENDING' && revision.extraction;
-    const checks = pending ? operatorChecks(pending, revision.issues) : null;
+    const checks = pending ? operatorChecks(pending, revision.issues, revision.submission_id) : null;
     const can_confirm = checks !== null && !checks.documentBlocked && checks.questions.size === 0;
     const path = checks && !checks.documentBlocked ? checks.questions.keys().next().value : undefined;
     const question = path && pending ? await this.pendingQuestion(revision, pending, path) : null;
@@ -267,7 +277,8 @@ export class Intake {
       document_type_selection_allowed: canSelectType(revision, document_type, selected_document_type, review_status),
       workflow_status: workflowStatus(revision, review_status, can_confirm, revision.follow_up),
       pending_question: describeQuestion(question, extraction, issues), changed_fields: [...updatedPaths],
-      notice_retry_available: failed_notice || Boolean(question && sent_questions.length && !sent_questions.includes(question.id)),
+      notice_retry_available: !unknown_notice &&
+        (failed_notice || Boolean(question && sent_questions.length && !sent_questions.includes(question.id))),
       photo_retake_allowed: !['VALIDATED','PENDING_VALIDATION'].includes(review_status ?? '') && canRetake(revision) };
     if (!revision.issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED')) return result;
     const { rows } = await this.db.query<{ id: string }>(`SELECT d.id FROM source_documents d
@@ -292,7 +303,7 @@ export class Intake {
       const active = await db.query(`SELECT d.id FROM source_documents d JOIN document_revisions r ON r.id=d.current_revision_id
         WHERE d.id=$1 AND r.id=$2 AND r.operator_status='PENDING' FOR UPDATE OF d`, [revision.document_id, revision.id]);
       if (!active.rowCount) return null;
-      await openClarifications(db, revision.id, note, revision.issues);
+      await openClarifications(db, revision.id, note, withOutputIssues(note, revision.issues, revision.submission_id));
       return (await db.query<Question>(query, args)).rows[0] ?? null;
     });
   }
@@ -304,7 +315,8 @@ export class Intake {
       JOIN document_revisions r ON r.id=d.current_revision_id
       JOIN document_submissions active ON active.id=r.submission_id
       JOIN whatsapp_inbound_messages original ON original.id=active.inbound_message_id
-      WHERE o.phone_e164=$3 AND original.operator_id=o.id AND original.event->>'chat_id'=$2`, [quotedMessageId, chat, phone]);
+      WHERE o.phone_e164=$3 AND original.operator_id=o.id AND original.event->>'chat_id'=$2
+        AND ${ACTIVE_OPERATOR_FACTORY_SQL}`, [quotedMessageId, chat, phone]);
     if (!reference) throw new NotFoundException('Rujukan foto tidak tersedia pada percakapan ini');
     return reference;
   }
@@ -315,7 +327,8 @@ export class Intake {
       JOIN source_documents d ON d.id=r.document_id AND d.current_revision_id=r.id
       JOIN document_submissions s ON s.id=r.submission_id JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
       JOIN operator_contacts o ON o.id=m.operator_id AND o.active AND o.factory_id=d.factory_id
-      WHERE n.provider_message_id=$1 AND n.status='SENT' AND m.event->>'chat_id'=$2 AND o.phone_e164=$3`,
+      WHERE n.provider_message_id=$1 AND n.status='SENT' AND m.event->>'chat_id'=$2 AND o.phone_e164=$3
+        AND ${ACTIVE_OPERATOR_FACTORY_SQL}`,
     [quotedMessageId, chat, phone]);
     if (!reference) throw new NotFoundException('Ringkasan aktif tidak ditemukan pada percakapan ini');
     return reference;
@@ -326,7 +339,7 @@ export class Intake {
       FROM operator_contacts o JOIN whatsapp_inbound_messages m ON m.operator_id=o.id
       JOIN document_submissions s ON s.inbound_message_id=m.id JOIN source_documents d ON d.id=s.document_id AND d.factory_id=o.factory_id
       JOIN document_revisions r ON r.id=d.current_revision_id AND r.submission_id=s.id
-      WHERE o.phone_e164=$1 AND o.active AND m.event->>'chat_id'=$2
+      WHERE o.phone_e164=$1 AND o.active AND m.event->>'chat_id'=$2 AND ${ACTIVE_OPERATOR_FACTORY_SQL}
       ORDER BY m.received_at DESC,m.id LIMIT 1`, [phone, chat]);
     if (!reference) throw new NotFoundException('Belum ada nota pada percakapan ini');
     return reference;
@@ -381,7 +394,7 @@ export class Intake {
       if (!base.extraction) {
         throw new ConflictException('Revisi memerlukan tinjauan dokumen');
       }
-      const checks = operatorChecks(base.extraction, base.issues);
+      const checks = operatorChecks(base.extraction, base.issues, base.submission_id);
       if (checks.documentBlocked) throw new ConflictException('OPERATOR_DOCUMENT_BLOCKED');
       let outcome;
       if (action.action !== 'CONFIRM') {
@@ -394,8 +407,8 @@ export class Intake {
           if (!question || question.field_path !== checks.questions.keys().next().value) throw new ConflictException('STALE_QUESTION');
         }
         const path = question?.field_path ?? action.field_path!;
-        const corrected = correctField(base.extraction, path, action.value, 'OPERATOR_CORRECTION');
-        if (operatorChecks(corrected, base.issues.filter(issue => issue.field_path !== path)).questions.has(path)) {
+        const corrected = correctField(base.extraction, path, action.value, 'OPERATOR_CORRECTION', base.submission_id);
+        if (operatorChecks(corrected, base.issues.filter(issue => issue.field_path !== path), base.submission_id).questions.has(path)) {
           throw new BadRequestException('OPERATOR_ANSWER_INVALID');
         }
         const revision = await editRevision(db, base, corrected, path, 'OPERATOR');

@@ -1,18 +1,21 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { SCHEMA_VERSION, DocumentType, Envelope, Issue, Note, readEnvelope } from './contracts';
-import { Database } from './database';
+import { OcrWorkerDatabase } from './database';
 import { audit, operatorTypeHint, Revision } from './intake';
-import { mergeProduction } from './revisions';
+import { initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
+import { attachIntakeCandidates } from './lot-candidates';
 import { openClarifications } from './clarifications';
 import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
 import { AdaptivePoller, documentPollSettings } from './adaptive-poller';
+import { bindPhotoOutput, withOutputIssues } from './output-evidence';
+import { asService } from '../auth/factory-principal';
 
 type Job = { id: string; revision_id: string; attempts: number; claim_token: string; eligible_at: Date };
 type Work = Revision & { created_at: Date; factory_id: string; document_type: DocumentType; parent_revision_id: string | null;
   document_type_hint: Exclude<DocumentType, 'UNKNOWN'> | null;
-  media_asset_id: string; object_key: string; mime_type: string; explicit_new: boolean };
+  media_asset_id: string; object_key: string; mime_type: string; sha256: string; explicit_new: boolean };
 const MAX_ATTEMPTS = 3;
 const TIMEOUT = 240_000;
 const LEASE = TIMEOUT + 30_000;
@@ -24,7 +27,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
   private metricsTimer?: NodeJS.Timeout;
   private sampling?: Promise<void>;
 
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: OcrWorkerDatabase) {}
 
   onModuleInit() {
     if (process.env.DOCUMENT_WORKER_ENABLED !== 'true') return;
@@ -47,27 +50,31 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
   }
 
   async queueStatistics() {
-    const { rows: [stats] } = await this.db.query(`SELECT
+    const { rows: [stats] } = await asService('ocr_worker',()=>this.db.query(`SELECT
       count(*) FILTER(WHERE status='QUEUED')::int AS queued,
       count(*) FILTER(WHERE status='PROCESSING')::int AS processing,
       count(*) FILTER(WHERE status='PROCESSING' AND lease_until<=now())::int AS "expiredLeases",
       count(*) FILTER(WHERE attempts>1 OR (status='QUEUED' AND attempts>0))::int AS "activeRetries",
       max(greatest(0,extract(epoch FROM now() - CASE WHEN status='PROCESSING' THEN lease_until ELSE available_at END)*1000))
         FILTER(WHERE (status='QUEUED' AND available_at<=now()) OR (status='PROCESSING' AND lease_until<=now())) AS "oldestEligibleWaitMs"
-      FROM document_jobs WHERE status IN ('QUEUED','PROCESSING')`);
+      FROM document_jobs WHERE status IN ('QUEUED','PROCESSING')`));
     return stats;
   }
 
-  async processOne() {
+  processOne() { return asService('ocr_worker',()=>this.processClaim()); }
+
+  private async processClaim() {
+    const requestId = randomUUID();
     const task = await this.db.transaction(async (db) => {
       const { rows: [job] } = await db.query<Job>(`WITH candidate AS (
         SELECT id,CASE WHEN status='PROCESSING' THEN lease_until ELSE available_at END AS eligible_at
         FROM document_jobs WHERE (status='QUEUED' AND available_at<=now()) OR
           (status='PROCESSING' AND lease_until<=now()) ORDER BY available_at LIMIT 1 FOR UPDATE SKIP LOCKED
         ) UPDATE document_jobs j SET status='PROCESSING',attempts=j.attempts+1,lease_until=now()+$2*interval '1 millisecond',
-          claim_token=$1 FROM candidate WHERE j.id=candidate.id RETURNING j.*,candidate.eligible_at`, [randomUUID(), LEASE]);
+          claim_token=$1,execution_request_id=$3
+          FROM candidate WHERE j.id=candidate.id RETURNING j.*,candidate.eligible_at`, [randomUUID(), LEASE, requestId]);
       if (!job) return null;
-      const { rows: [work] } = await db.query<Work>(`SELECT r.*,d.factory_id,d.document_type,s.media_asset_id,s.explicit_new,a.object_key,a.mime_type
+      const { rows: [work] } = await db.query<Work>(`SELECT r.*,d.factory_id,d.document_type,s.media_asset_id,s.explicit_new,a.object_key,a.mime_type,a.sha256
         ,COALESCE(NULLIF(d.document_type,'UNKNOWN'),${operatorTypeHint('r')}) AS document_type_hint
         FROM document_revisions r JOIN source_documents d ON d.id=r.document_id
         JOIN document_submissions s ON s.id=r.submission_id JOIN media_assets a ON a.id=s.media_asset_id
@@ -77,7 +84,6 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
     });
     if (!task) return false;
     const { job, work } = task;
-    const requestId = randomUUID();
     const startedAt = Date.now();
     const queueMs = Math.max(0, startedAt - work.created_at.getTime());
     const eligibleWaitMs = Math.max(0, startedAt - job.eligible_at.getTime());
@@ -86,29 +92,41 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
     let errorCode: string | undefined;
     try {
       if (job.attempts > MAX_ATTEMPTS) throw new Error('OCR_LEASE_EXHAUSTED');
-      result = await this.extract(work, requestId);
+      result = await this.extract(work, requestId, job);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       errorCode = error instanceof Error && error.name === 'TimeoutError' ? 'OCR_TIMEOUT' :
-        ['INVALID_OCR_CONTRACT', 'OCR_LEASE_EXHAUSTED'].includes(code) ? code : 'OCR_UNAVAILABLE';
+        ['INVALID_OCR_CONTRACT', 'OCR_INVALID_JSON', 'OCR_RATE_LIMITED', 'OCR_REQUEST_REJECTED',
+          'OCR_LEASE_EXHAUSTED'].includes(code) ? code : 'OCR_UNAVAILABLE';
     }
     const extractionMs = Math.round(performance.now() - started);
 
     const outcome = await this.db.transaction(async (db) => {
-      const { rowCount } = await db.query(`SELECT id FROM document_jobs WHERE id=$1 AND claim_token=$2 AND status='PROCESSING' FOR UPDATE`, [job.id, job.claim_token]);
+      const { rowCount } = await db.query(`SELECT id FROM document_jobs WHERE id=$1 AND claim_token=$2
+        AND status='PROCESSING' AND lease_until>clock_timestamp() FOR UPDATE`, [job.id, job.claim_token]);
       if (!rowCount) return;
       await db.query(`INSERT INTO extraction_attempts (id,job_id,attempt,envelope,error_code) VALUES ($1,$2,$3,$4,$5)`,
         [requestId, job.id, job.attempts, result ? JSON.stringify(result) : null, errorCode ?? null]);
-      if (!result && job.attempts < MAX_ATTEMPTS) {
+      const { rows: [document] } = await db.query<{ current_revision_id: string }>(
+        'SELECT current_revision_id FROM source_documents WHERE id=$1 FOR UPDATE', [work.document_id]);
+      if (document?.current_revision_id !== work.id) {
+        await db.query(`UPDATE document_jobs SET status='COMPLETED',lease_until=NULL,claim_token=NULL WHERE id=$1`, [job.id]);
+        await db.query(`UPDATE document_revisions SET processing_status='MANUAL_REVIEW_REQUIRED',operator_status='NOT_REQUESTED'
+          WHERE id=$1`, [work.id]);
+        await audit(db, work, 'OCR_SUPERSEDED', null, { request_id: requestId });
+        return 'SUPERSEDED';
+      }
+      if (!result && errorCode !== 'OCR_REQUEST_REJECTED' && job.attempts < MAX_ATTEMPTS) {
         const delay = 1_000 * 2 ** job.attempts + Math.floor(Math.random() * 500);
         await db.query(`UPDATE document_jobs SET status='QUEUED',available_at=now()+$2*interval '1 millisecond',lease_until=NULL,claim_token=NULL WHERE id=$1`, [job.id, delay]);
         await db.query(`UPDATE document_revisions SET processing_status='QUEUED' WHERE id=$1`, [work.id]);
-        await audit(db, work, 'OCR_RETRY_SCHEDULED', null, { attempt: job.attempts, code: errorCode });
+        await audit(db, work, 'OCR_RETRY_SCHEDULED', null, { job_id: job.id, request_id: requestId,
+          attempt: job.attempts, code: errorCode });
         return 'QUEUED';
       }
 
       let extraction = result?.extraction ?? null;
-      const issues: Issue[] = (result?.issues ?? []).filter((issue) => typeof issue?.code === 'string' &&
+      let issues: Issue[] = (result?.issues ?? []).filter((issue) => typeof issue?.code === 'string' &&
         typeof issue.message === 'string' && ['INFO','WARNING','ERROR','BLOCKER'].includes(issue.severity));
       let status = !result ? 'FAILED_FINAL' : !extraction ? 'MANUAL_REVIEW_REQUIRED'
         : result.status === 'COMPLETED' ? 'EXTRACTED' : 'NEEDS_CLARIFICATION';
@@ -119,24 +137,37 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
         status = 'MANUAL_REVIEW_REQUIRED';
       }
       if (extraction?.document_type === 'PRODUCTION_NOTE') {
+        bindPhotoOutput(extraction, result?.processing.row_output_geometry, {
+          revision_id: work.id, submission_id: work.submission_id, source_asset_id: work.media_asset_id,
+          source_sha256: work.sha256,
+        }, result?.processing.source_sha256);
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`production:${work.factory_id}`]);
         const { rows: [previous] } = await db.query<{ extraction: Note }>(`SELECT r.extraction FROM document_revisions r
           WHERE r.document_id=$1 AND r.version<$2 AND r.extraction->>'document_type'='PRODUCTION_NOTE'
             AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'severity'='BLOCKER')
           ORDER BY r.version DESC LIMIT 1`, [work.document_id, work.version]);
         if (previous) {
-          const merged = mergeProduction(previous.extraction, extraction);
+          const { rows: booked } = await db.query<{ ocr_cane_label: string }>(
+            `SELECT ocr_cane_label FROM sobatnira.milling_records
+             WHERE factory_id=$1 AND ocr_document_id=$2`, [work.factory_id, work.document_id]);
+          const merged = mergeProduction(previous.extraction, extraction, new Set(booked.map(row => row.ocr_cane_label)));
           extraction = merged.note;
           issues.push(...merged.issues);
-        } else if (!work.explicit_new) {
-          const { rowCount: candidates } = await db.query(`SELECT 1 FROM source_documents d
-            JOIN document_revisions r ON r.id=d.current_revision_id
-            WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE'
-            AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED') LIMIT 1`,
-          [work.factory_id, work.document_id]);
-          if (candidates) issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
-            message: 'Tentukan apakah foto ini dokumen baru atau revisi dari dokumen yang sudah ada.' });
+        } else {
+          if (!work.explicit_new) {
+            const { rowCount: candidates } = await db.query(`SELECT 1 FROM source_documents d
+              JOIN document_revisions r ON r.id=d.current_revision_id
+              WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE'
+              AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED') LIMIT 1`,
+            [work.factory_id, work.document_id]);
+            if (candidates) issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
+              message: 'Tentukan apakah foto ini dokumen baru atau revisi dari dokumen yang sudah ada.' });
+          }
+          if (issues.some(issue => issue.severity === 'BLOCKER')) resetProductionReferences(extraction);
+          else initializeProductionBatchIds(extraction);
         }
+        issues.push(...await attachIntakeCandidates(db, work.factory_id, extraction));
+        issues = withOutputIssues(extraction, issues, work.submission_id);
       }
       const checks = extraction && operatorChecks(extraction, issues);
       if (checks && (checks.questions.size || checks.documentBlocked)) status = 'NEEDS_CLARIFICATION';
@@ -154,10 +185,10 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
         [work.document_id, work.id]);
       }
       await enqueueNotice(db, work.id, 'OCR_RESULT');
-      await audit(db, work, status, null, { attempt: job.attempts, request_id: requestId });
+      await audit(db, work, status, null, { job_id: job.id, attempt: job.attempts, request_id: requestId });
       return status;
     });
-    if (outcome) this.logger.log({ event: 'ocr_attempt', revisionId: work.id, requestId, attempt: job.attempts,
+    if (outcome) this.logger.log({ event: 'ocr_attempt', jobId: job.id, revisionId: work.id, requestId, attempt: job.attempts,
       queueMs, eligibleWaitMs, extractionMs, outcome, errorCode, documentType: result?.extraction?.document_type ?? work.document_type,
       mediaMs: result?.processing.media_duration_ms, inferParseMs: result?.processing.infer_parse_duration_ms,
       serviceMs: result?.processing.duration_ms, rereadAttempts: result?.processing.reread_attempts,
@@ -166,7 +197,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  private async extract(work: Work, requestId: string) {
+  private async extract(work: Work, requestId: string, job: Job) {
     const token = process.env.AI_SERVICE_INTERNAL_TOKEN;
     if (!token) throw new Error('OCR_UNAVAILABLE');
     const base = process.env.AI_SERVICE_BASE_URL || process.env.AI_BASE_URL || 'http://127.0.0.1:8000';
@@ -178,9 +209,21 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
       body: JSON.stringify({ request_id: ids.request_id, document_id: ids.document_id, submission_id: ids.submission_id,
         revision_id: ids.revision_id, factory_id: work.factory_id, schema_version: SCHEMA_VERSION, template_version: '1.0.0',
         document_type_hint: work.document_type_hint,
-        image: { asset_id: work.media_asset_id, object_key: work.object_key, mime_type: work.mime_type } }),
+        ...(this.db.factoryIsolation && process.env.AI_EXECUTION_LEDGER_ENABLED==='true'
+          ? {options:{checkpoint_gemini:true}} : {}),
+        image: { asset_id: work.media_asset_id, object_key: work.object_key, mime_type: work.mime_type,
+          ...(this.db.factoryIsolation ? {media_job_id:job.id,media_claim_id:job.claim_token} : {}) } }),
     });
-    if (!response.ok) throw new Error('OCR_UNAVAILABLE');
-    return readEnvelope(await response.json(), ids);
+    if (!response.ok) {
+      if (response.status === 429) throw new Error('OCR_RATE_LIMITED');
+      if (response.status >= 400 && response.status < 500 && response.status !== 408)
+        throw new Error('OCR_REQUEST_REJECTED');
+      throw new Error('OCR_UNAVAILABLE');
+    }
+    const body: unknown = await response.json().catch(error => {
+      if (error instanceof SyntaxError) throw new Error('OCR_INVALID_JSON');
+      throw error;
+    });
+    return readEnvelope(body, ids, work.sha256);
   }
 }

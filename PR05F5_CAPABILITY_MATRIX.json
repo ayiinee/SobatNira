@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "base_sha": "c071e545ba19896acb457229d105975677b24348",
+  "branch": "fix/pr05f5-factory-isolation",
+  "postgresql": "17.12",
+  "status_values": ["PASS", "FAIL", "BLOCKED", "NOT_RUN", "NOT_IMPLEMENTED"],
+  "capabilities": [
+    {"id":"supabase_factory_identity","status":"PASS","evidence":"Verified synthetic bearer and active assignments restrict HTTP routes. Foreign factory read and update returned 403."},
+    {"id":"signed_database_scope","status":"PASS","evidence":"Distinct restricted database logins verified RLS on their assigned factory. Authorizations were bound to login, backend and transaction."},
+    {"id":"raw_sql_definer","status":"PASS","evidence":"Raw queries returned no factory rows. Forged actors and factories, proof replay, RLS disable and unauthorized definer access failed."},
+    {"id":"assigned_multi_factory","status":"PASS","evidence":"Explicitly assigned owners and administrators saw A and B, not unassigned C. Revocation took effect and 24 overlapping requests preserved scope."},
+    {"id":"ocr_media","status":"PASS","evidence":"The active claim retrieved its exact original. Foreign asset, expired or incorrect claims and missing claims returned 404."},
+    {"id":"reporting_access","status":"PASS","evidence":"Raw reporting returned zero protected rows. Authorized report reads and private downloads worked. Foreign PDF access and foreign execution reference returned 404."},
+    {"id":"business_history","status":"PASS","evidence":"Existing batch and correction contracts passed. Historical multi-grade records remained readable."},
+    {"id":"capture_and_ocr","status":"PASS","evidence":"Synthetic OpenClaw/Baileys intake and offline native PaddleOCR passed, including replay and revision fencing."},
+    {"id":"providers_review_notifications","status":"PASS","evidence":"Mock Gemini, OpenRouter and FCM plus clarification and review kept their existing gates and history."},
+    {"id":"owner_analytics_langflow","status":"PASS","evidence":"Scoped owner, analytics, and loopback Langflow REST flows used existing verified identities."},
+    {"id":"ledger_and_dashboard","status":"PASS","evidence":"All 18 capability keys, collector recovery and 14 browser assertions passed against persisted history."},
+    {"id":"read_only_fixture_preflight","status":"PASS","evidence":"Distinct catalog reader completed the read-only inventory. Direct login grant drift and a privileged reader were rejected."},
+    {"id":"staging_preflight","status":"NOT_RUN","limitation":"No approved staging reader or authorized connection was available."},
+    {"id":"operational_activation","status":"BLOCKED","limitation":"Staging ownership, effective grants and configured signer were not verified. No deployment or activation occurred."},
+    {"id":"global_reporting","status":"NOT_IMPLEMENTED","limitation":"The profile uses explicit factory assignments. It confers no implicit all-factory reporting entitlement."},
+    {"id":"external_and_flutter","status":"NOT_RUN","limitation":"Live providers, real users, production, full Langflow runtime and Flutter were outside the local run."}
+  ]
+}

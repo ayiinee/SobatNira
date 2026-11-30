@@ -29,7 +29,8 @@ const outsideFactory = '10000000-0000-4000-8000-000000000004';
 const tenant = '10000000-0000-4000-8000-000000000005';
 const supplier = '10000000-0000-4000-8000-000000000006';
 const owner = '10000000-0000-4000-8000-000000000007';
-const ocrOnly = process.argv.includes('--ocr-smoke');
+const layoutSmoke = process.argv.includes('--ocr-layout-smoke');
+const ocrOnly = layoutSmoke || process.argv.includes('--ocr-smoke');
 const acceptanceBrowser = process.argv.includes('--acceptance-browser');
 const acceptance = acceptanceBrowser || process.argv.includes('--acceptance');
 const acceptanceOutput = acceptanceBrowser ? resolve(root, process.env.LOCAL_ACCEPTANCE_OUTPUT_DIR ??
@@ -174,7 +175,8 @@ async function boot() {
     const files = ['truck.png', 'production.png', 'update.png', 'manual.png'];
     await Promise.all(files.map((file) => copyFile(resolve(ai, 'fixtures/acceptance', file), resolve(staging, file))));
   } else {
-    await requireExit(child(uv, ['run','--locked','--extra','paddle','python','synthetic_notes.py',staging], ai), 'Pembuatan fixture gagal');
+    const fixtureOptions = layoutSmoke ? ['--layout-fixtures'] : [];
+    await requireExit(child(uv, ['run','--locked','--extra','paddle','python','synthetic_notes.py',staging,...fixtureOptions], ai), 'Pembuatan fixture gagal');
   }
   child(process.execPath, ['dist/main.js'], api);
   child(uv, ['run','--locked','--extra','paddle','uvicorn','main:app','--host','127.0.0.1','--port',String(ports.ai)], ai);
@@ -253,11 +255,37 @@ async function smoke(ocrOnly = false) {
   assert.match(await receive(body(randomUUID(),'STATUS')), /Nota Kedatangan Truk/);
   const truckReceipt = await receiptFor(first);
   assert.match(await receive(body(randomUUID(),'KONFIRMASI', { ReplyToId: truckReceipt.id })),/masuk antrean/);
-  const production = photo('production.png', 'BARU');
+  const inspectAttempt = async (target, parser, fallback = undefined) => {
+    const { rows: [row] } = await db.query(`SELECT e.envelope, a.sha256, s.media_asset_id, d.current_revision_id
+      FROM document_revisions r JOIN source_documents d ON d.id=r.document_id
+      JOIN document_submissions s ON s.id=r.submission_id JOIN media_assets a ON a.id=s.media_asset_id
+      JOIN document_jobs j ON j.revision_id=r.id JOIN extraction_attempts e ON e.job_id=j.id
+      WHERE r.id=$1 AND e.envelope IS NOT NULL ORDER BY e.attempt DESC LIMIT 1`, [target.revision]);
+    assert.ok(row);
+    assert.equal(row.current_revision_id, target.revision);
+    assert.equal(row.envelope.document_id, target.document);
+    assert.equal(row.envelope.source_asset_id, row.media_asset_id);
+    assert.equal(row.envelope.processing.source_sha256, row.sha256);
+    assert.equal(row.envelope.processing.layout_parser, parser);
+    assert.equal(row.envelope.processing.layout_fallback, fallback);
+    assert.ok(row.envelope.processing.raw_ocr.every(item => item.asset_id === row.media_asset_id));
+    return row.envelope;
+  };
+  const production = photo(layoutSmoke ? 'layout-production.png' : 'production.png', 'BARU');
   const initial = await submitPhoto(production);
-  assert.equal((await ready(initial)).extraction.cane_blocks.length,2);
+  const initialDraft = await ready(initial);
+  assert.equal(initialDraft.extraction.cane_blocks.length,2);
+  const batchRows = draft => draft.extraction.cane_blocks.flatMap(block => block.batches.map(row => ({
+    block: block.block_reference, row: row.row_reference, id: row.draft_batch_id,
+    grade: row.output.grade.normalized_value, weight: row.output.hasil_kg.normalized_value,
+  })));
+  if (layoutSmoke) {
+    await inspectAttempt(initial, 'layout-first');
+    assert.deepEqual(batchRows(initialDraft).map(row => [row.grade,row.weight]), [['A',25],['B',22]]);
+    assert.deepEqual(await submitPhoto(photo('layout-production.png')), initial);
+  }
   const botReceipt = await receiptFor(initial);
-  const updated = await submitPhoto(photo('update.png', '', { ReplyToId: botReceipt.id }));
+  const updated = await submitPhoto(photo(layoutSmoke ? 'layout-update.png' : 'update.png', '', { ReplyToId: botReceipt.id }));
   assert.equal(updated.document,initial.document);
   assert.notEqual(updated.revision,initial.revision);
   const updatedDraft = await ready(updated);
@@ -270,7 +298,24 @@ async function smoke(ocrOnly = false) {
   const repeatedTruck = photo('truck.png');
   assert.deepEqual(await submitPhoto(repeatedTruck), first);
   assert.match(await receive(body(randomUUID(),'STATUS', { ReplyToId: repeatedTruck.MessageSid })), /Nota Kedatangan Truk/);
-  if (!acceptance) {
+  if (layoutSmoke) {
+    const revision = await inspectAttempt(updated, 'layout-first');
+    assert.deepEqual(batchRows(updatedDraft), batchRows(initialDraft).map((row,i) => i === 0 ? { ...row, weight: 26 } : row));
+    assert.equal(new Set(batchRows(updatedDraft).map(row => row.id)).size, 2);
+    assert.ok(batchRows(updatedDraft).every(row => /^[0-9a-f-]{36}$/i.test(row.id)));
+    const legacy = await submitPhoto(photo('production.png', 'BARU'));
+    assert.equal((await ready(legacy)).extraction.cane_blocks.length, 2);
+    await inspectAttempt(legacy, 'legacy', 'READABLE_BLOCKS_WOULD_BE_LOST');
+    const review = await submitPhoto(photo('layout-review.png', 'BARU'));
+    const held = await ready(review);
+    const reviewAttempt = await inspectAttempt(review, 'layout-first');
+    assert.equal(held.processing_status, 'NEEDS_CLARIFICATION');
+    assert.ok(reviewAttempt.extraction.cane_blocks.some(block => block.cane_label.status === 'AMBIGUOUS'));
+    assert.equal(held.can_confirm, false);
+    console.log('PR04A_NATIVE ' + JSON.stringify({ layout: initial, revision: updated, fallback: legacy, held: review,
+      stable_rows: batchRows(updatedDraft), revision_source_asset: revision.source_asset_id, duplicate_reused_revision: true }));
+  }
+  if (!acceptance && !layoutSmoke) {
     const ambiguous = await submitPhoto(photo('ambiguous.png', 'BARU'));
     const ambiguousDraft = await ready(ambiguous);
     const question = ambiguousDraft.pending_question;
@@ -293,6 +338,19 @@ async function smoke(ocrOnly = false) {
   }
   const manual = await submitPhoto(photo('manual.png', 'BARU'));
   assert.equal((await ready(manual)).processing_status,'MANUAL_REVIEW_REQUIRED');
+  if (layoutSmoke) {
+    assert.equal((await inspectAttempt(manual, 'legacy')).document_type, 'UNKNOWN');
+    assert.equal((await inspectAttempt(first, 'legacy')).document_type, 'TRUCK_ARRIVAL_NOTE');
+    const { rows: [integrity] } = await db.query(`SELECT
+      (SELECT count(*)::int FROM document_submissions WHERE document_id=$1) AS production_submissions,
+      (SELECT count(*)::int FROM document_approvals) AS approvals,
+      (SELECT count(*)::int FROM sobatnira.production_batches) AS batches,
+      (SELECT count(*)::int FROM sobatnira.sugarcane_stock_movements) AS cane,
+      (SELECT count(*)::int FROM sobatnira.juice_stock_movements) AS juice,
+      (SELECT count(*)::int FROM sobatnira.sugar_stock_movements) AS sugar`, [initial.document]);
+    assert.deepEqual(integrity, { production_submissions: 2, approvals: 0, batches: 0, cane: 0, juice: 0, sugar: 0 });
+    console.log('PR04A_INTEGRITY ' + JSON.stringify(integrity));
+  }
   const taskFor = async ({ revision }) => {
     const { rows } = await db.query('SELECT id FROM admin_review_tasks WHERE revision_id=$1', [revision]);
     assert.equal(rows.length, 1);

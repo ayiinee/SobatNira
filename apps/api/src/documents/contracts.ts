@@ -1,4 +1,4 @@
-import { BadRequestException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, HttpException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import Ajv from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import { timingSafeEqual } from 'node:crypto';
@@ -7,9 +7,13 @@ import { resolve } from 'node:path';
 
 export const SCHEMA_VERSION = '1.0.0';
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+export function requireDispatchProtocol(version: string | undefined) {
+  if (version !== '2') throw new HttpException('DISPATCH_PROTOCOL_REQUIRED',426);
+}
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type DocumentType = 'TRUCK_ARRIVAL_NOTE' | 'PRODUCTION_NOTE' | 'UNKNOWN';
-export type Evidence = { asset_id: string; coordinate_space: string; bbox: number[] };
+export type Evidence = { asset_id: string; coordinate_space: string; bbox: number[]; page_index?: number | null };
 export type Issue = { code: string; severity: 'INFO' | 'WARNING' | 'ERROR' | 'BLOCKER'; message: string; field_path?: string; candidates?: unknown };
 export type Field = {
   raw_value: string | null;
@@ -64,17 +68,40 @@ export function requireUuid(value: unknown): string {
   return value.toLowerCase();
 }
 
+function sourceEvidence(value: unknown, asset: string): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const { asset_id, coordinate_space, bbox } = value as Evidence;
+  if (asset_id !== asset || coordinate_space !== 'ORIGINAL_IMAGE_NORMALIZED' ||
+      !Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(Number.isFinite)) return false;
+  const [x, y, w, h] = bbox;
+  return x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1 + 1e-9 && y + h <= 1 + 1e-9;
+}
+
 export function readEnvelope(value: unknown, ids: {
   request_id: string; document_id: string; submission_id: string; revision_id: string; source_asset_id: string;
-}): Envelope {
+}, sourceHash?: string): Envelope {
+  const evidence = (item: unknown) => sourceEvidence(item, ids.source_asset_id);
+  const issues = (items: Issue[]) => items.every(issue => {
+    const refs = (issue as Issue & { evidence?: unknown })?.evidence;
+    return refs === undefined || (Array.isArray(refs) && refs.every(evidence));
+  });
   if (!envelope(value) || value.schema_version !== SCHEMA_VERSION ||
       Object.entries(ids).some(([key, id]) => value[key as keyof Envelope] !== id) ||
       (!value.extraction && value.status === 'COMPLETED') ||
+      !issues(value.issues) ||
+      (value.processing.source_sha256 !== undefined &&
+        (typeof value.processing.source_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.processing.source_sha256) ||
+         (sourceHash !== undefined && value.processing.source_sha256 !== sourceHash))) ||
+      (value.processing.raw_ocr !== undefined &&
+        (!Array.isArray(value.processing.raw_ocr) || !value.processing.raw_ocr.every(evidence))) ||
       (value.extraction && (value.status === 'FAILED' ||
-        !validNote(value.extraction, value.document_type) ||
-        fields(value.extraction).some(([, field]) => field.evidence.some((item) => item.asset_id !== ids.source_asset_id))))) {
+        !validNote(value.extraction, value.document_type) || !issues(value.extraction.issues) ||
+        fields(value.extraction).some(([, field]) => !field.evidence.every(evidence))))) {
     throw new Error('INVALID_OCR_CONTRACT');
   }
+  if (value.extraction?.document_type === 'PRODUCTION_NOTE' &&
+    (value.extraction.cane_blocks as { batches: object[] }[]).some(block =>
+      block.batches.some(row => 'output_verification' in row))) throw new Error('INVALID_OCR_CONTRACT');
   return value;
 }
 

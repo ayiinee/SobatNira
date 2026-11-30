@@ -430,63 +430,45 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     });
   }
 
-  Future<void> _editCorrection(Json correction, {int? gradeIndex}) async {
+  Future<void> _editCorrection(Json correction, {Json? selectedGrade}) async {
     final data = correction['proposed_data'] as Json;
-    final grades = (data['grades'] as List).cast<Json>().toList();
-    final editingWeight = gradeIndex == null;
-    final grade = editingWeight || gradeIndex >= grades.length
-        ? null
-        : grades[gradeIndex];
+    final grades = (data['grades'] as List).cast<Json>();
+    final grade = selectedGrade ?? (grades.length == 1 ? grades.single : null);
     final result = await _form(
       context,
-      editingWeight
-          ? 'Edit berat hasil'
-          : grade == null
-          ? 'Tambah grade'
-          : 'Edit grade',
-      editingWeight
-          ? [
-              _Field(
-                'Berat hasil (kg)',
-                kind: _Input.quantity,
-                initial: data['physicalWeightKg'] as String,
-              ),
-            ]
-          : [
-              _Field('Grade', initial: grade?['code'] as String? ?? ''),
-              _Field(
-                'Berat grade (kg)',
-                kind: _Input.quantity,
-                initial: grade?['weightKg'] as String? ?? '',
-              ),
-              _Field(
-                'Harga per kg (Rp)',
-                kind: _Input.money,
-                initial: grade?['pricePerKgRupiah'] as String? ?? '',
-              ),
-            ],
+      'Edit grade dan hasil',
+      [
+        _Field('Grade', initial: grade?['code'] as String? ?? ''),
+        _Field(
+          'Berat hasil (kg)',
+          kind: _Input.quantity,
+          initial: data['physicalWeightKg'] as String,
+        ),
+        _Field(
+          'Harga per kg (Rp)',
+          kind: _Input.money,
+          initial: grade?['pricePerKgRupiah'] as String? ?? '',
+        ),
+      ],
       (values) => widget.api.saveBatchCorrection(
         widget.scope,
         _id,
         correction['id'] as String,
         {
           'version': correction['version'],
-          'physicalWeightKg': editingWeight
-              ? values.single
-              : data['physicalWeightKg'],
-          'grades': editingWeight
-              ? grades
-              : [
-                  ...grades.take(gradeIndex),
-                  {
-                    'code': values[0],
-                    'weightKg': values[1],
-                    'pricePerKgRupiah': values[2],
-                  },
-                  ...grades.skip(gradeIndex + 1),
-                ],
+          'physicalWeightKg': values[1],
+          'grades': [
+            {
+              'code': values[0],
+              'weightKg': values[1],
+              'pricePerKgRupiah': values[2],
+            },
+          ],
         },
       ),
+      message: grades.length > 1
+          ? 'Pilih satu grade untuk seluruh hasil timbang sebelum validasi.'
+          : null,
     );
     if (mounted && result != null) {
       widget.onChanged();
@@ -516,46 +498,22 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     final data = correction['proposed_data'] as Json;
     final grades = (data['grades'] as List).cast<Json>();
     return [
-      for (final (index, grade) in grades.indexed)
+      for (final grade in grades)
         ListTile(
           title: Text('Grade ${grade['code']}'),
           subtitle: Text(
             '${reportNumber(grade['weightKg'])} kg · ${reportMoney(grade['pricePerKgRupiah'])}/kg',
           ),
           onTap: editable
-              ? () => _editCorrection(correction, gradeIndex: index)
-              : null,
-          trailing: editable && grades.length > 1
-              ? IconButton(
-                  tooltip: 'Hapus grade ${grade['code']}',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _run(
-                    () => widget.api.saveBatchCorrection(
-                      widget.scope,
-                      _id,
-                      correction['id'] as String,
-                      {
-                        'version': correction['version'],
-                        'physicalWeightKg': data['physicalWeightKg'],
-                        'grades': [
-                          ...grades.take(index),
-                          ...grades.skip(index + 1),
-                        ],
-                      },
-                    ),
-                    confirmation:
-                        'Hapus grade ${grade['code']} dari draf koreksi?',
-                    apply: _applyCorrection,
-                  ),
-                )
+              ? () => _editCorrection(correction, selectedGrade: grade)
               : null,
         ),
       if (editable) ...[
-        TextButton(
-          onPressed: () =>
-              _editCorrection(correction, gradeIndex: grades.length),
-          child: const Text('Tambah grade'),
-        ),
+        if (grades.isEmpty)
+          TextButton(
+            onPressed: () => _editCorrection(correction),
+            child: const Text('Pilih grade dan hasil'),
+          ),
         TextButton(
           onPressed: () => _finishCorrection(correction, discard: true),
           child: const Text('Buang draf koreksi'),

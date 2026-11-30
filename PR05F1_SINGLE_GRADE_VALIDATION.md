@@ -1,0 +1,11 @@
+# PR-05F1 single-grade production batches
+
+Each new official draft and approval uses exactly one selected grade. The grade's decimal `weightKg` must equal the batch's `physicalWeightKg`, which represents HASIL in kilograms. Both persist under the same batch ID in the existing transaction. The JSON shape stays compatible with callers through a one-element `grades` array. For note-linked drafts and approval, the submitted pair must match the referenced row in the latest approved note revision. Existing unique source-row protection keeps the same physical row from being posted twice. Repeated pan numbers are allowed.
+
+The same gate applies when saving and approving an official batch correction. Opening a historical correction preserves the original proposal for inspection. Choosing a grade and entering the corrected result is an explicit action. The original record remains readable and audit data and prior snapshots are retained. Existing approvals and exact idempotent retries continue to return their recorded result. Legacy multi-grade drafts are readable but cannot be newly approved under this contract.
+
+NestJS remains the write authority. The PostgreSQL grade table keeps its historical composite key and currently permits a privileged direct SQL writer to bypass the one-grade policy. Applying a global uniqueness constraint would invalidate historical records. No schema backfill, checksum rewrite or data conversion was required. Mixing nira sources, report aggregation, calculator previews and historical price and grade groups retain their existing behavior.
+
+The two existing Flutter forms now submit one grade and one result together. For an approved source the form uses the source grade and HASIL, and the existing manual draft path remains available. A historical correction lets the reviewer explicitly select one of the displayed grades and change the result in the same form.
+
+[NestJS write and correction paths](apps/api/src/production/batches.ts) · [Note-linked source contract](apps/api/src/production/batch-sources.ts) · [PostgreSQL integration tests](apps/api/test/integration/batch-sources-database.test.cjs) · [Flutter-to-NestJS regression](apps/mobile/test/features/kloter/batch_pair_backend_test.dart)

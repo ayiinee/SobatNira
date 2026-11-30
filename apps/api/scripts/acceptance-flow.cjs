@@ -141,8 +141,9 @@ async (page, { origin, output }) => {
   await button('Masukkan waktu secara manual').click();
   await field('Waktu pemasakan (format ISO)', '2026-11-16T10:00:00+07:00');
   for (const [name, value] of [
-    ['Volume nira (L)', '40'], ['Hasil fisik (kg)', '25'], ['Kode grade 1', 'A'],
-    ['Berat grade 1 (kg)', '25'], ['Harga grade 1 per kg (Rp)', '20000'],
+    // One batch has one grade; its weight is the physical HASIL.
+    ['Volume nira (L)', '40'], ['Hasil fisik (kg)', '25'], ['Kode grade', 'A'],
+    ['Harga grade per kg (Rp)', '20000'],
   ]) await field(name, value);
   await reveal(button('Simpan draf'));
   await submit('Simpan draf', '/production/batches', 201);

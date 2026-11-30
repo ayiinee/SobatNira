@@ -16,7 +16,7 @@ Form sesi menggunakan widget Pengaturan tim dan kembali ke fixture ketika aplika
 | Shift kerja | Sesi lokal. | Definisi shift, waktu lintas tengah malam dan pengaitnya ke batch. |
 | Hak akses & pengguna | Sesi lokal. Membership yang dipakai login dan otorisasi dibaca dari API. | Undangan, perubahan role, pencabutan akses dan siapa yang berwenang. |
 | Aturan produksi | Sesi lokal. API master memiliki versi konfigurasi awal. | Aturan campuran, masak ulang, batas volume serta aktivasi aturan yang berlaku. |
-| Grade produk | Master resmi per pabrik dengan status dan riwayat versi. Batch dapat berisi beberapa grade. | Harga efektif tetap kontrak terpisah. |
+| Grade produk | Master resmi per pabrik dengan status dan riwayat versi. Batch baru menyimpan satu grade terpilih dengan berat hasil timbang batch. | Harga efektif tetap kontrak terpisah. Riwayat batch tetap dapat dibaca. |
 | Bahan tambahan (BTP) | Sesi lokal. API master memiliki daftar dan tambah kode/nama. | Satuan, takaran, status aktif dan cara pencatatan pemakaian pada batch. |
 | Formulir produksi | Sesi lokal. OCR memakai skema yang ikut versi repositori. | Kontrak versi pemetaan field wajib dan alias yang boleh dikelola per pabrik. |
 | Harga & Biaya | Sesi lokal untuk menu ini dan pintasan Biaya Ops. Harga per batch dan biaya per kloter memakai API. | Harga sumber, komponen biaya, hak melihat harga/biaya, tanggal berlaku, serta riwayat koreksi. |

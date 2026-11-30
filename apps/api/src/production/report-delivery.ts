@@ -38,6 +38,9 @@ export class ReportDelivery {
   async claim(accessFor: (phone: string) => Promise<FactoryAccess>) {
     this.enabled();
     const claim = randomUUID();
+    await this.db.query(`UPDATE sobatnira.report_export_notices SET status='UNKNOWN_DELIVERY',
+      dispatch_claim=coalesce(dispatch_claim,claim_token),claim_token=NULL,lease_until=NULL
+      WHERE status='PROCESSING' AND lease_until<=clock_timestamp() AND (dispatch_claim IS NOT NULL OR dispatch_protocol=1)`, []);
     await this.db.query(`UPDATE sobatnira.report_export_notices SET status='FAILED',claim_token=NULL,lease_until=NULL
       WHERE status='PROCESSING' AND lease_until<=clock_timestamp() AND attempts=3`, []);
     const { rows: [row] } = await this.db.query<{ report_id: string; delivery_target: string; tenant_id: string;
@@ -45,11 +48,12 @@ export class ReportDelivery {
       SELECT n.report_id FROM sobatnira.report_export_notices n
       JOIN sobatnira.report_exports r ON r.id=n.report_id AND r.status='READY'
       WHERE n.attempts<3 AND ((n.status='QUEUED' AND n.available_at<=clock_timestamp()) OR
-        (n.status='PROCESSING' AND n.lease_until<=clock_timestamp()))
+        (n.status='PROCESSING' AND n.lease_until<=clock_timestamp() AND n.dispatch_protocol=2 AND n.dispatch_claim IS NULL))
       ORDER BY n.available_at,n.report_id FOR UPDATE OF n SKIP LOCKED LIMIT 1
     ), claimed AS (
       UPDATE sobatnira.report_export_notices n SET status='PROCESSING',attempts=attempts+1,
-        claim_token=$1,lease_until=clock_timestamp()+interval '45 seconds'
+        claim_token=$1,lease_until=clock_timestamp()+interval '45 seconds',
+        dispatch_claim=NULL,dispatch_protocol=2
       FROM next WHERE n.report_id=next.report_id RETURNING n.report_id
     ) SELECT r.id AS report_id,r.delivery_target,r.tenant_id,r.factory_id,r.requested_by
       FROM sobatnira.report_exports r JOIN claimed c ON c.report_id=r.id`, [claim]);
@@ -61,24 +65,45 @@ export class ReportDelivery {
       access = await accessFor(target.phone);
     } catch (error) {
       const status = (error as { getStatus?: () => number })?.getStatus?.();
-      await this.complete(row.report_id, claim, null, !target || status === 403);
+      await this.complete(row.report_id, claim, null, !target || status === 403, true);
       return { notice: null };
     }
     if (access.tenantId !== row.tenant_id || access.factoryId !== row.factory_id ||
       access.userId !== row.requested_by || access.role !== 'owner') {
-      await this.complete(row.report_id, claim, null, true);
+      await this.complete(row.report_id, claim, null, true, true);
       return { notice: null };
     }
-    return { notice: { reportId: row.report_id, claim, to: target.phone, replyToId: target.messageId,
+    return { notice: { reportId: row.report_id, claim, dispatch_v2:true, to: target.phone, replyToId: target.messageId,
       text: `Laporan ${row.report_id} siap dalam PDF dan XLSX. Unduh dengan sesi owner di SobatNira.` } };
   }
 
-  async complete(id: string, claim: string, receipt: string | null, terminal = false) {
+  async begin(id:string,claim:string) {
+    this.enabled();
+    const {rowCount}=await this.db.query(`UPDATE sobatnira.report_export_notices n SET dispatch_claim=$2
+      FROM sobatnira.report_exports r JOIN sobatnira.factories f ON (f.id,f.tenant_id)=(r.factory_id,r.tenant_id)
+      JOIN sobatnira.tenants t ON t.id=f.tenant_id
+      JOIN sobatnira.factory_memberships fm ON (fm.tenant_id,fm.factory_id,fm.user_id)=(r.tenant_id,r.factory_id,r.requested_by)
+      JOIN sobatnira.tenant_memberships tm ON (tm.tenant_id,tm.user_id)=(fm.tenant_id,fm.user_id)
+      WHERE n.report_id=$1 AND n.report_id=r.id AND n.claim_token=$2 AND n.status='PROCESSING'
+        AND n.dispatch_protocol=2 AND n.dispatch_claim IS NULL AND n.lease_until>clock_timestamp()
+        AND r.status='READY' AND f.is_active AND t.is_active AND fm.is_active AND fm.role='owner' AND tm.is_active`,[id,claim]);
+    return {ready:rowCount===1};
+  }
+
+  async complete(id: string, claim: string, receipt: string | null, terminal = false, knownNotSent=false) {
     this.enabled();
     const { rowCount } = await this.db.query(`UPDATE sobatnira.report_export_notices SET
-      status=CASE WHEN $3::text IS NOT NULL THEN 'SENT' WHEN $4::boolean OR attempts=3 THEN 'FAILED' ELSE 'QUEUED' END,
+      status=CASE WHEN $3::text IS NOT NULL THEN 'SENT'
+        WHEN NOT $5::boolean AND (dispatch_claim IS NOT NULL OR dispatch_protocol=1) THEN 'UNKNOWN_DELIVERY'
+        WHEN $4::boolean OR attempts=3 THEN 'FAILED' ELSE 'QUEUED' END,
+      dispatch_claim=CASE WHEN $3::text IS NOT NULL OR NOT $5::boolean AND dispatch_protocol=1
+        THEN $2::uuid WHEN NOT $5::boolean THEN dispatch_claim END,
       provider_receipt=$3,claim_token=NULL,lease_until=NULL,available_at=clock_timestamp()+make_interval(secs => attempts*15)
-      WHERE report_id=$1 AND status='PROCESSING' AND claim_token=$2`, [id, claim, receipt, terminal]);
-    return { recorded: rowCount === 1 };
+      WHERE report_id=$1 AND ((status='PROCESSING' AND claim_token=$2 AND ($3::text IS NULL OR dispatch_claim=$2 OR dispatch_protocol=1))
+        OR (status='UNKNOWN_DELIVERY' AND dispatch_claim=$2 AND $3::text IS NOT NULL))`, [id, claim, receipt, terminal,knownNotSent]);
+    if (rowCount===1 || receipt===null) return {recorded:rowCount===1};
+    const duplicate=await this.db.query(`SELECT 1 FROM sobatnira.report_export_notices
+      WHERE report_id=$1 AND status='SENT' AND dispatch_claim=$2 AND provider_receipt=$3`,[id,claim,receipt]);
+    return {recorded:duplicate.rowCount===1};
   }
 }

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SobatNira · Kapabilitas AI</title>
+<link rel="stylesheet" href="/ui/lab.css">
+<script type="module" src="/ui/executions.js"></script>
+<script type="module" src="/ui/cutover-readiness.js"></script>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">SN</span><div><strong>SobatNira</strong><small>Laboratorium OCR</small></div></div>
+  <nav aria-label="Navigasi utama">
+    <a class="nav" href="/">Ringkasan dan antrean</a>
+    <a class="nav current" aria-current="page" href="/ai-capabilities">Kapabilitas AI</a>
+  </nav>
+  <div class="sidebar-bottom"><span class="dot"></span><div><strong>Workspace lokal</strong><small>Data sintetis</small></div></div>
+</aside>
+<div class="app">
+  <header class="topbar"><span class="top-title">Validasi AI</span><span class="reviewer">Data sintetis</span></header>
+  <main>
+    <section class="card" id="cutover-readiness" hidden aria-labelledby="cutover-heading">
+      <h2 id="cutover-heading">Kesiapan cutover</h2>
+      <p id="cutover-status" role="status"></p>
+      <p id="cutover-detail" class="sub"></p>
+      <div class="table-wrap"><table aria-label="Antrean cutover">
+        <thead><tr><th scope="col">Antrean</th><th scope="col">Menunggu</th><th scope="col">Aktif</th>
+          <th scope="col">Kedaluwarsa</th><th scope="col">Protokol 1 aktif</th><th scope="col">Protokol 1 kedaluwarsa</th>
+          <th scope="col">Penanda kirim kedaluwarsa</th><th scope="col">Pengiriman belum pasti</th><th scope="col">Tanpa tenggat</th></tr></thead>
+        <tbody id="cutover-queues"></tbody>
+      </table></div>
+      <p class="mini-guidance">Inventaris proses dan persetujuan operasional belum diuji.</p>
+    </section>
+    <section id="owner-executions" hidden aria-labelledby="owner-executions-heading">
+      <div class="page-head"><div><h1 id="owner-executions-heading">Riwayat eksekusi AI</h1>
+        <p class="sub">Catatan tersimpan untuk pabrik dalam sesi owner.</p></div></div>
+      <form id="execution-session" class="card">
+        <label>Sesi owner <input id="execution-token" type="password" maxlength="4096" autocomplete="off"></label>
+        <button type="submit">Muat riwayat</button>
+        <button id="execution-disconnect" type="button" hidden>Tutup sesi tampilan</button>
+      </form>
+      <p id="execution-message" role="status" aria-live="polite"></p>
+      <div id="execution-data" hidden>
+        <div class="filter" id="execution-filters">
+          <label>Agen <select name="agent"><option value="">Semua</option></select></label>
+          <label>Provider <select name="provider"><option value="">Semua</option></select></label>
+          <label>Kapabilitas <select name="capability"><option value="">Semua</option></select></label>
+          <label>Status <select name="status"><option value="">Semua</option></select></label>
+          <label>Mulai tanggal <input type="date" name="from"></label>
+          <label>Sebelum tanggal <input type="date" name="before"></label>
+          <button id="execution-filter" type="button">Terapkan filter</button>
+        </div>
+        <div id="execution-counts" class="metrics"></div>
+        <div class="card"><h2>Status agen dan provider</h2><div id="execution-groups" class="grid-2"></div></div>
+        <h2>Eksekusi</h2><div id="execution-rows"></div>
+        <button id="execution-next" type="button" hidden>Muat eksekusi berikutnya</button>
+        <section id="execution-timeline" hidden aria-labelledby="execution-timeline-heading">
+          <h2 id="execution-timeline-heading">Linimasa eksekusi</h2>
+          <p id="execution-reference" class="mono"></p>
+          <div id="execution-events"></div>
+          <button id="execution-events-next" type="button" hidden>Muat peristiwa berikutnya</button>
+        </section>
+      </div>
+    </section>
+    <section id="capability-snapshot">
+    <div class="page-head"><div><h1>Kapabilitas AI</h1><p class="sub">Hasil pengujian lokal dan kebutuhan tinjauan manusia.</p></div>
+      <label>Filter status <select id="status"><option value="">Semua status</option></select></label>
+    </div>
+    <p id="result" role="status" aria-live="polite">Memuat hasil pengujian…</p>
+    <section id="execution-panel" hidden aria-labelledby="execution-heading">
+      <h2 id="execution-heading">Riwayat eksekusi uji</h2>
+      <div id="execution-list"></div>
+    </section>
+    <div id="capability-list"></div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
