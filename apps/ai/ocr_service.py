@@ -2,6 +2,8 @@ import base64
 from paddle_worker import NativeWorker
 from datetime import datetime, timezone
 from functools import lru_cache
+from hashlib import sha256
+from importlib.metadata import version
 from io import BytesIO
 import json
 import math
@@ -11,7 +13,7 @@ import re
 from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException
 import httpx
@@ -74,6 +76,8 @@ class ImageReference(BaseModel):
     asset_id: UUID
     object_key: str = Field(pattern=r"^[a-f0-9]{64}$")
     mime_type: Literal["image/jpeg", "image/png"]
+    media_job_id: UUID | None = None
+    media_claim_id: UUID | None = None
 
 
 class ExtractionOptions(BaseModel):
@@ -83,6 +87,7 @@ class ExtractionOptions(BaseModel):
     extract_table: Literal[True] = True
     return_evidence: Literal[True] = True
     gemini_reread: Literal["SELECTIVE", "DISABLED"] = "SELECTIVE"
+    checkpoint_gemini: bool = False
 
 
 class ExtractionRequest(BaseModel):
@@ -102,7 +107,12 @@ class ExtractionRequest(BaseModel):
 def load_media(reference, token):
     base_url = os.getenv("OCR_MEDIA_BASE_URL", "http://127.0.0.1:3000")
     url = f"{base_url.rstrip('/')}/internal/v1/ocr/media/{reference.object_key}"
-    with httpx.stream("GET", url, headers={"X-Internal-Service-Token": token}, timeout=12) as response:
+    headers = {"X-Internal-Service-Token": token}
+    if reference.media_job_id is not None or reference.media_claim_id is not None:
+        if reference.media_job_id is None or reference.media_claim_id is None:
+            raise ValueError("IMAGE_LEASE_INCOMPLETE")
+        headers.update({"X-Ocr-Job": str(reference.media_job_id), "X-Ocr-Claim": str(reference.media_claim_id)})
+    with httpx.stream("GET", url, headers=headers, timeout=12) as response:
         response.raise_for_status()
         if response.headers.get("content-type", "").split(";", 1)[0] != reference.mime_type:
             raise ValueError("IMAGE_MIME_MISMATCH")
@@ -129,15 +139,28 @@ def decode_image(data, mime):
         raise ValueError("INVALID_IMAGE") from error
 
 
+PADDLE_OPTIONS = (
+    ("lang", "en"), ("device", "cpu"), ("use_doc_orientation_classify", False),
+    ("use_doc_unwarping", False), ("use_textline_orientation", False), ("enable_mkldnn", False),
+    ("cpu_threads", 4), ("text_recognition_batch_size", 12),
+)
+
+
 @lru_cache(maxsize=1)
-def paddle_engine():
+def paddle_runtime():
     from paddleocr import PaddleOCR
 
-    return PaddleOCR(
-        lang="en", device="cpu", use_doc_orientation_classify=False,
-        use_doc_unwarping=False, use_textline_orientation=False, enable_mkldnn=False,
-        cpu_threads=4, text_recognition_batch_size=12,
-    )
+    engine = PaddleOCR(**dict(PADDLE_OPTIONS))
+    pipeline = engine.paddlex_pipeline._pipeline
+    models = tuple(getattr(getattr(pipeline, stage, None), "model_name", None)
+                   for stage in ("text_det_model", "text_rec_model"))
+    identity = ("PADDLEOCR", version("paddleocr"), version("paddlepaddle"), version("paddlex"),
+                models, PADDLE_OPTIONS, uuid4())
+    return engine, identity
+
+
+def paddle_engine():
+    return paddle_runtime()[0]
 
 
 def warm_paddle():
@@ -148,26 +171,33 @@ def recognize(image, preprocess):
     return PADDLE_WORKER.run(image, preprocess)
 
 
-def _paddle_call(image, preprocess):
+def _paddle_call(image, preprocess, layout_options=None):
     if image is None:
         paddle_engine()
         return None
+    if layout_options is not None:
+        from ocr_production_integration import read_layout_note
+        return read_layout_note(image, preprocess, **layout_options)
     return _recognize(image, preprocess)
 
 
 PADDLE_WORKER = NativeWorker(_paddle_call)
 
 
-def _recognize(image, preprocess):
+def paddle_results(image):
     import numpy as np
 
+    return paddle_engine().predict(np.asarray(image)[:, :, ::-1].copy())
+
+
+def _recognize(image, preprocess):
     if preprocess:
         from PIL import ImageOps
 
         image = ImageOps.autocontrast(image, cutoff=1)
     width, height = image.size
     tokens = []
-    for result in paddle_engine().predict(np.asarray(image)[:, :, ::-1].copy()):
+    for result in paddle_results(image):
         for text, score, polygon in zip(result["rec_texts"], result["rec_scores"], result["rec_polys"], strict=True):
             if not text.strip() or not math.isfinite(score) or not 0 <= score <= 1:
                 continue
@@ -205,16 +235,67 @@ def reread(image, bbox, model, key, *, supplier_name=False):
     )
     response.raise_for_status()
     payload = response.json()
-    raw = payload["candidates"][0]["content"]["parts"][0]["text"]
-    candidate = json.loads(raw)["value"]
+    candidates = payload["candidates"]
+    if not isinstance(candidates, list) or len(candidates) != 1:
+        raise ValueError("INVALID_GEMINI_RESPONSE")
+    parts = candidates[0]["content"]["parts"]
+    if not isinstance(parts, list) or len(parts) != 1:
+        raise ValueError("INVALID_GEMINI_RESPONSE")
+    structured = json.loads(parts[0]["text"])
+    if not isinstance(structured, dict) or set(structured) != {"value"}:
+        raise ValueError("INVALID_GEMINI_RESPONSE")
+    candidate = structured["value"]
+    if candidate is not None and (not isinstance(candidate, str) or len(candidate) > 300):
+        raise ValueError("INVALID_GEMINI_RESPONSE")
     usage = payload.get("usageMetadata")
     measured = {name: usage[key] for name, key in {
         "prompt_tokens": "promptTokenCount", "total_tokens": "totalTokenCount",
     }.items() if isinstance(usage, dict) and type(usage.get(key)) is int and 0 <= usage[key] <= 10_000_000}
-    return candidate if isinstance(candidate, str) and 0 < len(candidate) <= 300 else None, measured
+    return candidate if candidate and candidate.strip() else None, measured
 
 
-def resolve_ambiguities(note, image, options, processing):
+def vision_error(error):
+    if isinstance(error, httpx.TimeoutException):
+        return "TIMEOUT"
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        if status == 429:
+            return "RATE_LIMITED"
+        return "SERVICE_UNAVAILABLE" if status >= 500 else "HTTP_REJECTED"
+    if isinstance(error, httpx.HTTPError):
+        return "NETWORK_ERROR"
+    return "INVALID_RESPONSE"
+
+
+def gemini_journal(request, token):
+    if request.image.media_job_id is None or request.image.media_claim_id is None:
+        return lambda *_: False
+    origin = os.getenv("OCR_MEDIA_BASE_URL", "http://127.0.0.1:3000").rstrip("/")
+    fixed = {"job": str(request.image.media_job_id), "claim": str(request.image.media_claim_id),
+             "document": str(request.document_id), "revision": str(request.revision_id), "request": str(request.request_id)}
+
+    def append(ordinal, phase, duration, error):
+        event = {**fixed, "ordinal": ordinal, "phase": phase, "duration": duration, "error": error}
+        try:
+            with httpx.Client(timeout=1.5, trust_env=False) as client:
+                for _ in range(2):
+                    try:
+                        reply = client.post(f"{origin}/internal/v1/ocr/observations/gemini", json=event,
+                                            headers={"X-Internal-Service-Token": token})
+                        if reply.status_code == 200:
+                            return reply.json().get("accepted") is True
+                        if reply.status_code < 500:
+                            return False
+                    except httpx.TransportError:
+                        continue
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return False
+        return False
+
+    return append
+
+
+def resolve_ambiguities(note, image, options, processing, observe=None):
     model = os.getenv("GEMINI_VISION_MODEL")
     key = os.getenv("GEMINI_API_KEY")
     enabled = options.gemini_reread == "SELECTIVE" and key and model and re.fullmatch(r"[a-zA-Z0-9._-]+", model)
@@ -230,9 +311,16 @@ def resolve_ambiguities(note, image, options, processing):
         issues.append(issue)
         if not enabled or not value["evidence"] or attempt_count >= 3:
             continue
+        if observe is not None and not observe(attempt_count + 1, "start", None, None):
+            enabled = False
+            issues.append({"code": "VISION_UNAVAILABLE", "severity": "WARNING",
+                           "message": "Pembacaan ulang belum tersedia.", "field_path": path})
+            continue
         attempt_count += 1
         processing.update(vision_provider="GEMINI_DIRECT", vision_model=model, prompt_version=VISION_PROMPT_VERSION)
         started = monotonic()
+        failure_code = None
+        terminal_committed = True
         try:
             bbox = value["evidence"][0]["bbox"]
             supplier_name = path == "header.supplier_name"
@@ -251,11 +339,28 @@ def resolve_ambiguities(note, image, options, processing):
                 for name, count in measured.items():
                     usage[name] = usage.get(name, 0) + count
                 usage["responses_measured"] = usage.get("responses_measured", 0) + 1
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+            code = vision_error(error)
+            failure_code = code
+            failures = processing.setdefault("vision_error_counts", {})
+            failures[code] = failures.get(code, 0) + 1
             issues.append({"code": "VISION_UNAVAILABLE", "severity": "WARNING", "message": "Pembacaan ulang belum tersedia.", "field_path": path})
             continue
         finally:
-            reread_seconds += monotonic() - started
+            elapsed = monotonic() - started
+            reread_seconds += elapsed
+            duration = int(elapsed * 1000)
+            if observe is not None:
+                terminal_committed = observe(attempt_count, "finish", duration, failure_code)
+                if not terminal_committed:
+                    enabled = False
+            processing.setdefault("vision_attempts", []).append({
+                "duration_ms": duration, "error_code": failure_code,
+            })
+        if not terminal_committed:
+            issues.append({"code": "VISION_UNAVAILABLE", "severity": "WARNING",
+                           "message": "Pembacaan ulang belum tersedia.", "field_path": path})
+            continue
         if candidate and candidate.strip() != (value["raw_value"] or "").strip():
             candidates = [{"value": value["raw_value"], "source": "PADDLE_OCR", "confidence": value["confidence"]},
                           {"value": candidate, "source": "GEMINI_REREAD", "confidence": None}]
@@ -295,7 +400,9 @@ def run_extraction(request: ExtractionRequest, x_internal_service_token: str = H
     response = {key: payload[key] for key in ("request_id", "document_id", "submission_id", "revision_id", "schema_version", "template_version")}
     response.update(source_asset_id=str(request.image.asset_id), extraction=None, document_type="UNKNOWN", processing=processing)
     try:
-        image = decode_image(load_media(request.image, token), request.image.mime_type)
+        source = load_media(request.image, token)
+        processing["source_sha256"] = sha256(source).hexdigest()
+        image = decode_image(source, request.image.mime_type)
     except (httpx.HTTPError, httpx.InvalidURL):
         raise HTTPException(503, "Image storage unavailable") from None
     except ValueError:
@@ -303,9 +410,18 @@ def run_extraction(request: ExtractionRequest, x_internal_service_token: str = H
     else:
         infer_started = monotonic()
         try:
-            tokens, note = read_note(image, str(request.image.asset_id), request.schema_version,
-                                     request.template_version, request.options.preprocess,
-                                     document_type_hint=request.document_type_hint)
+            use_layout = os.getenv("OCR_PRODUCTION_PARSER") == "layout-first"
+            if use_layout:
+                tokens, note, metadata = PADDLE_WORKER.run(image, request.options.preprocess, {
+                    "asset": str(request.image.asset_id), "schema_version": request.schema_version,
+                    "template_version": request.template_version, "hint": request.document_type_hint,
+                    "factory": str(request.factory_id), "cache": os.getenv("OCR_EXACT_RASTER_CACHE") == "true",
+                })
+                processing.update(metadata)
+            else:
+                tokens, note = read_note(image, str(request.image.asset_id), request.schema_version,
+                                         request.template_version, request.options.preprocess,
+                                         document_type_hint=request.document_type_hint)
         except (ImportError, RuntimeError, OSError, ValueError, KeyError):
             raise HTTPException(503, "PaddleOCR inference unavailable") from None
         processing.update(media_duration_ms=int((infer_started - start) * 1000),
@@ -317,7 +433,14 @@ def run_extraction(request: ExtractionRequest, x_internal_service_token: str = H
         if note is None or request.document_type_hint not in (None, note["document_type"]):
             response.update(status="NEEDS_REVIEW", issues=[{"code": "UNKNOWN_LAYOUT", "severity": "ERROR", "message": "Template nota perlu ditinjau."}])
         else:
-            issues = resolve_ambiguities(note, image, request.options, processing)
+            options = request.options.model_copy(update={"gemini_reread": "DISABLED"}) if use_layout else request.options
+            if options.checkpoint_gemini:
+                processing["vision_checkpointed"] = True
+                issues = resolve_ambiguities(note, image, options, processing, gemini_journal(request, token))
+            else:
+                issues = resolve_ambiguities(note, image, options, processing)
+            if processing.get("layout_parser") == "layout-first":
+                issues.extend(note["issues"])
             schema = note["document_type"].lower().replace("_", "-")
             if not SCHEMAS[schema].is_valid(note):
                 raise HTTPException(502, "Invalid document extraction")

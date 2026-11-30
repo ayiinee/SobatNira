@@ -2,10 +2,12 @@
 import atexit
 import multiprocessing
 import threading
+from time import monotonic
 
 
 def _serve(connection, handler):
     try:
+        connection.send("READY")
         while True:
             args = connection.recv()
             try:
@@ -44,6 +46,7 @@ class NativeWorker:
         if not self.lock.acquire(blocking=False):
             raise RuntimeError("OCR_WORKER_BUSY")
         try:
+            deadline = monotonic() + self.timeout
             if self.process is None or not self.process.is_alive():
                 self.close()
                 context = multiprocessing.get_context("spawn")
@@ -51,8 +54,12 @@ class NativeWorker:
                 self.process = context.Process(target=_serve, args=(child, self.handler), daemon=True)
                 self.process.start()
                 child.close()
+                # Avoid writing an image into a pipe before the child has
+                # bootstrapped its imports and is ready to read the request.
+                if not self.connection.poll(max(0, deadline - monotonic())) or self.connection.recv() != "READY":
+                    raise RuntimeError("OCR_WORKER_START_TIMEOUT")
             self.connection.send(args)
-            if not self.connection.poll(self.timeout):
+            if not self.connection.poll(max(0, deadline - monotonic())):
                 raise RuntimeError("OCR_WORKER_TIMEOUT")
             success, result = self.connection.recv()
             if not success:
