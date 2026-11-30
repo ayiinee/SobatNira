@@ -67,7 +67,7 @@ void main() {
           String name,
           Widget page, {
           String? tab,
-          String? expandText,
+          bool expandRecap = false,
         }) async {
           await tester.pumpWidget(
             MaterialApp(
@@ -88,9 +88,10 @@ void main() {
             await tester.tap(find.text(tab).first);
             await tester.pumpAndSettle();
           }
-          if (expandText != null) {
+          if (expandRecap) {
+            final toggle = find.text('Lihat rincian kloter');
             await tester.scrollUntilVisible(
-              find.text(expandText),
+              toggle,
               300,
               scrollable: find
                   .byWidgetPredicate(
@@ -101,21 +102,14 @@ void main() {
                   .first,
             );
             await Scrollable.ensureVisible(
-              tester.element(find.text(expandText).first),
+              tester.element(toggle),
               alignment: .2,
             );
             await tester.pumpAndSettle();
-            final tile = tester.widget<ExpansionTile>(
-              find.ancestor(
-                of: find.text(expandText).first,
-                matching: find.byType(ExpansionTile),
-              ),
-            );
-            if (!(tile.controller?.isExpanded ?? tile.initiallyExpanded)) {
-              await tester.tap(find.text(expandText).first);
-              await tester.pumpAndSettle();
-            }
-            expect(find.byType(Table), findsOneWidget);
+            await tester.tap(toggle);
+            await tester.pumpAndSettle();
+            expect(find.text('Grade dan berat'), findsOneWidget);
+            expect(find.byType(Table), findsNothing);
           }
           final scroll = find.byWidgetPredicate(
             (widget) =>
@@ -186,9 +180,7 @@ void main() {
               factory: 'Pabrik sintetis',
               onNavigate: (_) {},
             ),
-            expandText: kind == PrintableReportKind.production
-                ? 'KLOTER-SINTETIS-PANJANG-001'
-                : null,
+            expandRecap: kind == PrintableReportKind.production,
           );
         }
         await audit(

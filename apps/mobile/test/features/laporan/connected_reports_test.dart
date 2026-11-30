@@ -497,7 +497,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      expect(find.textContaining('1 batch'), findsOneWidget);
+      final batchCount = find
+          .ancestor(
+            of: find.text('Jumlah batch'),
+            matching: find.byType(Column),
+          )
+          .first;
+      expect(
+        find.descendant(of: batchCount, matching: find.text('1')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
