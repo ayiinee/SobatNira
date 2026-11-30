@@ -6,6 +6,7 @@ import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/page_header.dart';
 import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
@@ -65,36 +66,8 @@ class DetailTitle extends StatelessWidget {
   final double? inset;
 
   @override
-  Widget build(BuildContext context) {
-    final gutter = inset ?? niraPageInset(context);
-    return Padding(
-      padding: EdgeInsets.only(left: gutter, right: gutter),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Kembali',
-            onPressed: () => Navigator.maybePop(context),
-            icon: Transform.translate(
-              offset: const Offset(-7, 0),
-              child: const Icon(Icons.chevron_left, color: niraGreen, size: 23),
-            ),
-            alignment: Alignment.centerLeft,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
-              child: Text(
-                title,
-                style: niraText(NiraType.title, weight: FontWeight.w700),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      NiraPageHeader(title: Text(title), inset: inset);
 }
 
 class KloterHeading extends StatelessWidget {

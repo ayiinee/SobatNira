@@ -219,6 +219,7 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
     if (_factories == null) return _accessPending(api);
     return NiraPageScaffold(
       title: const Text('Akses pabrik'),
+      actionsWidth: MediaQuery.textScalerOf(context).scale(48) + 24,
       actions: [
         TextButton(onPressed: _endSession, child: const Text('Keluar')),
       ],

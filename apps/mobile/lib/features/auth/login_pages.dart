@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/page_header.dart';
 
 class LoginWelcomePage extends StatelessWidget {
   const LoginWelcomePage({required this.onContinue, super.key});
@@ -87,22 +88,12 @@ class _LoginFormPageState extends State<LoginFormPage> {
       if (!didPop && !widget.busy) widget.onBack();
     },
     child: _LoginScaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: widget.busy ? null : widget.onBack,
-          tooltip: 'Kembali',
-          icon: const BackButtonIcon(),
-        ),
+      header: NiraPageHeader(
+        title: const Text('Masuk ke SobatNira'),
+        onBack: widget.onBack,
+        backEnabled: !widget.busy,
       ),
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            'Masuk ke SobatNira',
-            style: niraText(NiraType.title, weight: FontWeight.w700),
-          ),
-        ),
-        const SizedBox(height: NiraSpace.sm),
         const _LoginLogo(width: 120, alignment: Alignment.centerLeft),
         const SizedBox(height: NiraSpace.xl),
         AutofillGroup(
@@ -212,9 +203,9 @@ class _LoginFormPageState extends State<LoginFormPage> {
 }
 
 class _LoginScaffold extends StatelessWidget {
-  const _LoginScaffold({required this.children, this.appBar});
+  const _LoginScaffold({required this.children, this.header});
 
-  final PreferredSizeWidget? appBar;
+  final Widget? header;
   final List<Widget> children;
 
   @override
@@ -225,15 +216,16 @@ class _LoginScaffold extends StatelessWidget {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
     child: Scaffold(
-      appBar: appBar,
       body: SafeArea(
         child: LayoutBuilder(
-          builder: (context, constraints) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: SingleChildScrollView(
+          builder: (context, constraints) {
+            final scrollHeader =
+                constraints.maxHeight < 400 ||
+                MediaQuery.textScalerOf(context).scale(NiraType.metric) > 36;
+            final content = LayoutBuilder(
+              builder: (context, available) => SingleChildScrollView(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  constraints: BoxConstraints(minHeight: available.maxHeight),
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: niraPageInset(context),
@@ -242,13 +234,26 @@ class _LoginScaffold extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
+                      children: [if (scrollHeader) ?header, ...children],
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: header != null && !scrollHeader
+                    ? Column(
+                        children: [
+                          header!,
+                          Expanded(child: content),
+                        ],
+                      )
+                    : content,
+              ),
+            );
+          },
         ),
       ),
     ),

@@ -92,7 +92,7 @@ void main() {
     await tester.pumpWidget(const SobatNiraApp(configurationErrors: []));
     expect(find.byType(LoginWelcomePage), findsOneWidget);
     await _openLogin(tester);
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginWelcomePage), findsOneWidget);
     await _openLogin(tester);
