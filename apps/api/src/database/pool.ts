@@ -4,11 +4,14 @@ import { BackendConfig } from '../config/backend.config';
 import { postgresClientOptions } from './postgres.config';
 import { DurationHistogram } from '../metrics/durations';
 
-export function databasePoolOptions(config: BackendConfig, kind: 'business' | 'documents'): PoolConfig {
+export function databasePoolOptions(config: BackendConfig, kind: 'business' | 'documents' | 'ocr-worker' | 'reporting'): PoolConfig {
   const settings = config.databasePool;
-  return { ...postgresClientOptions(config),
+  const override = kind === 'ocr-worker' ? config.postgresRoles?.ocr :
+    kind === 'reporting' ? config.postgresRoles?.reporting : undefined;
+  const size = kind === 'business' || kind === 'reporting' ? settings?.businessMax : settings?.documentsMax;
+  return { ...postgresClientOptions(override ? {...config,postgres:override} : config),
     application_name: `sobatnira-${kind}`,
-    max: (kind === 'business' ? settings?.businessMax : settings?.documentsMax) ?? 5,
+    max: size ?? 5,
     idleTimeoutMillis: settings?.idleMs ?? 30000,
     connectionTimeoutMillis: settings?.connectMs ?? config.timeoutMs,
     statement_timeout: settings?.statementMs ?? config.timeoutMs,
@@ -16,6 +19,14 @@ export function databasePoolOptions(config: BackendConfig, kind: 'business' | 'd
     // connection too early. Keep the driver deadline slightly above the server.
     query_timeout: (settings?.statementMs ?? config.timeoutMs) + 1000,
   };
+}
+
+export function databasePool(config: BackendConfig, kind: Parameters<typeof databasePoolOptions>[1]): Pool {
+  const pool = new Pool(databasePoolOptions(config, kind));
+  // pg-pool removes its idle error listener during checkout. The active query still
+  // rejects and the pool discards the unusable client on release.
+  pool.on('connect', client => client.on('error', () => {}));
+  return pool;
 }
 
 export class PoolMeasurements {

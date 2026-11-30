@@ -19,8 +19,9 @@ test('allocation conserves micrograms and rupiah with deterministic ties', () =>
     const rows=allocate(amount,[{id:'A',quantity:'0.001'},{id:'B',quantity:'2.2'},{id:'C',quantity:'3'}]);
     assert.equal([...rows.values()].reduce((a,b)=>a+b,0n),amount);
   }
-  assert.doesNotThrow(()=>assertGradeWeight('0.3',[{weightKg:'0.1'},{weightKg:'0.2'}]));
-  assert.throws(()=>assertGradeWeight('0.300001',[{weightKg:'0.1'},{weightKg:'0.2'}]), /Total berat/);
+  assert.doesNotThrow(()=>assertGradeWeight('0.3',[{weightKg:'0.30'}]));
+  assert.throws(()=>assertGradeWeight('0.300001',[{weightKg:'0.3'}]), /Berat grade/);
+  assert.throws(()=>assertGradeWeight('0.3',[{weightKg:'0.1'},{weightKg:'0.2'}]), /tepat satu grade/);
 });
 
 test('public preview keeps input bound while cumulative calculator accepts 101 groups', () => {
@@ -53,8 +54,10 @@ test('verified media refuses same-size tampering; cleanup protects references an
     const old=new Date(Date.now()-48*3600000);await utimes(join(folder,key),old,old);await utimes(join(folder,orphan),old,old);
     await utimes(join(folder,pending),old,old);
     const calls=[];
-    const db={transaction:work=>work({query:async(sql,args)=>{calls.push(sql);return {rows:sql.startsWith('SELECT 1')&&
+    const db={query:async()=>({rows:[{active:false}]}),transaction:work=>work({query:async(sql,args)=>{calls.push(sql);return {rows:sql.startsWith('SELECT 1')&&
       (args[0]===key||(sql.includes('media_uploads')&&args[0]===pending))?[{}]:[]};}})};
+    await assert.rejects(reconcileMedia({...db,query:async()=>({rows:[{active:true}]})},media,true),
+      /Factory media identity is required/);
     assert.deepEqual(await reconcileMedia(db,media),{candidates:1,removed:0,mode:'report'});
     assert.deepEqual(await reconcileMedia(db,media,true),{candidates:1,removed:1,mode:'cleanup'});
     assert.ok(calls[0].includes('pg_advisory_xact_lock'));

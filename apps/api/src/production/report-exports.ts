@@ -14,6 +14,7 @@ import { Batches } from './batches';
 import { found, object, scopeValues, timestamp, uuid } from './production.dto';
 import { formats, renderReport, reportMime, ReportFormat, ReportSnapshot, UnsupportedReportCharacter, verifyReport } from './report-formats';
 import { ReportTarget, sealReportTarget } from './report-delivery';
+import { asService } from '../auth/factory-principal';
 
 type Artifact = { key: string; sha256: string };
 type Job = { id: string; tenant_id: string; factory_id: string; requested_by: string; input_hash: string;
@@ -122,7 +123,9 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
     } catch { throw new ServiceUnavailableException('File laporan belum dapat diverifikasi.'); }
   }
 
-  async processOne() {
+  processOne() { return asService('export',()=>this.processExport()); }
+
+  private async processExport() {
     const token = randomUUID();
     await this.db.query(`UPDATE sobatnira.report_exports SET status='FAILED',finished_at=clock_timestamp(),
       claim_token=NULL,lease_until=NULL WHERE status='PROCESSING' AND attempts=3 AND lease_until<=clock_timestamp()`, []);
@@ -170,6 +173,7 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
       available_at=clock_timestamp()+make_interval(secs => attempts*15),
       finished_at=CASE WHEN $3 IN ('READY','FAILED') THEN clock_timestamp() END,
       claim_token=NULL,lease_until=NULL WHERE id=$1 AND claim_token=$2 AND status='PROCESSING'
+        AND lease_until>clock_timestamp()
       RETURNING id,status,delivery_target)
       INSERT INTO sobatnira.report_export_notices(report_id)
       SELECT id FROM finished WHERE status='READY' AND delivery_target IS NOT NULL ON CONFLICT DO NOTHING`,

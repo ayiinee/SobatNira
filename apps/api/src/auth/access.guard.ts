@@ -5,6 +5,7 @@ import { ACCESS_POLICY, AccessPolicy } from './auth.decorators';
 import { SecurityRequest, UUID_PATTERN } from './auth.types';
 import { SupabaseAuthService } from './supabase-auth.service';
 import { BACKEND_CONFIG, BackendConfig } from '../config/backend.config';
+import { verifiedUser } from './factory-principal';
 
 @Injectable()
 export class AccessGuard implements CanActivate {
@@ -23,7 +24,7 @@ export class AccessGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<SecurityRequest>();
     const headers = request.headers as Record<string, string | undefined>;
     const devRole = headers['x-dev-role'];
-    if (policy?.kind === 'factory' && this.config.environment === 'development' && process.env.SOBATNIRA_MODE !== 'connected' &&
+    if (!this.config.factoryAssertionKey && policy?.kind === 'factory' && this.config.environment === 'development' && process.env.SOBATNIRA_MODE !== 'connected' &&
         !request.params.tenantId && !request.params.factoryId && headers['x-dev-user-id'] &&
         headers['x-dev-tenant-id'] && headers['x-dev-factory-id'] && devRole) {
       if ((devRole !== 'admin' && devRole !== 'owner') || !policy.roles.includes(devRole)) {
@@ -37,6 +38,7 @@ export class AccessGuard implements CanActivate {
     const match = typeof authorization === 'string' ? /^Bearer ([^\s,]+)$/i.exec(authorization) : null;
     if (!match) throw new UnauthorizedException('Gunakan Authorization: Bearer <access_token>.');
     request.authUser = await this.auth.verifyAccessToken(match[1]);
+    verifiedUser(request.authUser.id);
     if (policy?.kind === 'identity') return true;
     // Fail closed for new routes until their access policy is explicitly declared.
     if (policy?.kind !== 'factory' || policy.roles.length === 0) {
@@ -46,6 +48,7 @@ export class AccessGuard implements CanActivate {
     if (!tenantId || !factoryId || !UUID_PATTERN.test(tenantId) || !UUID_PATTERN.test(factoryId)) {
       throw new ForbiddenException('Akses tenant atau pabrik tidak diizinkan.');
     }
+    verifiedUser(request.authUser.id,factoryId);
     const membership = await this.access.findFactoryAccess(request.authUser.id, tenantId, factoryId);
     if (!membership || !policy.roles.includes(membership.role)) {
       throw new ForbiddenException('Akses tenant, pabrik atau role tidak diizinkan.');

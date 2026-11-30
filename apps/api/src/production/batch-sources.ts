@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseSession } from '../database/database.service';
 import { object, text, uuid } from './production.dto';
+import { compareDecimals } from './decimal';
 
 export function parseBatchSource(value: unknown) {
   if (value === undefined) return null;
@@ -55,11 +56,17 @@ export async function batchSourceRows(db: DatabaseSession, access: FactoryAccess
 }
 
 export async function assertBatchSource(db: DatabaseSession, access: FactoryAccess, lotId: string,
-  source: ReturnType<typeof parseBatchSource>, batchId?: string) {
+  source: ReturnType<typeof parseBatchSource>, batchId: string, output: { code: string; weightKg: string }) {
   if (!source) return;
   await db.query('SELECT id FROM source_documents WHERE id=$1 AND factory_id=$2 FOR SHARE', [source.documentId,access.factoryId]);
   const row = (await batchSourceRows(db,access,lotId)).find(r =>
     r.source.documentId === source.documentId && r.source.block === source.block && r.source.rowReference === source.rowReference);
   if (!row || row.source.revisionId !== source.revisionId || (row.batchId && row.batchId !== batchId))
     throw new ConflictException('Sumber nota sudah berubah atau baris sudah digunakan. Muat ulang nota sah.');
+  const weight = row.physicalWeightKg;
+  if (typeof row.grade !== 'string' || row.grade.trim().toUpperCase() !== output.code ||
+      typeof weight !== 'number' || weight <= 0 || !/^\d+(\.\d+)?$/.test(String(weight)) ||
+      compareDecimals(String(weight), output.weightKg) !== 0) {
+    throw new ConflictException('Pilih GRADE dan HASIL (kg) yang sama dengan baris pada revisi nota sah.');
+  }
 }

@@ -10,6 +10,7 @@ import { Batches } from './batches';
 import { contributionRanking } from './production-report';
 import { sumDecimals } from './decimal';
 import { found, object, parsePage, scopeValues, timestamp, uuid } from './production.dto';
+import { ExecutionLedger } from '../observability/execution-ledger';
 
 function synthetic(value: unknown) {
   if (value !== undefined && typeof value !== 'boolean') throw new BadRequestException('synthetic harus boolean.');
@@ -28,13 +29,20 @@ function period(input: unknown, useSynthetic: boolean) {
 @Injectable()
 export class Capabilities {
   constructor(private readonly batches: Batches, private readonly lots: LotsRepository,
-    private readonly db: DatabaseService, private readonly review: Review) {}
+    private readonly db: DatabaseService, private readonly review: Review, private readonly ledger: ExecutionLedger) {}
 
   async query(access: FactoryAccess, input: unknown) {
     if (access.role !== 'owner') throw new ForbiddenException('Akses owner diperlukan.');
     const body = object(input, ['operation', 'arguments', 'request_id', 'correlation_id']);
     const request_id = body.request_id === undefined ? randomUUID() : uuid(body.request_id, 'request_id');
     const correlation_id = body.correlation_id === undefined ? request_id : uuid(body.correlation_id, 'correlation_id');
+    const analytics = ['get_grade_distribution','get_production_metrics','get_production_summary',
+      'compare_production_periods','get_production_insight','get_report_snapshot'].includes(String(body.operation));
+    return this.ledger.observeQuery(access,analytics?'analytics':'owner_query',request_id,correlation_id,
+      () => this.execute(access,body,request_id,correlation_id));
+  }
+
+  private async execute(access:FactoryAccess,body:Record<string,unknown>,request_id:string,correlation_id:string) {
     const scope = { tenantId: access.tenantId, factoryId: access.factoryId };
     const reply = (result: unknown, sources: unknown[], missing_relations: string[] = [],
       data_status = missing_relations.length ? 'partial' : 'complete', limitations: string[] = []) => ({

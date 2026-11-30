@@ -154,7 +154,9 @@ test('mixed origins conserve output, allocate cooking costs, and owner correctio
   const batchCorrection=root+'/batches/'+id+'/corrections/'+randomUUID();
   assert.equal((await f.request(batchCorrection,'POST',{reason:'Hasil timbang ulang'})).status,201);
   assert.equal((await f.request(batchCorrection,'PATCH',{version:1,physicalWeightKg:'12',grades:[
-   {code:'A',weightKg:'8',pricePerKgRupiah:'100'},{code:'B',weightKg:'4',pricePerKgRupiah:'200'}]})).status,200);
+   {code:'A',weightKg:'8',pricePerKgRupiah:'100'},{code:'B',weightKg:'4',pricePerKgRupiah:'200'}]})).status,400);
+  assert.equal((await f.request(batchCorrection,'PATCH',{version:1,physicalWeightKg:'12',grades:[
+   {code:'A',weightKg:'12',pricePerKgRupiah:'125'}]})).status,200);
   await f.client.query(`CREATE FUNCTION pg_temp.reject_mixed_snapshot() RETURNS trigger LANGUAGE plpgsql
    AS $$ BEGIN RAISE EXCEPTION 'synthetic mixed rollback'; END $$;
    CREATE TRIGGER reject_mixed_snapshot BEFORE INSERT ON sobatnira.production_calculation_snapshots
@@ -167,7 +169,7 @@ test('mixed origins conserve output, allocate cooking costs, and owner correctio
   assert.equal(corrected.totals.finalSugarKg,'12');assert.equal(corrected.totals.batchCount,1);
   assert.equal(corrected.items.find(x=>x.lotId===a).calculation.finalSugarKg,'9.6');
   assert.equal(corrected.items.find(x=>x.lotId===b).calculation.finalSugarKg,'2.4');
-  assert.equal(corrected.totals.productionValueRupiah,'1600');
+  assert.equal(corrected.totals.productionValueRupiah,'1500');
   const stock=(await f.client.query("SELECT sum(quantity_ml)::text AS used FROM sobatnira.juice_reservations WHERE batch_id=$1 AND state='consumed'",[id])).rows[0];
   assert.equal(stock.used,'100000');
   // Unscoped B1 routes remain unavailable even with valid identity and forged dev headers.
@@ -222,12 +224,7 @@ test('approval can extend a cumulative snapshot beyond 100 grade/price groups',a
    const r=await f.request(root+'/batches/'+id+'/approve','POST');assert.equal(r.status,200,JSON.stringify(r.body));
    return id;
   };
-  const first=await create('GROUPS-INITIAL','A');
-  const path=root+'/batches/'+first+'/corrections/'+randomUUID();
-  assert.equal((await f.request(path,'POST',{reason:'Synthetic 100 grade boundary'})).status,201);
-  assert.equal((await f.request(path,'PATCH',{version:1,physicalWeightKg:'100',
-   grades:Array.from({length:100},(_,i)=>({code:'C'+i,weightKg:'1',pricePerKgRupiah:'1'}))})).status,200);
-  assert.equal((await f.request(path+'/approve','POST',{version:2})).status,200);
+  for (let i=0;i<100;i++) await create('GROUPS-'+i,'C'+i);
   await create('GROUPS-NEXT','Z');
   const report=(await f.request(root+'/production-report')).body;
   assert.equal(report.grades.length,101);assert.equal(report.totals.finalSugarKg,'101');

@@ -33,7 +33,7 @@ export class FactoryAccessController {
     const body = object(input, ['email']);
     const email = text(body.email, 'Email', 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Email tidak valid.');
-    const existing = await this.access.authUserIdForEmail(email);
+    const existing = await this.access.authUserIdForEmail(access,email);
     if (existing) return { ...await this.access.addFactoryAdmin(access, existing), inviteSent: false };
     if (process.env.FACTORY_ADMIN_INVITES_ENABLED !== 'true')
       throw new ServiceUnavailableException('Pendaftaran akun baru belum diaktifkan. Gunakan akun Auth yang sudah ada.');

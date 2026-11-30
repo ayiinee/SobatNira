@@ -1,6 +1,8 @@
 import { fields, Issue, Note } from './contracts';
+import { withOutputIssues } from './output-evidence';
 
-export function operatorChecks(note: Note, issues: Issue[]) {
+export function operatorChecks(note: Note, issues: Issue[], submissionId?: string) {
+  if (submissionId) issues = withOutputIssues(note, issues, submissionId);
   const values = new Map(fields(note));
   const questions = new Map<string, string>();
   const requireField = (path: string, valid: boolean, code = 'REQUIRED_FIELD') => {
@@ -35,7 +37,8 @@ export function operatorChecks(note: Note, issues: Issue[]) {
   for (const [path, field] of values) {
     if (field.status === 'AMBIGUOUS' || field.status === 'ILLEGIBLE') {
       const reason = fieldIssues.get(path)?.code;
-      questions.set(path, reason === 'OCR_VISION_DISAGREE' ? reason : `${field.status}_FIELD`);
+      questions.set(path, reason === 'OCR_VISION_DISAGREE' || reason === 'OUTPUT_ROW_VERIFICATION_REQUIRED'
+        ? reason : `${field.status}_FIELD`);
     }
   }
   for (const issue of issues) {
