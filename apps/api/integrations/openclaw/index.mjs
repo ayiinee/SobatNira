@@ -32,12 +32,12 @@ async function attachment(root, path) {
 }
 
 export function createBridge({ apiUrl, token, mediaDir, request = fetch, classifyIntent,
-  ownerAgent = false, selectOwnerView, narrateOwnerResult, observe = () => {} }) {
+  ownerAgent = false, selectOwnerView, narrateOwnerResult, executionTelemetry = false, observe = () => {} }) {
   const call = async (endpoint, options = {}, messageId) => {
     const headers = { ...options.headers, 'X-Internal-Service-Token': token };
     if (messageId) headers['Idempotency-Key'] = `baileys:${messageId}`;
     const result = await request(new URL(`/internal/v1/whatsapp/${endpoint}`, apiUrl), {
-      ...options, headers, signal: AbortSignal.timeout(14_000), redirect: 'error',
+      ...options, headers, signal: options.signal ?? AbortSignal.timeout(14_000), redirect: 'error',
     });
     if (!result.ok) {
       const reason = (await result.json().catch(() => null))?.message;
@@ -59,6 +59,30 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     }
     return result.json();
   };
+
+  async function persistAcknowledgement(endpoint, payload) {
+    const body = JSON.stringify(payload);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await call(endpoint, {method:'POST',signal:AbortSignal.timeout(1500),
+          headers:{'Content-Type':'application/json'},body});
+      } catch (error) {
+        if (attempt === 2 || (error instanceof BridgeError && error.status < 500)) throw error;
+      }
+    }
+  }
+
+  async function claimNotice(endpoint) {
+    const protocol = await call('notices/protocol', { cache: 'no-store' });
+    if (protocol?.version !== 2) throw new BridgeError('Protokol pengiriman belum kompatibel.', 503);
+    const { notice } = await call(endpoint, {
+      method: 'POST', headers: { 'X-SobatNira-Dispatch-Protocol': '2' },
+    });
+    if (notice && notice.dispatch_v2 !== true) throw new BridgeError('Protokol klaim pengiriman tidak cocok.', 503);
+    return notice;
+  }
+  const providerObserver = context => executionTelemetry ? details =>
+    persistAcknowledgement('owner-agent/provider-observation', {...context,...details}) : undefined;
 
   const status = (phone, document, revision) => call(`documents/${document}/revisions/${revision}`, { headers: { 'X-Operator-Phone': phone } });
   const contextFor = (phone, chat, quote, action = false) => call(
@@ -82,14 +106,14 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     return summary(revision, page, { fromStatus: true, retryQueued });
   }
 
-  async function help(phone, chat, quote, content) {
-    if (!quote || !classifyIntent) return operatorHelp;
+  async function help(phone, chat, quote, content, plainHelp) {
+    if (!quote || !classifyIntent) return plainHelp(operatorHelp);
     const target = await contextFor(phone, chat, quote);
-    if (!target) return operatorHelp;
+    if (!target) return plainHelp(operatorHelp);
     const { document_id: document, revision_id: id } = target;
     const revision = await status(phone, document, id);
     if (!terminal.has(revision.processing_status)) return summary(revision);
-    const intent = await classifyIntent(content);
+    const intent = await classifyIntent(content,providerObserver({kind:'operator',phone,chat,document,revision:revision.id}));
     switch (intent) {
       case 'SHOW_DRAFT':
       case 'EXPLAIN_ISSUE':
@@ -122,6 +146,15 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
       sender_phone_e164: phone, provider_timestamp: timestamp.toISOString(),
       quoted_message_id: event.replyToId ?? context.replyToId ?? null, caption: content || null };
     if (event.mediaStagingPending) return { text: 'Foto belum dapat diunduh. Coba kirim ulang.' };
+    const plainHelp = async text => {
+      if (executionTelemetry && asPhone(chatId) === phone) {
+        await call('owner-agent/help-observation', {
+          method: 'POST', signal: AbortSignal.timeout(1000), headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({phone,message:messageId,duration:Math.round(performance.now()-started)}),
+        }).catch(() => null);
+      }
+      return text;
+    };
 
     try {
       if (event.media?.length) {
@@ -166,7 +199,10 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
           await execute({ action: 'disconnect' });
           return { text: 'Sesi owner diputus.' };
         }
-        return { text: await ownerReply(input ?? '', execute, selectOwnerView, timestamp.valueOf(), narrateOwnerResult) };
+        const observer=providerObserver({kind:'owner',phone,chat:chatId});
+        return { text:await ownerReply(input??'',execute,
+          selectOwnerView && (value=>selectOwnerView(value,observer)),timestamp.valueOf(),
+          narrateOwnerResult && (value=>narrateOwnerResult(value,observer))) };
       }
       const quote = metadata.quoted_message_id;
       const shortStatus = /^STATUS(?:\s+(\d+))?$/i.exec(content);
@@ -176,7 +212,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
           'Belum ada nota di chat ini. Kirim satu foto untuk mulai.' };
         return { text: await showStatus(phone, chatId, target.document_id, target.revision_id, Number(shortStatus[1] ?? 1)) };
       }
-      if (/^(BANTUAN|HELP|MENU)$/i.test(content)) return { text: operatorInstructions };
+      if (/^(BANTUAN|HELP|MENU)$/i.test(content)) return { text: await plainHelp(operatorInstructions) };
       if (/^(OK[EY]?|SIAP|TERIMA KASIH|MAKASIH)[.!]*$/i.test(content)) {
         return { text: 'Siap. Ketik STATUS kapan saja untuk melihat nota terakhir.' };
       }
@@ -214,7 +250,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         } else if (value) return { text: `Balas ringkasan hanya dengan ${verb.toUpperCase()}.` };
         parsed = [null, verb, target.document_id, target.revision_id, tail];
       }
-      if (!parsed) return { text: await help(phone, chatId, quote, content) };
+      if (!parsed) return { text: await help(phone, chatId, quote, content, plainHelp) };
       const [, verb, document, revision, tail] = parsed;
       if (verb.toUpperCase() === 'STATUS') return { text: await showStatus(phone, chatId, document, revision, Number(tail ?? 1)) };
       const action = { action: verb.toUpperCase() === 'COBA LAGI' ? 'RETRY_OCR' : 'CONFIRM',
@@ -248,7 +284,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     }
   }
   async function deliverNotice(send) {
-    const { notice } = await call('notices/claim', { method: 'POST' });
+    const notice = await claimNotice('notices/claim');
     if (!notice) return false;
     const started = performance.now();
     let outcome = 'RETRY';
@@ -266,15 +302,23 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         outcome = 'CANCELLED';
       } else {
         const text = summary(revision);
-        receipt = await send({ to: notice.phone_e164, text, replyToId: notice.reply_to_id });
-        questionId = revision.pending_question?.id;
-        outcome = 'SENT';
+        const gate = await call(`notices/${notice.id}/begin`, {method:'POST',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({claim_token:notice.claim_token})});
+        if (!gate.ready) return true;
+        outcome = 'UNKNOWN_DELIVERY';
+        const value = await send({ to: notice.phone_e164, text, replyToId: notice.reply_to_id });
+        if (typeof value === 'string' && value.trim() && value.length <= 255) {
+          receipt = value;
+          questionId = revision.pending_question?.id;
+          outcome = 'SENT';
+        }
       }
     } catch (error) {
-      if (error instanceof BridgeError && error.status === 404) outcome = 'CANCELLED';
+      if (outcome === 'RETRY' && error instanceof BridgeError && error.status === 404) outcome = 'CANCELLED';
     }
-    await call(`notices/${notice.id}/result`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ claim_token: notice.claim_token, outcome, provider_message_id: receipt, question_id: questionId }) });
+    const result = await persistAcknowledgement(`notices/${notice.id}/result`,
+      {claim_token:notice.claim_token,outcome,provider_message_id:receipt,question_id:questionId});
+    if (!result.acknowledged) return true;
     observe({ event: 'whatsapp_notice_delivery', revisionId: notice.revision_id,
       kind: notice.kind, outcome, elapsedMs: Math.round(performance.now() - started),
       ...(outcome === 'SENT' && Number.isFinite(createdAt) ? { revisionToProviderAckMs: Math.max(0, Date.now() - createdAt) } : {}),
@@ -283,15 +327,17 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     return true;
   }
   async function deliverReportNotice(send) {
-    const { notice } = await call('owner-agent/notices/claim', { method: 'POST' });
+    const notice = await claimNotice('owner-agent/notices/claim');
     if (!notice) return false;
+    const gate = await call('owner-agent/notices/begin',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({reportId:notice.reportId,claim:notice.claim})});
+    if (!gate.ready) return true;
     let receipt = null;
     try {
       const value = await send({ to: notice.to, text: notice.text, replyToId: notice.replyToId });
-      if (typeof value === 'string' && value.length && value.length <= 255) receipt = value;
-    } catch { /* The persisted delivery lease and retry budget control recovery. */ }
-    await call('owner-agent/notices/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reportId: notice.reportId, claim: notice.claim, receipt }) });
+      if (typeof value === 'string' && value.trim() && value.length <= 255) receipt = value;
+    } catch { /* A dispatch without a confirmed receipt remains visible for reconciliation. */ }
+    await persistAcknowledgement('owner-agent/notices/complete',{reportId:notice.reportId,claim:notice.claim,receipt});
     return true;
   }
   return { handle, status, deliverNotice, deliverReportNotice };
@@ -342,6 +388,7 @@ export default {
     }
     const observe = (event) => api.logger.info?.(JSON.stringify(event));
     const bridge = createBridge({ apiUrl, token, mediaDir, classifyIntent, ownerAgent, selectOwnerView,
+      executionTelemetry:process.env.AI_EXECUTION_LEDGER_ENABLED==='true',
       narrateOwnerResult, observe });
     let timer;
     let inFlight;

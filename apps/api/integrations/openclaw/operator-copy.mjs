@@ -53,7 +53,8 @@ function fieldContext(note, path) {
   const pan = row?.pan_number;
   return [
     label?.status === 'READ' && label.normalized_value ? `Blok ${clean(label.normalized_value)}` : `Blok ${Number(parts[1]) + 1}`,
-    row && (pan?.status === 'READ' && pan.normalized_value != null ? `Wajan ${clean(pan.normalized_value)}` : `Baris ${Number(parts[3]) + 1}`),
+    row && `Baris ${Number(parts[3]) + 1}`,
+    pan?.status === 'READ' && pan.normalized_value != null && `Wajan ${clean(pan.normalized_value)}`,
   ].filter(Boolean).join(' · ') + ' · ';
 }
 
@@ -124,6 +125,9 @@ export function summary(revision, page = 1, { fromStatus = false, retryQueued = 
       sections.push(`*Perlu dicek — ${fieldContext(note, path)}${labels[key] ?? 'kolom nota'}*`);
       if (question.issue_code === 'DUPLICATE_CANE_LABEL') sections.push('Label ini sama dengan blok lain. Periksa label yang tertulis pada foto.');
       if (question.issue_code === 'ILLEGIBLE_FIELD') sections.push('Bagian ini kurang jelas pada foto. Periksa nilainya di nota asli.');
+      if (question.issue_code === 'OUTPUT_ROW_VERIFICATION_REQUIRED') {
+        sections.push('Periksa GRADE dan HASIL (kg) pada baris yang sama di foto ini. Jika baris terpotong atau tidak jelas, kirim foto ulang.');
+      }
       if (question.candidates?.length) sections.push(`Kemungkinan bacaan — ${question.candidates.map(value => shown(key ?? '', value)).join(' / ')}`);
       sections.push(`Balas ${target} dengan *JAWAB* diikuti nilai dari foto. Contoh JAWAB ${answerExample(path)}.`);
     }

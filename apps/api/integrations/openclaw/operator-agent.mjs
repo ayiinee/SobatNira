@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 const endpoint = 'https://openrouter.ai/api/v1/chat/completions';
 const intents = ['SHOW_DRAFT', 'EXPLAIN_ISSUE', 'GUIDE_CORRECTION', 'GUIDE_CONFIRMATION', 'RETAKE_PHOTO', 'UNKNOWN'];
 const intentTool = {
@@ -33,9 +35,10 @@ export function createIntentAgent({ key, model, fallbackModel, providers, disabl
 
   async function classify(text, selected) {
     let response;
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       response = await request(endpoint, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+        method: 'POST', redirect: 'error', signal,
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: selected, max_tokens: 96, temperature: 0,
           ...(disableReasoning ? { reasoning: { effort: 'none' } } : {}),
@@ -47,26 +50,53 @@ export function createIntentAgent({ key, model, fallbackModel, providers, disabl
           ],
         }),
       });
-    } catch {
-      return { retryable: true };
+    } catch (error) {
+      return { retryable:true, error:signal.aborted || error?.name==='TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR' };
     }
-    if (!response.ok) return { retryable: [408, 429].includes(response.status) || response.status >= 500 };
+    if (signal.aborted) return { retryable:true,error:'TIMEOUT' };
+    if (!response.ok) return { retryable:[408,429].includes(response.status) || response.status>=500,
+      error:response.status===429?'RATE_LIMITED':response.status===408?'TIMEOUT':
+        response.status>=500?'SERVICE_UNAVAILABLE':'HTTP_REJECTED' };
     try {
-      const calls = (await response.json()).choices?.[0]?.message?.tool_calls;
-      if (calls?.length !== 1 || calls[0].type !== 'function' || calls[0].function?.name !== tool.function.name) return {};
+      const choices = (await response.json())?.choices;
+      if (signal.aborted) return { retryable:true,error:'TIMEOUT' };
+      if (!Array.isArray(choices) || choices.length !== 1) return {error:'INVALID_RESPONSE'};
+      const calls = choices[0]?.message?.tool_calls;
+      if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.type !== 'function' ||
+          calls[0].function?.name !== tool.function.name) return {error:'INVALID_RESPONSE'};
       const args = JSON.parse(calls[0].function.arguments);
-      return args && Object.keys(args).length === 1 && validIntents.includes(args.intent) ? { intent: args.intent } : {};
-    } catch {
-      return {};
+      return args && Object.keys(args).length === 1 && validIntents.includes(args.intent) ?
+        { intent:args.intent } : {error:'INVALID_RESPONSE'};
+    } catch (error) {
+      const retryable=signal.aborted || ['AbortError','TimeoutError'].includes(error?.name);
+      return {retryable,error:retryable?'TIMEOUT':'INVALID_RESPONSE'};
     }
   }
 
-  return async (text) => {
+  return async (text, observe) => {
     const redacted = text.slice(0, 600).replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '[ID]')
       .replace(/\+?\d[\d(). -]{6,}\d/g, '[ANGKA]').replace(/\S+@\S+\.\S+/g, '[EMAIL]').slice(0, 300);
     if (!redacted.trim()) return undefined;
-    const primary = await classify(redacted, model);
+    const task=observe ? randomUUID() : undefined;
+    const execute=async (selected,attempt) => {
+      if(!observe) return classify(redacted,selected);
+      const run=randomUUID();
+      try {
+        await observe({run,task,attempt,phase:'start',duration:null,error:null});
+      } catch {
+        return {error:'OBSERVATION_UNAVAILABLE'};
+      }
+      const started=performance.now();
+      const result=await classify(redacted,selected);
+      try {
+        await observe({run,task,attempt,phase:'finish',duration:Math.round(performance.now()-started),error:result.error??null});
+      } catch {
+        return {error:'OBSERVATION_UNAVAILABLE'};
+      }
+      return result;
+    };
+    const primary = await execute(model,1);
     if (!primary.retryable || !fallback) return primary.intent;
-    return (await classify(redacted, fallback)).intent;
+    return (await execute(fallback,2)).intent;
   };
 }
