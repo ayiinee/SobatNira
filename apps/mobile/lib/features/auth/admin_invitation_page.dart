@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/page_frame.dart';
 import '../pekerjaan/review_api.dart';
+import '../pengaturan/settings_widgets.dart' show SettingsMessage;
 
 class AdminInvitationPage extends StatefulWidget {
   const AdminInvitationPage({
@@ -61,9 +62,18 @@ class _AdminInvitationPageState extends State<AdminInvitationPage> {
       child: Form(
         key: _form,
         child: ListView(
-          padding: const EdgeInsets.all(NiraSpace.lg),
+          padding: EdgeInsets.fromLTRB(
+            niraPageInset(context),
+            NiraSpace.md,
+            niraPageInset(context),
+            NiraSpace.xl,
+          ),
           children: [
-            const Text('Atur kata sandi untuk akun yang diundang.'),
+            const SettingsMessage(
+              icon: Icons.lock_outline,
+              title: 'Aktifkan akun admin',
+              message: 'Atur kata sandi untuk akun yang diundang.',
+            ),
             const SizedBox(height: NiraSpace.md),
             TextFormField(
               enabled: !_busy,
@@ -74,6 +84,7 @@ class _AdminInvitationPageState extends State<AdminInvitationPage> {
               validator: (value) =>
                   value == null || value.isEmpty ? 'Isi kata sandi.' : null,
             ),
+            const SizedBox(height: NiraSpace.md),
             TextFormField(
               enabled: !_busy,
               obscureText: true,
@@ -82,7 +93,16 @@ class _AdminInvitationPageState extends State<AdminInvitationPage> {
               validator: (value) =>
                   value != _password.text ? 'Kata sandi belum sama.' : null,
             ),
-            if (_error case final error?) Text(error),
+            if (_error case final error?) ...[
+              const SizedBox(height: NiraSpace.md),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ],
             const SizedBox(height: NiraSpace.md),
             FilledButton(
               onPressed: _busy ? null : _save,

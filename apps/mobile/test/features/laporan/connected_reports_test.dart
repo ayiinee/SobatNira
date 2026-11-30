@@ -202,15 +202,21 @@ void main() {
         await tester.tap(find.text(tab).first);
         await tester.pumpAndSettle();
         expect(find.byKey(ValueKey(plot)), findsOneWidget);
+        final production = tab == 'Produksi';
+        expect(
+          find.text('Filter data laporan'),
+          production ? findsNothing : findsOneWidget,
+        );
         for (final (label, start, before) in [
           ('Minggu ini', DateTime(2025, 10, 13), DateTime(2025, 10, 20)),
           ('Bulan ini', DateTime(2025, 10), DateTime(2025, 11)),
           ('Rentang tanggal', DateTime(2025, 10, 14), DateTime(2025, 10, 17)),
           ('Tahun ini', DateTime(2025), DateTime(2026)),
         ]) {
-          final calendar = find.byTooltip('Filter tanggal laporan');
-          await tester.ensureVisible(calendar);
-          await tester.tap(calendar);
+          final calendar = production
+              ? find.byTooltip('Filter tanggal laporan')
+              : find.text('Periode laporan');
+          await tester.tap(calendar.hitTestable());
           await tester.pumpAndSettle();
           await tester.tap(find.text(label));
           await tester.pumpAndSettle();
@@ -377,7 +383,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Margin per kloter (1000)'), findsOneWidget);
+      expect(find.text('Margin per kloter (ribu Rp)'), findsOneWidget);
       await tester.ensureVisible(find.text('Pemasok satu'));
       await tester.tap(find.text('Pemasok satu'));
       await tester.pumpAndSettle();
@@ -491,7 +497,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      expect(find.textContaining('1 batch'), findsOneWidget);
+      final batchCount = find
+          .ancestor(
+            of: find.text('Jumlah batch'),
+            matching: find.byType(Column),
+          )
+          .first;
+      expect(
+        find.descendant(of: batchCount, matching: find.text('1')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

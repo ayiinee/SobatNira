@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
-import '../../widgets/kloter_cane_overlay.dart';
+import '../../widgets/entity_card.dart';
 import '../../widgets/summary_card.dart';
 import '../kloter/kloter_detail_widgets.dart';
 import '../pekerjaan/review_api.dart';
@@ -53,10 +53,10 @@ class ReportDetailPage extends StatelessWidget {
       ? row!.supplier.substring(6)
       : 'A';
   String get displayedSugar => report == null
-      ? '${lot.sugarKg}Kg'
+      ? '${lot.sugarKg} kg'
       : _kg(officialLot?['filteredSugarKg'] ?? calculation?['finalSugarKg']);
   String get displayedGrade =>
-      report == null ? '${gradeTotal}Kg' : _kg(gradeResult?['weightKg']);
+      report == null ? '$gradeTotal kg' : _kg(gradeResult?['weightKg']);
 
   List<(String, String)> get lotMetrics => [
     (
@@ -95,7 +95,7 @@ class ReportDetailPage extends StatelessWidget {
           if (_gradeKg(source) > 0)
             (
               source.code,
-              '${_gradeKg(source)}Kg',
+              '${_gradeKg(source)} kg',
               '${demoNumber(_gradeKg(source) / gradeTotal * 100, decimals: 1)}%',
             ),
       ];
@@ -104,7 +104,7 @@ class ReportDetailPage extends StatelessWidget {
       for (final (index, weight) in lot.batchWeights.indexed)
         (
           'Batch ${index + 1}',
-          '${weight}Kg',
+          '$weight kg',
           '${demoNumber(weight / lot.sugarKg * 100, decimals: 1)}%',
         ),
     ];
@@ -192,48 +192,13 @@ class ReportDetailPage extends StatelessWidget {
     ),
   );
 
-  Widget _entityCard() => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      gradient: niraSummaryGradient,
-      borderRadius: BorderRadius.circular(niraRadius),
-    ),
-    child: Stack(
-      children: [
-        const KloterCaneOverlay(),
-        Padding(
-          padding: const EdgeInsets.all(NiraSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                officialLot?['code'] as String? ?? lot.code,
-                style: niraText(
-                  NiraType.title,
-                  color: niraYellow,
-                  weight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: NiraSpace.xs),
-              Text(
-                officialLot?['supplier'] as String? ?? lot.supplier,
-                style: niraText(NiraType.body, color: Colors.white),
-              ),
-              const SizedBox(height: NiraSpace.xs),
-              Text(
-                formatDate(
-                  officialLot == null
-                      ? DateTime(2026, 10, lot.day)
-                      : DateTime.parse(
-                          officialLot!['receivedAt'] as String,
-                        ).toLocal(),
-                ),
-                style: niraText(NiraType.caption, color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-      ],
+  Widget _entityCard() => NiraEntityCard(
+    title: officialLot?['code'] as String? ?? lot.code,
+    subtitle: officialLot?['supplier'] as String? ?? lot.supplier,
+    footnote: formatDate(
+      officialLot == null
+          ? DateTime(2026, 10, lot.day)
+          : DateTime.parse(officialLot!['receivedAt'] as String).toLocal(),
     ),
   );
 

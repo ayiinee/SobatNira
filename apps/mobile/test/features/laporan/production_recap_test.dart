@@ -146,10 +146,29 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final first = find.text('MJT-260926-1A');
-      await tester.ensureVisible(first);
-      await tester.pumpAndSettle();
-      expect(find.text('Rincian batch'), findsWidgets);
+      final verticalScroll = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      Future<void> toggle(String label) async {
+        final action = find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == label,
+        );
+        await tester.scrollUntilVisible(
+          action,
+          180,
+          scrollable: verticalScroll,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
+      const openFirst = 'Lihat rincian kloter MJT-260926-1A';
+      final batches = find.textContaining('Rincian batch');
+      expect(batches, findsNothing);
+      await toggle(openFirst);
+      expect(batches, findsWidgets);
       production.reopenBatch(production.kloter.first.batches.first);
       production.editBatch(
         production.kloter.first.batches.first,
@@ -158,19 +177,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('250L'), findsOneWidget);
-      await tester.tap(first);
-      await tester.pumpAndSettle();
+      await toggle('Tutup rincian kloter MJT-260926-1A');
       expect(find.text('250L'), findsNothing);
-      await tester.tap(first);
-      await tester.pumpAndSettle();
+      await toggle(openFirst);
       expect(find.text('250L'), findsOneWidget);
-      final second = find.byType(ExpansionTile).at(1);
-      await tester.ensureVisible(second);
-      await tester.pumpAndSettle();
-      await tester.tap(second);
-      await tester.pumpAndSettle();
+      await toggle('Lihat rincian kloter MJT-260926-2A');
       expect(find.text('250L'), findsNothing);
-      expect(find.text('Rincian batch'), findsOneWidget);
+      expect(find.textContaining('Rincian batch ('), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

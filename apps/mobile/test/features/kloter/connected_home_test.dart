@@ -521,7 +521,10 @@ void main() {
       await tap(find.text('Penggilingan'));
       expect(find.text('Stok fisik nira'), findsOneWidget);
       expect(find.text('Transfer nira'), findsOneWidget);
-      expect(find.text('Penutupan dan riwayat'), findsOneWidget);
+      final closure = find.text('Penutupan dan riwayat');
+      await tester.scrollUntilVisible(closure, 120);
+      await tester.pumpAndSettle();
+      expect(closure.hitTestable(), findsOneWidget);
       expect(stockReads, 1);
       await tap(find.byTooltip('Kembali'));
       await tap(find.text('BATCH-UJI-1'));

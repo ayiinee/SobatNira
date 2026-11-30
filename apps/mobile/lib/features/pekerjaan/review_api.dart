@@ -79,6 +79,14 @@ String documentType(Object? type) => switch (type) {
   _ => 'Nota belum dikenali',
 };
 
+String reviewTaskStatus(Object? status) => switch (status) {
+  'PENDING_VALIDATION' => 'Menunggu validasi',
+  'VALIDATED' => 'Tervalidasi',
+  'RETURNED_FOR_CORRECTION' => 'Dikembalikan',
+  'MANUAL_REVIEW_REQUIRED' => 'Perlu tinjauan manual',
+  _ => 'Status belum diketahui',
+};
+
 class ReviewApiError implements Exception {
   const ReviewApiError(this.status, {this.authCode, this.detail, this.code});
 

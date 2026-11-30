@@ -543,7 +543,7 @@ void main() {
     expect(find.byTooltip('Batalkan validasi batch'), findsNothing);
     await tap(tester, find.byTooltip('Kembali'));
     await tap(tester, find.text('Batch 1'));
-    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
     expect(
       tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
       isNull,

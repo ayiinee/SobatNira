@@ -76,7 +76,9 @@ void main() {
       OutlinedButton,
       'Koreksi stok nota sah',
     );
+    await tester.scrollUntilVisible(reconcile, 150);
     await tester.ensureVisible(reconcile);
+    await tester.pumpAndSettle();
     await tester.tap(reconcile);
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -184,7 +186,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     final validate = find.text('Validasi revisi ini');
+    await tester.scrollUntilVisible(validate, 150);
     await tester.ensureVisible(validate);
+    await tester.pumpAndSettle();
     await tester.tap(validate);
     await tester.pumpAndSettle();
     expect(find.text('Penggilingan DEMO-B'), findsOneWidget);
@@ -333,10 +337,15 @@ void main() {
       find.text('Dikonfirmasi Operator Demo pada revisi 2'),
       findsOneWidget,
     );
+    await tester.scrollUntilVisible(find.text('Berat bersih'), 150);
+    expect(find.text('Berat bersih'), findsOneWidget);
+    expect(find.text('header.net_weight_kg'), findsNothing);
     expect(find.textContaining('1250 kg'), findsOneWidget);
     expect(notificationRead, isTrue);
     final validate = find.widgetWithText(FilledButton, 'Validasi revisi ini');
+    await tester.scrollUntilVisible(validate, 150);
     await tester.ensureVisible(validate);
+    await tester.pumpAndSettle();
     await tester.tap(validate);
     await tester.pumpAndSettle();
     expect(find.text('Pilih kloter penerimaan'), findsOneWidget);
@@ -345,11 +354,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sahkan dan catat stok'));
     await tester.pumpAndSettle();
-    expect(find.text('Status: VALIDATED'), findsOneWidget);
+    expect(find.text('Tervalidasi'), findsOneWidget);
     expect(find.text('Stok tebu tercatat: 1250 kg'), findsOneWidget);
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
-    expect(find.text('Belum ada laporan pada status ini.'), findsOneWidget);
+    expect(
+      find.text('Belum ada nota yang sesuai pada status “Menunggu validasi”.'),
+      findsOneWidget,
+    );
     expect(find.text('1 laporan baru'), findsNothing);
     expect(listed, 2);
     await tester.pumpWidget(const SizedBox.shrink());

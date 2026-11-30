@@ -196,7 +196,8 @@ void main() {
       final preview = tester.getSize(find.byType(ApprovedDocumentPreview));
       expect(preview.width / preview.height, closeTo(2.4, .01));
       expect(find.textContaining('Margin kumulatif kloter'), findsNothing);
-      expect(find.text('Rp540.000'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Rp540.000'), 100);
+      expect(find.text('Rp540.000').hitTestable(), findsOneWidget);
       expect(
         tester.getTopRight(find.text('Rp540.000')).dx,
         closeTo(tester.getTopRight(find.text('Harga')).dx, 0.1),
@@ -216,14 +217,13 @@ void main() {
       await tester.tap(find.text('Grade'));
       await tester.pumpAndSettle();
       expect(
-        tester.getTopRight(find.text('Rp20.000/Kg')).dx,
+        tester.getTopRight(find.text('Rp20.000/kg')).dx,
         closeTo(tester.getTopRight(find.text('Harga')).dx, 0.1),
       );
       expect(find.text('A'), findsOneWidget);
       expect(find.text('B'), findsOneWidget);
       expect(find.text('C'), findsOneWidget);
-      expect(find.text('27'), findsOneWidget);
-      expect(find.text('27 kg'), findsNothing);
+      expect(find.text('27 kg'), findsOneWidget);
       expect(find.text('Hasil fisik'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -422,9 +422,9 @@ void main() {
       expect(writes, [
         '/tenants/tenant/factories/factory/production/batches/batch/approve',
       ]);
-      expect(find.text('Batch tervalidasi'), findsOneWidget);
+      expect(find.text('Tervalidasi'), findsOneWidget);
       final validatedHeight = tester
-          .getSize(find.widgetWithText(FilledButton, 'Batch tervalidasi'))
+          .getSize(find.widgetWithText(OutlinedButton, 'Buka koreksi batch'))
           .height;
       expect(find.text('BATCH-UJI berhasil divalidasi'), findsOneWidget);
       await tester.tap(find.byTooltip('Buka koreksi batch'));
@@ -494,7 +494,7 @@ void main() {
       await tester.tap(find.text('Konfirmasi'));
       await tester.pumpAndSettle();
       expect(find.text('Koreksi batch berhasil divalidasi'), findsOneWidget);
-      expect(find.text('Batch tervalidasi'), findsOneWidget);
+      expect(find.text('Tervalidasi'), findsOneWidget);
       expect(physicalWeight, '28.5');
       expect(detailReads, readsBeforeEdit + 1);
       expect(writes, hasLength(4));
@@ -518,7 +518,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(detailReads, readsBeforeDiscard);
       expect(writes.last, endsWith('/discard'));
-      expect(find.text('Batch tervalidasi'), findsOneWidget);
+      expect(find.text('Tervalidasi'), findsOneWidget);
       expect(discard, findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },

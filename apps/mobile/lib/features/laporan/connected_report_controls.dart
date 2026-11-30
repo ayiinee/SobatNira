@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
+import '../../widgets/page_frame.dart';
+import '../kloter/demo_production.dart' show formatDate;
 
 import '../kloter/kloter_date_filter.dart';
 import '../pekerjaan/review_api.dart';
@@ -119,6 +122,8 @@ class _ReportDimensionsDialogState extends State<_ReportDimensionsDialog> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: NiraSpace.md,
             children: [
               _field('supplierId', 'Pemasok', {
                 for (final lot in _lots.values)
@@ -222,13 +227,14 @@ class _PagedReportDetailsState extends State<PagedReportDetails> {
   int _offset = 0;
   late final _synthetic = widget.reports.synthetic;
   late final _range = widget.reports.filter?.range;
+  late final _dimensions = Map<String, String>.of(widget.reports.dimensions);
   late Future<Json> _request = _load();
   Future<Json> _load() {
     final request = widget.reports.api.reportDetailPage(
       widget.reports.scope,
       synthetic: _synthetic,
       offset: _offset,
-      selection: widget.reports.dimensions,
+      selection: _dimensions,
       from: _range?.start,
       before: _range == null
           ? null
@@ -244,8 +250,8 @@ class _PagedReportDetailsState extends State<PagedReportDetails> {
     _request = _load();
   });
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Rincian laporan')),
+  Widget build(BuildContext context) => NiraPageScaffold(
+    title: const Text('Rincian laporan'),
     body: FutureBuilder<Json>(
       future: _request,
       builder: (_, snapshot) {
@@ -273,50 +279,91 @@ class _PagedReportDetailsState extends State<PagedReportDetails> {
         if (!snapshot.hasData) {
           return const NiraLoading(label: 'Memuat rincian laporan…');
         }
-        final data = snapshot.requireData,
-            totals = snapshot.requireData['totals'] as Json;
+        final data = snapshot.requireData;
+        final totals = data['totals'] as Json;
+        final items = (data['items'] as List).cast<Json>();
+        final range = _range;
+        final limit = data['limit'] as int? ?? 20;
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.fromLTRB(
+            niraPageInset(context),
+            NiraSpace.md,
+            niraPageInset(context),
+            NiraSpace.xl,
+          ),
           children: [
-            Text('Total seluruh periode: ${totals['lotCount']} kloter'),
+            Text(widget.reports.scope.factoryName),
             Text(
-              'Margin seluruh periode: ${reportMoney(totals['productionMarginRupiah'])}',
+              range == null
+                  ? 'Semua tanggal'
+                  : '${formatDate(range.start)} – ${formatDate(range.end)}',
+              style: niraText(NiraType.caption, color: niraLeaf),
             ),
-            const Text(
-              'Baris di bawah hanya halaman ini. Total berasal dari seluruh filter; gunakan ekspor server untuk dokumen lengkap.',
-            ),
-            for (final row in (data['items'] as List).cast<Json>())
-              ExpansionTile(
-                title: Text(row['code'] as String),
-                subtitle: Text(row['supplier'] as String),
-                children: [
-                  Text('Tebu: ${row['caneNetKg']} kg'),
-                  Text(
-                    'Margin: ${row['calculation'] == null ? 'Belum tersedia' : reportMoney((row['calculation'] as Json)['productionMarginRupiah'])}',
-                  ),
-                  for (final batch in (row['batches'] as List).cast<Json>())
-                    ListTile(
-                      title: Text(batch['code'] as String),
-                      subtitle: Text('Gula final: ${batch['finalSugarKg']} kg'),
+            if (_synthetic) const Text('Data contoh'),
+            if (_dimensions.isNotEmpty)
+              Text('${_dimensions.length} filter data aktif'),
+            const SizedBox(height: NiraSpace.md),
+            NiraOutline(
+              Padding(
+                padding: const EdgeInsets.all(NiraSpace.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: NiraSpace.xs,
+                  children: [
+                    Text(
+                      'Total seluruh periode: ${totals['lotCount']} kloter',
+                      style: niraText(
+                        NiraType.section,
+                        weight: FontWeight.w700,
+                      ),
                     ),
-                ],
+                    Text(
+                      'Margin seluruh periode: ${reportMoney(totals['productionMarginRupiah'])}',
+                    ),
+                    const Text('Total mengikuti periode dan filter aktif.'),
+                  ],
+                ),
               ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: _offset > 0
-                      ? () => _page((_offset - 20).clamp(0, _offset))
-                      : null,
-                  child: const Text('Sebelumnya'),
+            ),
+            const SizedBox(height: NiraSpace.xl),
+            Text(
+              'Kloter pada halaman ini',
+              style: niraText(NiraType.section, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: NiraSpace.sm),
+            if (items.isEmpty) const Text('Belum ada kloter pada halaman ini.'),
+            for (final row in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: NiraSpace.sm),
+                child: NiraOutline(
+                  ExpansionTile(
+                    internalAddSemanticForOnTap: true,
+                    title: Text(row['code'] as String),
+                    subtitle: Text(row['supplier'] as String),
+                    children: [
+                      Text('Tebu: ${row['caneNetKg']} kg'),
+                      Text(
+                        'Margin: ${row['calculation'] == null ? 'Belum tersedia' : reportMoney((row['calculation'] as Json)['productionMarginRupiah'])}',
+                      ),
+                      for (final batch in (row['batches'] as List).cast<Json>())
+                        ListTile(
+                          title: Text(batch['code'] as String),
+                          subtitle: Text(
+                            'Gula final: ${batch['finalSugarKg']} kg',
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                TextButton(
-                  onPressed: data['nextOffset'] == null
-                      ? null
-                      : () => _page(data['nextOffset'] as int),
-                  child: const Text('Berikutnya'),
-                ),
-              ],
+              ),
+            NiraPagination(
+              page: _offset ~/ limit + 1,
+              onPrevious: _offset > 0
+                  ? () => _page((_offset - limit).clamp(0, _offset))
+                  : null,
+              onNext: data['nextOffset'] == null
+                  ? null
+                  : () => _page(data['nextOffset'] as int),
             ),
           ],
         );

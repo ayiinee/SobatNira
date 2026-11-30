@@ -39,6 +39,7 @@ Future<void> press(
   bool tooltip = false,
 }) async {
   final finder = (tooltip ? find.byTooltip(text) : find.text(text)).last;
+  await tester.pumpAndSettle();
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -206,6 +207,9 @@ void main() {
       await press(tester, 'Berikutnya', tooltip: true);
       await press(tester, 'TUJUAN');
       await tester.enterText(find.byType(TextFormField), '20,000000000000001');
+      await tester.pumpAndSettle();
+      expect(find.text('ASAL-X → TUJUAN'), findsOneWidget);
+      expect(find.text('20.000000000000001 L akan ditransfer'), findsOneWidget);
       await press(tester, 'Kirim transfer');
       expect(writes, hasLength(1));
       expect(writes.single.url.path, '$root/source/juice/transfers');
@@ -325,6 +329,7 @@ void main() {
       await mount(tester, api, onNavigate: (_) => navigations++);
       await choose(tester);
       await tester.enterText(find.byType(TextFormField), '1');
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Kirim transfer'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kirim transfer'));

@@ -315,7 +315,9 @@ async function smoke(ocrOnly = false) {
   console.log(`1. Nota Kedatangan Truk ${truckTask} → ${lotA.code}`);
   console.log(`2. Draf manual ${manualTask} → ${lotB.code}`);
   console.log(`3. Nota Produksi ${productionTask} → ${lotA.label} : ${lotA.code} : 90 L, ${lotB.label} : ${lotB.code} : 85 L`);
-  const browser = acceptanceOutput ? await runAcceptanceBrowser(browserOrigin, acceptanceOutput) : null;
+  const { reservationRequestId: browserReservationRequestId, ...browserEvidence } = acceptanceOutput
+    ? await runAcceptanceBrowser(browserOrigin, acceptanceOutput)
+    : {};
   const approved = async (tasks, timeout) => waitFor(async () =>
     (await db.query("SELECT count(*)::int AS count FROM admin_review_tasks WHERE id=ANY($1::uuid[]) AND status='VALIDATED'",
       [tasks])).rows[0].count === tasks.length, 'Smoke menunggu validasi dari Flutter', timeout);
@@ -374,7 +376,12 @@ async function smoke(ocrOnly = false) {
   assert.equal(batch.volume, '40000');
   const reservation = (await db.query(`SELECT request_id, origin_lot_id, quantity_ml::text AS volume
       FROM sobatnira.juice_reservations WHERE batch_id=$1 AND state='consumed'`, [batch.id])).rows;
-  assert.deepEqual(reservation, [{ request_id: batch.id, origin_lot_id: lotA.id, volume: '40000' }]);
+  assert.deepEqual(
+    reservation.map(({ origin_lot_id, volume }) => ({ origin_lot_id, volume })),
+    [{ origin_lot_id: lotA.id, volume: '40000' }],
+  );
+  const [{ request_id: reservationRequestId }] = reservation;
+  if (acceptanceOutput) assert.equal(reservationRequestId, browserReservationRequestId);
   const batchPath = `/production/batches/${batch.id}`;
   const approvePath = `${batchPath}/approve`;
   const snapshot = await scopedRequest(approvePath, 'POST');
@@ -387,7 +394,7 @@ async function smoke(ocrOnly = false) {
   assert.equal(postedSnapshot.output_snapshot.productionMarginRupiah, '375000');
   assert.equal((await scopedRequest(approvePath, 'POST')).data.id, snapshot.data.id);
   const reservationReplay = await scopedRequest(`/lots/${lotA.id}/juice/reservations`, 'POST', {
-    requestId: batch.id, batchId: batch.id, originLotId: lotA.id, quantityMl: '40000',
+    requestId: reservationRequestId, batchId: batch.id, originLotId: lotA.id, quantityMl: '40000',
   });
   assert.equal(reservationReplay.data.state, 'consumed');
   const availability = await scopedRequest(`/lots/${lotA.id}/juice/availability`);
@@ -471,7 +478,7 @@ async function smoke(ocrOnly = false) {
         ['run', '--locked', '--extra', 'paddle', 'python', script, acceptanceOutput], resolve(root, 'apps/ai')),
       'PDF Rekap gagal diverifikasi.');
       await writeFile(resolve(acceptanceOutput, 'acceptance.json'), JSON.stringify({
-        version: 1, browser,
+        version: 1, browser: browserEvidence,
         intakeKg: [lotA, lotB].map(lot => intake.find(row => row.lot_id === lot.id).weight),
         milledCaneKg: milling.map(row => row.cane),
         producedJuiceLiters: milling.map(row => row.juice),

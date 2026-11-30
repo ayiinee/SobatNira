@@ -8,8 +8,11 @@ import '../laporan/connected_reports.dart';
 import '../pekerjaan/review_api.dart';
 import '../pengaturan/settings_widgets.dart';
 import 'batch_draft_page.dart';
+import 'batch_trace_page.dart';
 import 'demo_production.dart';
 import 'juice_volume.dart';
+
+export 'batch_trace_page.dart' show BatchTracePage;
 
 String stockErrorText(Object error) => error is ReviewApiError
     ? error.detail ?? error.message
@@ -21,12 +24,12 @@ class SugarStockCard extends StatefulWidget {
     required this.api,
     required this.scope,
     this.synthetic = false,
-    this.lotId,
+    this.lot,
   });
   final ReviewApi api;
   final FactoryScope scope;
   final bool synthetic;
-  final String? lotId;
+  final ({String id, String code})? lot;
   @override
   State<SugarStockCard> createState() => _StockCardState();
 }
@@ -51,9 +54,12 @@ class _StockCardState extends State<SugarStockCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: NiraSpace.md,
       children: [
-        const SettingsInfoRow(
+        SettingsInfoRow(
           icon: Icons.inventory_2_outlined,
-          title: 'Stok dan penelusuran produksi',
+          title: widget.lot == null
+              ? 'Stok dan penelusuran produksi'
+              : 'Stok gula kloter',
+          description: widget.lot?.code,
         ),
         FutureBuilder<Json>(
           future: _data,
@@ -69,7 +75,7 @@ class _StockCardState extends State<SugarStockCard> {
             }
             final stock = snapshot.requireData;
             final sources = (stock['sources'] as List).cast<Json>().where(
-              (r) => widget.lotId == null || r['originLotId'] == widget.lotId,
+              (r) => widget.lot == null || r['originLotId'] == widget.lot?.id,
             );
             BigInt total(String quality) => sources
                 .where((r) => r['quality'] == quality)
@@ -106,7 +112,7 @@ class _StockCardState extends State<SugarStockCard> {
                     message: 'Saldo awal gula belum dicatat.',
                     pending: true,
                   ),
-                if (widget.lotId == null && totals != null)
+                if (widget.lot == null && totals != null)
                   Row(
                     spacing: NiraSpace.sm,
                     children: [
@@ -138,7 +144,7 @@ class _StockCardState extends State<SugarStockCard> {
                   api: widget.api,
                   scope: widget.scope,
                   synthetic: widget.synthetic,
-                  lotId: widget.lotId,
+                  lot: widget.lot,
                 ),
               ),
             );
@@ -231,13 +237,10 @@ class _StockAmount extends StatelessWidget {
   );
 }
 
-String _stockDate(BuildContext context, Object? value) {
+String _stockDate(Object? value) {
   final date = value is String ? DateTime.tryParse(value)?.toLocal() : null;
   if (date == null) return 'Waktu tidak tersedia';
-  final time = MaterialLocalizations.of(
-    context,
-  ).formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: true);
-  return '${formatDate(date)} · $time';
+  return formatDateTime(date);
 }
 
 String _movementLabel(Object? kind) => switch (kind) {
@@ -256,13 +259,13 @@ class SugarStockPage extends StatefulWidget {
     required this.api,
     required this.scope,
     this.synthetic = false,
-    this.lotId,
+    this.lot,
     this.reworkBatchId,
   });
   final ReviewApi api;
   final FactoryScope scope;
   final bool synthetic;
-  final String? lotId;
+  final ({String id, String code})? lot;
   final String? reworkBatchId;
   @override
   State<SugarStockPage> createState() => _SugarStockState();
@@ -275,6 +278,8 @@ class _SugarStockState extends State<SugarStockPage> {
   String? _error;
   List<String> get _base => [...widget.scope.basePath, 'production', 'sugar'];
   bool get _manage => widget.scope.role == 'admin' && !widget.synthetic;
+  String get _openingLabel =>
+      widget.lot == null ? 'Catat saldo awal' : 'Catat saldo awal pabrik';
   Future<List<Json>> _load() => Future.wait([
     widget.api.sugarStock(widget.scope, synthetic: widget.synthetic),
     widget.api.getProduction(
@@ -385,7 +390,7 @@ class _SugarStockState extends State<SugarStockPage> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Catat saldo awal'),
+              child: Text(_openingLabel),
             ),
           ],
         ),
@@ -544,8 +549,9 @@ class _SugarStockState extends State<SugarStockPage> {
         final active = state['active'] == true;
         final totals = state['totals'] as Json?;
         final movements = (history['items'] as List).cast<Json>();
+        final lot = widget.lot;
         final sources = (state['sources'] as List).cast<Json>().where(
-          (s) => widget.lotId == null || s['originLotId'] == widget.lotId,
+          (s) => lot == null || s['originLotId'] == lot.id,
         );
         return ListView(
           padding: EdgeInsets.fromLTRB(
@@ -564,9 +570,17 @@ class _SugarStockState extends State<SugarStockPage> {
                     icon: Icons.factory_outlined,
                     title: widget.scope.factoryName,
                     description: active
-                        ? 'Stok aktif sejak ${_stockDate(context, state['activatedAt'])}'
+                        ? 'Stok aktif sejak ${_stockDate(state['activatedAt'])}'
                         : 'Saldo awal gula belum dicatat.',
                   ),
+                  if (lot != null || widget.synthetic)
+                    Text(
+                      [
+                        if (lot != null) 'Kloter ${lot.code}',
+                        if (widget.synthetic) 'Data sintetis',
+                      ].join(' · '),
+                      style: niraText(NiraType.body, weight: FontWeight.w600),
+                    ),
                   const Divider(height: 1, color: niraLine),
                   Text(
                     state['limitation'] as String,
@@ -577,12 +591,18 @@ class _SugarStockState extends State<SugarStockPage> {
             ),
             if (totals != null) ...[
               const SizedBox(height: NiraSpace.lg),
-              const _StockHeading('Ringkasan sejak aktivasi'),
+              const _StockHeading('Ringkasan seluruh pabrik'),
               const SizedBox(height: NiraSpace.sm),
               SettingsPanel(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: NiraSpace.md,
                   children: [
+                    if (active)
+                      Text(
+                        'Sejak aktivasi stok gula',
+                        style: niraText(NiraType.body, color: niraLeaf),
+                      ),
                     _StockAmount(
                       'Hasil produksi bruto',
                       totals['grossWeightKg'],
@@ -637,17 +657,21 @@ class _SugarStockState extends State<SugarStockPage> {
               FilledButton.icon(
                 onPressed: () => _opening(state),
                 icon: const Icon(Icons.add),
-                label: const Text('Catat saldo awal'),
+                label: Text(_openingLabel),
               ),
             ],
-            if (active || sources.isNotEmpty) ...[
+            if (lot != null || active || sources.isNotEmpty) ...[
               const SizedBox(height: NiraSpace.xl),
-              const _StockHeading('Sumber gula'),
+              _StockHeading(
+                lot == null ? 'Sumber gula' : 'Sumber gula kloter ${lot.code}',
+              ),
               const SizedBox(height: NiraSpace.sm),
               if (sources.isEmpty)
-                const SettingsMessage(
+                SettingsMessage(
                   icon: Icons.inventory_2_outlined,
-                  message: 'Belum ada sumber gula untuk ditampilkan.',
+                  message: lot == null
+                      ? 'Belum ada sumber gula untuk ditampilkan.'
+                      : 'Belum ada sumber gula tercatat untuk kloter ini.',
                 ),
               for (final source in sources) ...[
                 SettingsPanel(
@@ -711,7 +735,7 @@ class _SugarStockState extends State<SugarStockPage> {
               ],
             ],
             const SizedBox(height: NiraSpace.xl),
-            const _StockHeading('Riwayat mutasi stok'),
+            const _StockHeading('Riwayat seluruh pabrik'),
             const SizedBox(height: NiraSpace.sm),
             if (movements.isEmpty)
               const SettingsMessage(
@@ -729,7 +753,7 @@ class _SugarStockState extends State<SugarStockPage> {
                       row['quantityDeltaKg'],
                     ),
                     Text(
-                      'Grade ${row['gradeCode']} · ${_stockDate(context, row['createdAt'])}',
+                      'Grade ${row['gradeCode']} · ${_stockDate(row['createdAt'])}',
                       style: niraText(NiraType.body, color: niraLeaf),
                     ),
                     Text(
@@ -771,128 +795,6 @@ class _SugarStockState extends State<SugarStockPage> {
                 ],
               ),
             if (_busy) const LinearProgressIndicator(),
-          ],
-        );
-      },
-    ),
-  );
-}
-
-class BatchTracePage extends StatefulWidget {
-  const BatchTracePage({
-    super.key,
-    required this.api,
-    required this.scope,
-    required this.batchId,
-  });
-  final ReviewApi api;
-  final FactoryScope scope;
-  final String batchId;
-  @override
-  State<BatchTracePage> createState() => _TraceState();
-}
-
-class _TraceState extends State<BatchTracePage> {
-  late Future<Json> _data = widget.api.batchTrace(widget.scope, widget.batchId);
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Penelusuran batch')),
-    body: FutureBuilder<Json>(
-      future: _data,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return Center(
-            child: snapshot.hasError
-                ? TextButton(
-                    onPressed: () => setState(
-                      () => _data = widget.api.batchTrace(
-                        widget.scope,
-                        widget.batchId,
-                      ),
-                    ),
-                    child: Text(stockErrorText(snapshot.error!)),
-                  )
-                : const CircularProgressIndicator(),
-          );
-        }
-        final row = snapshot.requireData;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            SelectableText(
-              'Batch ${row['batchId']} · ${row['kind']} · ${row['status']}',
-            ),
-            Text('Hasil fisik bruto: ${row['grossWeightKg']} kg'),
-            Text('Gula lama terpakai: ${row['reusedWeightKg']} kg'),
-            Text('Tambahan bersih: ${row['netAdditionalKg']} kg'),
-            if (row['source'] != null)
-              SelectableText('Nota sumber: ${row['source']}'),
-            if (row['masterReferences'] != null)
-              SelectableText('Versi master: ${row['masterReferences']}'),
-            const Text('Asal nira'),
-            for (final juice
-                in (row['juice'] as List? ?? const []).cast<Json>())
-              Text(
-                '${juice['lotCode'] ?? juice['originLotId']}: ${millilitersToLiters(juice['quantityMl'] as String)} L · ${juice['state']}',
-              ),
-            const Text('Riwayat koreksi hasil'),
-            for (final correction
-                in (row['corrections'] as List? ?? const []).cast<Json>())
-              ListTile(
-                title: Text(
-                  '${correction['reason']} · ${correction['status']}',
-                ),
-                subtitle: SelectableText(
-                  'Sebelum: ${correction['before']}\nSesudah: ${correction['after']}\n${correction['updatedAt']}',
-                ),
-              ),
-            if (row['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
-              const Text(
-                'Nilai dan margin belum tersedia karena rework. Snapshot historis tetap tersimpan.',
-              ),
-            const Text('Gula sumber'),
-            for (final source in (row['inputs'] as List).cast<Json>())
-              ListTile(
-                title: Text(
-                  '${source['weightKg']} kg · ${source['gradeCode']} · ${source['state']}',
-                ),
-                subtitle: Text(
-                  'Batch: ${source['sourceBatchId'] ?? 'Saldo awal; asal batch belum diketahui'}',
-                ),
-                onTap: source['sourceBatchId'] == null
-                    ? null
-                    : () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => BatchTracePage(
-                            api: widget.api,
-                            scope: widget.scope,
-                            batchId: source['sourceBatchId'] as String,
-                          ),
-                        ),
-                      ),
-              ),
-            const Text('Batch penerima'),
-            for (final receiver in (row['recipients'] as List).cast<Json>())
-              ListTile(
-                title: Text(
-                  '${receiver['weightKg']} kg · ${receiver['state']}',
-                ),
-                subtitle: Text(receiver['batchId'] as String),
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => BatchTracePage(
-                      api: widget.api,
-                      scope: widget.scope,
-                      batchId: receiver['batchId'] as String,
-                    ),
-                  ),
-                ),
-              ),
-            const Text('Riwayat alokasi hasil'),
-            for (final allocation in (row['allocations'] as List).cast<Json>())
-              Text(
-                'Versi ${allocation['version']} · ${allocation['originLotId']} · ${allocation['gradeCode']} · ${allocation['weightKg']} kg',
-              ),
           ],
         );
       },

@@ -10,8 +10,12 @@ import 'package:printing/src/method_channel.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
+import 'package:sobatnira/features/laporan/production_recap.dart';
+import 'package:sobatnira/features/laporan/report_date_button.dart';
+import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/main.dart';
+import 'package:sobatnira/sobatnira_ui.dart';
 
 class _TestPrinting extends MethodChannelPrinting {
   Completer<void> completed = Completer<void>();
@@ -172,6 +176,16 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(find.text(title), findsOneWidget);
+        expect(tester.getCenter(find.text(title)).dx, closeTo(393 / 2, .5));
+        expect(find.text('Nama pabrik'), findsOneWidget);
+        expect(find.byTooltip('Filter tanggal laporan'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text(row),
+          120,
+          scrollable: _reportScroll(),
+        );
+        expect(find.text('ID kloter'), findsWidgets);
+        expect(find.text('Margin kloter'), findsWidgets);
         expect(find.text(row), findsOneWidget);
         final saveButton = find.ancestor(
           of: find.text('Simpan PDF'),
@@ -181,10 +195,12 @@ void main() {
         );
         expect(saveButton, findsOneWidget);
         final printButton = find.widgetWithText(FilledButton, 'Cetak laporan');
+        final saveRect = tester.getRect(saveButton);
+        final printRect = tester.getRect(printButton);
+        expect(saveRect.overlaps(printRect), isFalse);
         expect(
-          tester.getTopLeft(saveButton).dy -
-              tester.getBottomLeft(printButton).dy,
-          greaterThanOrEqualTo(8),
+          saveRect.left > printRect.right || saveRect.top > printRect.bottom,
+          isTrue,
         );
         printing.completed = Completer<void>();
         await tester.tap(find.text('Cetak laporan'));
@@ -213,6 +229,141 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('profit report keeps its fields reachable at 200% text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 610));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final analytics = DemoAnalytics();
+    addTearDown(analytics.dispose);
+    const factory = 'Pabrik Gula Merah Tebu SobatNira';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 610),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: ReportExportPage(
+            kind: PrintableReportKind.profit,
+            analytics: analytics,
+            factory: factory,
+            onNavigate: (_) {},
+            report: PrintableReport(
+              kind: PrintableReportKind.profit,
+              factory: factory,
+              period: '16 November 2026 - 30 November 2026',
+              rows: const [
+                AnalyticsRow('Pemasok uji', 'KLOTER-UJI-1', 'Rp375.000', ''),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan laba').hitTestable(), findsOneWidget);
+    final calendar = find.descendant(
+      of: find.byType(ReportDateButton),
+      matching: find.byType(InkWell),
+    );
+    await tester.scrollUntilVisible(calendar, 100, scrollable: _reportScroll());
+    await Scrollable.ensureVisible(tester.element(calendar), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getRect(find.byType(ListView))
+          .contains(tester.getCenter(calendar)),
+      isTrue,
+    );
+    for (final label in ['ID kloter', 'Tanggal penerimaan', 'Margin kloter']) {
+      final field = find.text(label);
+      await tester.scrollUntilVisible(field, 100, scrollable: _reportScroll());
+      await Scrollable.ensureVisible(tester.element(field), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(field.hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('production recap can open batch details at 200% text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 610));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final analytics = DemoAnalytics();
+    addTearDown(analytics.dispose);
+    const factory = 'Pabrik Gula Merah Tebu SobatNira';
+    final recap = ProductionRecap([
+      RecapKloter(
+        code: 'KLOTER-UJI-1',
+        supplier: 'Pemasok Uji',
+        date: DateTime(2026, 11, 16),
+        sugar: '25 kg',
+        rendemen: '2%',
+        cane: '1.250 kg',
+        caneType: 'BL',
+        vehicle: null,
+        margin: 'Rp375.000',
+        batches: const [
+          RecapBatch(
+            code: 'SMOKE-UJI',
+            number: 1,
+            shift: null,
+            brix: '12,5 °Bx',
+            juice: '40 L',
+            lime: null,
+            physical: '25 kg',
+            grade: 'A · 25 kg',
+            time: '16 November 2026',
+            verified: true,
+          ),
+        ],
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 610),
+            textScaler: TextScaler.linear(2),
+          ),
+          child: ReportExportPage(
+            kind: PrintableReportKind.production,
+            analytics: analytics,
+            factory: factory,
+            onNavigate: (_) {},
+            report: PrintableReport(
+              kind: PrintableReportKind.production,
+              factory: factory,
+              period: 'Semua tanggal',
+              rows: const [],
+              recap: recap,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = find.text('Lihat rincian kloter');
+    await tester.scrollUntilVisible(open, 150, scrollable: _reportScroll());
+    await Scrollable.ensureVisible(tester.element(open), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(find.text('SMOKE-UJI'), findsNothing);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    for (final label in ['SMOKE-UJI', 'Tervalidasi', 'A · 25 kg']) {
+      final field = find.text(label);
+      await tester.scrollUntilVisible(field, 120, scrollable: _reportScroll());
+      await Scrollable.ensureVisible(tester.element(field), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(field.hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('empty period disables export and printer errors allow retry', (
     tester,
@@ -244,7 +395,7 @@ void main() {
           .onPressed,
       isNotNull,
     );
-    await tester.tap(find.text('Periode laporan'));
+    await tester.tap(find.byTooltip('Filter tanggal laporan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hari ini'));
     await tester.pumpAndSettle();
@@ -275,3 +426,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+Finder _reportScroll() => find
+    .byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    )
+    .first;

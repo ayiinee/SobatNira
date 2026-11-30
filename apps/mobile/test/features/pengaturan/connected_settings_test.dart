@@ -150,14 +150,14 @@ void main() {
     for (final (menu, content) in [
       ('Identitas pabrik', 'Tenant Uji'),
       ('Fasilitas Produksi', 'Kelola master produksi'),
-      ('Shift kerja', 'Jadwal sif per pabrik belum tersedia.'),
+      ('Shift kerja', 'Jadwal sif belum tersedia'),
       ('Hak akses & pengguna', 'Nonaktif'),
       (
         'Aturan produksi',
         'Beberapa grade boleh dicatat. Total berat grade harus sama dengan hasil fisik.',
       ),
       ('Grade produk', 'Kelola master produksi'),
-      ('Bahan tambahan (BTP)', 'Daftar BTP per pabrik belum tersedia.'),
+      ('Bahan tambahan (BTP)', 'Daftar BTP belum tersedia'),
       ('Formulir produksi', 'Nota Kedatangan Truk'),
       ('Harga & Biaya', 'KLOTER-A'),
     ]) {
@@ -172,7 +172,7 @@ void main() {
         expect(find.byTooltip('Tambah alias Tanggal'), findsNothing);
         await _tap(tester, find.text('Nota Kedatangan Truk'));
         await _tap(tester, find.text('Nota Produksi').last);
-        expect(find.text('shift · Kode atau teks'), findsOneWidget);
+        expect(find.text('shift · Kode atau teks'), findsNothing);
         await tester.drag(find.byType(ListView), const Offset(0, -600));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Kembali').hitTestable(), findsOneWidget);
@@ -239,7 +239,7 @@ void main() {
 
     for (final code in ['A', 'B', 'C']) {
       final label = find.text('$code \u00b7 Grade $code');
-      expect(label, findsOneWidget);
+      await tester.scrollUntilVisible(label, 120);
       await tester.ensureVisible(label);
       await tester.pumpAndSettle();
       final viewport = tester.getRect(find.byType(ListView));
@@ -293,8 +293,7 @@ void main() {
     await _tap(tester, find.text('Kelola master produksi'));
     expect(find.text('A \u00b7 Grade A'), findsOneWidget);
     expect(find.text('Tambah master'), findsNothing);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('Kembali'));
     await _tap(tester, _menu('Beranda'));
     await _tap(tester, find.byTooltip('Pilih pabrik'));
     await _tap(tester, find.text('Pabrik B'));

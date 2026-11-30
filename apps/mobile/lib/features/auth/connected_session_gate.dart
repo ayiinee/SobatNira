@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
 import '../../widgets/page_frame.dart';
+import '../pengaturan/settings_widgets.dart' show SettingsMessage;
 import 'login_pages.dart';
 import 'admin_invitation_page.dart';
 import 'admin_invitation_stub.dart'
@@ -218,6 +219,7 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
     if (_factories == null) return _accessPending(api);
     return NiraPageScaffold(
       title: const Text('Akses pabrik'),
+      actionsWidth: MediaQuery.textScalerOf(context).scale(48) + 24,
       actions: [
         TextButton(onPressed: _endSession, child: const Text('Keluar')),
       ],
@@ -265,9 +267,11 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
   List<Widget> _noAccess() => [
     Semantics(
       liveRegion: true,
-      child: const Text('Akun ini belum memiliki akses pabrik aktif.'),
+      child: const SettingsMessage(
+        icon: Icons.factory_outlined,
+        title: 'Akun ini belum memiliki akses pabrik aktif.',
+        message: 'Hubungi pengelola pabrik untuk mendapatkan akses.',
+      ),
     ),
-    const SizedBox(height: NiraSpace.sm),
-    const Text('Hubungi pengelola pabrik untuk mendapatkan akses.'),
   ];
 }

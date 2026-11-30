@@ -166,6 +166,7 @@ void main() {
     expect(find.text('$phone · Nonaktif'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Riwayat operator'));
+    await tap(tester, find.text('Operator diperbarui'));
     expect(find.text('Operator Uji → Operator Uji B'), findsOneWidget);
     expect(find.text('Aktif → Nonaktif'), findsOneWidget);
     expect(find.text('ID akun fixture-actor'), findsOneWidget);

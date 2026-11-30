@@ -9,6 +9,9 @@ import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/page_frame.dart';
+import '../../widgets/entity_card.dart';
+import '../../widgets/note_photo_preview.dart';
+import '../kloter/demo_production.dart' show formatDate;
 
 import 'review_api.dart';
 import 'manual_note_form.dart';
@@ -33,7 +36,37 @@ class ReviewDetailPage extends StatefulWidget {
 class _ReviewDetailPageState extends State<ReviewDetailPage> {
   late String _taskId = widget.taskId;
   late Future<Json> _task = _load();
+  final _scroll = ScrollController();
   String? _asset;
+  String? _photoCaption;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _showPhoto(
+    String asset,
+    String caption, [
+    List<Json> evidence = const [],
+  ]) {
+    setState(() {
+      _asset = asset;
+      _photoCaption = caption;
+      _evidence = evidence;
+    });
+    if (_scroll.hasClients) {
+      unawaited(
+        _scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
   List<Json> _evidence = [];
   bool _saving = false;
   String? _retrySignature;
@@ -77,9 +110,10 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
       setState(() {
         if (action == 'reconcile') {
           _taskId = outcome['task_id'] as String;
-          _asset = null;
-          _evidence = [];
         }
+        _asset = null;
+        _photoCaption = null;
+        _evidence = [];
         _task = _load();
       });
       ScaffoldMessenger.of(
@@ -111,7 +145,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         content: TextFormField(
           initialValue: input,
           onChanged: (text) => input = text,
-          decoration: InputDecoration(labelText: path.split('.').last),
+          decoration: InputDecoration(labelText: _fieldLabel(path)),
           keyboardType: numeric
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
@@ -258,6 +292,9 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         onPressed: _saving
             ? null
             : () => setState(() {
+                _asset = null;
+                _photoCaption = null;
+                _evidence = [];
                 _task = _load();
               }),
         icon: const Icon(Icons.refresh),
@@ -272,8 +309,23 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         if (!snapshot.hasData) {
           final error = snapshot.error;
           return Center(
-            child: Text(
-              error is ReviewApiError ? error.message : 'Gagal memuat nota.',
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: niraPageInset(context)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    error is ReviewApiError
+                        ? error.message
+                        : 'Gagal memuat nota.',
+                    textAlign: TextAlign.center,
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _task = _load()),
+                    child: const Text('Coba lagi'),
+                  ),
+                ],
+              ),
             ),
           );
         }
@@ -283,53 +335,101 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         final actions = task['actions'] as List;
         final confirmation = task['operator_confirmation'] as Json?;
         final intake = task['intake'] as Json?;
+        final milling = (task['milling'] as List? ?? []).cast<Json>();
+        final reconciliations = (task['reconciliations'] as List? ?? [])
+            .cast<Json>();
+        final revisions = (task['revisions'] as List).cast<Json>();
+        final fields = _fields(task['extraction']).toList();
+        final groups = <String, List<(String, Json)>>{};
+        for (final entry in fields) {
+          groups.putIfAbsent(_fieldGroup(entry.$1), () => []).add(entry);
+        }
         return ListView(
+          controller: _scroll,
           padding: EdgeInsets.symmetric(
             horizontal: niraPageInset(context),
             vertical: NiraSpace.lg,
           ),
           children: [
-            Text(
-              documentType(task['document_type']),
-              style: Theme.of(context).textTheme.headlineSmall,
+            NiraEntityCard(
+              title: documentType(task['document_type']),
+              subtitle: reviewTaskStatus(task['status']),
+              footnote: '${task['sender_name']} · Revisi ${task['version']}',
             ),
-            Text('${task['sender_name']} · Revisi ${task['version']}'),
-            Text('Status: ${task['status']}'),
-            if (intake != null)
-              Text('Stok tebu tercatat: ${intake['net_weight_kg']} kg'),
-            for (final item in (task['milling'] as List? ?? []).cast<Json>())
-              Text(
-                '${item['cane_label']} · Nira tercatat ${item['juice_produced_liters']} L',
-              ),
-            for (final entry
-                in (task['reconciliations'] as List? ?? []).cast<Json>())
-              ListTile(
-                title: Text(
-                  'Revisi ${entry['revision_version']} · ${entry['quantity_before']} → ${entry['quantity_after']} ${entry['material'] == 'sugarcane' ? 'kg' : 'L'}',
+            const SizedBox(height: NiraSpace.xl),
+            _sectionTitle('Foto bukti'),
+            Text(
+              _photoCaption ?? 'Foto pada revisi ${task['version']}',
+              style: niraText(NiraType.body, color: niraLeaf),
+            ),
+            if (_photoCaption != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    _asset = null;
+                    _photoCaption = null;
+                    _evidence = [];
+                  }),
+                  child: const Text('Kembali ke foto revisi ini'),
                 ),
-                subtitle: Text('${entry['reason']}'),
               ),
-            if (confirmation != null)
-              Text(
-                'Dikonfirmasi ${confirmation['confirmed_by']} pada revisi ${confirmation['version']}',
-              ),
-            const SizedBox(height: 12),
+            const SizedBox(height: NiraSpace.sm),
             _Photo(
-              key: ValueKey(asset),
+              key: ValueKey((_taskId, asset)),
               api: widget.api,
               taskId: _taskId,
               asset: asset,
               evidence: _evidence,
+              alignment: task['document_type'] == 'TRUCK_ARRIVAL_NOTE'
+                  ? NotePhotoPreview.intakeAlignment
+                  : Alignment.center,
             ),
-            Text(
-              'Hasil ekstraksi',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            if (intake != null ||
+                milling.isNotEmpty ||
+                confirmation != null ||
+                reconciliations.isNotEmpty) ...[
+              const SizedBox(height: NiraSpace.xl),
+              _sectionTitle('Pencatatan dan konfirmasi'),
+              NiraOutline(
+                Padding(
+                  padding: const EdgeInsets.all(NiraSpace.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: NiraSpace.sm,
+                    children: [
+                      if (intake != null)
+                        Text(
+                          'Stok tebu tercatat: ${intake['net_weight_kg']} kg',
+                        ),
+                      for (final item in milling)
+                        Text(
+                          '${item['cane_label']} · Nira tercatat ${item['juice_produced_liters']} L',
+                        ),
+                      if (confirmation != null)
+                        Text(
+                          'Dikonfirmasi ${confirmation['confirmed_by']} pada revisi ${confirmation['version']}',
+                        ),
+                      for (final entry in reconciliations)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Revisi ${entry['revision_version']} · ${entry['quantity_before']} → ${entry['quantity_after']} ${entry['material'] == 'sugarcane' ? 'kg' : 'L'}',
+                          ),
+                          subtitle: Text('${entry['reason']}'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: NiraSpace.xl),
+            _sectionTitle('Hasil ekstraksi'),
             for (final issue in (task['issues'] as List).cast<Json>())
               ListTile(
-                leading: const Icon(Icons.info_outline),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.info_outline, color: niraLeaf),
                 title: Text('${issue['message']}'),
-                dense: true,
               ),
             if (actions.contains('MANUAL_ENTRY'))
               ManualNoteForm(
@@ -337,85 +437,236 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
                 saving: _saving,
                 onSave: (values) => _change(task, 'manual-draft', values),
               ),
-            for (final (path, field) in _fields(task['extraction']))
+            if (fields.isEmpty)
+              const Text('Belum ada nilai yang terbaca pada revisi ini.'),
+            for (final group in groups.entries) ...[
+              const SizedBox(height: NiraSpace.sm),
+              NiraOutline(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        NiraSpace.md,
+                        NiraSpace.md,
+                        NiraSpace.md,
+                        NiraSpace.xs,
+                      ),
+                      child: Text(
+                        group.key,
+                        style: niraText(NiraType.body, weight: FontWeight.w700),
+                      ),
+                    ),
+                    for (final (path, field) in group.value)
+                      _resultField(
+                        task,
+                        path,
+                        field,
+                        actions.contains('CORRECT'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            if (_saving ||
+                actions.any(
+                  (action) =>
+                      action == 'VALIDATE' ||
+                      action == 'RECONCILE' ||
+                      action == 'RETURN',
+                )) ...[
+              const SizedBox(height: NiraSpace.xl),
+              _sectionTitle('Tindakan peninjauan'),
+              if (_saving)
+                const NiraLoading(label: 'Menyimpan nota…', compact: true),
+              if (actions.contains('VALIDATE'))
+                FilledButton(
+                  onPressed: _saving ? null : () => _validate(task),
+                  child: const Text('Validasi revisi ini'),
+                ),
+              if (actions.contains('RECONCILE'))
+                OutlinedButton(
+                  onPressed: _saving ? null : () => _reconcile(task),
+                  child: const Text('Koreksi stok nota sah'),
+                ),
+              if (actions.contains('RETURN'))
+                OutlinedButton(
+                  onPressed: _saving ? null : () => _return(task),
+                  child: const Text('Kembalikan'),
+                ),
+            ],
+            const SizedBox(height: NiraSpace.xl),
+            _sectionTitle('Riwayat revisi'),
+            if (revisions.isEmpty) const Text('Belum ada riwayat revisi.'),
+            for (final revision in revisions)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(path),
-                subtitle: Text(
-                  '${field['normalized_value'] ?? field['raw_value'] ?? '—'} ${field['unit'] ?? ''}\n'
-                  '${field['status']} · ${field['source']}',
-                ),
-                onTap:
-                    field['evidence'] is List &&
-                        (field['evidence'] as List).isNotEmpty
-                    ? () {
-                        final evidence = field['evidence'] as List;
-                        final match = evidence.first as Json;
-                        setState(() {
-                          _asset = match['asset_id'] as String;
-                          _evidence = evidence.cast<Json>();
-                        });
-                      }
-                    : null,
-                trailing: actions.contains('CORRECT')
-                    ? IconButton(
-                        tooltip: 'Koreksi $path',
-                        onPressed: _saving
-                            ? null
-                            : () => _edit(task, path, field),
-                        icon: const Icon(Icons.edit_outlined),
-                      )
-                    : null,
-              ),
-            Text(
-              'Riwayat revisi',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            for (final revision in (task['revisions'] as List).cast<Json>())
-              ListTile(
+                leading: const Icon(Icons.history, color: niraLeaf),
                 title: Text('Revisi ${revision['version']}'),
                 subtitle: Text(
-                  '${revision['processing_status']} · ${revision['operator_status']}',
+                  revision['version'] == task['version']
+                      ? 'Revisi yang sedang ditinjau'
+                      : _revisionCaption(revision),
                 ),
                 trailing: const Icon(Icons.image_outlined),
-                onTap: () => setState(() {
-                  _asset = revision['media_asset_id'] as String;
-                  _evidence = [];
-                }),
+                onTap: () => _showPhoto(
+                  revision['media_asset_id'] as String,
+                  'Foto pada revisi ${revision['version']}',
+                ),
+              ),
+            if (fields.isNotEmpty || revisions.isNotEmpty)
+              ExpansionTile(
+                internalAddSemanticForOnTap: true,
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Rincian teknis'),
+                children: [
+                  for (final (path, field) in fields)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: SelectableText(path),
+                      subtitle: SelectableText(
+                        '${field['status']} · ${field['source']}'
+                        '\nNilai asli: ${field['raw_value'] ?? '—'}'
+                        '\nSatuan: ${field['unit'] ?? '—'}',
+                      ),
+                    ),
+                  for (final revision in revisions)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Revisi ${revision['version']}'),
+                      subtitle: SelectableText(
+                        '${revision['processing_status']} · ${revision['operator_status']}',
+                      ),
+                    ),
+                ],
               ),
             if ((task['audit'] as List?)?.isNotEmpty ?? false)
               ExpansionTile(
+                internalAddSemanticForOnTap: true,
+                tilePadding: EdgeInsets.zero,
                 title: const Text('Jejak audit'),
                 children: [
                   for (final event in (task['audit'] as List).cast<Json>())
                     ListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: Text('${event['action']}'),
                       subtitle: Text('${event['created_at']}'),
                     ),
                 ],
-              ),
-            if (_saving)
-              const NiraLoading(label: 'Menyimpan nota…', compact: true),
-            if (actions.contains('VALIDATE'))
-              FilledButton(
-                onPressed: _saving ? null : () => _validate(task),
-                child: const Text('Validasi revisi ini'),
-              ),
-            if (actions.contains('RECONCILE'))
-              OutlinedButton(
-                onPressed: _saving ? null : () => _reconcile(task),
-                child: const Text('Koreksi stok nota sah'),
-              ),
-            if (actions.contains('RETURN'))
-              OutlinedButton(
-                onPressed: _saving ? null : () => _return(task),
-                child: const Text('Kembalikan'),
               ),
           ],
         );
       },
     ),
   );
+
+  Widget _sectionTitle(String label) => Padding(
+    padding: const EdgeInsets.only(bottom: NiraSpace.sm),
+    child: Semantics(
+      header: true,
+      child: Text(
+        label,
+        style: niraText(NiraType.section, weight: FontWeight.w700),
+      ),
+    ),
+  );
+
+  Widget _resultField(Json task, String path, Json field, bool canCorrect) {
+    final name = _fieldLabel(path);
+    final status = switch (field['status']) {
+      'READ' => 'Terbaca',
+      'AMBIGUOUS' => 'Perlu diperiksa',
+      'BLANK' => 'Kosong',
+      'NOT_YET_FILLED' => 'Belum diisi',
+      'NOT_PRESENT' => 'Tidak ada di nota',
+      'ILLEGIBLE' => 'Sulit dibaca',
+      _ => 'Status belum diketahui',
+    };
+    final source = switch (field['source']) {
+      'ADMIN_CORRECTION' => 'Koreksi admin',
+      'OPERATOR_CORRECTION' => 'Koreksi operator',
+      'PADDLE_OCR' => 'Pembacaan foto (OCR)',
+      'GEMINI' => 'Pembacaan tambahan',
+      _ => null,
+    };
+    final value = field['normalized_value'] ?? field['raw_value'];
+    final unit = field['unit'] == 'CUSTOM_MEASURE' ? '' : field['unit'] ?? '';
+    final display = value == null ? '—' : '$value $unit'.trim();
+    final evidence = (field['evidence'] as List? ?? []).cast<Json>();
+    return ListTile(
+      title: Text(name),
+      subtitle: Text('$display\n${[status, ?source].join(' · ')}'),
+      trailing: evidence.isEmpty && !canCorrect
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (evidence.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Lihat bukti $name',
+                    onPressed: () => _showPhoto(
+                      evidence.first['asset_id'] as String,
+                      'Bukti foto · $name',
+                      evidence,
+                    ),
+                    icon: const Icon(Icons.crop_free),
+                  ),
+                if (canCorrect)
+                  IconButton(
+                    tooltip: 'Koreksi $name',
+                    onPressed: _saving ? null : () => _edit(task, path, field),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+String _revisionCaption(Json revision) {
+  final date = DateTime.tryParse('${revision['created_at']}')?.toLocal();
+  final status = revision['confirmed_at'] != null
+      ? 'Dikonfirmasi operator'
+      : 'Belum dikonfirmasi operator';
+  return [if (date != null) formatDate(date), status].join(' · ');
+}
+
+String _fieldLabel(String path) {
+  final key = path.split('.').last;
+  return switch (key) {
+    'arrival_date' => 'Tanggal penerimaan',
+    'supplier_name' => 'Pemasok',
+    'vehicle_number' => 'Nomor kendaraan',
+    'brix' => 'Brix',
+    'net_weight_kg' => 'Berat bersih',
+    'cane_type' => 'Jenis tebu',
+    'receiving_operator' => 'Petugas penerimaan',
+    'production_date' => 'Tanggal produksi',
+    'shift' => 'Shift kerja',
+    'chef' => 'Operator masak',
+    'cane_label' => 'Label tebu',
+    'pan_number' => 'Nomor wajan',
+    'isi_kg' => 'Berat isi',
+    'gamping' => 'Gamping',
+    'jam_turun' => 'Jam turun',
+    'grade' => 'Grade',
+    'hasil_kg' => 'Berat hasil',
+    _ => 'Data tambahan',
+  };
+}
+
+String _fieldGroup(String path) {
+  final parts = path.split('.');
+  if (parts.length > 2 && parts.first == 'cane_blocks') {
+    final block = int.tryParse(parts[1]);
+    if (block != null) {
+      final batch = parts.length > 4 && parts[2] == 'batches'
+          ? int.tryParse(parts[3])
+          : null;
+      return 'Blok tebu ${block + 1}${batch == null ? '' : ' · Batch ${batch + 1}'}';
+    }
+  }
+  return 'Data nota';
 }
 
 Iterable<(String, Json)> _fields(Object? data, [String base = '']) sync* {
@@ -443,12 +694,14 @@ class _Photo extends StatefulWidget {
     required this.taskId,
     required this.asset,
     required this.evidence,
+    required this.alignment,
     super.key,
   });
   final ReviewApi api;
   final String taskId;
   final String asset;
   final List<Json> evidence;
+  final Alignment alignment;
 
   @override
   State<_Photo> createState() => _PhotoState();
@@ -463,31 +716,33 @@ class _PhotoState extends State<_Photo> {
     try {
       final bytes = await widget.api.photo(widget.taskId, widget.asset);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => Dialog(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: 'Tutup foto asli',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-              Flexible(
-                child: InteractiveViewer(
-                  maxScale: 8,
-                  child: Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Foto asli nota',
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (context) => Dialog(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: 'Tutup foto asli',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ),
-              ),
-            ],
+                Flexible(
+                  child: InteractiveViewer(
+                    maxScale: 8,
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Foto asli nota',
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -528,75 +783,106 @@ class _PhotoState extends State<_Photo> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton.icon(
-          onPressed: _openingOriginal ? null : _openOriginal,
-          icon: const Icon(Icons.zoom_in),
-          label: Text(
-            _openingOriginal ? 'Memuat foto asli…' : 'Buka foto asli',
-          ),
-        ),
-      ),
-      _preview(),
-    ],
+  Widget build(BuildContext context) => NotePhotoPreview(
+    opening: _openingOriginal,
+    onOpen: _openingOriginal ? null : _openOriginal,
+    thumbnail: _preview(),
   );
 
   Widget _preview() => FutureBuilder<(Uint8List, double)>(
     future: _image,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return const Text(
-          'Preview belum dapat dimuat. Buka foto asli untuk meninjau nota.',
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              NiraSpace.sm,
+              48,
+              NiraSpace.sm,
+              NiraSpace.sm,
+            ),
+            child: Text(
+              'Pratinjau belum dapat dimuat. Ketuk ikon perbesar untuk membuka foto asli.',
+              textAlign: TextAlign.center,
+            ),
+          ),
         );
       }
       if (!snapshot.hasData) {
-        return const NiraLoading(label: 'Memuat foto nota…');
+        return const NiraLoading(label: 'Memuat foto nota…', compact: true);
       }
       final (bytes, ratio) = snapshot.requireData;
-      return AspectRatio(
-        aspectRatio: ratio,
+      final boxes = widget.evidence
+          .where(
+            (item) =>
+                item['asset_id'] == widget.asset &&
+                item['coordinate_space'] == 'ORIGINAL_IMAGE_NORMALIZED',
+          )
+          .map((item) => item['bbox'])
+          .whereType<List>()
+          .where((dims) => dims.length == 4 && dims.every((v) => v is num))
+          .map(
+            (dims) => Rect.fromLTWH(
+              (dims[0] as num).toDouble(),
+              (dims[1] as num).toDouble(),
+              (dims[2] as num).toDouble(),
+              (dims[3] as num).toDouble(),
+            ),
+          )
+          .where((box) => box.isFinite && !box.isEmpty)
+          .toList();
+      final focus = boxes.firstOrNull?.center;
+      final alignment = focus == null
+          ? widget.alignment
+          : Alignment(
+              (2 * focus.dx - 1).clamp(-1.0, 1.0),
+              (2 * focus.dy - 1).clamp(-1.0, 1.0),
+            );
+      return InkWell(
+        excludeFromSemantics: true,
+        canRequestFocus: false,
+        onTap: _openingOriginal ? null : _openOriginal,
         child: LayoutBuilder(
-          builder: (context, size) => Stack(
-            children: [
-              Positioned.fill(
-                child: Image.memory(
-                  bytes,
-                  fit: BoxFit.fill,
-                  cacheWidth: 640,
-                  semanticLabel: 'Preview nota dengan penanda evidence',
+          builder: (context, constraints) {
+            final viewport = constraints.biggest;
+            final height = viewport.aspectRatio > ratio
+                ? viewport.width / ratio
+                : viewport.height;
+            // The photo and its evidence share the same scaled rectangle.
+            final imageRect = alignment.inscribe(
+              Size(height * ratio, height),
+              Offset.zero & viewport,
+            );
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: imageRect,
+                  child: Image.memory(
+                    bytes,
+                    fit: BoxFit.fill,
+                    cacheWidth: 640,
+                    semanticLabel: 'Pratinjau foto bukti nota',
+                  ),
                 ),
-              ),
-              for (final box in widget.evidence.where(
-                (item) =>
-                    item['asset_id'] == widget.asset &&
-                    item['coordinate_space'] == 'ORIGINAL_IMAGE_NORMALIZED',
-              ))
-                _box(box, size),
-            ],
-          ),
+                for (final box in boxes)
+                  Positioned(
+                    left: imageRect.left + box.left * imageRect.width,
+                    top: imageRect.top + box.top * imageRect.height,
+                    width: box.width * imageRect.width,
+                    height: box.height * imageRect.height,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.fromBorderSide(
+                          BorderSide(color: Colors.orange, width: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       );
     },
   );
-
-  Widget _box(Json box, BoxConstraints size) {
-    final dims = (box['bbox'] as List).cast<num>();
-    return Positioned(
-      left: dims[0] * size.maxWidth,
-      top: dims[1] * size.maxHeight,
-      width: dims[2] * size.maxWidth,
-      height: dims[3] * size.maxHeight,
-      child: const DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.fromBorderSide(
-            BorderSide(color: Colors.orange, width: 2),
-          ),
-        ),
-      ),
-    );
-  }
 }

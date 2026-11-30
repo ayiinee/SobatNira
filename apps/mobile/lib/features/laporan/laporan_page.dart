@@ -13,6 +13,8 @@ import 'connected_report_controls.dart'
 import 'connected_reports.dart';
 import 'demo_analytics.dart';
 import '../kloter/demo_lot_fixture.dart';
+import '../kloter/demo_production.dart' show formatDate;
+import 'report_date_button.dart';
 import 'margin_chart.dart';
 import 'production_chart.dart';
 import 'report_detail_page.dart';
@@ -109,7 +111,7 @@ class _LaporanPageState extends State<LaporanPage> {
         first: NiraSummaryCard(
           'Gula final',
           _reports?.amount('finalSugarKg', unit: ' kg') ??
-              '${demoNumber(widget.analytics.sugarTotal)}Kg',
+              '${demoNumber(widget.analytics.sugarTotal)} kg',
         ),
         second: NiraSummaryCard(
           'Tebu diterima (kg)',
@@ -118,10 +120,7 @@ class _LaporanPageState extends State<LaporanPage> {
           boxes: true,
         ),
       ),
-      if (_reports case final reports?) ...[
-        ConnectedReportStatus(reports: reports),
-        _dimensionsButton(reports),
-      ],
+      if (_reports case final reports?) ConnectedReportStatus(reports: reports),
       ..._exportAction(),
       const SizedBox(height: NiraSpace.md),
       _chartCard(),
@@ -132,6 +131,8 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _marginHeader() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _periodControl(),
+      const SizedBox(height: NiraSpace.md),
       NiraSummaryCard(
         'Margin Produksi',
         _reports?.amount('productionMarginRupiah', money: true) ??
@@ -171,6 +172,18 @@ class _LaporanPageState extends State<LaporanPage> {
     ],
   );
 
+  Widget _periodControl() {
+    final date = widget.analytics.dateFilter?.range;
+    return ReportPeriodControl(
+      period:
+          _reports?.period ??
+          (date == null
+              ? 'Semua tanggal'
+              : '${formatDate(date.start)} – ${formatDate(date.end)}'),
+      onPressed: _dateFilter,
+    );
+  }
+
   Widget _dimensionsButton(ConnectedReports reports) => TextButton.icon(
     onPressed: () => selectConnectedReportDimensions(context, reports),
     icon: const Icon(Icons.filter_list),
@@ -208,10 +221,7 @@ class _LaporanPageState extends State<LaporanPage> {
   ];
 
   Widget _chartCard({bool margin = false}) => margin
-      ? MarginChart(
-          rows: _rows.where((row) => row.value != '—').toList(),
-          onFilter: _dateFilter,
-        )
+      ? MarginChart(rows: _rows.where((row) => row.value != '—').toList())
       : ProductionChart(
           analytics: widget.analytics,
           reports: _reports,
@@ -242,7 +252,7 @@ class _LaporanPageState extends State<LaporanPage> {
             AnalyticsRow(
               'Grade $grade',
               '',
-              '${widget.analytics.gradeWeight(grade)}Kg',
+              '${widget.analytics.gradeWeight(grade)} kg',
               widget.analytics.sugarTotal == 0
                   ? '0,0%'
                   : '${demoNumber(widget.analytics.gradeWeight(grade) / widget.analytics.sugarTotal * 100, decimals: 1)}%',
@@ -258,6 +268,8 @@ class _LaporanPageState extends State<LaporanPage> {
       ? ListView(
           padding: const EdgeInsets.all(NiraSpace.lg),
           children: [
+            _periodControl(),
+            const SizedBox(height: NiraSpace.md),
             const Text(
               'Biaya dan margin tidak tersedia untuk filter batch atau grade.',
             ),
@@ -297,7 +309,7 @@ class _LaporanPageState extends State<LaporanPage> {
                 textAlign: index == 0 ? TextAlign.start : TextAlign.center,
                 style: niraText(
                   NiraType.caption,
-                  color: const Color(0xFF858B87),
+                  color: niraLeaf,
                   weight: FontWeight.w600,
                 ),
               ),

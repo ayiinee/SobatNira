@@ -140,6 +140,11 @@ class _ProductionChartState extends State<ProductionChart> {
                   'Gula final per hari (Kg)',
                   style: niraText(NiraType.body, weight: FontWeight.w700),
                 );
+                final fittedTitle = FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: title,
+                );
                 final controls = Wrap(
                   spacing: NiraSpace.sm,
                   runSpacing: NiraSpace.sm,
@@ -254,23 +259,18 @@ class _ProductionChartState extends State<ProductionChart> {
                 final textSize = MediaQuery.textScalerOf(
                   context,
                 ).scale(NiraType.body);
-                if (constraints.maxWidth < 260 || textSize > 16) {
+                final inlineWidth = widget.onFilter == null ? 260 : 320;
+                if (constraints.maxWidth < inlineWidth || textSize > 16) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: NiraSpace.sm,
-                    children: [title, controls],
+                    children: [textSize > 16 ? title : fittedTitle, controls],
                   );
                 }
                 return Row(
                   spacing: NiraSpace.sm,
                   children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: title,
-                      ),
-                    ),
+                    Expanded(child: fittedTitle),
                     controls,
                   ],
                 );

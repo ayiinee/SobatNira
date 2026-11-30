@@ -156,26 +156,27 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
     }
   }
 
-  Widget _summary(JuiceTransferRequest request) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ListTile(
-        title: const Text('Kloter tujuan'),
-        subtitle: Text(request.toLabel),
-      ),
-      ListTile(
-        title: const Text('Asal nira'),
-        subtitle: Text(request.originLabel),
-      ),
-      ListTile(
-        title: const Text('Volume transfer'),
-        subtitle: Text('${millilitersToLiters(request.quantityMl)} L'),
-      ),
-      ListTile(
-        title: const Text('ID permintaan'),
-        subtitle: SelectableText(request.requestId),
-      ),
-    ],
+  Widget _summary(JuiceTransferRequest request) => NiraOutline(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.swap_horiz_rounded),
+          title: Text('${request.originLabel} → ${request.toLabel}'),
+          subtitle: Text('${millilitersToLiters(request.quantityMl)} L'),
+        ),
+        ExpansionTile(
+          internalAddSemanticForOnTap: true,
+          title: const Text('Rincian permintaan'),
+          children: [
+            ListTile(
+              title: const Text('ID permintaan'),
+              subtitle: SelectableText(request.requestId),
+            ),
+          ],
+        ),
+      ],
+    ),
   );
 
   @override
@@ -199,7 +200,11 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(widget.scope.factoryName),
+            Text(
+              widget.scope.factoryName,
+              style: niraText(NiraType.body, color: niraLeaf),
+            ),
+            const SizedBox(height: NiraSpace.md),
             if (_working)
               const NiraLoading(label: 'Menyimpan transfer…', compact: true),
             if (_error != null) Text(_error!),
@@ -282,10 +287,16 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
                     key: _form,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: NiraSpace.md,
                       children: [
-                        ListTile(
-                          title: const Text('Kloter pemegang stok'),
-                          subtitle: Text('${lot['displayCode'] ?? lot['id']}'),
+                        NiraOutline(
+                          ListTile(
+                            title: const Text('Kloter pemegang stok'),
+                            subtitle: Text(
+                              '${lot['displayCode'] ?? lot['id']}',
+                            ),
+                            leading: const Icon(Icons.water_drop_outlined),
+                          ),
                         ),
                         DropdownButtonFormField<String>(
                           key: ValueKey(selectedId),
@@ -310,21 +321,37 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
                               ? null
                               : (value) => setState(() => _originId = value),
                         ),
-                        ListTile(
-                          title: const Text('Nira tersedia dari sumber ini'),
-                          subtitle: Text(
-                            '${millilitersToLiters(selected['availableMl'] as String)} L',
+                        NiraOutline(
+                          ListTile(
+                            title: const Text('Kloter tujuan'),
+                            subtitle: Text(
+                              _destination == null
+                                  ? 'Pilih kloter dalam pabrik ini'
+                                  : '${_destination!['displayCode'] ?? _destination!['id']}',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: _working ? null : _chooseDestination,
                           ),
                         ),
-                        ListTile(
-                          title: const Text('Kloter tujuan'),
-                          subtitle: Text(
-                            _destination == null
-                                ? 'Pilih kloter dalam pabrik ini'
-                                : '${_destination!['displayCode'] ?? _destination!['id']}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: _working ? null : _chooseDestination,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: NiraSpace.xs,
+                          children: [
+                            Text(
+                              'Nira tersedia dari sumber ini',
+                              style: niraText(
+                                NiraType.caption,
+                                color: niraLeaf,
+                              ),
+                            ),
+                            Text(
+                              '${millilitersToLiters(selected['availableMl'] as String)} L',
+                              style: niraText(
+                                NiraType.section,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                         TextFormField(
                           controller: _liters,
@@ -352,6 +379,36 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
                                 : null;
                           },
                         ),
+                        if (_destination case final destination?)
+                          ValueListenableBuilder(
+                            valueListenable: _liters,
+                            builder: (context, input, _) {
+                              final volume = litersToMilliliters(input.text);
+                              if (volume == null ||
+                                  compareJuiceVolumes(
+                                        volume,
+                                        selected['availableMl'] as String,
+                                      ) >
+                                      0) {
+                                return const SizedBox.shrink();
+                              }
+                              final originCode =
+                                  labels[selectedId] ??
+                                  lot['displayCode'] ??
+                                  'Kloter asal';
+                              return NiraOutline(
+                                ListTile(
+                                  leading: const Icon(Icons.swap_horiz_rounded),
+                                  title: Text(
+                                    '$originCode → ${destination['displayCode'] ?? 'Kloter tujuan'}',
+                                  ),
+                                  subtitle: Text(
+                                    '${millilitersToLiters(volume)} L akan ditransfer',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         FilledButton(
                           onPressed: _working
                               ? null

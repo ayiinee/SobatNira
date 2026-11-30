@@ -3,6 +3,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 
 void main() {
+  testWidgets('selectable tabs meet normal-text contrast', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: niraPaper,
+          body: NiraTabs(
+            labels: const ['Terbuka', 'Tuntas'],
+            selected: 0,
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    final context = tester.element(find.text('Tuntas'));
+    final foreground = DefaultTextStyle.of(context).style.color!;
+    expect(
+      (niraPaper.computeLuminance() + .05) /
+          (foreground.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+
   testWidgets('badge tinjauan tetap sejajar saat tab aktif', (tester) async {
     for (final width in [360.0, 393.0]) {
       await tester.binding.setSurfaceSize(Size(width, 800));

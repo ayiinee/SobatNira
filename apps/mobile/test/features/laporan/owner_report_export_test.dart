@@ -90,7 +90,7 @@ void main() {
       }),
     );
 
-    await tester.tap(find.text('Buat laporan'));
+    await tester.tap(find.text('Buat ekspor'));
     await tester.pumpAndSettle();
     expect(
       find.text('Ekspor laporan belum tersedia. Coba lagi nanti.'),
@@ -158,20 +158,17 @@ void main() {
       }),
     );
 
-    await tester.tap(find.text('Buat laporan'));
+    await tester.tap(find.text('Buat ekspor'));
     await tester.pumpAndSettle();
     expect(find.text('Unduh XLSX'), findsOneWidget);
 
     await tester.tap(
-      find.widgetWithText(
-        OutlinedButton,
-        '16 November 2026 – 16 November 2026',
-      ),
+      find.widgetWithText(ListTile, '16 November 2026 – 16 November 2026'),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bulan ini'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buat laporan'));
+    await tester.tap(find.text('Buat ekspor'));
     await tester.pump();
     expect(requests, hasLength(2));
     expect(requests.last, isNot(requests.first));
@@ -200,7 +197,7 @@ void main() {
         }),
       );
 
-      await tester.tap(find.text('Buat laporan'));
+      await tester.tap(find.text('Buat ekspor'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();

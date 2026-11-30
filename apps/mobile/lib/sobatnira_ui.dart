@@ -617,7 +617,7 @@ class NiraTabs extends StatelessWidget {
                           weight: active ? FontWeight.w700 : FontWeight.w500,
                           color: active || MediaQuery.highContrastOf(context)
                               ? niraGreen
-                              : niraMuted,
+                              : niraLeaf,
                         ),
                         child: Text(
                           labels[index],

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../sobatnira_ui.dart';
+import '../../widgets/nira_loading.dart';
+import '../../widgets/page_frame.dart';
+
 import '../pekerjaan/review_api.dart';
 import 'juice_volume.dart';
+import 'kloter_detail_widgets.dart' show DetailSectionTitle;
 
 class BatchJuiceReservationPage extends StatefulWidget {
   const BatchJuiceReservationPage({
@@ -79,7 +84,7 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
         quantityMl: ml,
         synthetic: batch['is_synthetic'] == true,
       );
-      _volume.clear();
+      if (mounted) _volume.clear();
     } catch (error) {
       _error = error is ReviewApiError
           ? error.detail ?? error.message
@@ -95,17 +100,15 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Reservasi nira'),
-      actions: [
-        IconButton(
-          onPressed: _busy ? null : () => setState(() => _data = _load()),
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Muat ulang saldo',
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => NiraPageScaffold(
+    title: const Text('Reservasi nira'),
+    actions: [
+      IconButton(
+        onPressed: _busy ? null : () => setState(() => _data = _load()),
+        icon: const Icon(Icons.refresh),
+        tooltip: 'Muat ulang saldo',
+      ),
+    ],
     body: FutureBuilder<List<Json>>(
       future: _data,
       builder: (context, snapshot) {
@@ -116,7 +119,7 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
                     onPressed: () => setState(() => _data = _load()),
                     child: const Text('Coba lagi memuat saldo'),
                   )
-                : const CircularProgressIndicator(),
+                : const NiraLoading(label: 'Memuat reservasi…'),
           );
         }
         final [batch, stock] = snapshot.requireData;
@@ -131,30 +134,52 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
         final selected = origins.any((row) => row['originLotId'] == _origin)
             ? _origin
             : null;
+        final remaining = millilitersToLiters(batch['remainingMl'] as String);
+        final available =
+            origins
+                    .where((row) => row['originLotId'] == selected)
+                    .firstOrNull?['availableMl']
+                as String?;
+        final reservations = (batch['reservations'] as List? ?? const [])
+            .cast<Json>();
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            niraPageInset(context),
+            NiraSpace.md,
+            niraPageInset(context),
+            NiraSpace.xl,
+          ),
           children: [
             Text(
-              'Sisa kebutuhan: ${millilitersToLiters(batch['remainingMl'] as String)} L',
+              widget.scope.factoryName,
+              style: niraText(NiraType.body, color: niraLeaf),
             ),
-            for (final row
-                in (batch['reservations'] as List? ?? const []).cast<Json>())
+            const SizedBox(height: NiraSpace.md),
+            NiraOutline(
               ListTile(
-                title: Text(
-                  '${row['lotCode']} · ${millilitersToLiters(row['quantityMl'] as String)} L',
+                leading: const Icon(Icons.water_drop_outlined),
+                title: Text('Sisa kebutuhan: $remaining L'),
+                subtitle: const Text(
+                  'Gunakan Transfer nira untuk menambah sumber di kloter pemasakan.',
                 ),
-                subtitle: Text('${row['state']} · ${row['requestId']}'),
               ),
-            const Text(
-              'Sumber harus sudah berada pada kloter memasak. Gunakan Transfer nira untuk menambah sumber.',
             ),
+            const SizedBox(height: NiraSpace.lg),
             if (_error != null)
               Text(
                 _error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             if (pending != null) ...[
-              Text('Permintaan belum terkonfirmasi: ${pending['requestId']}'),
+              const DetailSectionTitle('Permintaan belum terkonfirmasi'),
+              ExpansionTile(
+                internalAddSemanticForOnTap: true,
+                title: const Text('Rincian permintaan'),
+                subtitle: Text(
+                  '${millilitersToLiters(pending['quantityMl'] as String)} L',
+                ),
+                children: [SelectableText('${pending['requestId']}')],
+              ),
               FilledButton(
                 onPressed: _busy ? null : () => _submit(batch),
                 child: const Text('Coba lagi reservasi yang sama'),
@@ -162,8 +187,12 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
             ] else if (batch['status'] == 'draft' &&
                 batch['lotClosed'] != true &&
                 batch['remainingMl'] != '0') ...[
+              const DetailSectionTitle('Tambah sumber nira'),
+              const SizedBox(height: NiraSpace.md),
               DropdownButtonFormField<String>(
+                key: ValueKey(selected),
                 initialValue: selected,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Asal nira'),
                 items: [
                   for (final row in origins)
@@ -178,14 +207,21 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
                     ? null
                     : (value) => setState(() => _origin = value),
               ),
+              const SizedBox(height: NiraSpace.md),
               TextField(
                 controller: _volume,
                 enabled: !_busy,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'Volume nira (L)'),
+                decoration: InputDecoration(
+                  labelText: 'Volume nira (L)',
+                  helperText: available == null
+                      ? 'Sisa kebutuhan $remaining L'
+                      : 'Tersedia ${millilitersToLiters(available)} L · Kebutuhan $remaining L',
+                ),
               ),
+              const SizedBox(height: NiraSpace.md),
               FilledButton(
                 onPressed: _busy || origins.isEmpty
                     ? null
@@ -198,8 +234,32 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
                 ),
             ],
             if (_busy) const LinearProgressIndicator(),
-            if (batch['remainingMl'] == '0')
+            if (batch['remainingMl'] == '0' && batch['status'] == 'draft')
               const Text('Reservasi lengkap. Kembali untuk mengesahkan batch.'),
+            const SizedBox(height: NiraSpace.xl),
+            const DetailSectionTitle('Riwayat reservasi'),
+            const SizedBox(height: NiraSpace.sm),
+            if (reservations.isEmpty)
+              const Text('Belum ada reservasi tercatat.'),
+            for (final row in reservations)
+              Padding(
+                padding: const EdgeInsets.only(bottom: NiraSpace.sm),
+                child: NiraOutline(
+                  ExpansionTile(
+                    internalAddSemanticForOnTap: true,
+                    title: Text(
+                      '${row['lotCode']} · ${millilitersToLiters(row['quantityMl'] as String)} L',
+                    ),
+                    subtitle: Text(juiceReservationStatus(row['state'])),
+                    children: [
+                      ListTile(
+                        title: const Text('ID permintaan'),
+                        subtitle: SelectableText('${row['requestId']}'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         );
       },

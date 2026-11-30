@@ -149,6 +149,21 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
             ],
           ),
         ),
+        const SizedBox(height: NiraSpace.md),
+        SettingsPanel(
+          padding: EdgeInsets.zero,
+          child: ExpansionTile(
+            internalAddSemanticForOnTap: true,
+            title: const Text('Rincian pemetaan OCR'),
+            children: [
+              for (final mapping in mappings)
+                ListTile(
+                  title: Text(mapping.label),
+                  subtitle: SelectableText(mapping.field),
+                ),
+            ],
+          ),
+        ),
         if (_selected == 1) ...[
           const SizedBox(height: NiraSpace.md),
           const SettingsMessage(
@@ -192,7 +207,7 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
                     ),
                     const SizedBox(height: NiraSpace.xs),
                     Text(
-                      '${mapping.field} · ${mapping.unit}',
+                      mapping.unit,
                       style: niraText(NiraType.body, color: niraLeaf),
                     ),
                     if (settings != null)

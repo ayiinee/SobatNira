@@ -34,7 +34,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(originals, 0);
-      await tester.tap(find.byTooltip('Perbesar foto'));
+      final thumbnail = find.byType(Image);
+      final expand = find.byTooltip('Perbesar foto');
+      expect(tester.widget<Image>(thumbnail).fit, BoxFit.cover);
+      final photoBounds = tester.getRect(thumbnail);
+      final buttonBounds = tester.getRect(expand);
+      expect(buttonBounds.size, const Size.square(48));
+      expect(buttonBounds.top, photoBounds.top + 4);
+      expect(buttonBounds.right, photoBounds.right - 4);
+      expect(find.byIcon(Icons.open_in_full), findsOneWidget);
+      expect(find.text('Perbesar foto'), findsNothing);
+      await tester.tap(expand);
       await tester.pumpAndSettle();
       expect(originals, 1);
       expect(find.text('Foto asli belum dapat dimuat.'), findsOneWidget);
@@ -120,7 +130,20 @@ void main() {
                 'actions': [],
                 'issues': [],
                 'revisions': [],
-                'extraction': {},
+                'extraction': {
+                  'header': {
+                    'net_weight_kg': {
+                      'normalized_value': 1250,
+                      'evidence': [
+                        {
+                          'asset_id': 'asset',
+                          'coordinate_space': 'ORIGINAL_IMAGE_NORMALIZED',
+                          'bbox': [0.2, 0.8, 0.3, 0.1],
+                        },
+                      ],
+                    },
+                  },
+                },
               }),
               200,
             );
@@ -135,13 +158,28 @@ void main() {
         await tester.pumpAndSettle();
         expect(photos, hasLength(1));
         expect(photos.single.queryParameters, {'variant': 'preview'});
+        final photoFinder = find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.semanticLabel == 'Pratinjau foto bukti nota',
+        );
         if (previewFails) {
           expect(
-            find.textContaining('Preview belum dapat dimuat'),
+            find.textContaining('Pratinjau belum dapat dimuat'),
             findsOneWidget,
           );
+        } else {
+          // The preview decodes through dart:ui outside the test clock.
+          await tester.runAsync(() async {
+            for (var attempt = 0; attempt < 100; attempt++) {
+              await tester.pump();
+              if (photoFinder.evaluate().isNotEmpty) return;
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            }
+          });
+          expect(photoFinder, findsOneWidget);
         }
-        await tester.tap(find.text('Buka foto asli'));
+        await tester.tap(find.byTooltip('Perbesar foto'));
         await tester.pumpAndSettle();
         expect(photos, hasLength(2));
         expect(photos.last.queryParameters, isEmpty);
@@ -150,6 +188,30 @@ void main() {
         await tester.tap(find.byTooltip('Tutup foto asli'));
         await tester.pumpAndSettle();
         expect(find.byType(InteractiveViewer), findsNothing);
+        if (!previewFails) {
+          final evidence = find.byTooltip('Lihat bukti Berat bersih');
+          await tester.scrollUntilVisible(evidence, 150);
+          await tester.ensureVisible(evidence);
+          await tester.pumpAndSettle();
+          await tester.tap(evidence);
+          await tester.pumpAndSettle();
+          expect(find.text('Bukti foto · Berat bersih'), findsOneWidget);
+          final photoStack = find
+              .ancestor(of: photoFinder, matching: find.byType(Stack))
+              .first;
+          final marker = find.descendant(
+            of: photoStack,
+            matching: find.byType(DecoratedBox),
+          );
+          final photo = tester.getRect(photoFinder);
+          final mark = tester.getRect(marker);
+          expect(mark.left, closeTo(photo.left + photo.width * .2, .01));
+          expect(mark.top, closeTo(photo.top + photo.height * .8, .01));
+          expect(mark.width, closeTo(photo.width * .3, .01));
+          expect(mark.height, closeTo(photo.height * .1, .01));
+          expect(photos, hasLength(2));
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   }

@@ -33,9 +33,7 @@ class KloterCard extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(niraRadius),
             side: BorderSide(
-              color: pending
-                  ? const Color(0xFFB97105)
-                  : const Color(0xFF286348),
+              color: pending ? niraOchre : const Color(0xFF286348),
               width: 1,
             ),
           ),
@@ -74,6 +72,7 @@ class KloterCard extends StatelessWidget {
                               ),
                               ReviewStatusLabel(
                                 pending: pending,
+                                onGoldSurface: pending,
                                 label: kloter.record == null
                                     ? null
                                     : pending

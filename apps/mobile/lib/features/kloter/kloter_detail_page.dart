@@ -98,7 +98,10 @@ class KloterDetailPage extends StatelessWidget {
                       centerAll: true,
                       singleLineLabels: true,
                     ),
-                    ?statusMessage,
+                    if (statusMessage case final status?) ...[
+                      const SizedBox(height: NiraSpace.lg),
+                      status,
+                    ],
                     const SizedBox(height: NiraSpace.lg),
                     DocumentLink('Data tebu dan penggilingan', () async {
                       await Navigator.of(context).push(

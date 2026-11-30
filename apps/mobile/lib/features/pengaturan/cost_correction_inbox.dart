@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
+import '../../widgets/page_frame.dart';
 import '../laporan/connected_reports.dart';
 import '../pekerjaan/review_api.dart';
 import 'settings_widgets.dart';
@@ -87,8 +89,8 @@ class _CostCorrectionInboxState extends State<CostCorrectionInbox> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && !_busy && _changed) Navigator.pop(context, true);
     },
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Pengajuan koreksi biaya')),
+    child: NiraPageScaffold(
+      title: const Text('Pengajuan koreksi biaya'),
       body: FutureBuilder<Json>(
         future: _page,
         builder: (context, snapshot) {
@@ -109,37 +111,57 @@ class _CostCorrectionInboxState extends State<CostCorrectionInbox> {
           final page = snapshot.requireData;
           final items = (page['items'] as List).cast<Json>();
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(
+              niraPageInset(context),
+              NiraSpace.md,
+              niraPageInset(context),
+              NiraSpace.xl,
+            ),
             children: [
+              Text(
+                widget.scope.factoryName,
+                style: niraText(NiraType.body, color: niraLeaf),
+              ),
+              const SizedBox(height: NiraSpace.md),
               if (items.isEmpty)
-                const Text('Belum ada pengajuan koreksi biaya.'),
+                const SettingsMessage(
+                  icon: Icons.receipt_long_outlined,
+                  message: 'Belum ada pengajuan koreksi biaya.',
+                ),
               for (final item in items)
-                ExpansionTile(
-                  title: Text(item['lotCode'] as String),
-                  subtitle: Text(switch (item['status']) {
-                    'pending' => 'Menunggu persetujuan',
-                    'approved' => 'Disetujui',
-                    _ => 'Perlu diajukan ulang',
-                  }),
-                  children: [
-                    ListTile(
-                      title: const Text('Alasan'),
-                      subtitle: Text(item['reason'] as String),
-                    ),
-                    for (final (key, title) in _fields)
-                      ListTile(
-                        title: Text(title),
-                        subtitle: Text(
-                          reportMoney((item['proposed'] as Json)[key]),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: NiraSpace.md),
+                  child: SettingsPanel(
+                    padding: EdgeInsets.zero,
+                    child: ExpansionTile(
+                      internalAddSemanticForOnTap: true,
+                      title: Text(item['lotCode'] as String),
+                      subtitle: Text(switch (item['status']) {
+                        'pending' => 'Menunggu persetujuan',
+                        'approved' => 'Disetujui',
+                        _ => 'Perlu diajukan ulang',
+                      }),
+                      children: [
+                        ListTile(
+                          title: const Text('Alasan'),
+                          subtitle: Text(item['reason'] as String),
                         ),
-                      ),
-                    if (widget.scope.role == 'owner' &&
-                        item['status'] == 'pending')
-                      FilledButton(
-                        onPressed: _busy ? null : () => _approve(item),
-                        child: const Text('Tinjau persetujuan'),
-                      ),
-                  ],
+                        for (final (key, title) in _fields)
+                          ListTile(
+                            title: Text(title),
+                            subtitle: Text(
+                              reportMoney((item['proposed'] as Json)[key]),
+                            ),
+                          ),
+                        if (widget.scope.role == 'owner' &&
+                            item['status'] == 'pending')
+                          FilledButton(
+                            onPressed: _busy ? null : () => _approve(item),
+                            child: const Text('Tinjau persetujuan'),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               if (_offset > 0)
                 TextButton(

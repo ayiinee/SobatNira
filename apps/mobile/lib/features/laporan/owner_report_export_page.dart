@@ -8,6 +8,7 @@ import '../kloter/demo_production.dart' show formatDate;
 import '../kloter/kloter_date_filter.dart';
 import '../pekerjaan/review_api.dart';
 import 'connected_reports.dart';
+import 'report_date_button.dart';
 import 'save_report_file.dart';
 
 class OwnerReportExportPage extends StatefulWidget {
@@ -220,30 +221,29 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
     return NiraPageScaffold(
       title: const Text('Ekspor laporan'),
       body: ListView(
-        padding: EdgeInsets.all(niraPageInset(context)),
+        padding: EdgeInsets.fromLTRB(
+          niraPageInset(context),
+          NiraSpace.md,
+          niraPageInset(context),
+          NiraSpace.xl,
+        ),
         children: [
           _section(
             icon: Icons.description_outlined,
-            title: 'Buat ekspor',
+            title: 'Laporan per periode',
             children: [
-              OutlinedButton(
-                style: secondaryAction,
+              ReportPeriodControl(
+                label: 'Periode ekspor',
+                period: range == null
+                    ? 'Pilih periode ekspor'
+                    : '${formatDate(range.start)} – ${formatDate(range.end)}',
                 onPressed: busy || _requestId != null ? null : _choosePeriod,
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_today_outlined, size: 18),
-                    const SizedBox(width: NiraSpace.sm),
-                    Expanded(
-                      child: Text(
-                        range == null
-                            ? 'Pilih periode ekspor'
-                            : '${formatDate(range.start)} – ${formatDate(range.end)}',
-                      ),
-                    ),
-                    const Icon(Icons.expand_more, size: 20),
-                  ],
-                ),
               ),
+              Text(
+                'PDF dan XLSX',
+                style: niraText(NiraType.caption, color: niraLeaf),
+              ),
+
               if (_synthetic)
                 Text(
                   'Menggunakan data sintetis.',
@@ -251,7 +251,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
                 ),
               FilledButton(
                 onPressed: busy || range == null ? null : _request,
-                child: Text(_requestId == null ? 'Buat laporan' : 'Coba lagi'),
+                child: Text(_requestId == null ? 'Buat ekspor' : 'Coba lagi'),
               ),
             ],
           ),
@@ -259,7 +259,6 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
           _section(
             icon: Icons.chat_bubble_outline,
             title: 'Buka ekspor dari WhatsApp',
-            spacing: NiraSpace.lg,
             children: [
               TextField(
                 controller: _lookupId,
@@ -313,7 +312,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
                 'QUEUED' => 'Dalam antrean',
                 'PROCESSING' => 'Sedang diproses',
                 'READY' => 'File siap diunduh',
-                _ => 'Ekspor gagal. Buat laporan baru untuk mencoba lagi.',
+                _ => 'Ekspor gagal. Buat ekspor baru untuk mencoba lagi.',
               },
               children: [
                 SelectableText('ID ekspor ${job['id']}'),

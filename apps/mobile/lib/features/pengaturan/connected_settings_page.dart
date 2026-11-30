@@ -112,6 +112,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     final values = await showSettingsEditor(
       context,
       title: 'Tambahkan admin pabrik',
+      saveLabel: 'Undang admin',
       fields: [
         SettingsField(
           'Email admin',
@@ -184,11 +185,14 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
               if (factory[key] case final String value)
                 SettingsInfoRow(icon: icon, title: title, description: value),
           ]),
-          if (factory['role'] == 'owner' && factory['version'] is int)
-            TextButton(
+          if (factory['role'] == 'owner' && factory['version'] is int) ...[
+            const SizedBox(height: NiraSpace.lg),
+            OutlinedButton.icon(
               onPressed: () => _profile(factory),
-              child: const Text('Edit profil pabrik'),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit profil pabrik'),
             ),
+          ],
         ];
       case SettingSection.access:
         if (scope.role != 'owner') throw const ReviewApiError(403);
@@ -297,8 +301,9 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
           SizedBox(height: NiraSpace.md),
           SettingsMessage(
             icon: Icons.calendar_today_outlined,
-            title: 'Pratinjau jadwal pabrik',
-            message: 'Jadwal sif per pabrik belum tersedia.',
+            title: 'Jadwal sif belum tersedia',
+            message: 'Halaman ini saat ini hanya memuat panduan pencatatan.',
+            pending: true,
           ),
         ];
       case SettingSection.rules:
@@ -343,8 +348,10 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
           SizedBox(height: NiraSpace.md),
           SettingsMessage(
             icon: Icons.list_alt_outlined,
-            title: 'Pratinjau daftar bahan',
-            message: 'Daftar BTP per pabrik belum tersedia.',
+            title: 'Daftar BTP belum tersedia',
+            message:
+                'Untuk pencatatan gamping, ikuti kolom pada Nota Produksi.',
+            pending: true,
           ),
         ];
       case SettingSection.operators:

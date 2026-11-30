@@ -213,7 +213,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Total seluruh periode: 101 kloter'), findsOneWidget);
-      await tester.tap(find.text('Berikutnya'));
+      await tester.tap(find.byTooltip('Berikutnya'));
       await tester.pumpAndSettle();
       expect(find.text('Coba lagi halaman laporan'), findsOneWidget);
       fail = false;

@@ -431,6 +431,7 @@ Future<Map<String, String>?> showSettingsEditor(
   BuildContext context, {
   required String title,
   required List<SettingsField> fields,
+  String saveLabel = 'Simpan perubahan',
   String? Function(Map<String, String>)? confirmation,
   String? Function(Map<String, String>)? validateForm,
 }) {
@@ -450,6 +451,7 @@ Future<Map<String, String>?> showSettingsEditor(
         width: 330,
         child: SettingsForm(
           fields: fields,
+          saveLabel: saveLabel,
           validateForm: validateForm,
           onCancel: () => Navigator.pop(dialogContext),
           onSave: (values) async {

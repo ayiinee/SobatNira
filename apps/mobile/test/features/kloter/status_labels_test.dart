@@ -40,6 +40,35 @@ void main() {
         ),
         findsOneWidget,
       );
+      final card = find.byType(KloterCard);
+      final surface = tester
+          .widget<Material>(
+            find.descendant(of: card, matching: find.byType(Material)).first,
+          )
+          .color!;
+      final foreground = tester.widget<Text>(find.text(lot.code)).style!.color!;
+      if (status == KloterStatus.review) {
+        expect(surface, const Color(0xFFCFA331));
+        expect(foreground, Colors.white);
+        final badgeLabel = find.text('Perlu ditinjau');
+        expect(tester.widget<Text>(badgeLabel).style!.color, Colors.white);
+        final badge = tester.widget<Container>(
+          find.ancestor(of: badgeLabel, matching: find.byType(Container)).first,
+        );
+        expect(
+          (badge.decoration as BoxDecoration).color,
+          const Color(0x26000000),
+        );
+      } else {
+        final luminance = [
+          surface.computeLuminance(),
+          foreground.computeLuminance(),
+        ]..sort();
+        expect(
+          (luminance.last + .05) / (luminance.first + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
       expect(tester.takeException(), isNull);
       expect(
         find.text(
@@ -68,6 +97,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Data tebu dan penggilingan'),
+        findsOneWidget,
+      );
       expect(
         find.bySemanticsLabel(RegExp(r'^Batch \d+, Perlu ditinjau')),
         findsOneWidget,

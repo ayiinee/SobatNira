@@ -6,6 +6,8 @@ import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/note_photo_preview.dart';
+import '../../widgets/page_header.dart';
 import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
@@ -65,36 +67,8 @@ class DetailTitle extends StatelessWidget {
   final double? inset;
 
   @override
-  Widget build(BuildContext context) {
-    final gutter = inset ?? niraPageInset(context);
-    return Padding(
-      padding: EdgeInsets.only(left: gutter, right: gutter),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Kembali',
-            onPressed: () => Navigator.maybePop(context),
-            icon: Transform.translate(
-              offset: const Offset(-7, 0),
-              child: const Icon(Icons.chevron_left, color: niraGreen, size: 23),
-            ),
-            alignment: Alignment.centerLeft,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
-              child: Text(
-                title,
-                style: niraText(NiraType.title, weight: FontWeight.w700),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      NiraPageHeader(title: Text(title), inset: inset);
 }
 
 class KloterHeading extends StatelessWidget {
@@ -292,6 +266,7 @@ class DocumentLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     label: label,
     button: true,
     onTap: onTap,
@@ -356,52 +331,25 @@ class DocumentPreview extends StatelessWidget {
         _DocumentViewer(batch: batch, photo: photo, loadOriginal: loadOriginal),
   );
 
+  void _open(BuildContext context) =>
+      open(context, batch: batch, photo: photo, loadOriginal: loadOriginal);
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Material(
-        clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(niraRadius),
-        child: InkWell(
-          onTap: () => open(
-            context,
-            batch: batch,
-            photo: photo,
-            loadOriginal: loadOriginal,
-          ),
-          child: Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 2.4,
-                child: Image(
-                  image: photo ?? AssetImage(asset(batch)),
-                  fit: BoxFit.cover,
-                  semanticLabel: photo == null
-                      ? 'Buka pratinjau nota sintetis'
-                      : 'Buka pratinjau nota sah',
-                ),
-              ),
-              Positioned(
-                top: NiraSpace.xs,
-                right: NiraSpace.xs,
-                child: IconButton(
-                  tooltip: 'Perbesar foto',
-                  onPressed: () => open(
-                    context,
-                    batch: batch,
-                    photo: photo,
-                    loadOriginal: loadOriginal,
-                  ),
-                  style: IconButton.styleFrom(foregroundColor: Colors.white),
-                  icon: const Icon(Icons.open_in_full, size: 20),
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => NotePhotoPreview(
+    onOpen: () => _open(context),
+    thumbnail: InkWell(
+      excludeFromSemantics: true,
+      canRequestFocus: false,
+      onTap: () => _open(context),
+      child: Image(
+        image: photo ?? AssetImage(asset(batch)),
+        fit: BoxFit.cover,
+        alignment: batch ? Alignment.center : NotePhotoPreview.intakeAlignment,
+        semanticLabel: photo == null
+            ? 'Pratinjau nota sintetis'
+            : 'Pratinjau nota sah',
       ),
-    ],
+    ),
   );
 }
 
@@ -419,21 +367,22 @@ class ApprovedDocumentPreview extends StatelessWidget {
   final Widget fallback;
   final Future<Uint8List?> Function()? loadOriginal;
 
+  Widget _frame(Widget child) =>
+      AspectRatio(aspectRatio: NotePhotoPreview.aspectRatio, child: child);
+
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: photo,
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) {
-        return const AspectRatio(
-          aspectRatio: 2.4,
-          child: NiraLoading(label: 'Memuat foto nota…', compact: true),
+        return _frame(
+          const NiraLoading(label: 'Memuat foto nota…', compact: true),
         );
       }
       final bytes = snapshot.data;
       if (bytes == null) {
-        return AspectRatio(
-          aspectRatio: 2.4,
-          child: DecoratedBox(
+        return _frame(
+          DecoratedBox(
             decoration: BoxDecoration(
               color: const Color(0xFFF0F3EF),
               border: Border.all(color: niraLine),
@@ -708,38 +657,52 @@ class BatchReviewActions extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: NiraButton(
-          label,
-          verified || !enabled ? null : () => _confirm(context),
-          visualDensity: VisualDensity.standard,
-          minimumHeight: reviewedActionHeight,
-        ),
-      ),
-      if (verified && (onReopen != null || onCorrection != null)) ...[
-        const SizedBox(width: NiraSpace.sm),
-        IconButton.filled(
-          tooltip: onCorrection == null
-              ? 'Batalkan validasi batch'
-              : 'Buka koreksi batch',
-          onPressed: onCorrection ?? () => _confirm(context),
-          style: IconButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            foregroundColor: Colors.white,
-            minimumSize: const Size.square(reviewedActionHeight),
-            visualDensity: VisualDensity.standard,
-            iconSize: 20,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(niraRadius),
-            ),
+  Widget build(BuildContext context) {
+    if (verified && onCorrection != null) {
+      return Tooltip(
+        message: 'Buka koreksi batch',
+        excludeFromSemantics: true,
+        child: OutlinedButton.icon(
+          onPressed: onCorrection,
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          label: const Text('Buka koreksi batch'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, reviewedActionHeight),
           ),
-          icon: const Icon(Icons.close_rounded),
         ),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: NiraButton(
+            label,
+            verified || !enabled ? null : () => _confirm(context),
+            visualDensity: VisualDensity.standard,
+            minimumHeight: reviewedActionHeight,
+          ),
+        ),
+        if (verified && onReopen != null) ...[
+          const SizedBox(width: NiraSpace.sm),
+          IconButton.filled(
+            tooltip: 'Batalkan validasi batch',
+            onPressed: () => _confirm(context),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.square(reviewedActionHeight),
+              visualDensity: VisualDensity.standard,
+              iconSize: 20,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(niraRadius),
+              ),
+            ),
+            icon: const Icon(Icons.undo_rounded),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class EditableFields extends StatelessWidget {
@@ -781,7 +744,7 @@ class EditableFields extends StatelessWidget {
   Widget _field(DemoField field) {
     final editable = onEdit != null && (canEdit?.call(field) ?? true);
     return Semantics(
-      label: editable ? 'Edit ${field.label}' : '${field.label}, terkunci',
+      label: editable ? 'Edit ${field.label}' : null,
       button: editable,
       child: InkWell(
         onTap: editable ? () => onEdit!(field) : null,
@@ -831,12 +794,10 @@ class EditableFields extends StatelessWidget {
                           ),
                         ),
                 ),
-                const SizedBox(width: NiraSpace.xs),
-                Icon(
-                  editable ? Icons.edit_rounded : Icons.lock_outline,
-                  color: niraMuted,
-                  size: 20,
-                ),
+                if (editable) ...[
+                  const SizedBox(width: NiraSpace.xs),
+                  const Icon(Icons.edit_rounded, color: niraLeaf, size: 20),
+                ],
               ],
             ),
           ),

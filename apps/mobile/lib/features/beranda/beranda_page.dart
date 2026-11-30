@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/nira_loading.dart';
-import '../../widgets/summary_card.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/summary_card.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/kloter_card.dart';
 import '../kloter/connected_lot_pager.dart';
@@ -299,7 +299,7 @@ class _BerandaPageState extends State<BerandaPage> {
   );
 
   Widget _tabs([ScrollController? controller]) => NiraTabs(
-    labels: const ['Tinjau', 'Tuntas'],
+    labels: [widget.pager == null ? 'Tinjau' : 'Perlu diuji', 'Tuntas'],
     selected: _selected,
     inset: 27,
     wideIndicator: true,
@@ -324,7 +324,11 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget _emptyList() => Padding(
     padding: const EdgeInsets.symmetric(vertical: NiraSpace.lg),
     child: Text(
-      widget.kloter.isEmpty
+      widget.pager != null
+          ? (_selected == 0
+                ? 'Belum ada kloter yang perlu diuji.'
+                : 'Belum ada kloter tuntas yang sesuai.')
+          : widget.kloter.isEmpty
           ? 'Belum ada kloter di pabrik ini.'
           : _selected == 0
           ? 'Tidak ada kloter yang perlu ditinjau.'
