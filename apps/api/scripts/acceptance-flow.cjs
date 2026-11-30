@@ -181,10 +181,14 @@ async (page, { origin, output }) => {
   for (const marker of ['Batch kloter', '90 L', 'SMOKE-UJI']) expectText(detail, marker);
   await capture('detail-kloter');
   await button(/Data tebu dan penggilingan/).first().click();
-  const photo = page.getByRole('img', { name: 'Buka pratinjau nota sah' });
-  await photo.waitFor();
-  await button('Penggilingan').click();
-  await photo.waitFor();
+  const photo = page.getByRole('img', { name: 'Pratinjau nota sah' });
+  for (const tab of ['Tebu masuk', 'Penggilingan']) {
+    await button(tab).click();
+    await photo.waitFor();
+    await button('Perbesar foto').click();
+    await page.getByRole('img', { name: 'Foto asli nota sah' }).waitFor();
+    await button('Tutup nota').click();
+  }
   await button('Pengaturan').click();
   await button('Identitas pabrik').waitFor();
   await capture('pengaturan');
