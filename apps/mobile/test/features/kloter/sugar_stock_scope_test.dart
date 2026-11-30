@@ -56,7 +56,7 @@ ReviewApi _api({
           jsonEncode({
             'active': active,
             'activatedAt': active ? _date : null,
-            'limitation': 'Batas pencatatan stok pabrik.',
+            'limitation': 'Pengeluaran selain rework belum dicatat.',
             'totals': {
               'grossWeightKg': '25',
               'reusedWeightKg': '0',
@@ -134,18 +134,27 @@ void main() {
         const Size(320, 1200),
       );
       expect(find.text('Stok gula kloter'), findsOneWidget);
-      expect(find.text('A-01'), findsOneWidget);
-      await tester.tap(find.text('Buka stok gula dan riwayat'));
+      expect(find.text('12,5 kg'), findsOneWidget);
+      expect(find.text('25 kg'), findsNothing);
+      expect(find.text('Saldo belum mencakup pengiriman.'), findsOneWidget);
+      expect(find.text('Riwayat seluruh pabrik'), findsOneWidget);
+      await tester.tap(find.text('Lihat stok dan riwayat'));
       await tester.pumpAndSettle();
 
       expect(find.text('Kloter A-01'), findsOneWidget);
+      expect(
+        find.text('Pengeluaran selain rework belum dicatat.'),
+        findsOneWidget,
+      );
       expect(find.text('Ringkasan seluruh pabrik'), findsOneWidget);
       expect(find.text('Sejak aktivasi stok gula'), findsOneWidget);
       expect(find.text('25 kg'), findsWidgets);
       expect(find.text('Sumber gula kloter A-01'), findsOneWidget);
       expect(find.text('Asal: A-01'), findsOneWidget);
       expect(find.text('Asal: B-02'), findsNothing);
+      await _reveal(tester, 'Riwayat seluruh pabrik');
       expect(find.text('Riwayat seluruh pabrik'), findsOneWidget);
+      await _reveal(tester, 'Mutasi dari kloter B-02');
       expect(find.text('Mutasi dari kloter B-02'), findsOneWidget);
 
       await _reveal(tester, 'Berikutnya');
@@ -157,6 +166,75 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('inactive lot stock card fits enlarged text at 320px', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      Scaffold(
+        body: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: SingleChildScrollView(
+            child: SugarStockCard(
+              api: _api(sources: [], active: false),
+              scope: _scope('owner'),
+              lot: _lot,
+            ),
+          ),
+        ),
+      ),
+      const Size(320, 800),
+    );
+    final title = tester.widget<Text>(find.text('Stok gula kloter'));
+    expect(title.style?.fontSize, 23);
+    expect(title.style?.color, Colors.white);
+    expect(find.text('Saldo awal belum dicatat'), findsOneWidget);
+    expect(find.text('Saldo belum mencakup pengiriman.'), findsOneWidget);
+    expect(find.text('0 kg'), findsNothing);
+    final action = find.widgetWithText(
+      OutlinedButton,
+      'Lihat stok dan riwayat',
+    );
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(action.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('factory card shows both stock amounts before opening balance', (
+    tester,
+  ) async {
+    final api = _api(sources: [], active: false);
+    await _show(
+      tester,
+      Scaffold(
+        body: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: SingleChildScrollView(
+            child: SugarStockCard(api: api, scope: _scope('owner')),
+          ),
+        ),
+      ),
+      const Size(320, 800),
+    );
+    expect(find.text('Stok dan penelusuran produksi'), findsOneWidget);
+    expect(find.text('Stok tebu'), findsOneWidget);
+    expect(find.text('0 kg'), findsOneWidget);
+    expect(find.text('Stok nira'), findsOneWidget);
+    expect(find.text('135 L'), findsOneWidget);
+    expect(find.text('Saldo awal gula belum dicatat'), findsOneWidget);
+    final button = find.widgetWithText(
+      OutlinedButton,
+      'Buka stok gula dan riwayat',
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(SugarStockPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final (role, synthetic) in [('admin', true), ('owner', false)]) {
     testWidgets(

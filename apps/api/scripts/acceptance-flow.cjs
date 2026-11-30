@@ -180,7 +180,7 @@ async (page, { origin, output }) => {
   const detail = await page.locator('body').ariaSnapshot();
   for (const marker of ['Batch kloter', '90 L', 'SMOKE-UJI']) expectText(detail, marker);
   await capture('detail-kloter');
-  await button(/Data tebu dan penggilingan/).first().click();
+  await button('Buka data tebu dan penggilingan').click();
   const photo = page.getByRole('img', { name: 'Pratinjau nota sah' });
   for (const tab of ['Tebu masuk', 'Penggilingan']) {
     await button(tab).click();

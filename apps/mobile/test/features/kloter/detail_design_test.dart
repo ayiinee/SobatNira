@@ -100,9 +100,10 @@ void main() {
     }
     await inter.load();
   });
-  testWidgets('batch cards keep the repair status badge above the metrics', (
+  testWidgets('batch cards show an action and open from the whole card', (
     tester,
   ) async {
+    var opens = 0;
     await tester.binding.setSurfaceSize(const Size(430, 950));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -118,7 +119,7 @@ void main() {
                 juice: '83,5 L',
                 physicalWeight: '29,25 kg',
                 pending: false,
-                onTap: () {},
+                onTap: () => opens++,
               ),
             ),
           ),
@@ -131,7 +132,13 @@ void main() {
       lessThanOrEqualTo(tester.getRect(find.text('Nira batch')).top),
     );
     expect(find.text('Tervalidasi'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    final action = find.text('Buka detail batch');
+    expect(action, findsOneWidget);
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    await tester.tap(find.text('83,5 L'));
+    expect(opens, 1);
+    await tester.tap(action);
+    expect(opens, 2);
   });
 
   testWidgets(
@@ -468,7 +475,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
-      expect(find.text('1 Batch perlu ditinjau'), findsOneWidget);
+      expect(find.text('1 batch perlu ditinjau'), findsOneWidget);
       expect(
         tester.widget<KloterBatchTile>(find.byType(KloterBatchTile)).pending,
         isTrue,

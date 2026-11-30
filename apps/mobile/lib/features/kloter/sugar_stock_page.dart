@@ -4,6 +4,8 @@ import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/nira_loading.dart';
 import '../../widgets/page_frame.dart';
+import '../../widgets/summary_card.dart';
+import '../beranda/quick_action_icon.dart';
 import '../laporan/connected_reports.dart';
 import '../pekerjaan/review_api.dart';
 import '../pengaturan/settings_widgets.dart';
@@ -48,34 +50,50 @@ class _StockCardState extends State<SugarStockCard> {
     }
   }
 
+  Future<void> _openStock() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SugarStockPage(
+          api: widget.api,
+          scope: widget.scope,
+          synthetic: widget.synthetic,
+          lot: widget.lot,
+        ),
+      ),
+    );
+    if (mounted) {
+      setState(
+        () => _data = widget.api.sugarStock(
+          widget.scope,
+          synthetic: widget.synthetic,
+        ),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => SettingsPanel(
-    child: Column(
+  Widget build(BuildContext context) {
+    final lot = widget.lot;
+    final contents = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: NiraSpace.md,
       children: [
-        SettingsInfoRow(
-          icon: Icons.inventory_2_outlined,
-          title: widget.lot == null
-              ? 'Stok dan penelusuran produksi'
-              : 'Stok gula kloter',
-          description: widget.lot?.code,
-        ),
         FutureBuilder<Json>(
           future: _data,
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
               return snapshot.hasError
-                  ? const SettingsMessage(
+                  ? SettingsMessage(
                       icon: Icons.info_outline,
-                      message:
-                          'Saldo belum tersedia. Buka stok untuk mencoba lagi.',
+                      message: lot == null
+                          ? 'Saldo belum tersedia. Buka stok untuk mencoba lagi.'
+                          : 'Saldo gula belum bisa dimuat. Coba buka rincian stok.',
                     )
                   : const NiraLoading(label: 'Memuat saldo…', compact: true);
             }
             final stock = snapshot.requireData;
             final sources = (stock['sources'] as List).cast<Json>().where(
-              (r) => widget.lot == null || r['originLotId'] == widget.lot?.id,
+              (r) => lot == null || r['originLotId'] == lot.id,
             );
             BigInt total(String quality) => sources
                 .where((r) => r['quality'] == quality)
@@ -84,11 +102,31 @@ class _StockCardState extends State<SugarStockCard> {
                   (a, r) => a + productionWeightUnits(r['onHandKg'] as String)!,
                 );
             final totals = stock['totals'] as Json?;
+            final active = stock['active'] == true;
+            final limitation = Text(
+              lot == null
+                  ? 'Saldo gula belum mencakup pengiriman.'
+                  : 'Saldo belum mencakup pengiriman.',
+              style: niraText(NiraType.body, color: niraLeaf),
+            );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: NiraSpace.md,
               children: [
-                if (stock['active'] == true)
+                if (lot == null && totals != null)
+                  NiraSummaryPair(
+                    first: NiraSummaryCard(
+                      'Stok tebu',
+                      _kg(totals['caneKg']),
+                      cane: true,
+                    ),
+                    second: NiraSummaryCard(
+                      'Stok nira',
+                      '${reportNumber(millilitersToLiters(totals['juiceOnHandMl'] as String))} L',
+                      watermarkIcon: Icons.water_drop_outlined,
+                    ),
+                  ),
+                if (active)
                   Row(
                     spacing: NiraSpace.sm,
                     children: [
@@ -107,63 +145,131 @@ class _StockCardState extends State<SugarStockCard> {
                     ],
                   )
                 else
-                  const SettingsMessage(
-                    icon: Icons.info_outline,
-                    message: 'Saldo awal gula belum dicatat.',
-                    pending: true,
-                  ),
-                if (widget.lot == null && totals != null)
-                  Row(
-                    spacing: NiraSpace.sm,
-                    children: [
-                      Expanded(
-                        child: _StockMetric('Stok tebu', _kg(totals['caneKg'])),
-                      ),
-                      Expanded(
-                        child: _StockMetric(
-                          'Stok nira',
-                          '${reportNumber(millilitersToLiters(totals['juiceOnHandMl'] as String))} L',
+                  Container(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      NiraSpace.md,
+                      NiraSpace.xs,
+                      0,
+                      NiraSpace.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        start: BorderSide(
+                          color: niraLeaf.withValues(alpha: .55),
+                          width: 3,
                         ),
                       ),
-                    ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: NiraSpace.xs,
+                      children: [
+                        Text(
+                          lot == null
+                              ? 'Saldo awal gula belum dicatat'
+                              : 'Saldo awal belum dicatat',
+                          style: niraText(
+                            lot == null ? NiraType.section : 19,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                        limitation,
+                      ],
+                    ),
                   ),
-                Text(
-                  stock['limitation'] as String,
-                  style: niraText(NiraType.body, color: niraLeaf),
-                ),
+                if (active) limitation,
               ],
             );
           },
         ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () async {
-            await Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => SugarStockPage(
-                  api: widget.api,
-                  scope: widget.scope,
-                  synthetic: widget.synthetic,
-                  lot: widget.lot,
+        OutlinedButton(
+          onPressed: _openStock,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: niraGreen,
+            backgroundColor: niraGreen.withValues(alpha: .06),
+            side: const BorderSide(color: niraGreen),
+            padding: const EdgeInsets.all(NiraSpace.md),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(niraRadius),
+            ),
+          ),
+          child: Row(
+            spacing: NiraSpace.sm,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: NiraSpace.xs,
+                  children: [
+                    Text(
+                      lot == null
+                          ? 'Buka stok gula dan riwayat'
+                          : 'Lihat stok dan riwayat',
+                      style: niraText(NiraType.body, weight: FontWeight.w700),
+                    ),
+                    Text(
+                      'Riwayat seluruh pabrik',
+                      style: niraText(NiraType.body, color: niraLeaf),
+                    ),
+                  ],
                 ),
               ),
-            );
-            if (mounted) {
-              setState(
-                () => _data = widget.api.sugarStock(
-                  widget.scope,
-                  synthetic: widget.synthetic,
-                ),
-              );
-            }
-          },
-          label: const Text('Buka stok gula dan riwayat'),
-          icon: const Icon(Icons.arrow_forward, size: 18),
-          iconAlignment: IconAlignment.end,
+              const Icon(Icons.arrow_forward_rounded, size: 20),
+            ],
+          ),
         ),
       ],
-    ),
-  );
+    );
+    return SettingsPanel(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecoratedBox(
+            decoration: const BoxDecoration(gradient: niraSummaryGradient),
+            child: Padding(
+              padding: const EdgeInsets.all(NiraSpace.lg),
+              child: Row(
+                spacing: NiraSpace.md,
+                children: [
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(niraRadius),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(6),
+                      child: QuickActionIcon(QuickActionKind.stock, size: 32),
+                    ),
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      headingLevel: 2,
+                      child: Text(
+                        lot == null
+                            ? 'Stok dan penelusuran produksi'
+                            : 'Stok gula kloter',
+                        style: niraText(
+                          23,
+                          color: Colors.white,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(padding: const EdgeInsets.all(NiraSpace.lg), child: contents),
+        ],
+      ),
+    );
+  }
 }
 
 String _kg(Object? value) => value == null ? '—' : '${reportNumber(value)} kg';

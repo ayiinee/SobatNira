@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 
-enum QuickActionKind { profit, expenses, recap, help }
+enum QuickActionKind { profit, expenses, recap, help, stock }
 
 /// Small vector pictograms, drawn on one grid so they stay crisp at any DPR.
 class QuickActionIcon extends StatelessWidget {
@@ -40,6 +40,8 @@ class _QuickActionPainter extends CustomPainter {
         _clipboard(canvas);
       case QuickActionKind.help:
         _headset(canvas);
+      case QuickActionKind.stock:
+        _stockBox(canvas);
     }
     canvas.restore();
   }
@@ -161,6 +163,13 @@ class _QuickActionPainter extends CustomPainter {
     _roundRect(canvas, const Rect.fromLTWH(4, 22, 9, 15), 4, niraGreen);
     _roundRect(canvas, const Rect.fromLTWH(35, 22, 9, 15), 4, niraGreen);
     _roundRect(canvas, const Rect.fromLTWH(22, 40, 10, 6), 3, niraGreen);
+  }
+
+  void _stockBox(Canvas canvas) {
+    _roundRect(canvas, const Rect.fromLTWH(8, 19, 32, 21), 3, niraOchre);
+    _roundRect(canvas, const Rect.fromLTWH(5, 8, 38, 9), 3, niraOchre);
+    _roundRect(canvas, const Rect.fromLTWH(16, 25, 16, 8), 2, niraGreen);
+    _roundRect(canvas, const Rect.fromLTWH(20, 28, 8, 2), 1, Colors.white);
   }
 
   @override
