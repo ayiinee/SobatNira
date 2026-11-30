@@ -16,6 +16,7 @@ class NiraSummaryCard extends StatelessWidget {
     this.value, {
     this.boxes = false,
     this.cane = false,
+    this.watermarkIcon,
     this.compactValue = false,
     this.labelHeight,
     super.key,
@@ -25,6 +26,7 @@ class NiraSummaryCard extends StatelessWidget {
   final String value;
   final bool boxes;
   final bool cane;
+  final IconData? watermarkIcon;
   final bool compactValue;
   final double? labelHeight;
 
@@ -33,6 +35,7 @@ class NiraSummaryCard extends StatelessWidget {
     value,
     boxes: boxes,
     cane: cane,
+    watermarkIcon: watermarkIcon,
     compactValue: compactValue,
     labelHeight: height,
     key: key,
@@ -66,16 +69,16 @@ class NiraSummaryCard extends StatelessWidget {
         else
           Positioned(
             bottom: -12,
-            right: -19,
+            right: watermarkIcon == null ? -19 : -8,
             child: IgnorePointer(
               child: boxes
                   ? const SizedBox.square(
                       dimension: 80,
                       child: CustomPaint(painter: _BoxOverlayPainter()),
                     )
-                  : const Icon(
-                      Icons.layers_outlined,
-                      color: Color(0x20FFFFFF),
+                  : Icon(
+                      watermarkIcon ?? Icons.layers_outlined,
+                      color: const Color(0x20FFFFFF),
                       size: 80,
                     ),
             ),
