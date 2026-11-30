@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { Client } from 'pg';
 import type { DatabaseSession } from './database.service';
-import { preflightConnection } from './preflight';
+import { preflightConnection, verifyFixtureIdentity } from './preflight';
 import { buildMigrationInventory, emptyPreflightReport, inspectMigrationPreflight, type PreflightTarget } from './migration-preflight';
 import { assessCutoverEvidence, cutoverDatabaseFingerprint, emptyEvidence, parseCutoverTrust, readCutoverFile } from './cutover-evidence';
 
@@ -151,7 +151,9 @@ async function main() {
     client.on('error',()=>{});
     try {
       await client.connect();
-      result=await inspectCutover(client,config.database,target,trust?.applicationRoles);
+      if (await verifyFixtureIdentity(client,target,config,process.env)) {
+        result=await inspectCutover(client,config.database,target,trust?.applicationRoles);
+      } else result.findings.push('FIXTURE_IDENTITY_UNVERIFIED');
     } catch {
       result.status='FAIL';
       result.databaseStatus='FAIL';

@@ -4,7 +4,8 @@ BEGIN;
 DO $bootstrap$
 DECLARE group_name text;
 BEGIN
-  FOREACH group_name IN ARRAY ARRAY['sobatnira_deploy','sobatnira_app','sobatnira_ocr','sobatnira_reporting'] LOOP
+  FOREACH group_name IN ARRAY ARRAY['sobatnira_deploy','sobatnira_app','sobatnira_ocr','sobatnira_reporting',
+    'sobatnira_cutover_authority'] LOOP
     IF to_regrole(group_name) IS NULL THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', group_name);
     END IF;
@@ -14,7 +15,7 @@ BEGIN
     END IF;
   END LOOP;
   EXECUTE format('REVOKE CONNECT,TEMPORARY,CREATE ON DATABASE %I FROM PUBLIC', current_database());
-  EXECUTE format('GRANT CONNECT ON DATABASE %I TO sobatnira_app,sobatnira_ocr,sobatnira_reporting,sobatnira_deploy', current_database());
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO sobatnira_app,sobatnira_ocr,sobatnira_reporting,sobatnira_deploy,sobatnira_cutover_authority', current_database());
   -- The frozen initial business migration creates pgcrypto and names its schema.
   EXECUTE format('GRANT CREATE ON DATABASE %I TO sobatnira_deploy', current_database());
 END

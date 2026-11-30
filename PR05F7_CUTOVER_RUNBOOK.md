@@ -29,4 +29,20 @@ Build NestJS, then run `node apps/api/dist/database/cutover-preflight.js --targe
 
 The JSON contains aggregate counts and canonical inventory evidence. Database `PASS` still leaves process inventory and operational approval `NOT_RUN`. Use the environment's deployment inventory rather than database session names alone to establish which binaries are still able to claim.
 
+The preflight exit code reports readiness only. It may be repeated and never authorizes activation.
+
+## One-time activation (PR-05F7B)
+
+1. The deployment owner enrolls the trust policy for the target, environment, cohort and database fingerprint as a row in `sobatnira_control.cutover_trust_enrollments`. The activation runner cannot write this table. A trust file or pin supplied by the runner alone is not trusted.
+2. The approval signer issues a version 2 approval. It adds `approvalId` (UUID), `artifact` (the pinned current version) and `trustSha256` to the version 1 fields.
+3. A login in `sobatnira_cutover_authority` runs `node apps/api/dist/database/cutover-activate.js consume --target <t> --json <new-file> --activation-id <uuid> --runner <label> --trust <file> --inventory <file> --approval <file>` with `SOBATNIRA_CUTOVER_AUTHORITY_DATABASE_URL`. Exit 0 means the approval was consumed for this activation. Any other use of the same approval, and any second open activation for the cohort, exits 2.
+4. Start the cohort, then run `cutover-activate.js confirm` with the same activation ID and runner. If the runner crashes, repeat the same command with the same activation ID and runner; both steps are idempotent. An activation that is not confirmed before its evidence expires (15 minutes from the oldest observation) becomes `ABANDONED` and needs a new approval.
+5. Worker start is not yet gated on the activation record. Until the deployment owner adds that enforcement, the record is the authority of record, and migration 014 remains the database guard against legacy claimers.
+
+Apply `apps/api/scripts/database-authority-bootstrap.sql` and `database-runtime-grants.sql` again after migration 040, so the `sobatnira_cutover_authority` group exists and holds only EXECUTE on the two transitions.
+
+## Fixture identity
+
+Fixture preflights and activations accept a connection only with `SOBATNIRA_PREFLIGHT_FIXTURE_DESCRIPTOR`, written by `tools/pr05f7b/fixture-cluster.cjs` when it starts the disposable cluster. The server must report the descriptor's random `cluster_name` and port, and its data directory must record the same values. A forwarded port, a foreign descriptor or a missing descriptor exits 2 before inspection. Staging identity still requires an owner-approved server identity, which is not implemented here.
+
 [Migration and protocol matrices](PR05F7_PROTOCOL_COMPATIBILITY.md) · [Rollback](PR05F7_ROLLBACK_PLAN.md) · [Receipt reconciliation](PR05F7_RECEIPT_RECONCILIATION.md)

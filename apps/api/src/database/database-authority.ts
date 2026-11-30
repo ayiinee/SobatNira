@@ -45,7 +45,8 @@ export async function assertDatabaseAuthority(pool: Pool, group: RuntimeGroup) {
               ('public','ai_execution_outbox'),('auth','users')))))
           AND (has_table_privilege(session_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
             OR has_any_column_privilege(session_user,c.oid,'INSERT,UPDATE')))
-        AS allowed`, [group,['sobatnira_app','sobatnira_ocr','sobatnira_reporting','sobatnira_deploy']]);
+        AS allowed`, [group,['sobatnira_app','sobatnira_ocr','sobatnira_reporting','sobatnira_deploy',
+          'sobatnira_cutover_authority']]);
     if (result?.allowed === true) return;
   } catch { /* Keep server details and connection parameters out of startup logs. */ }
   throw new ServiceUnavailableException(`Database role separation verification failed for ${group}.`);

@@ -131,4 +131,13 @@ GRANT EXECUTE ON FUNCTION sobatnira.api_lock_batch(uuid,uuid,uuid,uuid,boolean),
   sobatnira.record_gemini_observation(uuid,uuid,uuid,uuid,uuid,int,text,int,text),
   sobatnira.lookup_admin_invitee(uuid,uuid,uuid,text)
 TO sobatnira_app;
+
+-- Cutover activation authority (business migration 040). Only the activation runner group may call the
+-- two transitions. Trust enrollment stays with the deployment owner; runtime groups get nothing here.
+REVOKE ALL ON SCHEMA sobatnira_control FROM PUBLIC,sobatnira_app,sobatnira_ocr,sobatnira_reporting;
+GRANT USAGE ON SCHEMA sobatnira_control TO sobatnira_cutover_authority;
+GRANT EXECUTE ON FUNCTION
+  sobatnira_control.cutover_consume(uuid,uuid,text,text,text,text,text,text,text,text,text,timestamptz),
+  sobatnira_control.cutover_confirm(uuid,text)
+TO sobatnira_cutover_authority;
 COMMIT;

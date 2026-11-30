@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Client } from 'pg';
-import { preflightConnection } from './preflight';
+import { preflightConnection, verifyFixtureIdentity } from './preflight';
 
 const groups=['sobatnira_deploy','sobatnira_app','sobatnira_ocr','sobatnira_reporting'];
 type Target='fixture'|'staging';
@@ -143,7 +143,9 @@ async function main() {
     client.on('error',()=>{});
     try {
       await client.connect();
-      report=await inspectSecurity(client,target,config.user!);
+      report=await verifyFixtureIdentity(client,target,config,process.env)
+        ? await inspectSecurity(client,target,config.user!)
+        : {target,status:'BLOCKED',findings:[{status:'BLOCKED',code:'FIXTURE_IDENTITY_UNVERIFIED'}]};
     } catch { report={target,status:'FAIL',findings:[{status:'FAIL',code:'CATALOG_INSPECTION_FAILED'}]}; }
     finally { await client.end(); }
   }

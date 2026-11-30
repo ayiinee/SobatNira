@@ -1,17 +1,52 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Client, ClientConfig } from 'pg';
+import type { DatabaseSession } from './database.service';
 import { addFinding, buildMigrationInventory, emptyPreflightReport, formatPreflightMarkdown,
   inspectMigrationPreflight, PreflightTarget } from './migration-preflight';
 
 const exitCodes = { PASS: 0, WARN: 1, BLOCKED: 2, FAIL: 3 };
 const productionLabel = /(?:^|[._-])(?:prod|production|prd|live)(?:$|[._-])/i;
+const fixtureClusterName = /^sobatnira_fixture_[a-f0-9]{32}$/;
 
-export function preflightConnection(target: PreflightTarget, env: NodeJS.ProcessEnv): ClientConfig | undefined {
+/**
+ * A loopback address and a database-name prefix do not prove which server answers. For fixtures, the
+ * launcher that owns the disposable cluster starts it with a random cluster_name and writes a descriptor.
+ * The cluster must report that name and port, and its local data directory must record the same
+ * name and port. Anything else, such as a forwarded port, is refused before inspection.
+ */
+export async function verifyFixtureIdentity(db: DatabaseSession, target: PreflightTarget, config: ClientConfig,
+  env: NodeJS.ProcessEnv): Promise<boolean> {
+  if (target !== 'fixture') return true;
   try {
-    const url = new URL(env.SOBATNIRA_PREFLIGHT_DATABASE_URL ?? '');
+    const path = env.SOBATNIRA_PREFLIGHT_FIXTURE_DESCRIPTOR;
+    if (!path) return false;
+    const raw = await readFile(path);
+    if (raw.length > 4096) return false;
+    const descriptor = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
+    const keys = ['schemaVersion', 'port', 'clusterName', 'dataDirectory'];
+    if (!descriptor || typeof descriptor !== 'object' || Object.keys(descriptor).length !== keys.length ||
+        !keys.every(key => Object.hasOwn(descriptor, key))) return false;
+    const { schemaVersion, port, clusterName, dataDirectory } = descriptor;
+    if (schemaVersion !== 1 || port !== config.port || typeof clusterName !== 'string' ||
+        !fixtureClusterName.test(clusterName) || typeof dataDirectory !== 'string' || !isAbsolute(dataDirectory)) return false;
+    const pid = (await readFile(join(dataDirectory, 'postmaster.pid'), 'utf8')).split(/\r?\n/);
+    const options = await readFile(join(dataDirectory, 'postmaster.opts'), 'utf8');
+    if (pid[3]?.trim() !== String(port) || !options.includes(`cluster_name=${clusterName}`)) return false;
+    const { rows: [server] } = await db.query<{ name: string; port: number }>(
+      "SELECT current_setting('cluster_name') AS name, inet_server_port() AS port", []);
+    return server?.name === clusterName && server.port === port;
+  } catch {
+    return false;
+  }
+}
+
+export function preflightConnection(target: PreflightTarget, env: NodeJS.ProcessEnv,
+  variable = 'SOBATNIRA_PREFLIGHT_DATABASE_URL'): ClientConfig | undefined {
+  try {
+    const url = new URL(env[variable] ?? '');
     if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.username || url.search || url.hash) return;
     const database = decodeURIComponent(url.pathname.slice(1));
     const user = decodeURIComponent(url.username);
@@ -66,7 +101,11 @@ async function main() {
       client.on('error', () => {});
       try {
         await client.connect();
-        await inspectMigrationPreflight(client, config.database!, report, report.inventory);
+        if (await verifyFixtureIdentity(client, target, config, process.env)) {
+          await inspectMigrationPreflight(client, config.database!, report, report.inventory);
+        } else {
+          addFinding(report, 'BLOCKED', 'fixture_identity', 'The fixture cluster identity does not match its launcher descriptor.');
+        }
       } finally {
         await client.end();
       }
