@@ -459,7 +459,7 @@ class _Flow extends StatelessWidget {
               ),
               (
                 label: 'Nilai',
-                value: agentRupiah(n('valueRupiah')),
+                value: agentRupiah(n('valueRupiah'), short: true),
                 mass: 0,
                 money: true,
               ),
@@ -521,7 +521,7 @@ class _Stats extends StatelessWidget {
       ),
     ];
     return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < 360
+      builder: (context, box) => box.maxWidth < 300
           ? Column(
               children: [
                 for (final stat in stats)

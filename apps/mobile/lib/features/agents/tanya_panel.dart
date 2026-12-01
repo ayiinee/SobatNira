@@ -173,13 +173,9 @@ class _TanyaPanelState extends State<TanyaPanel> {
           runSpacing: NiraSpace.sm,
           children: [
             for (final (preset, label) in _suggestions)
-              ActionChip(
-                label: Text(label),
-                labelStyle: niraText(NiraType.caption, weight: FontWeight.w500),
-                backgroundColor: agentWash,
-                side: BorderSide.none,
-                shape: const StadiumBorder(),
-                onPressed: _loading
+              _Suggestion(
+                label: label,
+                onTap: _loading
                     ? null
                     : () => _ask(preset: preset, shown: label),
               ),
@@ -396,4 +392,29 @@ class _AnswerChart extends StatelessWidget {
       lowerIsBetter: chart['unit'] == 'jam',
     );
   }
+}
+
+/// A ready question; long questions wrap instead of being cut.
+class _Suggestion extends StatelessWidget {
+  const _Suggestion({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: agentWash,
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(
+          label,
+          style: niraText(NiraType.caption, weight: FontWeight.w500),
+        ),
+      ),
+    ),
+  );
 }

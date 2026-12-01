@@ -44,11 +44,16 @@ String agentNumber(num value, [int digits = 0]) {
   return '$sign$grouped${rest.isEmpty ? '' : ',${rest.first}'}';
 }
 
-String agentRupiah(num value) {
+/// Rupiah with juta/miliar above a million; [short] writes "jt" and "M" for tight spaces.
+String agentRupiah(num value, {bool short = false}) {
   final size = value.abs();
   final sign = value < 0 ? '−' : '';
-  if (size >= 1e9) return '${sign}Rp${agentNumber(size / 1e9, 1)} miliar';
-  if (size >= 1e6) return '${sign}Rp${agentNumber(size / 1e6, 1)} juta';
+  if (size >= 1e9) {
+    return '${sign}Rp${agentNumber(size / 1e9, 1)}${short ? ' M' : ' miliar'}';
+  }
+  if (size >= 1e6) {
+    return '${sign}Rp${agentNumber(size / 1e6, 1)}${short ? ' jt' : ' juta'}';
+  }
   return '${sign}Rp${agentNumber(size)}';
 }
 
@@ -147,7 +152,9 @@ class AgentSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: NiraSpace.md),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: note == null
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.end,
       children: [
         Expanded(
           child: Column(

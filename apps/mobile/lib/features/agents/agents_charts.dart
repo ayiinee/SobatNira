@@ -238,7 +238,7 @@ class RankBars extends StatelessWidget {
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 112,
+                        width: 96,
                         child: Text(
                           point.label,
                           maxLines: 2,
@@ -277,7 +277,7 @@ class RankBars extends StatelessWidget {
                       ),
                       const SizedBox(width: NiraSpace.sm),
                       SizedBox(
-                        width: 76,
+                        width: 64,
                         child: Text(
                           point.text,
                           textAlign: TextAlign.right,

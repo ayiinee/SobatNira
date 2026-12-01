@@ -184,7 +184,7 @@ class _AnalisisProduksiPageState extends State<AnalisisProduksiPage> {
             Expanded(
               child: Text(
                 'Distribusi grade',
-                style: niraText(NiraType.section, weight: FontWeight.w700),
+                style: niraText(NiraType.section, weight: FontWeight.w600),
               ),
             ),
             Text(
@@ -315,8 +315,7 @@ class _SugarCard extends StatelessWidget {
       padding: const EdgeInsets.all(NiraSpace.lg),
       decoration: BoxDecoration(
         color: niraGreen,
-        borderRadius: BorderRadius.circular(niraRadius),
-        boxShadow: const [niraShadow],
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,7 +334,7 @@ class _SugarCard extends StatelessWidget {
               style: niraText(
                 NiraType.hero,
                 color: niraYellow,
-                weight: FontWeight.w700,
+                weight: FontWeight.w600,
               ),
             ),
           ),
@@ -603,7 +602,7 @@ class _ChartPainter extends CustomPainter {
         style: niraText(
           11,
           color: color.withValues(alpha: opacity),
-          weight: bold ? FontWeight.w700 : FontWeight.w500,
+          weight: bold ? FontWeight.w600 : FontWeight.w500,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -847,7 +846,7 @@ class _GradeBatchesState extends State<_GradeBatches> {
             children: [
               Text(
                 'Batch grade ${widget.grade}',
-                style: niraText(NiraType.section, weight: FontWeight.w700),
+                style: niraText(NiraType.section, weight: FontWeight.w600),
               ),
               const SizedBox(height: NiraSpace.xs),
               if (batches.isEmpty)

@@ -342,7 +342,7 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
             Expanded(
               child: Text(
                 title,
-                style: niraText(NiraType.title, weight: FontWeight.w700),
+                style: niraText(NiraType.title, weight: FontWeight.w600),
               ),
             ),
             TextButton(
@@ -453,7 +453,7 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
                 children: [
                   Text(
                     '${reportNumber(_trace?['physicalWeightKg'] ?? _trace?['grossWeightKg'])} kg gula',
-                    style: niraText(NiraType.metric, weight: FontWeight.w700),
+                    style: niraText(NiraType.metric, weight: FontWeight.w600),
                   ),
                   for (final g in grades)
                     Text(
@@ -642,7 +642,7 @@ class _Stage extends StatelessWidget {
                   '$number',
                   style: niraText(
                     NiraType.caption,
-                    weight: FontWeight.w700,
+                    weight: FontWeight.w600,
                     color: recorded ? Colors.white : niraLeaf,
                   ),
                 ),
@@ -677,7 +677,7 @@ class _Stage extends StatelessWidget {
                             title,
                             style: niraText(
                               NiraType.section,
-                              weight: FontWeight.w700,
+                              weight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -766,7 +766,7 @@ class _Bars extends StatelessWidget {
                             style: niraText(
                               NiraType.body,
                               weight: id == selected
-                                  ? FontWeight.w700
+                                  ? FontWeight.w600
                                   : FontWeight.w500,
                             ),
                           ),
