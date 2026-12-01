@@ -33,11 +33,11 @@ def photo(note, rng):
 
 
 def truck(item):
-    note, draw, rng = paper((1160, 650), item["name"])
+    note, draw, rng = paper((1160, 650 + 78 * bool(item.get("kloter"))), item["name"])
     ink = (28, 32, 66)
     lines = (f"TANGGAL: {item['date']}", f"PENGIRIM: {item['supplier']}", f"NO. KENDARAAN: {item['vehicle']}",
              f"BRIX: {item['brix']}", f"BERAT BERSIH: {item['weight']} KG", f"JENIS TEBU: {item['cane_type']}",
-             f"OPERATOR: {item['operator']}")
+             f"OPERATOR: {item['operator']}") + ((f"KODE KLOTER: {item['kloter']}",) if item.get("kloter") else ())
     for index, line in enumerate(lines):
         draw.text((55 + rng.randint(-4, 4), 35 + index * 78), line, fill=ink, font=font(43))
     return photo(note, rng)
