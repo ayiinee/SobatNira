@@ -32,6 +32,91 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test('Railway lama memakai kontraknya sejak permintaan pertama', () async {
+    final requests = <Uri>[];
+    final api = ReviewApi(
+      'fixture',
+      baseUrl: 'https://eloquent-analysis-production.up.railway.app',
+      client: MockClient((request) async {
+        requests.add(request.url);
+        return json({'items': [], 'total': 0});
+      }),
+    );
+    final pager = ConnectedLotPager(api, scope, status: 'open');
+    addTearDown(pager.dispose);
+    addTearDown(api.close);
+    await pager.refresh();
+    expect(pager.error, isNull);
+    await api.productionReport(scope, summaryOnly: true);
+    expect(
+      await ReviewApi.readFeatureAvailable(api.sugarStock(scope)),
+      isFalse,
+    );
+    expect(
+      await ReviewApi.readFeatureAvailable(
+        api.getProduction([...scope.basePath, 'production', 'masters']),
+      ),
+      isFalse,
+    );
+    expect(requests, hasLength(2));
+    expect(requests.first.path, endsWith('/lots'));
+    expect(requests.first.queryParameters['offset'], '0');
+    expect(requests.first.queryParameters, isNot(contains('pagination')));
+    expect(requests.last.path, endsWith('/production-report'));
+    expect(requests.last.queryParameters, isNot(contains('view')));
+  });
+
+  test('offset API keeps scoped filters, counts and load more', () async {
+    var cursorAttempts = 0;
+    final offsets = <int>[];
+    final rows = [
+      for (var i = 0; i < 105; i++)
+        lot('UJI-${i + 100}', status: i.isEven ? 'open' : 'closed'),
+    ];
+    final api = ReviewApi(
+      'token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/tenants/tenant/factories/A/lots');
+        final query = request.url.queryParameters;
+        if (query['pagination'] == 'cursor') {
+          cursorAttempts++;
+          return json({'message': 'Terdapat field yang tidak didukung.'}, 400);
+        }
+        expect(query['synthetic'], 'true');
+        expect(query['receivedFrom'], isNotNull);
+        expect(query['receivedBefore'], isNotNull);
+        expect(query['includeSummary'], 'true');
+        expect(query.containsKey('searchMode'), isFalse);
+        final offset = int.parse(query['offset']!);
+        offsets.add(offset);
+        return json({
+          'items': rows.skip(offset).take(100).toList(),
+          'total': 105,
+        });
+      }),
+    );
+    final pager = ConnectedLotPager(api, scope, synthetic: true);
+    addTearDown(pager.dispose);
+    addTearDown(api.close);
+    final day = DateTime(2026, 11, 20);
+    final date = KloterDateFilter(
+      KloterPeriod.custom,
+      DateTimeRange(start: day, end: day),
+    );
+    await pager.setFilters(search: '', status: 'open', date: date);
+    expect(pager.error, isNull);
+    expect(pager.counts, {'total': 105, 'open': 53, 'closed': 52});
+    expect(pager.items, hasLength(30));
+    await pager.loadMore();
+    expect(pager.items, hasLength(53));
+    expect(pager.hasMore, isFalse);
+    expect(offsets, [0, 100]);
+    await pager.setFilters(search: 'uji 103', status: 'closed', date: date);
+    expect(pager.items.single.code, 'UJI-103');
+    expect(pager.suggestions.single.code, 'UJI-103');
+    expect(cursorAttempts, 1);
+  });
+
   testWidgets(
     'connected pagination badge and controls fit narrow enlarged text',
     (tester) async {
@@ -72,6 +157,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('125'), findsOneWidget);
+      expect(find.text('Perlu Ditinjau'), findsOneWidget);
+      expect(find.byTooltip('Tambah kloter'), findsNothing);
+      final chevron = find.byIcon(Icons.keyboard_arrow_down).first;
+      final header = find
+          .ancestor(of: chevron, matching: find.byType(InkWell))
+          .first;
+      final bounds = tester.getRect(header);
+      expect(
+        tester.getCenter(chevron).dx,
+        greaterThan(bounds.left + bounds.width * .8),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

@@ -41,6 +41,15 @@ void main() {
         }),
       );
       addTearDown(reports.dispose);
+      final scopes = (await tester.runAsync(api.factories))!;
+      expect(
+        scopes.map((scope) => scope.factoryId),
+        contains(reports.scope.factoryId),
+      );
+      expect(
+        await tester.runAsync(() => reports.pagedReportsAvailable),
+        isTrue,
+      );
       await tester.runAsync(reports.refresh);
       expect(reports.error, isNull);
       expect(

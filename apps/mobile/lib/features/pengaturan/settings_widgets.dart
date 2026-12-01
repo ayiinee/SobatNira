@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 import '../kloter/kloter_detail_widgets.dart';
+import '../pekerjaan/review_api.dart';
 
 class SettingsPageFrame extends StatelessWidget {
   const SettingsPageFrame({
@@ -394,6 +395,16 @@ class SettingsLoadError extends StatelessWidget {
     required this.onRetry,
     super.key,
   });
+
+  factory SettingsLoadError.fromError(
+    Object? error, {
+    required String message,
+    required VoidCallback onRetry,
+  }) => SettingsLoadError(
+    accessDenied: error is ReviewApiError && error.status == 403,
+    message: message,
+    onRetry: onRetry,
+  );
 
   final bool accessDenied;
   final String message;

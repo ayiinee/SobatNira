@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
-import '../../widgets/page_header.dart';
 
 class LoginWelcomePage extends StatelessWidget {
   const LoginWelcomePage({required this.onContinue, super.key});
@@ -13,6 +12,15 @@ class LoginWelcomePage extends StatelessWidget {
   Widget build(BuildContext context) => _LoginScaffold(
     children: [
       const _LoginLogo(width: 290),
+      const SizedBox(height: NiraSpace.xl),
+      Semantics(
+        header: true,
+        child: Text(
+          'SobatNira',
+          textAlign: TextAlign.center,
+          style: niraText(NiraType.title, weight: FontWeight.w700),
+        ),
+      ),
       const SizedBox(height: NiraSpace.xl),
       NiraButton('Masuk', onContinue, shadow: false),
     ],
@@ -88,13 +96,23 @@ class _LoginFormPageState extends State<LoginFormPage> {
       if (!didPop && !widget.busy) widget.onBack();
     },
     child: _LoginScaffold(
-      header: NiraPageHeader(
-        title: const Text('Masuk ke SobatNira'),
-        onBack: widget.onBack,
-        backEnabled: !widget.busy,
+      appBar: AppBar(
+        leading: IconButton(
+          onPressed: widget.busy ? null : widget.onBack,
+          tooltip: 'Kembali',
+          icon: const BackButtonIcon(),
+        ),
       ),
       children: [
-        const _LoginLogo(width: 120, alignment: Alignment.centerLeft),
+        const _LoginLogo(width: 200),
+        const SizedBox(height: NiraSpace.xl),
+        Semantics(
+          header: true,
+          child: Text(
+            'Masuk ke SobatNira',
+            style: niraText(NiraType.title, weight: FontWeight.w700),
+          ),
+        ),
         const SizedBox(height: NiraSpace.xl),
         AutofillGroup(
           onDisposeAction: AutofillContextAction.cancel,
@@ -203,9 +221,9 @@ class _LoginFormPageState extends State<LoginFormPage> {
 }
 
 class _LoginScaffold extends StatelessWidget {
-  const _LoginScaffold({required this.children, this.header});
+  const _LoginScaffold({required this.children, this.appBar});
 
-  final Widget? header;
+  final PreferredSizeWidget? appBar;
   final List<Widget> children;
 
   @override
@@ -216,16 +234,15 @@ class _LoginScaffold extends StatelessWidget {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
     child: Scaffold(
+      appBar: appBar,
       body: SafeArea(
         child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scrollHeader =
-                constraints.maxHeight < 400 ||
-                MediaQuery.textScalerOf(context).scale(NiraType.metric) > 36;
-            final content = LayoutBuilder(
-              builder: (context, available) => SingleChildScrollView(
+          builder: (context, constraints) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: SingleChildScrollView(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: available.maxHeight),
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: niraPageInset(context),
@@ -234,26 +251,13 @@ class _LoginScaffold extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [if (scrollHeader) ?header, ...children],
+                      children: children,
                     ),
                   ),
                 ),
               ),
-            );
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: header != null && !scrollHeader
-                    ? Column(
-                        children: [
-                          header!,
-                          Expanded(child: content),
-                        ],
-                      )
-                    : content,
-              ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     ),
@@ -261,14 +265,12 @@ class _LoginScaffold extends StatelessWidget {
 }
 
 class _LoginLogo extends StatelessWidget {
-  const _LoginLogo({required this.width, this.alignment = Alignment.center});
+  const _LoginLogo({required this.width});
 
   final double width;
-  final Alignment alignment;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: alignment,
+  Widget build(BuildContext context) => Center(
     child: Image.asset(
       'assets/sobatnira/art/ukaisya-logo.png',
       width: width,

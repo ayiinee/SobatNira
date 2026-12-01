@@ -6,20 +6,20 @@ Master wajan dan grade resmi kini memakai PostgreSQL berversi; lihat [kontrak st
 
 ### Penyimpanan menu Pengaturan
 
-Form sesi menggunakan widget Pengaturan tim dan kembali ke fixture ketika aplikasi dimulai ulang. Pada mode terhubung, menu yang memerlukan kontrak tambahan tampil dengan status **Belum tersedia**. Gunakan mode lokal untuk meninjau bentuk form tersebut.
+Form sesi menggunakan widget Pengaturan tim dan kembali ke fixture ketika aplikasi dimulai ulang. Mode terhubung menampilkan menu sesuai peran akun dan dukungan API. Pratinjau sif, aturan produksi, BTP, dan formulir OCR tersedia di mode demo.
 
 | Menu | Penyimpanan saat ini | Kontrak atau keputusan yang dibutuhkan |
 | --- | --- | --- |
-| Identitas pabrik | Nama pabrik dibaca dari sesi API. Form identitas tersimpan di sesi lokal. | Endpoint edit nama, kode, cabang dan zona waktu, serta hak edit. |
+| Identitas pabrik | API profil pabrik. Pemilik dapat mengubah kode, cabang, dan WhatsApp bantuan pada server yang mendukung profil berversi. | Pengubahan nama dan zona waktu dari aplikasi memerlukan kontrak sendiri. |
 | Fasilitas Produksi | Master resmi per pabrik dengan kapasitas, status, dan riwayat versi. | Kapasitas masih informasi; minimum memasak belum ditetapkan. |
 | Pegawai & WhatsApp | API pabrik untuk nama, nomor dan status aktif operator. | Penugasan per operator pada form tim memerlukan kontrak sendiri. |
 | Shift kerja | Sesi lokal. | Definisi shift, waktu lintas tengah malam dan pengaitnya ke batch. |
-| Hak akses & pengguna | Sesi lokal. Membership yang dipakai login dan otorisasi dibaca dari API. | Undangan, perubahan role, pencabutan akses dan siapa yang berwenang. |
+| Hak akses & pengguna | Pada server yang mendukung administrasi pabrik, pemilik dapat melihat anggota, menambahkan admin, serta mengaktifkan atau menonaktifkan akses admin. | Perubahan peran di luar pengelolaan admin memerlukan kontrak sendiri. |
 | Aturan produksi | Sesi lokal. API master memiliki versi konfigurasi awal. | Aturan campuran, masak ulang, batas volume serta aktivasi aturan yang berlaku. |
 | Grade produk | Master resmi per pabrik dengan status dan riwayat versi. Batch dapat berisi beberapa grade. | Harga efektif tetap kontrak terpisah. |
 | Bahan tambahan (BTP) | Sesi lokal. API master memiliki daftar dan tambah kode/nama. | Satuan, takaran, status aktif dan cara pencatatan pemakaian pada batch. |
 | Formulir produksi | Sesi lokal. OCR memakai skema yang ikut versi repositori. | Kontrak versi pemetaan field wajib dan alias yang boleh dikelola per pabrik. |
-| Harga & Biaya | Sesi lokal untuk menu ini dan pintasan Biaya Ops. Harga per batch dan biaya per kloter memakai API. | Harga sumber, komponen biaya, hak melihat harga/biaya, tanggal berlaku, serta riwayat koreksi. |
+| Harga & Biaya | Pemilik melihat rincian harga per batch dan biaya per kloter dari laporan API. Pintasan Biaya Ops memakai form dan alur koreksi sesuai peran. | Harga efektif sebagai master tetap memerlukan kontrak terpisah. |
 | Pemasok | API katalog pabrik. | — |
 | Jenis tebu | API katalog pabrik. | — |
 | Keluar | Mengakhiri sesi pada aplikasi. | — |
@@ -81,9 +81,13 @@ Dari akar repo jalankan:
 
 Perintah ini membuka Chrome di `http://127.0.0.1:8080` dengan layar login Supabase. Setelah masuk memakai akun Supabase yang memiliki membership pabrik, Kloter dan Pekerjaan mengambil data dari NestJS. [Panduan akses backend](backend-authentication.md) menjelaskan migrasi dan pemberian akses pabrik. Beranda, Laporan, Laba dan Rekap pada mode connected memakai [laporan produksi terhubung](mobile-production-reports.md); mode demo tetap memakai fixture sintetis lokal.
 
-Owner dapat membuka **Laporan → Ekspor laporan**, memilih periode, atau menempelkan ID ekspor dari WhatsApp untuk mengecek statusnya. File PDF dan XLSX tersedia saat statusnya siap. Browser mengunduh file, sedangkan Android meminta lokasi penyimpanan. Fitur ini memakai [API ekspor owner](ai/CAPABILITY_API.md) dan memerlukan `REPORT_EXPORT_ENABLED=true` di backend.
+Owner dapat membuka **Beranda → Rekap → Ekspor laporan**, memilih periode, atau menempelkan ID ekspor dari WhatsApp untuk mengecek statusnya. File PDF dan XLSX tersedia saat statusnya siap. Browser mengunduh file, sedangkan Android meminta lokasi penyimpanan. Fitur ini memakai [API ekspor owner](ai/CAPABILITY_API.md) dan memerlukan `REPORT_EXPORT_ENABLED=true` di backend.
 
 Launcher membaca `.env` menggunakan Node.js 24 dan membuat `.tmp/mobile/public-defines.json` yang diabaikan Git. Hanya `SOBATNIRA_MODE`, `API_BASE_URL`, `SUPABASE_URL`, dan publishable/anon key yang disertakan. Jangan memberikan `.env` backend langsung ke `--dart-define-from-file` karena semua nilainya dapat masuk ke aplikasi klien.
+
+Mode terhubung membuka data resmi saat masuk. Untuk melihat fixture sintetis di database, pilih pabrik yang memiliki data contoh lalu buka **Beranda → Rekap → Tampilkan data contoh**. Pilihan sumber berlaku untuk Beranda, Kloter, dan Laporan selama sesi tenant tersebut.
+
+Flutter memakai kontrak produksi lama secara bawaan untuk `eloquent-analysis-production.up.railway.app`. Setelah backend di alamat itu mendukung cursor, ringkasan laporan, stok gula, dan master produksi, set `SOBATNIRA_PRODUCTION_API=current` di `.env` dan jalankan ulang launcher. Untuk server lama di alamat lain, gunakan `SOBATNIRA_PRODUCTION_API=legacy`.
 
 Alamat API mengikuti `API_BASE_URL` bila diisi, atau `API_HOST` dan `API_PORT` (bawaan `http://127.0.0.1:3000`). Untuk mengganti port Flutter, daftarkan origin yang sesuai di `CORS_ORIGINS` dan mulai ulang NestJS. Perintah tanpa flag mode dan perintah dengan `--demo` sama-sama membuka fixture offline.
 

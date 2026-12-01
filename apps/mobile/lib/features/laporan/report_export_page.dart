@@ -3,6 +3,7 @@ import 'package:printing/printing.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/available_action.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/summary_card.dart';
 import '../kloter/demo_production.dart';
@@ -10,6 +11,7 @@ import '../kloter/kloter_date_filter.dart';
 import 'connected_report_controls.dart';
 import 'connected_reports.dart';
 import 'demo_analytics.dart';
+import 'owner_report_export_page.dart';
 import 'printable_report.dart';
 import 'production_recap_section.dart';
 import 'report_paginated_list.dart';
@@ -58,67 +60,17 @@ class _ReportContext extends StatelessWidget {
   final VoidCallback? onFilter;
 
   @override
-  Widget build(BuildContext context) {
-    final label = niraText(NiraType.body, color: niraLeaf);
-    final factoryInfo = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('Nama pabrik', style: label),
-        Text(factory, style: niraText(NiraType.title, weight: FontWeight.w700)),
-      ],
-    );
-    final periodInfo = Row(
-      spacing: NiraSpace.sm,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Periode laporan', style: label),
-              Text(
-                period,
-                style: niraText(NiraType.section, weight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ),
-        ReportDateButton(onPressed: onFilter),
-      ],
-    );
-    return NiraOutline(
-      Padding(
-        padding: const EdgeInsets.all(NiraSpace.md),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth >=
-                20 * MediaQuery.textScalerOf(context).scale(NiraType.section)) {
-              return IntrinsicHeight(
-                child: Row(
-                  spacing: NiraSpace.md,
-                  children: [
-                    Expanded(flex: 4, child: factoryInfo),
-                    const VerticalDivider(width: 1, color: niraLine),
-                    Expanded(flex: 5, child: periodInfo),
-                  ],
-                ),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: NiraSpace.sm,
-              children: [
-                factoryInfo,
-                const Divider(height: 1, color: niraLine),
-                periodInfo,
-              ],
-            );
-          },
-        ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: NiraSpace.sm,
+    children: [
+      Text(factory, style: niraText(NiraType.body, weight: FontWeight.w600)),
+      Tooltip(
+        message: 'Filter tanggal laporan',
+        child: ReportPeriodControl(period: period, onPressed: onFilter),
       ),
-    );
-  }
+    ],
+  );
 }
 
 class _ProfitReportDetails extends StatelessWidget {
@@ -129,10 +81,10 @@ class _ProfitReportDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: NiraSpace.xl),
+    padding: const EdgeInsets.only(top: NiraSpace.lg),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: NiraSpace.md,
+      spacing: NiraSpace.sm,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,12 +95,12 @@ class _ProfitReportDetails extends StatelessWidget {
               header: true,
               child: Text(
                 'Rincian per kloter',
-                style: niraText(NiraType.title, weight: FontWeight.w700),
+                style: niraText(NiraType.section, weight: FontWeight.w700),
               ),
             ),
             Text(
               '${report.rows.length} kloter · ${report.synthetic ? 'Data contoh' : 'Data disahkan'}',
-              style: niraText(NiraType.body, color: niraLeaf),
+              style: niraText(NiraType.caption, color: niraLeaf),
             ),
           ],
         ),
@@ -162,8 +114,24 @@ class _ProfitReportDetails extends StatelessWidget {
             items: report.rows,
             resetToken: (report.kind, report.period, report.synthetic, query),
             builder: (rows) => Column(
-              spacing: NiraSpace.sm,
-              children: [for (final row in rows) _ProfitReportLot(row: row)],
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Pemasok / Kloter',
+                        style: niraText(NiraType.caption, color: niraLeaf),
+                      ),
+                    ),
+                    Text(
+                      report.valueLabel,
+                      style: niraText(NiraType.caption, color: niraLeaf),
+                    ),
+                  ],
+                ),
+                const Divider(height: NiraSpace.md, color: niraLine),
+                for (final row in rows) _ProfitReportLot(row: row),
+              ],
             ),
           ),
       ],
@@ -178,83 +146,44 @@ class _ProfitReportLot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = niraText(NiraType.body, color: niraLeaf);
-    final identity = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: NiraSpace.xs,
-      children: [
-        Text('ID kloter', style: label),
-        Text(
-          row.code,
-          style: niraText(NiraType.section, weight: FontWeight.w700),
-        ),
-        Text('Pemasok', style: label),
-        Text(row.supplier, style: niraText(NiraType.section)),
-      ],
-    );
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(niraRadius),
-        side: const BorderSide(color: niraLine),
+    final caption = niraText(NiraType.caption, color: niraLeaf);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: niraLine)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(NiraSpace.md),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final inline =
-                constraints.maxWidth >=
-                288 * MediaQuery.textScalerOf(context).scale(1);
-            final margin = Column(
-              crossAxisAlignment: inline
-                  ? CrossAxisAlignment.end
-                  : CrossAxisAlignment.start,
-              spacing: NiraSpace.xs,
-              children: [
-                Text('Margin kloter', style: label),
-                NiraValue(
-                  row.value,
-                  label: 'Margin kloter ${row.code}',
-                  abbreviate: false,
-                  alignment: inline
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  style: niraText(NiraType.title, weight: FontWeight.w700),
-                ),
-              ],
-            );
-            return Column(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: NiraSpace.sm,
+        children: [
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: NiraSpace.sm,
               children: [
-                if (inline)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: NiraSpace.md,
-                    children: [
-                      Expanded(child: identity),
-                      Expanded(child: margin),
-                    ],
-                  )
-                else
-                  identity,
-                const Divider(height: 1, color: niraLine),
-                Wrap(
-                  spacing: NiraSpace.sm,
-                  runSpacing: NiraSpace.xs,
-                  children: [
-                    Text('Tanggal penerimaan', style: label),
-                    Text(
-                      formatDate(row.occurredDate),
-                      style: niraText(NiraType.body, weight: FontWeight.w600),
-                    ),
-                  ],
+                Text(
+                  row.supplier,
+                  style: niraText(NiraType.body, weight: FontWeight.w600),
                 ),
-                if (!inline) margin,
+                const SizedBox(height: NiraSpace.xs),
+                Text(
+                  row.code,
+                  style: caption,
+                  semanticsLabel: 'ID kloter ${row.code}',
+                ),
+                Text(formatDate(row.occurredDate), style: caption),
               ],
-            );
-          },
-        ),
+            ),
+          ),
+          Expanded(
+            child: NiraValue(
+              row.value,
+              label: 'Margin kloter ${row.code}',
+              abbreviate: false,
+              alignment: Alignment.centerRight,
+              style: niraText(NiraType.body, weight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -417,9 +346,10 @@ class _ReportExportPageState extends State<ReportExportPage> {
                   if (widget.reports case final reports?) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
+                      dense: true,
                       title: Text(
                         'Tampilkan data contoh',
-                        style: niraText(NiraType.section),
+                        style: niraText(NiraType.caption),
                       ),
                       value: reports.synthetic,
                       onChanged: _busy
@@ -466,6 +396,39 @@ class _ReportExportPageState extends State<ReportExportPage> {
                         report: report,
                         query: widget.analytics.query,
                       ),
+                  if (widget.reports case final reports?
+                      when widget.kind == PrintableReportKind.production) ...[
+                    const SizedBox(height: NiraSpace.md),
+                    NiraAvailableAction(
+                      available: reports.pagedReportsAvailable,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => selectConnectedReportDimensions(
+                                context,
+                                reports,
+                              ),
+                        child: Text(
+                          reports.dimensions.isEmpty
+                              ? 'Filter data laporan'
+                              : 'Filter data laporan (${reports.dimensions.length})',
+                        ),
+                      ),
+                    ),
+                    if (reports.api.reportExportsEnabled &&
+                        const {'admin', 'owner'}.contains(reports.scope.role))
+                      OutlinedButton(
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      OwnerReportExportPage(reports: reports),
+                                ),
+                              ),
+                        child: const Text('Ekspor laporan'),
+                      ),
+                  ],
                 ],
               ),
             ),

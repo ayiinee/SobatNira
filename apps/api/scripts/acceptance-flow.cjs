@@ -169,7 +169,6 @@ async (page, { origin, output }) => {
 
   await button('Laporan').click();
   await waitForText('Gula final 25 kg');
-  await button('Ekspor laporan').waitFor();
   await capture('laporan');
   await button('Margin').click();
   const margin = await waitForText('Margin Produksi Rp375.000');
@@ -209,7 +208,9 @@ async (page, { origin, output }) => {
   await field('Email', 'owner@example.invalid');
   await field('Kata sandi', 'sobatnira-demo');
   await button('Masuk').click();
-  await button('Laporan').click();
+  await button('Beranda').click();
+  await button('Rekap').click();
+  await reveal(button('Ekspor laporan'));
   await button('Ekspor laporan').click();
   await button(/Pilih periode ekspor/).click();
   await button(/^Tahun ini /).click();
@@ -217,6 +218,7 @@ async (page, { origin, output }) => {
   const { id } = await created.json();
   await waitForText('File siap diunduh', 30_000);
   await button('Kembali').click();
+  await reveal(button('Ekspor laporan'));
   await button('Ekspor laporan').click();
   await field('ID ekspor', ` ${id} `);
   await button('Cek status').click();

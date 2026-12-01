@@ -3,8 +3,6 @@ import '../kloter/sugar_stock_page.dart';
 
 import 'package:flutter/material.dart';
 
-import '../../widgets/nira_loading.dart';
-
 import '../beranda/beranda_page.dart';
 import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
@@ -22,7 +20,6 @@ import '../kloter/kloter_detail_page.dart';
 import '../kloter/kloter_list_page.dart';
 import '../laporan/demo_analytics.dart';
 import '../laporan/laporan_page.dart';
-import '../laporan/owner_report_export_page.dart';
 import '../laporan/connected_report_controls.dart';
 import '../laporan/report_detail_page.dart';
 import '../laporan/report_export_page.dart';
@@ -30,8 +27,8 @@ import '../laporan/printable_report.dart';
 import '../pekerjaan/review_api.dart';
 import '../pengaturan/pengaturan_page.dart';
 import '../pengaturan/connected_settings_page.dart';
+import '../pengaturan/production_masters_page.dart';
 import '../pengaturan/settings_demo.dart';
-import '../pengaturan/settings_forms_page.dart';
 import '../pengaturan/harga_biaya_page.dart';
 import '../pengaturan/connected_expenses_page.dart';
 import '../../sobatnira_ui.dart';
@@ -82,6 +79,8 @@ class _NiraHomeState extends State<NiraHome> {
   final _settings = SettingsDemo();
   final _tab = ValueNotifier(NiraTab.beranda);
   final _pages = <NiraTab, Widget>{};
+  late final _mastersAvailable = _settingsFeature(['production', 'masters']);
+  late final _membershipsAvailable = _settingsFeature(['memberships']);
   AndroidReviewPush? _push;
   bool _openingReview = false;
   bool _signingOut = false;
@@ -128,10 +127,7 @@ class _NiraHomeState extends State<NiraHome> {
     if (mounted) widget.signOut?.call();
   }
 
-  List<DemoKloter> get _lots => _live?.lots ?? _demo.kloter;
   String get _role => widget.scope?.role == 'owner' ? 'Pemilik' : 'Admin';
-  String? get _accountInitial =>
-      widget.api?.accountEmail?.characters.firstOrNull?.toUpperCase();
   String _factoryLabel(FactoryScope factory) {
     final count = widget.factories
         .where((other) => other.factoryName == factory.factoryName)
@@ -146,13 +142,11 @@ class _NiraHomeState extends State<NiraHome> {
     widget.selectFactory!(factory);
   }
 
-  Widget? _loadStatus() {
-    final live = _live;
-    if (live == null) return null;
-    if (live.loading) return const NiraLoading(label: 'Memuat kloter…');
-    final error = live.error;
-    if (error == null) return null;
-    return _LoadFailed(error, live.refresh);
+  Future<bool> _settingsFeature(List<String> path) {
+    final live = _live!;
+    return ReviewApi.readFeatureAvailable(
+      live.api.getProduction([...live.scope.basePath, ...path]),
+    );
   }
 
   Widget _pageFor(NiraTab tab) => _pages.putIfAbsent(
@@ -164,7 +158,7 @@ class _NiraHomeState extends State<NiraHome> {
       builder: (context, _) => switch (tab) {
         NiraTab.beranda => BerandaPage(
           pager: _live?.home,
-          kloter: _lots,
+          kloter: _demo.kloter,
           onOpenKloter: _openKloter,
           onQuickAction: _openQuickAction,
           factoryId: widget.scope?.factoryId,
@@ -174,7 +168,6 @@ class _NiraHomeState extends State<NiraHome> {
           },
           onFactoryChanged: _live == null ? null : _selectFactory,
           profile: _live == null ? null : _role,
-          profileInitial: _accountInitial,
           summary: _summary(),
           period:
               _live?.reports.period ??
@@ -189,50 +182,27 @@ class _NiraHomeState extends State<NiraHome> {
                 money: true,
               ) ??
               demoMoney(_analytics.marginTotal),
-          reportStatus: _live == null || _live.loading
+          reportStatus: _live == null
               ? null
               : ConnectedReportStatus(
                   reports: _live.reports.summary,
                   compact: true,
                 ),
-          statusMessage: _loadStatus(),
-          stockSummary: _live == null
-              ? null
-              : SugarStockCard(
-                  api: _live.api,
-                  scope: _live.scope,
-                  synthetic: _live.reports.synthetic,
-                ),
+          synthetic: _live?.reports.synthetic ?? false,
         ),
         NiraTab.kloter => KloterListPage(
           key: ValueKey(
             'kloter-${widget.scope?.factoryId}-${_live?.reports.synthetic}',
           ),
           pager: _live?.browser,
-          kloter: _lots,
+          kloter: _demo.kloter,
           onOpenKloter: _openKloter,
           filterToday: _live?.reports.filterToday,
-          onCreate:
-              widget.scope?.role == 'admin' &&
-                  !(_live?.reports.synthetic ?? false)
-              ? () => _editLot()
-              : null,
-          statusMessage: _loadStatus(),
         ),
         NiraTab.laporan => LaporanPage(
           analytics: _analytics,
           reports: _live?.reports,
           onOpenDetail: _openReportDetail,
-          onOpenExport:
-              _live != null &&
-                  const {'admin', 'owner'}.contains(widget.scope?.role)
-              ? () => _navigator.push<void>(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        OwnerReportExportPage(reports: _live.reports),
-                  ),
-                )
-              : null,
         ),
         NiraTab.pengaturan => PengaturanPage(
           settings: _settings,
@@ -241,14 +211,28 @@ class _NiraHomeState extends State<NiraHome> {
           connectedProfile: _live == null
               ? null
               : '$_role · ${widget.scope!.factoryName}',
-          profileInitial: _accountInitial,
           onConnectedEntry: _live == null
               ? null
               : {
                   for (final entry in [...factoryEntries, ...productionEntries])
-                    if (entry.section != SettingSection.access ||
-                        widget.scope!.role == 'owner')
+                    if (switch (entry.section) {
+                      SettingSection.identity ||
+                      SettingSection.facilities ||
+                      SettingSection.operators ||
+                      SettingSection.grades => true,
+                      SettingSection.access ||
+                      SettingSection.prices => _live.scope.role == 'owner',
+                      _ => false,
+                    })
                       entry.section: () => _openSettings(entry, _live),
+                },
+          entryAvailability: _live == null
+              ? const {}
+              : {
+                  SettingSection.facilities: _mastersAvailable,
+                  SettingSection.grades: _mastersAvailable,
+                  if (_live.scope.role == 'owner')
+                    SettingSection.access: _membershipsAvailable,
                 },
           catalogLinks: _live == null
               ? const {}
@@ -304,7 +288,18 @@ class _NiraHomeState extends State<NiraHome> {
           builder: (_, _) {
             final synthetic = live.reports.synthetic;
             return switch (entry.section) {
-              SettingSection.forms => SettingsFormsPage(onNavigate: _navigate),
+              SettingSection.facilities ||
+              SettingSection.grades => ProductionMastersPage(
+                key: ValueKey(synthetic),
+                api: live.api,
+                scope: live.scope,
+                kind: entry.section == SettingSection.facilities
+                    ? 'wok'
+                    : 'grade',
+                synthetic: synthetic,
+                onNavigate: _navigate,
+                title: entry.title,
+              ),
               SettingSection.prices => ConnectedExpensesPage(
                 key: ValueKey(synthetic),
                 production: live,
@@ -316,7 +311,6 @@ class _NiraHomeState extends State<NiraHome> {
                 entry: entry,
                 api: live.api,
                 scope: live.scope,
-                synthetic: synthetic,
                 onNavigate: _navigate,
               ),
             };
@@ -362,7 +356,7 @@ class _NiraHomeState extends State<NiraHome> {
     if (mounted) await _live?.refresh();
   }
 
-  Future<bool> _editLot([Json? lot]) async {
+  Future<bool> _editLot(Json lot) async {
     final saved = await _navigator.push<bool>(
       MaterialPageRoute(
         builder: (_) => ProductionLotEditor(
@@ -419,7 +413,7 @@ class _NiraHomeState extends State<NiraHome> {
     );
   }
 
-  void _openQuickAction(QuickActionKind action) async {
+  void _openQuickAction(QuickActionKind action) {
     final kind = switch (action) {
       QuickActionKind.profit => PrintableReportKind.profit,
       QuickActionKind.recap => PrintableReportKind.production,
@@ -453,8 +447,7 @@ class _NiraHomeState extends State<NiraHome> {
       );
       return;
     }
-    await _live?.reports.ensureDetails();
-    if (!mounted) return;
+    unawaited(_live?.reports.ensureDetails());
     _navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => ReportExportPage(
@@ -709,7 +702,7 @@ class _LoadFailed extends StatelessWidget {
       Text(
         error is ReviewApiError
             ? (error as ReviewApiError).message
-            : 'Data pabrik gagal dimuat.',
+            : 'Data kloter gagal dimuat.',
       ),
       TextButton(onPressed: retry, child: const Text('Coba lagi')),
     ],

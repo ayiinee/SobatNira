@@ -10,6 +10,10 @@ export class AuthController {
   @Get('me')
   @IdentityOnly()
   async me(@CurrentUser() user: AuthUser) {
-    return { user, access: await this.access.listAccess(user.id) };
+    return {
+      user,
+      access: await this.access.listAccess(user.id),
+      reportExportsEnabled: process.env.REPORT_EXPORT_ENABLED === 'true',
+    };
   }
 }

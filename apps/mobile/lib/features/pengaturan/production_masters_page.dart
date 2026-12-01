@@ -15,11 +15,15 @@ class ProductionMastersPage extends StatefulWidget {
     required this.scope,
     required this.kind,
     this.synthetic = false,
+    this.onNavigate,
+    this.title,
   });
   final ReviewApi api;
   final FactoryScope scope;
   final String kind;
   final bool synthetic;
+  final ValueChanged<NiraTab>? onNavigate;
+  final String? title;
   @override
   State<ProductionMastersPage> createState() => _MastersState();
 }
@@ -154,19 +158,27 @@ class _MastersState extends State<ProductionMastersPage> {
 
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
-    title: Text(widget.kind == 'wok' ? 'Wajan produksi' : 'Grade produksi'),
+    title: Text(
+      widget.title ??
+          (widget.kind == 'wok' ? 'Wajan produksi' : 'Grade produksi'),
+    ),
+    tab: NiraTab.pengaturan,
+    onNavigate: widget.onNavigate,
     body: FutureBuilder<Json>(
       future: _data,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return snapshot.hasError
               ? Center(
-                  child: SettingsLoadError(
-                    accessDenied:
-                        snapshot.error is ReviewApiError &&
-                        (snapshot.error as ReviewApiError).status == 403,
-                    message: 'Daftar master belum bisa dimuat.',
-                    onRetry: () => setState(() => _data = _load()),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: niraPageInset(context),
+                    ),
+                    child: SettingsLoadError.fromError(
+                      snapshot.error,
+                      message: 'Daftar master belum bisa dimuat.',
+                      onRetry: () => setState(() => _data = _load()),
+                    ),
                   ),
                 )
               : const NiraLoading(label: 'Memuat master…');
@@ -191,15 +203,11 @@ class _MastersState extends State<ProductionMastersPage> {
           ),
           children: [
             Text(
-              widget.scope.factoryName,
+              [
+                widget.scope.factoryName,
+                if (widget.synthetic) 'Data sintetis',
+              ].join(' · '),
               style: niraText(NiraType.body, color: niraLeaf),
-            ),
-            const SizedBox(height: NiraSpace.md),
-            SettingsMessage(
-              icon: Icons.history_outlined,
-              title: 'Versi master produksi',
-              message:
-                  'Perubahan berlaku untuk pilihan baru. Riwayat batch tetap memakai versi sebelumnya.',
             ),
             const SizedBox(height: NiraSpace.md),
             if (_error case final error?)
@@ -270,6 +278,9 @@ class _MastersState extends State<ProductionMastersPage> {
             ],
             const SizedBox(height: NiraSpace.lg),
             _heading('Riwayat versi'),
+            const SettingsNote(
+              'Perubahan berlaku untuk pilihan baru. Riwayat batch tetap memakai versi sebelumnya.',
+            ),
             if (rows.isEmpty)
               const SettingsMessage(
                 icon: Icons.history_outlined,

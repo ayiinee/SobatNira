@@ -47,8 +47,8 @@ class _TraceState extends State<BatchTracePage> {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(NiraSpace.lg),
-              child: SettingsLoadError(
-                accessDenied: error is ReviewApiError && error.status == 403,
+              child: SettingsLoadError.fromError(
+                error,
                 message: error is ReviewApiError
                     ? error.detail ?? error.message
                     : 'Penelusuran batch belum dapat dimuat.',

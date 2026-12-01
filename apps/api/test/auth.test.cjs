@@ -102,9 +102,15 @@ test('rejects invalid/expired tokens without leaking upstream response bodies', 
   assert.equal(f.reads().databaseReads, 0);
 });
 
-test('me returns only the verified identity and current memberships, ignoring client metadata', async (t) => {
+test('me returns verified identity, memberships, and the server export setting', async (t) => {
   const f = await fixture(t);
-  const response = await f.request(`/auth/me?userId=${OWNER}&role=owner`, 'admin-token', { 'x-user-id': OWNER, 'x-role': 'owner' });
+  const previous = process.env.REPORT_EXPORT_ENABLED;
+  t.after(() => {
+    if (previous === undefined) delete process.env.REPORT_EXPORT_ENABLED;
+    else process.env.REPORT_EXPORT_ENABLED = previous;
+  });
+  process.env.REPORT_EXPORT_ENABLED = 'true';
+  const response = await f.request(`/auth/me?userId=${OWNER}&role=owner&reportExportsEnabled=false`, 'admin-token', { 'x-user-id': OWNER, 'x-role': 'owner' });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.user.id, ADMIN);
@@ -113,6 +119,9 @@ test('me returns only the verified identity and current memberships, ignoring cl
   assert.equal(result.user.user_metadata, undefined);
   assert.equal(result.user.app_metadata, undefined);
   assert.ok(!JSON.stringify(result).includes('admin-token'));
+  assert.equal(result.reportExportsEnabled, true);
+  process.env.REPORT_EXPORT_ENABLED = 'false';
+  assert.equal((await (await f.request('/auth/me', 'admin-token')).json()).reportExportsEnabled, false);
 });
 
 test('allows admin and owner in their factory, but restricts membership listing to owner there', async (t) => {

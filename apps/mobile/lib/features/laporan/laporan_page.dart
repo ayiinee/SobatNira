@@ -6,10 +6,7 @@ import '../../widgets/nira_loading.dart';
 import '../../widgets/summary_card.dart';
 import '../kloter/kloter_date_filter.dart';
 import 'connected_report_controls.dart'
-    show
-        ConnectedReportStatus,
-        filterConnectedReport,
-        selectConnectedReportDimensions;
+    show ConnectedReportStatus, filterConnectedReport;
 import 'connected_reports.dart';
 import 'demo_analytics.dart';
 import '../kloter/demo_lot_fixture.dart';
@@ -24,14 +21,12 @@ class LaporanPage extends StatefulWidget {
   const LaporanPage({
     required this.analytics,
     required this.onOpenDetail,
-    this.onOpenExport,
     this.reports,
     super.key,
   });
 
   final DemoAnalytics analytics;
   final ValueChanged<ReportDetailKind> onOpenDetail;
-  final VoidCallback? onOpenExport;
   final ConnectedReports? reports;
 
   @override
@@ -88,14 +83,40 @@ class _LaporanPageState extends State<LaporanPage> {
             busy: _reports?.loading ?? false,
             finish: _reports?.error == null,
             label: 'Memuat laporan…',
-            child: widget.analytics.tab == ReportTab.production
-                ? _production()
-                : _margin(),
+            child: _reportBody(),
           ),
         ),
       ],
     ),
   );
+
+  Widget _reportBody() {
+    final production = widget.analytics.tab == ReportTab.production;
+    if (_reports case final reports?) {
+      if (reports.error != null || (!production && reports.narrow)) {
+        final inset = niraPageInset(context);
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            NiraSpace.md,
+            inset,
+            NiraSpace.lg,
+          ),
+          children: [
+            _periodControl(),
+            const SizedBox(height: NiraSpace.md),
+            if (reports.error != null)
+              ConnectedReportStatus(reports: reports)
+            else
+              const Text(
+                'Buka Rekap untuk menghapus filter batch atau grade dan melihat margin.',
+              ),
+          ],
+        );
+      }
+    }
+    return production ? _production() : _margin();
+  }
 
   Widget _production() {
     final header = _productionHeader();
@@ -120,8 +141,6 @@ class _LaporanPageState extends State<LaporanPage> {
           boxes: true,
         ),
       ),
-      if (_reports case final reports?) ConnectedReportStatus(reports: reports),
-      ..._exportAction(),
       const SizedBox(height: NiraSpace.md),
       _chartCard(),
       const SizedBox(height: NiraSpace.md),
@@ -131,8 +150,6 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _marginHeader() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _periodControl(),
-      const SizedBox(height: NiraSpace.md),
       NiraSummaryCard(
         'Margin Produksi',
         _reports?.amount('productionMarginRupiah', money: true) ??
@@ -140,15 +157,11 @@ class _LaporanPageState extends State<LaporanPage> {
         cane: true,
         compactValue: true,
       ),
-      if (_reports case final reports?) ...[
-        ConnectedReportStatus(reports: reports),
-        _dimensionsButton(reports),
-        if (reports.provisional)
-          Text(
-            'Margin sementara untuk kloter yang masih terbuka.',
-            style: niraText(NiraType.caption, color: niraLeaf),
-          ),
-      ],
+      if (_reports?.provisional == true)
+        Text(
+          'Margin sementara untuk kloter yang masih terbuka.',
+          style: niraText(NiraType.caption, color: niraLeaf),
+        ),
       const SizedBox(height: NiraSpace.sm),
       NiraSummaryPair(
         first: NiraSummaryCard(
@@ -165,7 +178,6 @@ class _LaporanPageState extends State<LaporanPage> {
           compactValue: true,
         ),
       ),
-      ..._exportAction(),
       const SizedBox(height: NiraSpace.md),
       _chartCard(margin: true),
       const SizedBox(height: NiraSpace.md),
@@ -184,44 +196,11 @@ class _LaporanPageState extends State<LaporanPage> {
     );
   }
 
-  Widget _dimensionsButton(ConnectedReports reports) => TextButton.icon(
-    onPressed: () => selectConnectedReportDimensions(context, reports),
-    icon: const Icon(Icons.filter_list),
-    label: Text(
-      reports.dimensions.isEmpty
-          ? 'Filter data laporan'
-          : 'Filter data laporan (${reports.dimensions.length})',
-    ),
-  );
-
-  List<Widget> _exportAction() => [
-    if (widget.onOpenExport case final onOpenExport?) ...[
-      const SizedBox(height: NiraSpace.md),
-      OutlinedButton.icon(
-        onPressed: onOpenExport,
-        style: OutlinedButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
-          backgroundColor: niraGreen.withValues(alpha: .045),
-          side: const BorderSide(color: niraLine),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(niraRadius),
-          ),
-        ),
-        icon: const Icon(Icons.file_download_outlined, size: 20),
-        label: const Row(
-          children: [
-            Expanded(child: Text('Ekspor laporan')),
-            Icon(Icons.chevron_right, size: 20),
-          ],
-        ),
-      ),
-    ],
-  ];
-
   Widget _chartCard({bool margin = false}) => margin
-      ? MarginChart(rows: _rows.where((row) => row.value != '—').toList())
+      ? MarginChart(
+          rows: _rows.where((row) => row.value != '—').toList(),
+          onFilter: _dateFilter,
+        )
       : ProductionChart(
           analytics: widget.analytics,
           reports: _reports,
@@ -231,7 +210,6 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _rendemenTable(Widget header) => _tableSection(
     title: 'Rendemen',
     scrollHeader: header,
-    plain: true,
     columns: const ['Pemasok', 'Gula final', 'Rendemen'],
     rows: _rows,
     onTap: (row) {
@@ -243,7 +221,6 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _gradeTable(Widget header) => _tableSection(
     title: 'Komposisi Grade',
     scrollHeader: header,
-    plain: true,
     columns: const ['Grade', 'Berat', 'Porsi'],
     rows:
         _reports?.gradeRows ??
@@ -264,30 +241,16 @@ class _LaporanPageState extends State<LaporanPage> {
     },
   );
 
-  Widget _margin() => _reports?.narrow == true
-      ? ListView(
-          padding: const EdgeInsets.all(NiraSpace.lg),
-          children: [
-            _periodControl(),
-            const SizedBox(height: NiraSpace.md),
-            const Text(
-              'Biaya dan margin tidak tersedia untuk filter batch atau grade.',
-            ),
-            _dimensionsButton(_reports!),
-            ..._exportAction(),
-          ],
-        )
-      : _tableSection(
-          title: 'Detail margin kloter',
-          scrollHeader: _marginHeader(),
-          plain: true,
-          columns: const ['Pemasok', 'Margin'],
-          rows: _rows,
-          onTap: (row) {
-            widget.analytics.selectedRow = row;
-            widget.onOpenDetail(ReportDetailKind.margin);
-          },
-        );
+  Widget _margin() => _tableSection(
+    title: 'Detail margin kloter',
+    scrollHeader: _marginHeader(),
+    columns: const ['Pemasok', 'Margin'],
+    rows: _rows,
+    onTap: (row) {
+      widget.analytics.selectedRow = row;
+      widget.onOpenDetail(ReportDetailKind.margin);
+    },
+  );
 
   Widget _plainTable(
     String title,
@@ -377,7 +340,6 @@ class _LaporanPageState extends State<LaporanPage> {
     required List<String> columns,
     required List<AnalyticsRow> rows,
     required ValueChanged<AnalyticsRow> onTap,
-    bool plain = false,
   }) => ReportPaginatedList<AnalyticsRow>(
     items: rows,
     scrollHeader: scrollHeader,
@@ -386,96 +348,6 @@ class _LaporanPageState extends State<LaporanPage> {
       _reports?.filter ?? widget.analytics.dateFilter,
       widget.analytics.query,
     ),
-    builder: (visibleRows) => plain
-        ? _plainTable(title, columns, visibleRows, onTap)
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                style: niraText(NiraType.section, weight: FontWeight.w600),
-              ),
-              const SizedBox(height: NiraSpace.xs),
-              NiraOutline(
-                Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        NiraSpace.sm,
-                        NiraSpace.sm,
-                        NiraSpace.sm,
-                        NiraSpace.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          for (final column in columns)
-                            Expanded(
-                              child: Text(
-                                column,
-                                style: niraText(
-                                  NiraType.caption,
-                                  color: niraLeaf,
-                                  weight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (visibleRows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(NiraSpace.lg),
-                        child: Text(
-                          'Data tidak ditemukan',
-                          textAlign: TextAlign.center,
-                          style: niraText(NiraType.caption, color: niraLeaf),
-                        ),
-                      )
-                    else
-                      for (final row in visibleRows)
-                        InkWell(
-                          onTap: () => onTap(row),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              NiraSpace.sm,
-                              NiraSpace.sm,
-                              NiraSpace.sm,
-                              NiraSpace.sm,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    row.supplier,
-                                    style: niraText(NiraType.body),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    row.value,
-                                    style: niraText(NiraType.body),
-                                  ),
-                                ),
-                                if (columns.length > 2)
-                                  Expanded(
-                                    child: Text(
-                                      row.secondary,
-                                      style: niraText(NiraType.body),
-                                    ),
-                                  ),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  size: 15,
-                                  color: niraGreen,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    builder: (visibleRows) => _plainTable(title, columns, visibleRows, onTap),
   );
 }

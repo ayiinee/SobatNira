@@ -11,7 +11,6 @@ import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/production_recap.dart';
-import 'package:sobatnira/features/laporan/report_date_button.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/main.dart';
@@ -176,16 +175,19 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(find.text(title), findsOneWidget);
-        expect(tester.getCenter(find.text(title)).dx, closeTo(393 / 2, .5));
-        expect(find.text('Nama pabrik'), findsOneWidget);
+        expect(tester.getTopLeft(find.text(title)).dx, lessThan(393 / 2));
         expect(find.byTooltip('Filter tanggal laporan'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text(row),
           120,
           scrollable: _reportScroll(),
         );
-        expect(find.text('ID kloter'), findsWidgets);
-        expect(find.text('Margin kloter'), findsWidgets);
+        expect(
+          find.text(
+            label == 'Laba' ? 'Rincian per kloter' : 'Produksi per kloter',
+          ),
+          findsOneWidget,
+        );
         expect(find.text(row), findsOneWidget);
         final saveButton = find.ancestor(
           of: find.text('Simpan PDF'),
@@ -265,10 +267,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Laporan laba').hitTestable(), findsOneWidget);
-    final calendar = find.descendant(
-      of: find.byType(ReportDateButton),
-      matching: find.byType(InkWell),
-    );
+    final calendar = find.widgetWithText(ListTile, 'Periode laporan');
     await tester.scrollUntilVisible(calendar, 100, scrollable: _reportScroll());
     await Scrollable.ensureVisible(tester.element(calendar), alignment: .5);
     await tester.pumpAndSettle();
@@ -278,7 +277,7 @@ void main() {
           .contains(tester.getCenter(calendar)),
       isTrue,
     );
-    for (final label in ['ID kloter', 'Tanggal penerimaan', 'Margin kloter']) {
+    for (final label in ['Pemasok uji', 'KLOTER-UJI-1', 'Rp375.000']) {
       final field = find.text(label);
       await tester.scrollUntilVisible(field, 100, scrollable: _reportScroll());
       await Scrollable.ensureVisible(tester.element(field), alignment: .5);
@@ -348,7 +347,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final open = find.text('Lihat rincian kloter');
+    final open = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.label == 'Lihat rincian kloter KLOTER-UJI-1',
+    );
     await tester.scrollUntilVisible(open, 150, scrollable: _reportScroll());
     await Scrollable.ensureVisible(tester.element(open), alignment: .5);
     await tester.pumpAndSettle();
