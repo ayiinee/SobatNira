@@ -52,6 +52,38 @@ class OcrTest(TestCase):
         without_vehicle = [tokens[0], tokens[2], token("TANGGAL: 26-09-2026", .1, .5)]
         self.assertIsNone(extract(without_vehicle, "synthetic", "1.0.0", "1.0.0", document_type_hint="TRUCK_ARRIVAL_NOTE"))
 
+    def test_field_photos_keep_kloter_code_inline_labels_and_tilted_tables(self):
+        data = json.loads((Path(__file__).parent / "fixtures" / "whatsapp-field-tokens.json").read_text(encoding="utf-8"))
+        read = {name: extract([Token(text, confidence, tuple(box)) for text, confidence, box in data[name]],
+                              "asset", "1.0.0", "1.0.0") for name in ("truck", "production", "production_tilted")}
+        truck = read["truck"]["header"]
+        SCHEMAS["truck-arrival-note"].validate(read["truck"])
+        self.assertEqual((truck["kloter_code"]["normalized_value"], truck["arrival_time"]["normalized_value"]), ("K-243", "06:55"))
+        self.assertEqual(truck["net_weight_kg"]["normalized_value"], 1245)
+        for name, (day, code, results) in {"production": ("2026-11-16", "K-243", [23, 25, 28]),
+                                           "production_tilted": ("2026-11-17", "K-245", [25, 24, 23])}.items():
+            note = read[name]
+            SCHEMAS["production-note"].validate(note)
+            self.assertEqual(note["header"]["production_date"]["normalized_value"], day)
+            self.assertEqual(note["header"]["shift"]["normalized_value"], "A")
+            self.assertEqual(note["header"]["chef"]["status"], "READ")
+            # The CATATAN footer is not a second cane block.
+            self.assertEqual([block["cane_label"]["normalized_value"] for block in note["cane_blocks"]], [code])
+            rows = note["cane_blocks"][0]["batches"]
+            self.assertEqual([row["output"]["hasil_kg"]["normalized_value"] for row in rows], results)
+            self.assertEqual([row["cooking"]["jam_turun"]["normalized_value"] for row in rows], ["12:15", "13:19", "14:23"])
+        # Deskewed reading still points evidence at the original photo boxes.
+        tilted = read["production_tilted"]["cane_blocks"][0]["batches"][0]["output"]["hasil_kg"]["evidence"][0]["bbox"]
+        self.assertEqual(tilted, [0.7925, 0.5075, 0.0413, 0.0467])
+
+    def test_label_words_inside_values_do_not_start_new_fields(self):
+        row = [token("PENGIRIM", .1, .1), Token("Brix Jaya", .99, (.3, .1, .1, .02)),
+               token("NO KENDARAAN", .1, .2), token("AB1", .3, .2), token("BERAT BERSIH", .1, .3), token("900", .3, .3),
+               token("TANGGAL", .1, .4), token("01-11-2026", .3, .4)]
+        header = extract(row, "a", "1.0.0", "1.0.0")["header"]
+        self.assertEqual(header["supplier_name"]["normalized_value"], "Brix Jaya")
+        self.assertEqual(header["brix"]["status"], "NOT_PRESENT")
+
     def test_cached_worker_reuses_child_process_and_thread(self):
         from paddle_worker import NativeWorker
         worker = NativeWorker(worker_identity, timeout=15)
