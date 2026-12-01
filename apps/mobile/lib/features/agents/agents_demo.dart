@@ -350,8 +350,55 @@ Json _demoCompare(Json? context) {
 }
 
 /// Offline stand-in for the server assistant: same envelope, fixed synthetic answers.
-Json demoAssistant(Json body) {
+const _targetLabels = {
+  'rendemen': 'Rendemen',
+  'top_grade_share': 'Porsi grade teratas',
+  'margin_per_kg_sugar': 'Margin per kg gula',
+  'wait_hours': 'Jeda datang ke giling',
+};
+
+/// Target status the server would return, for targets edited offline.
+List<Json> demoTargetStatus(Json report, List<Json> targets) {
+  final kpis = (report['kpis'] as Json)['current'] as Json;
+  String show(String metric, num value) => switch (metric) {
+    'margin_per_kg_sugar' => 'Rp${value.round()}',
+    'wait_hours' => '${value.toStringAsFixed(1).replaceAll('.', ',')} jam',
+    _ => '${value.toStringAsFixed(1).replaceAll('.', ',')}%',
+  };
+  Json status(Json target) {
+    final metric = target['metric'] as String;
+    final goal = target['value'] as num;
+    final current =
+        switch (metric) {
+              'rendemen' => kpis['rendemen'],
+              'top_grade_share' => kpis['topGradeShare'],
+              'margin_per_kg_sugar' => kpis['marginPerKgSugar'],
+              _ => kpis['waitHours'],
+            }
+            as num?;
+    return {
+      'metric': metric,
+      'value': goal,
+      'label': _targetLabels[metric],
+      'current': current,
+      'met': current == null
+          ? null
+          : metric == 'wait_hours'
+          ? current <= goal
+          : current >= goal,
+      'text': current == null ? null : show(metric, current),
+      'targetText': show(metric, goal),
+    };
+  }
+
+  return [for (final target in targets) status(target)];
+}
+
+Json demoAssistant(Json body, [Json? insightAnswers]) {
   final page = body['page'] as String;
+  if (page == 'insight') {
+    return _demoInsightAnswer(body, insightAnswers ?? const {});
+  }
   final question = (body['question'] as String? ?? '').toLowerCase();
   final selection = (body['context'] as Json?)?['selection'] as Json? ?? {};
   final preset =
@@ -480,5 +527,58 @@ Json demoAssistant(Json body) {
       const [],
       'fallback',
     ),
+  };
+}
+
+const _insightPresets = {
+  'briefing': ('BRIEFING', 'Ringkas kondisi pabrik'),
+  'top_finding': ('TOP_FINDING', 'Apa yang paling perlu diperhatikan?'),
+  'why_change': ('WHY_CHANGE', 'Kenapa rendemen berubah?'),
+  'best_supplier': (
+    'RENDEMEN__SUPPLIER',
+    'Pemasok mana yang rendemennya paling tinggi?',
+  ),
+  'brix_effect': ('RENDEMEN__BRIX', 'Apakah brix tebu memengaruhi rendemen?'),
+  'wait_effect': (
+    'RENDEMEN__WAIT',
+    'Apakah tebu yang menunggu lama merugikan?',
+  ),
+  'chef_grade': (
+    'TOP_GRADE__CHEF',
+    'Chef mana yang paling banyak menghasilkan grade teratas?',
+  ),
+};
+
+/// Offline answers were computed by the server code for every intent; free text uses the presets.
+Json _demoInsightAnswer(Json body, Json answers) {
+  final preset = body['preset'] as String?;
+  final intent = preset == null ? null : _insightPresets[preset]?.$1;
+  final suggestions = [
+    for (final MapEntry(:key, :value) in _insightPresets.entries)
+      {'preset': key, 'label': value.$2},
+  ];
+  final answer = intent == null ? null : answers[intent] as Json?;
+  if (answer == null) {
+    return {
+      'status': 'unsupported',
+      'answer':
+          'Di mode presentasi, pilih salah satu pertanyaan siap tekan. Pertanyaan bebas dijawab setelah masuk ke akun pabrik.',
+      'actions': const [],
+      'suggestions': suggestions,
+      'sources': const [],
+      'limitations': const [],
+      'data_status': 'complete',
+    };
+  }
+  return {
+    'status': 'ok',
+    'intent': intent,
+    'answer': (answer['lines'] as List).join('\n'),
+    if (answer['chart'] != null) 'chart': answer['chart'],
+    'actions': answer['actions'],
+    'suggestions': suggestions,
+    'sources': const [],
+    'limitations': answer['limits'],
+    'data_status': 'complete',
   };
 }

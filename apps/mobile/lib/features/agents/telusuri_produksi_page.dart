@@ -17,12 +17,16 @@ class TelusuriProduksiPage extends StatefulWidget {
     required this.backend,
     required this.onNavigate,
     this.onOpenBatch,
+    this.initialSearch,
     super.key,
   });
 
   final AgentsBackend backend;
   final ValueChanged<NiraTab> onNavigate;
   final void Function(String batchId, String? code)? onOpenBatch;
+
+  /// A kloter code to look up on open, e.g. from a finding.
+  final String? initialSearch;
 
   @override
   State<TelusuriProduksiPage> createState() => _TelusuriProduksiPageState();
@@ -50,7 +54,11 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
   @override
   void initState() {
     super.initState();
-    _results = _find('');
+    if (widget.initialSearch case final code? when code.isNotEmpty) {
+      _batchMode = false;
+      _search.text = code;
+    }
+    _results = _find(_search.text.trim());
   }
 
   @override

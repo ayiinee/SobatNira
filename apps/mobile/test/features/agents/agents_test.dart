@@ -6,7 +6,11 @@ import 'package:sobatnira/features/agents/analisis_produksi_page.dart';
 import 'package:sobatnira/features/agents/laporan_agents_page.dart';
 import 'package:sobatnira/features/agents/nota_detail_page.dart';
 import 'package:sobatnira/features/agents/pantau_nota_page.dart';
+import 'package:sobatnira/features/agents/agents_widgets.dart';
+import 'package:sobatnira/features/agents/pola_page.dart';
+import 'package:sobatnira/features/agents/simulasi_page.dart';
 import 'package:sobatnira/features/agents/telusuri_produksi_page.dart';
+import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 
@@ -72,6 +76,8 @@ Json _note(int i) => {
 
 void main() {
   testWidgets('demo owner gets the Agents tab and its hub', (tester) async {
+    // Asset reads are real I/O; load the offline dataset outside the fake clock once.
+    await tester.runAsync(DemoAgentsBackend.demoInsights);
     await tester.binding.setSurfaceSize(const Size(430, 932));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const SobatNiraApp(connected: false));
@@ -79,15 +85,105 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Agents'));
     await tester.pumpAndSettle();
     expect(find.byType(AgentsPage), findsOneWidget);
+    expect(find.textContaining('kloter,'), findsOneWidget);
+    expect(find.text('Rantai rendemen'), findsOneWidget);
+    final scroll = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Temuan'),
+      200,
+      scrollable: scroll,
+    );
+    // The demo dataset comes from the server insight code; its first finding has the largest impact.
+    expect(find.text('Rendemen di bawah target'), findsOneWidget);
     for (final title in [
-      'Pantau Nota',
-      'Telusuri Produksi',
-      'Analisis Produksi',
+      'Pola dan penyebab',
+      'Simulasi',
+      'Telusuri produksi',
+      'Pantau nota',
       'Laporan',
     ]) {
-      expect(find.text(title, skipOffstage: false), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text(title),
+        200,
+        scrollable: scroll,
+      );
+      expect(find.text(title), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner moves from a pattern to a simulation and a saved target', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(DemoAgentsBackend.demoInsights);
+    final backend = DemoAgentsBackend(latency: Duration.zero);
+    final period = AgentPeriod.lastDays(30);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: PolaPage(
+          backend: backend,
+          onNavigate: (_) {},
+          period: period,
+          initialDimension: 'supplier',
+          initialMetric: 'rendemen',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rendemen per pemasok'), findsOneWidget);
+    expect(find.textContaining('Rata-rata pabrik'), findsOneWidget);
+    expect(find.textContaining('Selisih'), findsOneWidget);
+    await tester.ensureVisible(find.text('Chef'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chef'));
+    await tester.pumpAndSettle();
+    expect(find.text('Grade teratas per chef'), findsOneWidget);
+    expect(find.text('Eko'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: SimulasiPage(
+          backend: backend,
+          onNavigate: (_) {},
+          period: period,
+          focus: 'rendemen',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sama dengan sekarang'), findsOneWidget);
+    final slider = find.byType(Slider).first;
+    await tester.drag(slider, const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('dibanding sekarang'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Jadikan target'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Jadikan target'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('target disimpan dari simulasi'),
+      findsOneWidget,
+    );
+    expect(
+      (await backend.targets()).map((t) => t['metric']),
+      contains('rendemen'),
+    );
+  });
+
+  testWidgets('the offline dataset carries findings and every breakdown', (
+    tester,
+  ) async {
+    final data = await tester.runAsync(DemoAgentsBackend.demoInsights);
+    final report = data!['report'] as Json;
+    expect(report['findings'], isNotEmpty);
+    expect((report['breakdowns'] as Json).keys, contains('chef'));
   });
 
   test('evidence box is kept only for the shown photo in normalized space', () {
