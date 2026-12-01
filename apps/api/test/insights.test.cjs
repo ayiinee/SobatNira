@@ -99,3 +99,38 @@ test('trend groups by factory day and simulation inputs carry weighted grade pri
   assert.equal(m.rupiah(1_250_000), 'Rp1,3 juta');
   assert.equal(m.rupiah(-4500), '−Rp4.500');
 });
+
+test('insight report is owner-only, bounds the period and assembles every section from one fact read per period', async () => {
+  const { Insights, toFact } = require('../dist/production/insights');
+  const calc = (sugar, margin) => ({ finalSugarKg: String(sugar), productionValueRupiah: String(sugar * 18000),
+    totalCostRupiah: String(sugar * 18000 - margin), productionMarginRupiah: String(margin), costs: { caneRupiah: '700000' } });
+  const row = (id, supplier, sugar, received) => ({ id, code: id, supplierId: supplier, supplier, caneType: 'BL', brix: '16.5',
+    receivedAt: received, milledAt: received, caneKg: '1000', juiceLiters: '700', closed: true,
+    calculation: sugar === null ? null : calc(sugar, 200000),
+    batches: sugar === null ? [] : [{ id: id + '-b', code: 'B1', lotId: id, wok: 1, occurredAt: received, weightKg: String(sugar),
+      chef: 'Budi', shift: 'A', grades: [{ code: 'A', weightKg: String(sugar), pricePerKg: '18000' }] }] });
+  const calls = [];
+  const db = { query: async (sql, args) => {
+    calls.push(args);
+    if (/owner_targets/.test(sql)) return { rows: [{ metric: 'rendemen', value: '8' }] };
+    return { rows: args[4] === '2026-11-10T00:00:00.000Z'
+      ? [row('K-1', 'Sugeng', 70, '2026-11-11T01:00:00Z'), row('K-2', 'Slamet', null, '2026-11-12T01:00:00Z')]
+      : [row('K-0', 'Sugeng', 80, '2026-11-05T01:00:00Z')] };
+  } };
+  const insights = new Insights(db);
+  const owner = { role: 'owner', userId: 'u', tenantId: 't', factoryId: 'f' };
+  await assert.rejects(insights.report({ ...owner, role: 'admin' }, {}, db), /owner/);
+  await assert.rejects(insights.report(owner, { from: '2026-01-01T00:00:00Z', before: '2027-02-01T00:00:00Z' }, db), /366/);
+  const report = await insights.report(owner, { from: '2026-11-10T00:00:00Z', before: '2026-11-17T00:00:00Z' }, db);
+  assert.equal(report.previous.from, '2026-11-03T00:00:00.000Z');
+  assert.equal(report.kpis.current.rendemen.toFixed(6), '7.000000');
+  assert.equal(report.kpis.previous.rendemen, 8);
+  assert.equal(report.data_status, 'partial');
+  assert.deepEqual(Object.keys(report.breakdowns).sort(), ['brix', 'caneType', 'chef', 'shift', 'supplier', 'wait', 'weekday', 'wok']);
+  assert.deepEqual(report.targets.map(t => [t.metric, t.met, t.targetText]), [['rendemen', false, '8,0%']]);
+  assert.ok(report.findings.some(f => f.id === 'target:rendemen'));
+  assert.equal(report.coverage.chef, 100);
+  assert.match(report.briefing[0], /^2 kloter, 1\.000 kg tebu menjadi 70 kg gula/);
+  assert.equal(report.lots.length, 2);
+  assert.equal(toFact(row('x', 's', null, '2026-11-11T01:00:00Z')).sugarKg, null);
+});
