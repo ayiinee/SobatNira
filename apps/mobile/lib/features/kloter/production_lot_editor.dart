@@ -16,25 +16,30 @@ class ProductionLotEditor extends StatefulWidget {
     required this.scope,
     this.onNavigate,
     this.lot,
+    this.initial,
   });
   final ValueChanged<NiraTab>? onNavigate;
   final ReviewApi api;
   final FactoryScope scope;
   final Json? lot;
 
+  /// Starting values for a new kloter, such as those read from a truck note.
+  final Json? initial;
+
   @override
   State<ProductionLotEditor> createState() => _ProductionLotEditorState();
 }
 
 class _ProductionLotEditorState extends State<ProductionLotEditor> {
+  late final Json? _start = widget.lot ?? widget.initial;
   late final _code = TextEditingController(
-    text: widget.lot?['displayCode'] as String?,
+    text: _start?['displayCode'] as String?,
   );
-  late String? _supplierId = widget.lot?['supplierId'] as String?;
-  late String? _supplierName = widget.lot?['supplierName'] as String?;
-  late DateTime _receivedAt = widget.lot == null
+  late String? _supplierId = _start?['supplierId'] as String?;
+  late String? _supplierName = _start?['supplierName'] as String?;
+  late DateTime _receivedAt = _start?['receivedAt'] == null
       ? DateTime.now()
-      : DateTime.parse(widget.lot!['receivedAt'] as String).toLocal();
+      : DateTime.parse(_start!['receivedAt'] as String).toLocal();
   bool _saving = false;
   String? _error;
   bool get _official => widget.lot?['intake'] != null;

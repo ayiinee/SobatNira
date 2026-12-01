@@ -176,6 +176,20 @@ void main() {
                   },
                 ],
               },
+              'kloter_links': [
+                {
+                  'block': 1,
+                  'status': 'MATCHED',
+                  'lot': {
+                    'id': 'lot-b',
+                    'code': 'KLOTER-B',
+                    'supplier': 'Pemasok Demo',
+                    'received_at': '2026-11-16T01:00:00Z',
+                    'net_weight_kg': '1200',
+                    'milled': false,
+                  },
+                },
+              ],
               'milling': [
                 {'cane_label': 'DEMO-A', 'juice_produced_liters': '250'},
                 if (validated)
@@ -213,7 +227,7 @@ void main() {
             {
               'lot_id': 'lot-b',
               'cane_label': 'DEMO-B',
-              'occurred_at': '2026-11-16T09:00:00+07:00',
+              'occurred_at': '2026-11-16T01:00:00.000Z',
               'juice_produced_liters': '180.25',
             },
           ],
@@ -237,14 +251,13 @@ void main() {
     await tester.tap(validate);
     await tester.pumpAndSettle();
     expect(find.text('Penggilingan DEMO-B'), findsOneWidget);
-    await tester.tap(find.text('KLOTER-B'));
+    // The kloter with the same code is listed once, first, and already chosen.
+    expect(find.text('KLOTER-B'), findsOneWidget);
+    expect(find.textContaining('Disarankan: kode sama'), findsOneWidget);
+    expect(find.text('Waktu penggilingan'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Total nira hasil giling (L)'),
       '180,25',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Waktu penggilingan dan zona waktu'),
-      '2026-11-16T09:00:00+07:00',
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gunakan data penggilingan'));
@@ -294,6 +307,22 @@ void main() {
             200,
           );
         }
+        if (request.url.path == '/auth/me') {
+          return http.Response(
+            jsonEncode({
+              'access': [
+                {
+                  'tenantId': 'tenant',
+                  'tenantName': 'Tenant Uji',
+                  'factoryId': 'pabrik-uji',
+                  'factoryName': 'Pabrik Uji',
+                  'role': 'admin',
+                },
+              ],
+            }),
+            200,
+          );
+        }
         if (endpoint == 'review-tasks/task-demo/assets/photo-demo') {
           return http.Response('', 404);
         }
@@ -318,6 +347,7 @@ void main() {
           return http.Response(
             jsonEncode({
               ...task,
+              'factory_id': 'pabrik-uji',
               'role': 'ADMIN',
               'status': validated ? 'VALIDATED' : 'PENDING_VALIDATION',
               if (validated) 'intake': {'net_weight_kg': '1250'},
@@ -325,6 +355,14 @@ void main() {
               'issues': [],
               'extraction': {
                 'header': {
+                  'kloter_code': {
+                    'raw_value': 'kloter demo',
+                    'normalized_value': 'KLOTER DEMO',
+                    'status': 'READ',
+                    'source': 'PADDLE_OCR',
+                    'unit': null,
+                    'evidence': [],
+                  },
                   'net_weight_kg': {
                     'raw_value': '1250',
                     'normalized_value': 1250,
@@ -395,8 +433,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pilih kloter penerimaan'), findsOneWidget);
     expect(validated, isFalse);
-    await tester.tap(find.text('KLOTER-DEMO'));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('Disarankan: kode sama'), findsOneWidget);
+    expect(find.text('Buat kloter dari nota'), findsOneWidget);
     await tester.tap(find.text('Sahkan dan catat stok'));
     await tester.pumpAndSettle();
     expect(find.text('Tervalidasi'), findsOneWidget);
