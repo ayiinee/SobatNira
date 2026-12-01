@@ -264,6 +264,7 @@ class _NiraHomeState extends State<NiraHome> {
         ),
         NiraTab.agents when !_agents => const SizedBox.shrink(),
         NiraTab.agents => AgentsPage(
+          key: ValueKey('agents-${_live?.reports.synthetic}'),
           backend: _agentsBackend(),
           onNavigate: _navigate,
           onOpenNotifications: _live == null ? null : _openPekerjaan,

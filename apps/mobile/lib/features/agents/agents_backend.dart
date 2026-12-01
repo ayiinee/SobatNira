@@ -10,6 +10,9 @@ abstract class AgentsBackend {
   String get factoryName;
   String get ownerName;
   bool get demo;
+
+  /// Whether reports read the factory's synthetic data; reads and questions must match exports.
+  bool get synthetic;
   Future<Json> capability(String operation, Json arguments);
   Future<Json> ask(Json body);
   Future<Json> reviewDetail(String taskId);
@@ -33,6 +36,7 @@ class ConnectedAgentsBackend implements AgentsBackend {
 
   final ReviewApi api;
   final FactoryScope scope;
+  @override
   final bool synthetic;
   @override
   final String ownerName;
@@ -98,6 +102,8 @@ class DemoAgentsBackend implements AgentsBackend {
   final _exports = <String, int>{};
   @override
   bool get demo => true;
+  @override
+  bool get synthetic => false;
   @override
   String get factoryName => 'Pabrik Contoh';
   @override

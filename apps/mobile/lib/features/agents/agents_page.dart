@@ -38,7 +38,7 @@ class _AgentsPageState extends State<AgentsPage> with SingleTickerProviderStateM
     duration: const Duration(milliseconds: 900),
     value: _introduced ? 1 : 0,
   );
-  final _period = AgentPeriod.lastDays(7);
+  AgentPeriod _period = AgentPeriod.lastDays(7);
   Json? _attention;
 
   @override
@@ -62,20 +62,28 @@ class _AgentsPageState extends State<AgentsPage> with SingleTickerProviderStateM
     super.dispose();
   }
 
+  // The tab stays alive, so the count is reloaded after every agent page closes, on a fresh window.
   Future<void> _loadAttention() async {
+    final period = AgentPeriod.lastDays(7);
     try {
       final reply = await widget.backend.capability('get_document_attention', {
-        ..._period.json,
+        ...period.json,
         'status': 'HELD',
       });
-      if (mounted) setState(() => _attention = reply);
+      if (mounted) {
+        setState(() {
+          _period = period;
+          _attention = reply;
+        });
+      }
     } catch (_) {
       // The card is optional: without a provable count the page shows only the agents.
     }
   }
 
-  void _open(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  void _open(Widget page) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => page))
+      .then((_) => _loadAttention());
 
   PantauNotaPage _nota({String? issueCode}) => PantauNotaPage(
     backend: widget.backend,

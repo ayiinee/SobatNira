@@ -48,6 +48,7 @@ class _AnalisisProduksiPageState extends State<AnalisisProduksiPage> {
   void _load() => _data = widget.backend.capability('compare_production_periods', {
     'first': _period.previous.json,
     'second': _period.json,
+    'synthetic': widget.backend.synthetic,
   });
 
   void _setView(_View next, {bool remember = true}) {
@@ -60,6 +61,10 @@ class _AnalisisProduksiPageState extends State<AnalisisProduksiPage> {
     final args = (action['args'] as Json?) ?? const {};
     switch (action['type']) {
       case 'compare_periods':
+        // The answer may use periods named in the question; the chart only draws the screen's pair.
+        if (!mapEquals(args['first'] as Map?, _period.previous.json) || !mapEquals(args['second'] as Map?, _period.json)) {
+          return false;
+        }
         _setView((compare: true, mode: ChartMode.dual, grade: _view.grade));
         return true;
       case 'filter_grade':

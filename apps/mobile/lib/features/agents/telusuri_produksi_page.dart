@@ -113,8 +113,8 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     });
     try {
       final results = await Future.wait([
-        widget.backend.capability('get_lot_traceability', {'lotId': id}),
-        widget.backend.capability('get_lot_contribution_summary', {'lotId': id}),
+        widget.backend.capability('get_lot_traceability', {'lotId': id, 'synthetic': widget.backend.synthetic}),
+        widget.backend.capability('get_lot_contribution_summary', {'lotId': id, 'synthetic': widget.backend.synthetic}),
       ]);
       if (mounted && token == _token) {
         setState(() {
@@ -132,7 +132,7 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
   Future<Json> _origin(String lotId) => _origins.putIfAbsent(
     lotId,
     () => widget.backend
-        .capability('get_lot_traceability', {'lotId': lotId})
+        .capability('get_lot_traceability', {'lotId': lotId, 'synthetic': widget.backend.synthetic})
         .then((reply) => reply['result'] as Json),
   );
 

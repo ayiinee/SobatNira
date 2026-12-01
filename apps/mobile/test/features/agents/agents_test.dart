@@ -5,6 +5,8 @@ import 'package:sobatnira/features/agents/agents_page.dart';
 import 'package:sobatnira/features/agents/analisis_produksi_page.dart';
 import 'package:sobatnira/features/agents/laporan_agents_page.dart';
 import 'package:sobatnira/features/agents/nota_detail_page.dart';
+import 'package:sobatnira/features/agents/pantau_nota_page.dart';
+import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 
 Future<void> _mount(WidgetTester tester, Widget page) async {
@@ -20,6 +22,40 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+/// Demo data with every request recorded, optionally in synthetic mode.
+class _Recording extends DemoAgentsBackend {
+  _Recording({this.synthetic = false, this.onCapability, this.onAsk}) : super(latency: Duration.zero);
+
+  @override
+  final bool synthetic;
+  final Json? Function(String operation, Json arguments)? onCapability;
+  final Json? Function(Json body)? onAsk;
+  final calls = <(String, Json)>[];
+
+  @override
+  Future<Json> capability(String operation, Json arguments) async {
+    calls.add((operation, arguments));
+    return onCapability?.call(operation, arguments) ?? await super.capability(operation, arguments);
+  }
+
+  @override
+  Future<Json> ask(Json body) async {
+    calls.add(('ask', body));
+    return onAsk?.call(body) ?? await super.ask(body);
+  }
+}
+
+Json _note(int i) => {
+  'task_id': 'task-$i',
+  'document_id': 'doc-$i',
+  'status': 'MANUAL_REVIEW_REQUIRED',
+  'document_type': 'PRODUCTION_NOTE',
+  'received_at': '2026-11-30T01:00:00Z',
+  'reasons': [
+    {'code': i.isEven ? 'UNKNOWN_LAYOUT' : 'OUTPUT_ROW_VERIFICATION_REQUIRED'},
+  ],
+};
 
 void main() {
   testWidgets('demo owner gets the Agents tab and its hub', (tester) async {
@@ -70,6 +106,87 @@ void main() {
     expect(find.text('Periode sebelumnya'), findsNothing);
     expect(find.text('Batalkan'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compare action for periods the chart does not show is refused', (tester) async {
+    final backend = _Recording(
+      onAsk: (_) => {
+        'status': 'ok',
+        'answer': 'November dibanding Oktober.',
+        'actions': [
+          {
+            'type': 'compare_periods',
+            'args': {
+              'first': {'from': '2026-09-30T17:00:00.000Z', 'before': '2026-10-31T17:00:00.000Z'},
+              'second': {'from': '2026-10-31T17:00:00.000Z', 'before': '2026-11-30T17:00:00.000Z'},
+            },
+            'label': 'Tampilkan perbandingan',
+          },
+        ],
+      },
+    );
+    await _mount(tester, AnalisisProduksiPage(backend: backend, onNavigate: (_) {}));
+    await _tap(tester, find.text('Apa yang berubah?'));
+    await _tap(tester, find.widgetWithText(OutlinedButton, 'Tampilkan perbandingan'));
+    expect(find.text('Tampilan ini belum tersedia di halaman ini.'), findsOneWidget);
+    expect(find.text('Periode sebelumnya'), findsNothing);
+    expect(find.text('Batalkan'), findsNothing);
+  });
+
+  testWidgets('synthetic mode reaches every report read and question', (tester) async {
+    final backend = _Recording(synthetic: true);
+    await _mount(tester, LaporanAgentsPage(backend: backend, onNavigate: (_) {}));
+    await _tap(tester, find.text('Ringkas untuk rapat'));
+    final snapshot = backend.calls.firstWhere((c) => c.$1 == 'get_report_snapshot').$2;
+    final question = backend.calls.firstWhere((c) => c.$1 == 'ask').$2;
+    expect(snapshot['synthetic'], isTrue);
+    expect((question['context'] as Json)['synthetic'], isTrue);
+
+    final analysis = _Recording(synthetic: true);
+    await tester.pumpWidget(MaterialApp(home: AnalisisProduksiPage(backend: analysis, onNavigate: (_) {})));
+    await tester.pumpAndSettle();
+    expect(analysis.calls.firstWhere((c) => c.$1 == 'compare_production_periods').$2['synthetic'], isTrue);
+  });
+
+  testWidgets('Pantau Nota pages with a string offset, filters by reason and undoes', (tester) async {
+    final backend = _Recording(
+      onCapability: (operation, args) {
+        if (operation != 'get_document_attention') return null;
+        final offset = int.parse(args['offset'] as String? ?? '0');
+        final reason = args['issueCode'] as String?;
+        final all = [for (var i = 0; i < 21; i++) _note(i)]
+            .where((n) => reason == null || (n['reasons'] as List).first['code'] == reason)
+            .toList();
+        final page = all.skip(offset).take(20).toList();
+        return {
+          'data_status': 'complete',
+          'result': {
+            'matching': all.length,
+            'byReason': [
+              {'code': 'UNKNOWN_LAYOUT', 'count': 11},
+              {'code': 'OUTPUT_ROW_VERIFICATION_REQUIRED', 'count': 10},
+            ],
+            'items': page,
+            'nextOffset': offset + page.length < all.length ? offset + 20 : null,
+          },
+        };
+      },
+    );
+    await _mount(tester, PantauNotaPage(backend: backend, onNavigate: (_) {}));
+    expect(find.text('21'), findsOneWidget);
+    await _tap(tester, find.text('Muat nota berikutnya'));
+    final paged = backend.calls.where((c) => c.$1 == 'get_document_attention').last.$2;
+    expect(paged['offset'], '20');
+    expect(find.text('Muat nota berikutnya'), findsNothing);
+
+    await _tap(tester, find.text('Template nota belum dikenali (11)', skipOffstage: false));
+    expect(backend.calls.last.$2['issueCode'], 'UNKNOWN_LAYOUT');
+    expect(backend.calls.last.$2.containsKey('offset'), isFalse);
+    expect(find.text('11'), findsOneWidget);
+
+    await _tap(tester, find.text('Template nota belum dikenali (11)', skipOffstage: false));
+    expect(backend.calls.last.$2.containsKey('issueCode'), isFalse);
+    expect(find.text('21'), findsOneWidget);
   });
 
   testWidgets('report export moves from processing to ready', (tester) async {

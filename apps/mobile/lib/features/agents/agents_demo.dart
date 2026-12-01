@@ -304,6 +304,19 @@ const _demoSuggestions = {
   ],
 };
 
+/// Periods of a compare action, as the server builds them: the context's compare period, or the
+/// same length right before the selected period.
+Json _demoCompare(Json? context) {
+  final period = context?['period'] as Json?;
+  if (period == null) return <String, dynamic>{};
+  final from = DateTime.parse(period['from'] as String), before = DateTime.parse(period['before'] as String);
+  return {
+    'first': context?['compare'] ??
+        {'from': from.subtract(before.difference(from)).toUtc().toIso8601String(), 'before': from.toUtc().toIso8601String()},
+    'second': period,
+  };
+}
+
 /// Offline stand-in for the server assistant: same envelope, fixed synthetic answers.
 Json demoAssistant(Json body) {
   final page = body['page'] as String;
@@ -346,7 +359,7 @@ Json demoAssistant(Json body) {
       'Perubahan terbesar dari grade AP: +150 kg (dari 600 kg ke 750 kg).'
       '${preset == 'biggest_grade_change' ? '\nGrade BP: -22 kg.' : ''}',
       [
-        {'type': 'compare_periods', 'args': <String, dynamic>{}, 'label': 'Tampilkan perbandingan'},
+        {'type': 'compare_periods', 'args': _demoCompare(body['context'] as Json?), 'label': 'Tampilkan perbandingan'},
         {'type': 'filter_grade', 'args': {'grade': 'AP'}, 'label': 'Sorot grade AP'},
         {'type': 'show_source', 'args': <String, dynamic>{}, 'label': 'Lihat sumber'},
       ],

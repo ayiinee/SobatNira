@@ -70,7 +70,7 @@ class _TanyaPanelState extends State<TanyaPanel> {
         'page': widget.page,
         'preset': ?preset,
         'question': ?question,
-        'context': widget.requestContext(),
+        'context': {...widget.requestContext(), 'synthetic': widget.backend.synthetic},
         'request_id': ReviewApi.requestUuid(),
       });
       if (!mounted || token != _token) return; // a newer question or a context change won

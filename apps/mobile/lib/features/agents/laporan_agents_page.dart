@@ -42,7 +42,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
   Timer? _poll;
   DateTime? _pollUntil;
 
-  Future<Json> _fetch() => widget.backend.capability('get_report_snapshot', _period.json);
+  Future<Json> _fetch() => widget.backend.capability('get_report_snapshot', {..._period.json, 'synthetic': widget.backend.synthetic});
 
   @override
   void dispose() {
@@ -69,7 +69,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
       final reply = await widget.backend.ask({
         'page': 'report',
         'preset': 'meeting_summary',
-        'context': {'period': period.json},
+        'context': {'period': period.json, 'synthetic': widget.backend.synthetic},
         'request_id': ReviewApi.requestUuid(),
       });
       if (mounted && period == _period) setState(() => _summary = reply);
