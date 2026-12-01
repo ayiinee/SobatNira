@@ -596,7 +596,7 @@ test('production summaries link kloter codes, edits address global rows, and app
       { block: 1, code: 'K-248', status: 'PENDING', date_conflict: true, truck: { arrival_date: '2026-11-18', supplier: 'Kebun Rejo', net_weight_kg: 900 } }] });
   assert.match(text, /📅 \*17 Nov 2026\* · Sif \*A\* · Chef \*Indra\*/);
   assert.match(text, /✅ Cocok dengan nota truk: Kebun Sidorukun · 17 Nov 2026 · 1\.265 kg/);
-  assert.match(text, /🕓 Nota truk \*K-248\* sudah masuk \(Kebun Rejo · 18 Nov 2026 · 900 kg\), menunggu disahkan admin/);
+  assert.match(text, /🕓 Nota truk \*K-248\* sudah ada \(Kebun Rejo · 18 Nov 2026 · 900 kg\), tetapi belum disahkan admin/);
   assert.match(text, /Tanggal produksi lebih awal/);
   assert.match(text, /2\. Wajan 2 ⚠️ · turun 13:19 → \*AP · 25 kg\*/);
   assert.match(text, /3\. Wajan 3 · turun 14:23 → \*BP · 26 kg\*/);

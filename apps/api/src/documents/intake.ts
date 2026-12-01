@@ -84,7 +84,8 @@ export async function editRevision(db: PoolClient, base: Revision, next: Note, p
 
 type Query = { query<T extends QueryResultRow = QueryResultRow>(sql: string, args?: unknown[]): Promise<QueryResult<T>> };
 
-// Unvalidated production notes in the factory with a kloter code also written on this note.
+// Other production notes in the factory with a kloter code also written on this note. A kloter is cooked on one
+// sheet, so a later photo with the same code is a follow-up or a duplicate even when the first note is validated.
 export async function sameKloterDrafts(db: Query, factoryId: string, documentId: string, note: Note | null) {
   const codes = (note?.cane_blocks as Array<{ cane_label: { status: string; normalized_value: unknown } }> | undefined ?? [])
     .flatMap(block => block.cane_label.status === 'READ' ? [codeKey(block.cane_label.normalized_value)] : []).filter(Boolean);
@@ -93,7 +94,6 @@ export async function sameKloterDrafts(db: Query, factoryId: string, documentId:
     JOIN document_revisions r ON r.id=d.current_revision_id
     WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE' AND r.extraction IS NOT NULL
       AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED')
-      AND NOT EXISTS (SELECT 1 FROM document_approvals a WHERE a.revision_id=r.id)
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.extraction->'cane_blocks') b
         WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[]))
     ORDER BY d.created_at DESC,d.id LIMIT 5`, [factoryId, documentId, codes]);
@@ -324,7 +324,7 @@ export class Intake {
       JOIN source_documents d ON d.id=s.document_id AND d.factory_id=o.factory_id
       JOIN document_revisions r ON r.id=d.current_revision_id AND r.submission_id=s.id
       LEFT JOIN LATERAL (SELECT n.id,n.question_id FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='SENT'
-        AND n.kind='OCR_RESULT' ORDER BY n.id LIMIT 1) n ON true
+        AND n.kind IN ('OCR_RESULT','ADMIN_RETURNED') ORDER BY n.id LIMIT 1) n ON true
       WHERE o.phone_e164=$1 AND o.active AND m.event->>'chat_id'=$2 AND ${ACTIVE_OPERATOR_FACTORY_SQL}
         AND (r.operator_status='PENDING' OR r.processing_status IN ('QUEUED','PROCESSING')
           OR r.issues @> '[{"code":"DOCUMENT_REFERENCE_REQUIRED"}]'::jsonb)

@@ -132,7 +132,7 @@ function linkLines(link) {
           : `🆕 Kloter ${code} belum terdaftar. Admin membuatnya saat mengesahkan nota ini.`];
   }
   const lines = [link.status === 'MATCHED' ? `✅ Cocok dengan nota truk${detail ? `: ${detail}` : ''}`
-    : link.status === 'PENDING' ? `🕓 Nota truk ${code} sudah masuk${detail ? ` (${detail})` : ''}, menunggu disahkan admin.`
+    : link.status === 'PENDING' ? `🕓 Nota truk ${code} sudah ada${detail ? ` (${detail})` : ''}, tetapi belum disahkan admin.`
       : link.status === 'AMBIGUOUS' ? `⚠️ Ada lebih dari satu nota truk ${code}. Admin memilih yang benar.`
         : `❓ Nota truk ${code} belum ditemukan. Periksa kodenya; nota tetap bisa dikirim dan admin memilih kloternya.`];
   if (lot?.milled) lines.push('⚠️ Kloter ini sudah tercatat digiling di nota lain.');
@@ -228,7 +228,7 @@ export function summary(revision, { retryQueued = false } = {}) {
       typeof id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)).slice(0, 3).map(reference);
     const codes = (note?.cane_blocks ?? []).map(block => readValue(block.cane_label)).filter(Boolean).map(clean);
     return ['🤔 *Nota baru atau lanjutan?*',
-      `Foto ${label}${codes.length ? ` memuat kloter *${codes.join(', ')}*` : ''}, sama dengan nota ${others.join(', ') || 'lain'} yang belum disahkan.`,
+      `Foto ${label}${codes.length ? ` memuat kloter *${codes.join(', ')}*` : ''}, sama dengan nota ${others.join(', ') || 'lain'}.`,
       '',
       '• Jika ini *nota baru*, ketik *BARU*',
       `• Jika ini *foto terbaru dari nota yang sama*, balas ringkasan nota ${others[0] ?? 'sebelumnya'} dengan foto ini`].join('\n');
