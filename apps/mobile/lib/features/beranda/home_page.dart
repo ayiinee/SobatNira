@@ -226,6 +226,11 @@ class _NiraHomeState extends State<NiraHome> {
           kloter: _demo.kloter,
           onOpenKloter: _openKloter,
           filterToday: _live?.reports.filterToday,
+          onCreate:
+              widget.scope?.role == 'admin' &&
+                  !(_live?.reports.synthetic ?? false)
+              ? () => _editLot()
+              : null,
         ),
         NiraTab.laporan => LaporanPage(
           analytics: _analytics,
@@ -414,7 +419,7 @@ class _NiraHomeState extends State<NiraHome> {
     if (mounted) await _live?.refresh();
   }
 
-  Future<bool> _editLot(Json lot) async {
+  Future<bool> _editLot([Json? lot]) async {
     final saved = await _navigator.push<bool>(
       MaterialPageRoute(
         builder: (_) => ProductionLotEditor(

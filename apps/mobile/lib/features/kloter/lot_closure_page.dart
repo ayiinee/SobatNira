@@ -205,10 +205,6 @@ class _LotClosurePageState extends State<LotClosurePage> {
                             ? error.message
                             : 'Status dan riwayat gagal dimuat.',
                       ),
-                      if (error is ReviewApiError && error.status == 401)
-                        const Text(
-                          'Kembali ke daftar kloter dan masuk ulang melalui menu Keluar.',
-                        ),
                       TextButton(
                         onPressed: _working ? null : _reload,
                         child: const Text('Coba lagi'),

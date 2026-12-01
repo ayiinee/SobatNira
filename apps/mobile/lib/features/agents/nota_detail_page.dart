@@ -230,14 +230,16 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
                   'period': widget.period.json,
                   'selection': {'documentId': widget.item['document_id']},
                 },
-                onAction: (action) {
+                resolveAction: (action) {
                   final args = (action['args'] as Json?) ?? const {};
+                  final open = widget.onOpenReview;
+                  final task = args['taskId'];
                   if (action['type'] == 'open_review' &&
-                      widget.onOpenReview != null) {
-                    widget.onOpenReview!(args['taskId'] as String);
-                    return true;
+                      open != null &&
+                      task is String) {
+                    return () => open(task);
                   }
-                  return false;
+                  return null;
                 },
               ),
             ],

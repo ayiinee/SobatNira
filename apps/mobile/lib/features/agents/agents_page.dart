@@ -295,22 +295,23 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        Semantics(
-          button: true,
-          label: 'Notifikasi pekerjaan',
-          child: Material(
-            color: Colors.white,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onBell ?? () => showUnavailable(context),
-              child: const SizedBox.square(
-                dimension: 50,
-                child: Center(child: NiraIcon('bell', 24, color: niraGreen)),
+        if (onBell case final open?)
+          Semantics(
+            button: true,
+            label: 'Notifikasi pekerjaan',
+            child: Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: open,
+                child: const SizedBox.square(
+                  dimension: 50,
+                  child: Center(child: NiraIcon('bell', 24, color: niraGreen)),
+                ),
               ),
             ),
           ),
-        ),
       ],
     ),
   );

@@ -15,6 +15,7 @@ class KloterListPage extends StatefulWidget {
   const KloterListPage({
     required this.kloter,
     required this.onOpenKloter,
+    this.onCreate,
     this.filterToday,
     this.pager,
     super.key,
@@ -22,6 +23,7 @@ class KloterListPage extends StatefulWidget {
 
   final List<DemoKloter> kloter;
   final ValueChanged<DemoKloter> onOpenKloter;
+  final VoidCallback? onCreate;
   final DateTime? filterToday;
   final ConnectedLotPager? pager;
 
@@ -316,6 +318,12 @@ class _KloterListPageState extends State<KloterListPage> {
                     ),
                   ),
                   _filterButton(context),
+                  if (widget.onCreate case final create?)
+                    IconButton(
+                      tooltip: 'Tambah kloter',
+                      onPressed: create,
+                      icon: const Icon(Icons.add, color: niraGreen),
+                    ),
                 ],
               ),
             ),

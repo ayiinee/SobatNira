@@ -122,7 +122,7 @@ class ReviewApiError implements Exception {
       RegExp(r'^Cannot (GET|POST|PATCH|DELETE) /').hasMatch(detail ?? '');
 
   String get message => switch (status) {
-    401 => 'Sesi masuk telah berakhir.',
+    401 => 'Layanan ini belum dapat memverifikasi sesi masuk.',
     403 || 404 => 'Data tidak tersedia untuk akun ini.',
     409 => 'Periksa konflik atau muat ulang revisi sebelum melanjutkan.',
     400 => 'Periksa nilai yang dimasukkan.',
@@ -141,6 +141,8 @@ enum ReportFileFormat {
 class ReviewApi {
   ReviewApi(this._token, {http.Client? client, this.baseUrl = reviewApiBase})
     : _client = client ?? http.Client();
+
+  static const _accountPath = ['auth', 'me'];
 
   bool get usesLegacyProduction =>
       switch (const String.fromEnvironment('SOBATNIRA_PRODUCTION_API')) {
@@ -164,7 +166,7 @@ class ReviewApi {
   ReviewApiError? _missingSugarRoute;
   bool get supportsLotCursor => !usesLegacyProduction && _supportsLotCursor;
   bool _supportsSyntheticLotPage = true;
-  void Function()? onSessionExpired;
+  void Function()? onUnauthorized;
   String? accountId;
   String? accountEmail;
   bool reportExportsEnabled = false;
@@ -314,7 +316,7 @@ class ReviewApi {
   void _requireStatus(http.Response response, int expectedStatus) {
     final status = response.statusCode;
     if (status == expectedStatus) return;
-    if (status == 401) onSessionExpired?.call();
+    if (status == 401) onUnauthorized?.call();
     String? detail;
     String? code;
     if (status == 400 || status == 404 || status == 409) {
@@ -334,13 +336,16 @@ class ReviewApi {
   Future<Json> _productionGet(
     List<String> path, {
     Map<String, String>? query,
-  }) => _json(
-    _client.get(
-      Uri.parse(
-        baseUrl,
-      ).replace(pathSegments: ['', ...path], queryParameters: query),
-      headers: _headers,
-    ),
+  }) => _json(_getProductionResponse(path, query: query));
+
+  Future<http.Response> _getProductionResponse(
+    List<String> path, {
+    Map<String, String>? query,
+  }) => _client.get(
+    Uri.parse(
+      baseUrl,
+    ).replace(pathSegments: ['', ...path], queryParameters: query),
+    headers: _headers,
   );
 
   Future<Json> getProduction(List<String> path, {Map<String, String>? query}) {
@@ -418,7 +423,7 @@ class ReviewApi {
   }
 
   Future<List<FactoryScope>> factories() async {
-    final response = await _productionGet(['auth', 'me']);
+    final response = await _productionGet(_accountPath);
     reportExportsEnabled = response['reportExportsEnabled'] == true;
     if (response['user'] case final Json user) {
       accountId = user['id'] as String?;
@@ -428,6 +433,13 @@ class ReviewApi {
         .cast<Json>()
         .map(FactoryScope.fromJson)
         .toList();
+  }
+
+  Future<bool> rejectsSession() async {
+    final response = await _getProductionResponse(
+      _accountPath,
+    ).timeout(const Duration(seconds: 10));
+    return response.statusCode == 401;
   }
 
   Future<Json> productionReport(
@@ -1238,7 +1250,7 @@ class ReviewApi {
   }
 
   void close() {
-    onSessionExpired = null;
+    onUnauthorized = null;
     _client.close();
   }
 }

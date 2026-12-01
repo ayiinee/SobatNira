@@ -185,10 +185,12 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(430, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final nextFactory = Completer<http.Response>();
+      var sessionRejected = false;
       final api = ReviewApi(
         'local-token',
         client: MockClient((request) async {
           if (request.url.path == '/auth/me') {
+            if (sessionRejected) return http.Response('{}', 401);
             return _json({
               'access': [_factory('A'), _factory('B')],
             });
@@ -273,6 +275,7 @@ void main() {
           if (request.url.path.endsWith('/review-notifications') ||
               request.url.path.endsWith('/review-tasks')) {
             expect(request.url.queryParameters['factory_id'], 'B');
+            sessionRejected = true;
             return http.Response('{}', 401);
           }
           return http.Response('{}', 404);
@@ -504,9 +507,18 @@ void main() {
         findsOneWidget,
       );
       await tap(find.text('Pemasok first'));
-      expect(find.text('1.250,01 kg'), findsOneWidget);
-      expect(find.text('ID kloter'), findsOneWidget);
-      expect(find.text('Tanggal penerimaan'), findsOneWidget);
+      expect(find.text('Tebu bersih (kg)'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is NiraValue &&
+              widget.label == 'Tebu bersih (kg)' &&
+              widget.value == '1.250,01',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('OCR-SAMA'), findsOneWidget);
+      expect(find.text('Pemasok first'), findsOneWidget);
       expect(find.text('19,5 °Bx'), findsOneWidget);
       expect(find.text('90 L'), findsOneWidget);
       for (final extra in [
@@ -519,24 +531,28 @@ void main() {
         expect(find.text(extra), findsNothing);
       }
       expect(stockReads, 0);
-      await tap(find.text('Buka data tebu dan penggilingan'));
+      await tap(find.text('Data tebu dan penggilingan'));
+      final processScroll = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
       final editLot = find.text('Edit kloter');
-      await tester.scrollUntilVisible(editLot, 140);
+      await tester.scrollUntilVisible(editLot, 140, scrollable: processScroll);
       expect(editLot.hitTestable(), findsOneWidget);
       expect(stockReads, 0);
       await tap(find.text('Penggilingan'));
       expect(find.text('Stok fisik nira'), findsOneWidget);
       final transfer = find.text('Transfer nira');
-      await tester.scrollUntilVisible(transfer, 120);
+      await tester.scrollUntilVisible(transfer, 120, scrollable: processScroll);
       expect(transfer.hitTestable(), findsOneWidget);
       final closure = find.text('Penutupan dan riwayat');
-      await tester.scrollUntilVisible(closure, 120);
+      await tester.scrollUntilVisible(closure, 120, scrollable: processScroll);
       await tester.pumpAndSettle();
       expect(closure.hitTestable(), findsOneWidget);
       expect(stockReads, 1);
       await tap(find.byTooltip('Kembali'));
       final batchEntry = find.text('BATCH-UJI-1');
-      await tester.scrollUntilVisible(batchEntry, 160);
+      await tester.ensureVisible(batchEntry);
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
       await tap(batchEntry);
@@ -544,12 +560,14 @@ void main() {
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
       await tap(find.byTooltip('Kembali'));
+      tester.state<ScrollableState>(processScroll).position.jumpTo(0);
+      await tester.pumpAndSettle();
       await tap(find.byTooltip('Kembali'));
 
       await tap(find.text('Pemasok second'));
-      expect(find.text('875 kg'), findsOneWidget);
+      expect(find.text('875'), findsOneWidget);
       final emptyBatch = find.text('Belum ada batch');
-      await tester.scrollUntilVisible(emptyBatch, 160);
+      await tester.ensureVisible(emptyBatch);
       expect(emptyBatch.hitTestable(), findsOneWidget);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});

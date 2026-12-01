@@ -135,7 +135,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           section: _selected,
           padding: EdgeInsets.fromLTRB(
             inset,
-            connected ? NiraSpace.md : NiraSpace.lg,
+            NiraSpace.lg,
             inset,
             NiraSpace.sm,
           ),
@@ -143,7 +143,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
               MediaQuery.textScalerOf(context).scale(NiraType.body) > 20,
           header: [
             const DetailTitle('Detail kloter'),
-            KloterHeading(kloter, compact: true),
+            KloterHeading(kloter),
             const SizedBox(height: 12),
             NiraTabs(
               labels: const ['Tebu masuk', 'Penggilingan'],
@@ -156,11 +156,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             ),
           ],
           children: [
-            if (connected) ...[
-              DetailSectionTitle(
-                intake ? 'Foto nota kedatangan' : 'Foto nota produksi',
-              ),
-              const SizedBox(height: NiraSpace.sm),
+            if (connected)
               ApprovedDocumentPreview(
                 batch: !intake,
                 photo: _photo(intake),
@@ -177,13 +173,23 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                         'Foto, bukti, dan revisi di Pekerjaan',
                         widget.onOpenPekerjaan!,
                       ),
-              ),
-            ] else
+              )
+            else
               const DocumentPreview(batch: false),
-            SizedBox(height: connected ? NiraSpace.md : NiraSpace.xl),
-            KloterDetailSummary('Ringkasan proses', [
+            const SizedBox(height: NiraSpace.xl),
+            const DetailSectionTitle('Ringkasan proses'),
+            const SizedBox(height: NiraSpace.sm),
+            DetailMetrics([
               if (intake) ...[
-                ('Tebu bersih', kloterDetailWeight(kloter)),
+                (
+                  'Tebu bersih',
+                  kloter.record != null && kloter.netWeightKg == null
+                      ? '—'
+                      : kloter.weight.replaceFirst(
+                          RegExp(r'\s*kg$', caseSensitive: false),
+                          ' kg',
+                        ),
+                ),
                 ('Brix tebu', formatQuantity(kloter.brix, '°Bx')),
               ] else if (connected)
                 ('Nira dihasilkan', formatQuantity(kloter.juiceLiters, 'L'))

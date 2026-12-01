@@ -58,26 +58,25 @@ class _AnalisisProduksiPageState extends State<AnalisisProduksiPage> {
     setState(() => _view = next);
   }
 
-  bool _onAction(Json action) {
+  VoidCallback? _resolveAction(Json action) {
     final args = (action['args'] as Json?) ?? const {};
     switch (action['type']) {
       case 'compare_periods':
         // The answer may use periods named in the question; the chart only draws the screen's pair.
         if (!mapEquals(args['first'] as Map?, _period.previous.json) ||
             !mapEquals(args['second'] as Map?, _period.json)) {
-          return false;
+          return null;
         }
-        _setView((compare: true, mode: ChartMode.dual, grade: _view.grade));
-        return true;
+        return () =>
+            _setView((compare: true, mode: ChartMode.dual, grade: _view.grade));
       case 'filter_grade':
-        _setView((
+        return () => _setView((
           compare: _view.compare,
           mode: _view.mode,
           grade: args['grade'] as String?,
         ));
-        return true;
     }
-    return false;
+    return null;
   }
 
   void _undo() {
@@ -132,7 +131,7 @@ class _AnalisisProduksiPageState extends State<AnalisisProduksiPage> {
               if (_view.compare) 'compare': _period.previous.json,
               if (_view.grade case final grade?) 'selection': {'grade': grade},
             },
-            onAction: _onAction,
+            resolveAction: _resolveAction,
             canUndo: _history.isNotEmpty,
             onUndo: _undo,
           ),

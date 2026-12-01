@@ -100,9 +100,7 @@ void main() {
     }
     await inter.load();
   });
-  testWidgets('batch cards show an action and open from the whole card', (
-    tester,
-  ) async {
+  testWidgets('baseline batch cards open from the whole card', (tester) async {
     var opens = 0;
     await tester.binding.setSurfaceSize(const Size(430, 950));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -132,12 +130,10 @@ void main() {
       lessThanOrEqualTo(tester.getRect(find.text('Nira batch')).top),
     );
     expect(find.text('Tervalidasi'), findsOneWidget);
-    final action = find.text('Buka detail batch');
-    expect(action, findsOneWidget);
-    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    expect(find.text('Buka detail batch'), findsNothing);
     await tester.tap(find.text('83,5 L'));
     expect(opens, 1);
-    await tester.tap(action);
+    await tester.tap(find.text('Batch 1'));
     expect(opens, 2);
   });
 

@@ -276,14 +276,48 @@ void main() {
     },
   );
 
+  testWidgets('penolakan token baru oleh API berbeda dari sesi berakhir', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 853));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = ReviewApi(
+      'fresh-token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/auth/me');
+        expect(request.headers['Authorization'], 'Bearer fresh-token');
+        return http.Response('{}', 401);
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(configurationErrors: const [], signIn: (_, _) async => api),
+    );
+    await _openLogin(tester);
+    await _fillCredentials(tester);
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Server menolak sesi login yang baru.'),
+      findsOneWidget,
+    );
+    expect(find.text('Sesi berakhir. Masuk kembali.'), findsNothing);
+    expect(find.byType(LoginFormPage), findsOneWidget);
+  });
+
   testWidgets(
-    '403 mempertahankan sesi dan 401 dari Pekerjaan kembali ke form masuk',
+    '401 dari Pekerjaan hanya mengakhiri sesi jika auth/me juga menolak',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 853));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      var sessionRejected = false;
+      var authChecks = 0;
       final api = ReviewApi(
         'fixture',
         client: MockClient((request) async {
+          if (request.url.path == '/auth/me') {
+            authChecks++;
+            if (sessionRejected) return http.Response('{}', 401);
+          }
           return switch (request.url.path) {
             '/auth/me' => _json({
               'access': [
@@ -337,6 +371,16 @@ void main() {
       await tester.scrollUntilVisible(find.text('Pekerjaan'), 200);
       await tester.tap(find.text('Pekerjaan'));
       await tester.pumpAndSettle();
+      expect(authChecks, 2);
+      expect(find.text('Sesi berakhir. Masuk kembali.'), findsNothing);
+      expect(
+        find.text('Layanan ini belum dapat memverifikasi sesi masuk.'),
+        findsOneWidget,
+      );
+      sessionRejected = true;
+      await tester.tap(find.widgetWithText(TextButton, 'Coba lagi'));
+      await tester.pumpAndSettle();
+      expect(authChecks, 3);
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsOneWidget);
       expect(find.byType(LoginFormPage), findsOneWidget);
       expect(
