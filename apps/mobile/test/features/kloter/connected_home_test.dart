@@ -503,16 +503,11 @@ void main() {
         findsOneWidget,
       );
       await tap(find.text('Pemasok first'));
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is NiraValue && widget.value == '1.250,01',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('1.250,01 kg'), findsOneWidget);
+      expect(find.text('ID kloter'), findsOneWidget);
+      expect(find.text('Tanggal penerimaan'), findsOneWidget);
       expect(find.text('19,5 °Bx'), findsOneWidget);
       expect(find.text('90 L'), findsOneWidget);
-      expect(find.text('83,5 L'), findsOneWidget);
-      expect(find.text('29,25 kg'), findsOneWidget);
       for (final extra in [
         'Stok fisik nira',
         'Edit kloter',
@@ -523,19 +518,27 @@ void main() {
         expect(find.text(extra), findsNothing);
       }
       expect(stockReads, 0);
-      await tap(find.text('Data tebu dan penggilingan'));
-      expect(find.text('Edit kloter'), findsOneWidget);
+      await tap(find.text('Buka data tebu dan penggilingan'));
+      final editLot = find.text('Edit kloter');
+      await tester.scrollUntilVisible(editLot, 140);
+      expect(editLot.hitTestable(), findsOneWidget);
       expect(stockReads, 0);
       await tap(find.text('Penggilingan'));
       expect(find.text('Stok fisik nira'), findsOneWidget);
-      expect(find.text('Transfer nira'), findsOneWidget);
+      final transfer = find.text('Transfer nira');
+      await tester.scrollUntilVisible(transfer, 120);
+      expect(transfer.hitTestable(), findsOneWidget);
       final closure = find.text('Penutupan dan riwayat');
       await tester.scrollUntilVisible(closure, 120);
       await tester.pumpAndSettle();
       expect(closure.hitTestable(), findsOneWidget);
       expect(stockReads, 1);
       await tap(find.byTooltip('Kembali'));
-      await tap(find.text('BATCH-UJI-1'));
+      final batchEntry = find.text('BATCH-UJI-1');
+      await tester.scrollUntilVisible(batchEntry, 160);
+      expect(find.text('83,5 L'), findsOneWidget);
+      expect(find.text('29,25 kg'), findsOneWidget);
+      await tap(batchEntry);
       expect(find.text('Detail batch'), findsOneWidget);
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
@@ -543,8 +546,10 @@ void main() {
       await tap(find.byTooltip('Kembali'));
 
       await tap(find.text('Pemasok second'));
-      expect(find.text('875'), findsOneWidget);
-      expect(find.text('Belum ada batch'), findsOneWidget);
+      expect(find.text('875 kg'), findsOneWidget);
+      final emptyBatch = find.text('Belum ada batch');
+      await tester.scrollUntilVisible(emptyBatch, 160);
+      expect(emptyBatch.hitTestable(), findsOneWidget);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
       // Beranda and the independently filtered Kloter tab each fetch one page.

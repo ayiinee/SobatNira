@@ -152,19 +152,20 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           if (batches.isEmpty)
             Text(
               'Belum ada batch',
-              style: niraText(NiraType.caption, color: niraLeaf),
+              style: niraText(NiraType.body, color: niraLeaf),
             ),
           if (batches.isNotEmpty)
             Text(
               pendingCount > 0
-                  ? '$pendingCount Batch perlu ditinjau'
+                  ? '$pendingCount batch perlu ditinjau'
                   : 'Semua batch telah ditinjau',
-              style: niraText(
-                NiraType.caption,
-                color: pendingCount > 0 ? niraOchre : niraLeaf,
-              ),
+              style: niraText(NiraType.body, color: niraLeaf),
             ),
           const SizedBox(height: NiraSpace.md),
+          if (widget.canCreate) ...[
+            DocumentLink('Tambah batch', _create),
+            const SizedBox(height: NiraSpace.md),
+          ],
           for (final batch in batches)
             Padding(
               padding: const EdgeInsets.only(bottom: NiraSpace.md),
@@ -179,7 +180,6 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
                 onTap: () => _open(batch),
               ),
             ),
-          if (widget.canCreate) DocumentLink('Tambah batch', _create),
           if (_offset > 0 || batches.length == 20)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

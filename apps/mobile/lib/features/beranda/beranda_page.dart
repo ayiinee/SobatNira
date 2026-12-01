@@ -698,7 +698,9 @@ class _QuickActionTileState extends State<_QuickActionTile> {
         : const Duration(milliseconds: 220);
     final animate = active && !reduceMotion;
     final tilt = switch (widget.icon) {
-      QuickActionKind.profit || QuickActionKind.recap => -.014,
+      QuickActionKind.profit ||
+      QuickActionKind.recap ||
+      QuickActionKind.stock => -.014,
       QuickActionKind.expenses || QuickActionKind.help => .014,
     };
 
