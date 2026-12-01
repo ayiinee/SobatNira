@@ -225,9 +225,15 @@ test('read-only preflight inspects disposable PostgreSQL catalogs', { skip: !url
           assert.doesNotMatch(markdown + jsonText, /sensitive_probe|postgres:\/\//);
           return { report: JSON.parse(jsonText), markdown };
         }
-        const good = await cli('qa', connection, 1);
-        assert.equal(good.report.status, 'WARN');
-        assert.match(good.markdown, /Result.*WARN/);
+        if (process.env.SOBATNIRA_PREFLIGHT_FIXTURE_DESCRIPTOR) {
+          const good = await cli('qa', connection, 1);
+          assert.equal(good.report.status, 'WARN');
+          assert.match(good.markdown, /Result.*WARN/);
+        } else {
+          // Without a launcher-owned cluster (e.g. a CI service container) the fixture is refused before inspection.
+          const unverified = await cli('qa', connection, 2);
+          assert.deepEqual(findings(unverified.report), ['fixture_identity']);
+        }
         const bad = new URL(connection);
         bad.username = 'sensitive_probe'; bad.password = 'sensitive_probe';
         const failed = await cli('failed', bad.href, 3);

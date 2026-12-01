@@ -69,8 +69,9 @@ const instrument=(tx,control,matches)=>({async query(sql,params) {
   return tx.query(sql,params);
 }});
 
+// Needs the PR-05F harness database (pinned PostgreSQL 17.12 and full Git history), not a CI service container.
 test('controlled cutover uses the actual QA histories and rolls back interrupted runner transactions',
-  {skip:!origin,timeout:90000},async t=>{
+  {skip:!origin || !/\/sobatnira_pr05f_[a-f0-9]+$/.test(new URL(origin).pathname),timeout:90000},async t=>{
     const url=new URL(origin);
     A.equal(url.hostname,'127.0.0.1');
     A.equal(url.search,'');

@@ -1,5 +1,6 @@
 {
   "gateway": { "mode": "local", "bind": "loopback", "auth": { "mode": "token" } },
+  "agents": { "defaults": { "heartbeat": { "every": "0m" } } },
   "channels": {
     "whatsapp": {
       "enabled": true,

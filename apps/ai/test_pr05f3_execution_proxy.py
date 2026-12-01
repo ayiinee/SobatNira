@@ -1,4 +1,11 @@
 """Keep the research ledger behind the real owner API contract."""
+
+import importlib.util
+import unittest
+
+if importlib.util.find_spec("numpy") is None or importlib.util.find_spec("cv2") is None:
+    raise unittest.SkipTest("Lab tests need the OCR extra: uv run --locked --extra paddle")
+
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from unittest import TestCase

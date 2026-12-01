@@ -1,3 +1,9 @@
+import importlib.util
+import unittest
+
+if importlib.util.find_spec("numpy") is None or importlib.util.find_spec("cv2") is None:
+    raise unittest.SkipTest("Lab tests need the OCR extra: uv run --locked --extra paddle")
+
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
