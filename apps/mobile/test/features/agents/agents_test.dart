@@ -8,7 +8,9 @@ import 'package:sobatnira/features/agents/nota_detail_page.dart';
 import 'package:sobatnira/features/agents/pantau_nota_page.dart';
 import 'package:sobatnira/features/agents/agents_widgets.dart';
 import 'package:sobatnira/features/agents/pola_page.dart';
+import 'package:sobatnira/features/agents/agents_charts.dart';
 import 'package:sobatnira/features/agents/simulasi_page.dart';
+import 'package:sobatnira/features/agents/tanya_ai_page.dart';
 import 'package:sobatnira/features/agents/telusuri_produksi_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
@@ -85,30 +87,85 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Agents'));
     await tester.pumpAndSettle();
     expect(find.byType(AgentsPage), findsOneWidget);
-    expect(find.textContaining('kloter,'), findsOneWidget);
+    // Analisis Pintar: every tool is a card.
+    expect(find.text('Analisis Pintar'), findsOneWidget);
+    final tools = find.byType(Scrollable).first;
+    for (final title in [
+      'Pola dan Penyebab',
+      'Simulasi',
+      'Target',
+      'Telusuri Produksi',
+      'Pantau Nota',
+      'Analisis Grade',
+      'Laporan',
+    ]) {
+      await tester.scrollUntilVisible(find.text(title), 200, scrollable: tools);
+      expect(find.text(title), findsOneWidget);
+    }
+    // Swiping left opens Insight Data, whose badge counts findings that need attention.
+    await tester.fling(find.byType(TabBarView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
     expect(find.text('Rantai rendemen'), findsOneWidget);
-    final scroll = find.byType(Scrollable).first;
+    expect(find.textContaining('kloter,'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'temuan perlu perhatian')),
+      findsOneWidget,
+    );
+    final insight = find.byType(Scrollable).at(1);
     await tester.scrollUntilVisible(
       find.text('Temuan'),
       200,
-      scrollable: scroll,
+      scrollable: insight,
     );
-    // The demo dataset comes from the server insight code; its first finding has the largest impact.
     expect(find.text('Rendemen di bawah target'), findsOneWidget);
-    for (final title in [
-      'Pola dan penyebab',
-      'Simulasi',
-      'Telusuri produksi',
-      'Pantau nota',
-      'Laporan',
-    ]) {
-      await tester.scrollUntilVisible(
-        find.text(title),
-        200,
-        scrollable: scroll,
-      );
-      expect(find.text(title), findsOneWidget);
-    }
+    // Tanya AI is a conversation.
+    await tester.tap(find.text('Tanya AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ringkas kondisi pabrik'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tanya AI keeps the conversation and draws the answer chart', (
+    tester,
+  ) async {
+    await tester.runAsync(DemoAgentsBackend.demoInsights);
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final opened = <Json>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: Scaffold(
+          body: TanyaAiTab(
+            backend: DemoAgentsBackend(latency: Duration.zero),
+            period: AgentPeriod.lastDays(30),
+            onPeriod: (_) {},
+            onAction: (action) {
+              opened.add(action);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pemasok mana yang rendemennya paling tinggi?'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Pemasok mana yang rendemennya paling tinggi?'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Tertinggi:'), findsOneWidget);
+    expect(find.byType(RankBars), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Buka di Pola'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Buka di Pola'));
+    expect(opened.single['type'], 'open_pola');
+    // Follow-up suggestions leave out what was already asked.
+    expect(find.text('Ringkas kondisi pabrik'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

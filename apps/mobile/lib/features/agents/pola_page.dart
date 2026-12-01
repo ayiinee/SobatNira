@@ -122,7 +122,7 @@ class _PolaPageState extends State<PolaPage> {
   @override
   Widget build(BuildContext context) => AgentPageFrame(
     title: 'Pola dan penyebab',
-    mascot: AgentMascot.analysis,
+    mascot: AgentMascot.thinking,
     onNavigate: widget.onNavigate,
     body: ListView(
       padding: EdgeInsets.fromLTRB(

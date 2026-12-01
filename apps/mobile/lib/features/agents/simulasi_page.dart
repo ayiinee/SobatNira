@@ -108,7 +108,7 @@ class _SimulasiPageState extends State<SimulasiPage> {
   @override
   Widget build(BuildContext context) => AgentPageFrame(
     title: 'Simulasi',
-    mascot: AgentMascot.report,
+    mascot: AgentMascot.sprout,
     onNavigate: widget.onNavigate,
     body: FutureBuilder<Json>(
       future: _report,

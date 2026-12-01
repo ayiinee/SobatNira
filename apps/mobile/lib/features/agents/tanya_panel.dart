@@ -173,7 +173,7 @@ class _TanyaPanelState extends State<TanyaPanel> {
           runSpacing: NiraSpace.sm,
           children: [
             for (final (preset, label) in _suggestions)
-              _Suggestion(
+              AgentSuggestion(
                 label: label,
                 onTap: _loading
                     ? null
@@ -284,7 +284,7 @@ class _TanyaPanelState extends State<TanyaPanel> {
           ),
           if (reply['chart'] case final Json chart) ...[
             const SizedBox(height: NiraSpace.md),
-            _AnswerChart(chart),
+            AgentAnswerChart(chart),
           ],
           if (actions.isNotEmpty) ...[
             const SizedBox(height: NiraSpace.md),
@@ -347,8 +347,8 @@ class _TanyaPanelState extends State<TanyaPanel> {
 }
 
 /// The chart the server attached to an answer, drawn with the workspace charts.
-class _AnswerChart extends StatelessWidget {
-  const _AnswerChart(this.chart);
+class AgentAnswerChart extends StatelessWidget {
+  const AgentAnswerChart(this.chart, {super.key});
 
   final Json chart;
 
@@ -395,8 +395,8 @@ class _AnswerChart extends StatelessWidget {
 }
 
 /// A ready question; long questions wrap instead of being cut.
-class _Suggestion extends StatelessWidget {
-  const _Suggestion({required this.label, required this.onTap});
+class AgentSuggestion extends StatelessWidget {
+  const AgentSuggestion({required this.label, required this.onTap, super.key});
 
   final String label;
   final VoidCallback? onTap;

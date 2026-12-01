@@ -570,3 +570,121 @@ Future<void> showAgentEvidence(
     ),
   );
 }
+
+/// The periods every Agents tab offers, most recent first.
+List<AgentPeriod> agentPeriods() => [
+  AgentPeriod.lastDays(7),
+  AgentPeriod.lastDays(30),
+  AgentPeriod.month(0),
+  AgentPeriod.month(-1),
+];
+
+/// A tab heading: the factory green with cane drawn on the right, and a mascot that steps out
+/// of the card on the left. It names the tab and says what the owner gets from it.
+class AgentBanner extends StatelessWidget {
+  const AgentBanner({
+    required this.mascot,
+    required this.title,
+    required this.subtitle,
+    super.key,
+  });
+
+  final AgentMascot mascot;
+  final String title, subtitle;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    label: '$title. $subtitle',
+    excludeSemantics: true,
+    child: SizedBox(
+      height: 140,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            top: 20,
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF0B231A), Color(0xFF205D42), niraGreen],
+                  stops: [0, .6, 1],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Image.asset(
+                      'assets/sobatnira/art/hero-texture.jpg',
+                      fit: BoxFit.cover,
+                      opacity: const AlwaysStoppedAnimation(.14),
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  Positioned(
+                    right: -8,
+                    top: 0,
+                    bottom: 0,
+                    width: 120,
+                    child: Image.asset(
+                      'assets/sobatnira/art/hero-cane.png',
+                      fit: BoxFit.contain,
+                      alignment: Alignment.bottomRight,
+                      opacity: const AlwaysStoppedAnimation(.22),
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(120, 12, 16, 12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: niraText(
+                            26,
+                            color: Colors.white,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: niraText(
+                            NiraType.caption,
+                            color: const Color(0xE6FFFFFF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: -4,
+            top: 0,
+            bottom: 0,
+            width: 120,
+            child: Image.asset(
+              mascot.path,
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomCenter,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}

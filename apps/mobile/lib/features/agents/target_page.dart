@@ -126,7 +126,7 @@ class _TargetPageState extends State<TargetPage> {
   @override
   Widget build(BuildContext context) => AgentPageFrame(
     title: 'Target',
-    mascot: AgentMascot.analysis,
+    mascot: AgentMascot.thumbsUp,
     onNavigate: widget.onNavigate,
     body: FutureBuilder<Json>(
       future: _report,
