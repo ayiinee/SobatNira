@@ -110,21 +110,14 @@ class _BantuanPageState extends State<BantuanPage> {
           pending: true,
         )
       else ...[
-        SettingsPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: NiraSpace.xs,
-            children: [
-              const SettingsInfoRow(
-                icon: Icons.chat_outlined,
-                title: 'Hubungi melalui WhatsApp',
-              ),
-              SelectableText(
-                display ?? phone,
-                style: niraText(NiraType.body, weight: FontWeight.w600),
-              ),
-            ],
-          ),
+        Text(
+          'Hubungi melalui WhatsApp',
+          style: niraText(NiraType.section, weight: FontWeight.w600),
+        ),
+        const SizedBox(height: NiraSpace.xs),
+        SelectableText(
+          display ?? phone,
+          style: niraText(NiraType.body, weight: FontWeight.w600),
         ),
         const SizedBox(height: NiraSpace.lg),
         Form(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/available_action.dart';
 import 'harga_biaya_page.dart';
 import 'settings_catalog_page.dart';
 import 'settings_demo.dart';
@@ -12,8 +13,8 @@ class PengaturanPage extends StatelessWidget {
     required this.settings,
     required this.onNavigate,
     this.connectedProfile,
-    this.profileInitial,
     this.onConnectedEntry,
+    this.entryAvailability = const {},
     this.onOpenPekerjaan,
     this.reviewPushSetting,
     this.onSignOut,
@@ -24,8 +25,8 @@ class PengaturanPage extends StatelessWidget {
   final SettingsDemo settings;
   final ValueChanged<NiraTab> onNavigate;
   final String? connectedProfile;
-  final String? profileInitial;
   final Map<SettingSection, VoidCallback>? onConnectedEntry;
+  final Map<SettingSection, Future<bool>> entryAvailability;
   final VoidCallback? onOpenPekerjaan;
   final Widget? reviewPushSetting;
   final VoidCallback? onSignOut;
@@ -58,46 +59,26 @@ class PengaturanPage extends StatelessWidget {
             entry.key == 'Pemasok' ? 'people' : 'science',
             entry.value,
           ),
-        if (onSignOut != null) ...[
-          const SizedBox(height: NiraSpace.xl),
-          OutlinedButton.icon(
-            onPressed: onSignOut,
-            icon: const Icon(Icons.logout, size: 20),
-            label: const Text('Keluar'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: niraLeaf),
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-              ),
-            ),
-          ),
-          const SizedBox(height: NiraSpace.sm),
-        ],
+        if (onSignOut != null)
+          TextButton(onPressed: onSignOut, child: const Text('Keluar')),
       ],
     ),
   );
 
   Widget _profile() => Column(
     children: [
-      if (connectedProfile case final profile?)
-        CircleAvatar(
-          radius: 32,
-          child: Text(profileInitial ?? profile.characters.first.toUpperCase()),
-        )
-      else
-        ClipOval(
-          child: Image.asset(
-            'assets/sobatnira/art/profil-demo.png',
-            width: 64,
-            height: 64,
-            excludeFromSemantics: true,
-          ),
+      ClipOval(
+        child: Image.asset(
+          'assets/sobatnira/art/profil-demo.png',
+          width: 64,
+          height: 64,
+          excludeFromSemantics: true,
         ),
+      ),
       const SizedBox(height: NiraSpace.xs),
       Text(
         connectedProfile ?? settings.accounts.first.value.name,
+        textAlign: TextAlign.center,
         style: niraText(NiraType.section, weight: FontWeight.w700),
       ),
     ],
@@ -135,23 +116,22 @@ class PengaturanPage extends StatelessWidget {
     }
     final open = callbacks[entry.section];
     if (open == null) return const SizedBox.shrink();
-    return _menuRow(
+    final row = _menuRow(
       entry.title,
       switch (entry.section) {
         SettingSection.identity => 'Nama pabrik, tenant, dan peran',
         SettingSection.facilities => 'Wajan yang tercatat di produksi',
-        SettingSection.shifts => 'Pencatatan sif pada Nota Produksi',
         SettingSection.access => 'Lihat anggota dan peran di pabrik ini',
-        SettingSection.rules => 'Ringkasan aturan yang berlaku',
-        SettingSection.grades => 'Klasifikasi hasil produksi A, B, dan C',
-        SettingSection.additives => 'Pencatatan BTP pada Nota Produksi',
-        SettingSection.forms => 'Pratinjau kolom dan satuan nota',
+        SettingSection.grades => 'Daftar grade hasil produksi',
         SettingSection.prices => 'Harga dan biaya tercatat per kloter',
-        SettingSection.operators => entry.subtitle,
+        _ => entry.subtitle,
       },
       entry.icon,
       open,
     );
+    final available = entryAvailability[entry.section];
+    if (available == null) return row;
+    return NiraAvailableAction(available: available, child: row);
   }
 
   Widget _menuRow(

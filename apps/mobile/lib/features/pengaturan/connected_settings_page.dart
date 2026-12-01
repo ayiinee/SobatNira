@@ -1,4 +1,3 @@
-import 'production_masters_page.dart';
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
@@ -12,7 +11,6 @@ class ConnectedSettingsPage extends StatefulWidget {
     required this.entry,
     required this.api,
     required this.scope,
-    required this.synthetic,
     required this.onNavigate,
     super.key,
   });
@@ -20,7 +18,6 @@ class ConnectedSettingsPage extends StatefulWidget {
   final SettingEntry entry;
   final ReviewApi api;
   final FactoryScope scope;
-  final bool synthetic;
   final ValueChanged<NiraTab> onNavigate;
 
   @override
@@ -261,103 +258,17 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
                 ),
             ]),
         ];
+      case SettingSection.shifts:
+      case SettingSection.rules:
+      case SettingSection.additives:
+      case SettingSection.operators:
       case SettingSection.facilities:
       case SettingSection.grades:
-        final facilities = widget.entry.section == SettingSection.facilities;
-        return [
-          SettingsMessage(
-            icon: facilities ? Icons.factory_outlined : Icons.category_outlined,
-            title: facilities ? 'Daftar wajan' : 'Daftar grade',
-            message: facilities
-                ? 'Lihat kapasitas, status aktif, dan riwayat perubahan wajan di pabrik ini.'
-                : 'Lihat kode, status aktif, dan riwayat perubahan grade di pabrik ini.',
-          ),
-          const SizedBox(height: NiraSpace.lg),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => ProductionMastersPage(
-                  api: api,
-                  scope: scope,
-                  synthetic: widget.synthetic,
-                  kind: facilities ? 'wok' : 'grade',
-                ),
-              ),
-            ),
-            icon: const Icon(Icons.arrow_forward, size: 18),
-            iconAlignment: IconAlignment.end,
-            label: const Text('Kelola master produksi'),
-          ),
-        ];
-      case SettingSection.shifts:
-        return const [
-          SettingsPanel(
-            child: SettingsInfoRow(
-              icon: Icons.schedule_outlined,
-              title: 'Pencatatan sif',
-              description: 'Sif dicatat pada kolom Sif di Nota Produksi.',
-            ),
-          ),
-          SizedBox(height: NiraSpace.md),
-          SettingsMessage(
-            icon: Icons.calendar_today_outlined,
-            title: 'Jadwal sif belum tersedia',
-            message: 'Halaman ini saat ini hanya memuat panduan pencatatan.',
-            pending: true,
-          ),
-        ];
-      case SettingSection.rules:
-        return [
-          _group(const [
-            SettingsInfoRow(
-              icon: Icons.label_outline,
-              title: 'Grade hasil',
-              description:
-                  'Beberapa grade boleh dicatat. Total berat grade harus sama dengan hasil fisik.',
-            ),
-            SettingsInfoRow(
-              icon: Icons.water_drop_outlined,
-              title: 'Nira campuran',
-              description: 'Catat volume nira dari setiap kloter asal.',
-            ),
-            SettingsInfoRow(
-              icon: Icons.scale_outlined,
-              title: 'Isi dan hasil',
-              description: 'Kolom ISI dan HASIL pada Nota Produksi memakai kg.',
-            ),
-          ]),
-          const SizedBox(height: NiraSpace.md),
-          const SettingsMessage(
-            icon: Icons.pending_outlined,
-            title: 'Menunggu konfirmasi',
-            message:
-                'Kapasitas yang berlaku, konversi kg ke liter, dan dampak masak ulang pada kapasitas dan nilai.',
-            pending: true,
-          ),
-        ];
-      case SettingSection.additives:
-        return const [
-          SettingsPanel(
-            child: SettingsInfoRow(
-              icon: Icons.science_outlined,
-              title: 'Gamping',
-              description:
-                  'Catat pada kolom Gamping di Nota Produksi dengan takaran aslinya.',
-            ),
-          ),
-          SizedBox(height: NiraSpace.md),
-          SettingsMessage(
-            icon: Icons.list_alt_outlined,
-            title: 'Daftar BTP belum tersedia',
-            message:
-                'Untuk pencatatan gamping, ikuti kolom pada Nota Produksi.',
-            pending: true,
-          ),
-        ];
-      case SettingSection.operators:
       case SettingSection.forms:
       case SettingSection.prices:
-        throw StateError('Halaman memiliki rute Pengaturan sendiri.');
+        throw StateError(
+          'Bagian pengaturan ini tidak memakai halaman tersebut.',
+        );
     }
   }
 
@@ -440,28 +351,19 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
   Widget build(BuildContext context) => FutureBuilder<List<Widget>>(
     future: _content,
     builder: (context, snapshot) {
-      final master =
-          widget.entry.section == SettingSection.facilities ||
-          widget.entry.section == SettingSection.grades;
       return SettingsPageFrame(
         title: widget.entry.title,
         keepTitleVisible: true,
         subtitle: widget.entry.section == SettingSection.identity
             ? null
-            : [
-                widget.scope.factoryName,
-                if (master && widget.synthetic) 'Data sintetis',
-              ].join(' · '),
+            : widget.scope.factoryName,
         onNavigate: widget.onNavigate,
         children: [
           if (snapshot.connectionState != ConnectionState.done)
             const NiraLoading(label: 'Memuat pengaturan…')
           else if (snapshot.hasError)
-            SettingsLoadError(
-              accessDenied: switch (snapshot.error) {
-                ReviewApiError(status: 403) => true,
-                _ => false,
-              },
+            SettingsLoadError.fromError(
+              snapshot.error,
               message: 'Data pengaturan belum bisa dimuat.',
               onRetry: () => setState(() {
                 _content = _load();

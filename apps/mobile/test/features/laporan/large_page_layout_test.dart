@@ -89,7 +89,12 @@ void main() {
             await tester.pumpAndSettle();
           }
           if (expandRecap) {
-            final toggle = find.text('Lihat rincian kloter');
+            final toggle = find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  widget.properties.label ==
+                      'Lihat rincian kloter ${lotData['code']}',
+            );
             await tester.scrollUntilVisible(
               toggle,
               300,

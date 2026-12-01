@@ -99,10 +99,8 @@ class _CostCorrectionInboxState extends State<CostCorrectionInbox> {
           }
           if (snapshot.hasError) {
             return Center(
-              child: SettingsLoadError(
-                accessDenied:
-                    snapshot.error is ReviewApiError &&
-                    (snapshot.error as ReviewApiError).status == 403,
+              child: SettingsLoadError.fromError(
+                snapshot.error,
                 message: 'Pengajuan koreksi belum bisa dimuat.',
                 onRetry: () => _load(_offset),
               ),
