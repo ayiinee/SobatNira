@@ -101,11 +101,17 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
 
   Future<void> _checkAccess(ReviewApi api) async {
     if (_checkingAccess) return;
-    setState(() => _checkingAccess = true);
+    final hadAccessResponse = api.onUnauthorized != null;
+    setState(() {
+      _checkingAccess = true;
+      _factories = null;
+    });
     try {
       final factories = await api.factories();
       if (!mounted || !identical(_api, api)) return;
-      api.onUnauthorized = () => unawaited(_verifySession(api));
+      api.onUnauthorized = () {
+        if (!_checkingAccess) unawaited(_verifySession(api));
+      };
       setState(() {
         _factories = factories;
         _scope = factories.firstOrNull;
@@ -113,8 +119,9 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
     } on ReviewApiError catch (error) {
       if (error.status == 401 && mounted && identical(_api, api)) {
         _endSession(
-          message:
-              'Server menolak sesi login yang baru. Hubungi pengelola untuk memeriksa koneksi autentikasi.',
+          message: hadAccessResponse
+              ? 'Sesi berakhir. Masuk kembali.'
+              : 'Server menolak sesi login yang baru. Hubungi pengelola untuk memeriksa koneksi autentikasi.',
         );
       }
     } catch (_) {
@@ -250,7 +257,7 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(NiraSpace.lg),
-          children: _noAccess(),
+          children: _noAccess(api),
         ),
       ),
     );
@@ -288,13 +295,26 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
     ),
   );
 
-  List<Widget> _noAccess() => [
+  List<Widget> _noAccess(ReviewApi api) => [
+    if (api.accountEmail case final email? when email.isNotEmpty) ...[
+      SelectableText('Masuk sebagai $email', style: niraText(NiraType.body)),
+      const SizedBox(height: NiraSpace.md),
+    ],
     Semantics(
       liveRegion: true,
       child: const SettingsMessage(
         icon: Icons.factory_outlined,
         title: 'Akun ini belum memiliki akses pabrik aktif.',
         message: 'Hubungi pengelola pabrik untuk mendapatkan akses.',
+      ),
+    ),
+    const SizedBox(height: NiraSpace.lg),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: NiraButton(
+        'Muat ulang akses',
+        () => _checkAccess(api),
+        shadow: false,
       ),
     ),
   ];

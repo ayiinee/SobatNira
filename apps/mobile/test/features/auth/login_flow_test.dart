@@ -223,8 +223,14 @@ void main() {
         'fixture',
         client: MockClient((request) async {
           expect(request.url.path, '/auth/me');
+          expect(request.headers['Authorization'], 'Bearer fixture');
           checks++;
-          return checks == 1 ? firstCheck.future : _json({'access': []});
+          return checks == 1
+              ? firstCheck.future
+              : _json({
+                  'user': {'email': 'owner@example.invalid'},
+                  'access': [],
+                });
         }),
       );
       await tester.pumpWidget(
@@ -269,6 +275,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Tambah kloter'), findsNothing);
+      expect(find.text('Masuk sebagai owner@example.invalid'), findsOneWidget);
+      await tester.tap(find.text('Muat ulang akses'));
+      await tester.pumpAndSettle();
+      expect(checks, 3);
+      expect(signIns, 1);
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
       expect(find.byType(LoginFormPage), findsOneWidget);
