@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Post, Query } from '@nestjs/common';
 import { QueryResult, QueryResultRow } from 'pg';
 import { FACTORY_SCOPE_CTE } from '../auth/access.sql';
 import { CurrentFactory, FactoryRoles } from '../auth/auth.decorators';
@@ -167,6 +167,7 @@ export class InsightsController {
   @Get('targets')
   async targets(@CurrentFactory() access: FactoryAccess) { return { targets: await this.insights.targets(access) }; }
 
-  @Put('targets')
+  @Post('targets')
+  @HttpCode(200)
   saveTargets(@CurrentFactory() access: FactoryAccess, @Body() body: unknown) { return this.insights.saveTargets(access, body); }
 }

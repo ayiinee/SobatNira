@@ -322,8 +322,9 @@ export function briefing(lots: LotFact[], previous: LotFact[], found: Finding[],
   const now = kpis(lots, top), before = kpis(previous, top);
   if (!now.lots) return [`Belum ada kloter diterima pada ${periodLabel}.`, 'Nota truk yang dikirim lewat WhatsApp akan muncul di sini setelah disahkan admin.'];
   const lines = [];
-  const change = now.rendemen !== null && before.rendemen !== null
-    ? `, ${now.rendemen >= before.rendemen ? 'naik' : 'turun'} ${points(now.rendemen - before.rendemen)} dari periode sebelumnya` : '';
+  const change = now.rendemen === null || before.rendemen === null ? ''
+    : Math.abs(now.rendemen - before.rendemen) < .05 ? ', sama dengan periode sebelumnya'
+      : `, ${now.rendemen > before.rendemen ? 'naik' : 'turun'} ${points(now.rendemen - before.rendemen)} dari periode sebelumnya`;
   lines.push(now.sugarKg
     ? `${fmt(now.lots)} kloter, ${fmt(now.producedCaneKg)} kg tebu menjadi ${fmt(now.sugarKg)} kg gula. Rendemen ${fmt(now.rendemen!, 2)}%${change}.`
     : `${fmt(now.lots)} kloter dengan ${fmt(now.caneKg)} kg tebu diterima, belum ada gula yang dihitung.`);
