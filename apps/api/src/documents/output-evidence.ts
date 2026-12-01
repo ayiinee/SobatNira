@@ -116,6 +116,27 @@ export function withOutputIssues(note: Note, issues: Issue[], submissionId: stri
   return [...issues.filter(issue => issue.code !== 'OUTPUT_ROW_VERIFICATION_REQUIRED'), ...outputIssues(note, submissionId)];
 }
 
+// A read GRADE/HASIL without a competing reading can be verified by the operator's single KIRIM on the whole note.
+export function confirmableOutput(field: Field, key: string) {
+  return (key === 'grade' || key === 'hasil_kg') && hasValue(field, key as OutputKey) && !field.alternatives?.some(candidate =>
+    String(candidate.value ?? '').trim().toUpperCase() !== String(field.normalized_value).trim().toUpperCase());
+}
+
+// Records the operator's KIRIM as human verification of every confirmable output cell; returns the confirmed paths.
+export function confirmReadOutput(note: Note, submissionId: string) {
+  const confirmed: string[] = [];
+  for (const { row, path } of rows(note)) {
+    const selected = keys.filter(key => confirmableOutput(row.output[key], key));
+    if (!selected.length) continue;
+    const existing = row.output_verification?.human;
+    const prior = existing?.submission_id === submissionId ? existing.fields : [];
+    row.output_verification = { ...row.output_verification,
+      human: { submission_id: submissionId, fields: [...new Set([...prior, ...selected])] } };
+    confirmed.push(...selected.map(key => `${path}.output.${key}`));
+  }
+  return confirmed;
+}
+
 export function confirmHumanOutput(note: Note, path: string, submissionId: string) {
   for (const { row, path: root } of rows(note)) {
     const selected = keys.filter(key => path === `${root}.output.${key}` ||

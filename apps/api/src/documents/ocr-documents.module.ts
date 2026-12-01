@@ -86,7 +86,12 @@ class WhatsAppController {
     if (inbound.media_mime_type && inbound.media_mime_type !== mime) throw new BadRequestException('Tipe media tidak cocok');
     await validateEvidence({ ...file, size: file.buffer.length });
     const result = await this.intake.photo(inbound, mime, file.buffer);
-    return result.duplicate ? result : { ...result, commit_confirmed_at_ms: Date.now() };
+    if (result.duplicate) return result;
+    const committed = Date.now();
+    // Jobs ahead of this photo let the operator know the expected wait.
+    const { rows: [queue] } = await this.db.query<{ ahead: number }>(`SELECT count(*)::int AS ahead FROM document_jobs
+      WHERE status IN ('QUEUED','PROCESSING') AND revision_id<>$1`, [result.revision_id]);
+    return { ...result, commit_confirmed_at_ms: committed, queue_ahead: queue.ahead };
   }
 
   @Get('documents/:documentId/revisions/:revisionId')
@@ -124,6 +129,15 @@ class WhatsAppController {
       throw new BadRequestException('Percakapan tidak valid');
     }
     return this.intake.latestContext(phone, chat);
+  }
+
+  @Get('open-drafts')
+  @Header('Cache-Control', 'private, no-store')
+  openDrafts(@Headers('x-operator-phone') phone: string, @Headers('x-chat-id') chat: string) {
+    if (!/^\+[1-9][0-9]{7,14}$/.test(phone) || !chat || chat.length > 255) {
+      throw new BadRequestException('Percakapan tidak valid');
+    }
+    return this.intake.openDrafts(phone, chat);
   }
 
   @Post('text-events')
