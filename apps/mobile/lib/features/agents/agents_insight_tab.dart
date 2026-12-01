@@ -41,8 +41,7 @@ class InsightTab extends StatelessWidget {
             const AgentBanner(
               mascot: AgentMascot.presenting,
               title: 'Insight Data',
-              subtitle:
-                  'Apa yang berubah di pabrik, berapa nilainya, dan dari kloter mana asalnya',
+              subtitle: 'Perubahan produksi, nilainya, dan kloter penyebabnya',
             ),
             const SizedBox(height: NiraSpace.lg),
             AgentChips<AgentPeriod>(

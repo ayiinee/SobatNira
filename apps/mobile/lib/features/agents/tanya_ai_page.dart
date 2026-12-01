@@ -173,7 +173,7 @@ class _TanyaAiTabState extends State<TanyaAiTab>
                 mascot: AgentMascot.laptop,
                 title: 'Tanya AI',
                 subtitle:
-                    'Tanyakan apa saja tentang produksi. Angka dihitung dari catatan resmi pabrik.',
+                    'Tanya soal produksi, dijawab dari catatan resmi pabrik',
               ),
               const SizedBox(height: NiraSpace.md),
               Align(
@@ -263,7 +263,7 @@ class _TanyaAiTabState extends State<TanyaAiTab>
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
-                    hintText: 'Tanya tentang rendemen, pemasok, grade…',
+                    hintText: 'Tanya soal rendemen, pemasok…',
                     counterText: '',
                     isDense: true,
                     fillColor: Colors.white,

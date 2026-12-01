@@ -328,7 +328,11 @@ class _SectionTabs extends StatelessWidget {
       indicatorWeight: 3,
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: agentHairline,
-      overlayColor: WidgetStateProperty.all(niraGreen.withValues(alpha: .06)),
+      overlayColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.pressed)
+            ? niraGreen.withValues(alpha: .08)
+            : Colors.transparent,
+      ),
       tabs: [
         const Tab(text: 'Analisis Pintar'),
         Tab(
