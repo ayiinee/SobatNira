@@ -181,7 +181,7 @@ class _BatchDraftState extends State<BatchDraftPage> {
       final resultKg = productionWeight(weight);
       _pending ??= {
         'id': _id,
-        'kind': _kind,
+        if (_kind != 'normal') 'kind': _kind,
         'lotId': widget.lotId,
         'code': _code.text.trim(),
         'wokNumber': wok,
@@ -255,118 +255,90 @@ class _BatchDraftState extends State<BatchDraftPage> {
               style: niraText(NiraType.body, color: niraLeaf),
             ),
             const SizedBox(height: NiraSpace.md),
-            _section('Sumber nota', [
-              FutureBuilder<Json>(
-                future: _sources,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return const Text(
-                      'Sumber nota belum tersedia. Draf manual tetap bisa dicatat.',
-                    );
-                  }
-                  if (!snapshot.hasData) {
-                    return const NiraLoading(
-                      label: 'Memuat sumber nota…',
-                      compact: true,
-                    );
-                  }
-                  final rows = (snapshot.data?['items'] as List? ?? const [])
-                      .cast<Json>()
-                      .where((r) => r['batchId'] == null)
-                      .toList();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        rows.isEmpty
-                            ? 'Belum ada baris nota sah yang tersedia. Isi draf secara manual.'
-                            : 'Pilih baris dari nota sah untuk mengisi draf (opsional).',
+            FutureBuilder<Json>(
+              future: _sources,
+              builder: (context, snapshot) {
+                final rows = (snapshot.data?['items'] as List? ?? const [])
+                    .cast<Json>()
+                    .where((r) => r['batchId'] == null);
+                if (rows.isEmpty) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: NiraSpace.md),
+                  child: _section('Sumber nota', [
+                    const Text(
+                      'Pilih baris dari nota sah untuk mengisi draf (opsional).',
+                    ),
+                    for (final row in rows)
+                      TextButton(
+                        // A source row must carry its one grade and HASIL.
+                        onPressed:
+                            _busy ||
+                                _pending != null ||
+                                row['grade'] == null ||
+                                row['physicalWeightKg'] == null
+                            ? null
+                            : () => _prefill(row),
+                        child: Text(
+                          '${(row['source'] as Json)['block']} · ${(row['source'] as Json)['rowReference']} · Wajan ${row['wokNumber']}',
+                        ),
                       ),
-                      for (final row in rows)
-                        TextButton(
-                          // A source row must carry its one grade and HASIL.
-                          onPressed:
-                              _busy ||
-                                  _pending != null ||
-                                  row['grade'] == null ||
-                                  row['physicalWeightKg'] == null
-                              ? null
-                              : () => _prefill(row),
-                          child: Text(
-                            '${(row['source'] as Json)['block']} · ${(row['source'] as Json)['rowReference']} · Wajan ${row['wokNumber']}',
-                          ),
-                        ),
-                      if (_source case final candidate?) ...[
-                        Text(
-                          'Dipilih: ${(candidate['source'] as Json)['block']} · '
-                          '${(candidate['source'] as Json)['rowReference']}',
-                          style: niraText(
-                            NiraType.body,
-                            weight: FontWeight.w700,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _busy || _pending != null
-                              ? null
-                              : () => _prefill(null),
-                          child: const Text('Lepas sumber nota'),
-                        ),
-                      ],
+                    if (_source case final candidate?) ...[
+                      Text(
+                        'Dipilih: ${(candidate['source'] as Json)['block']} · '
+                        '${(candidate['source'] as Json)['rowReference']}',
+                        style: niraText(NiraType.body, weight: FontWeight.w700),
+                      ),
+                      TextButton(
+                        onPressed: _busy || _pending != null
+                            ? null
+                            : () => _prefill(null),
+                        child: const Text('Lepas sumber nota'),
+                      ),
                     ],
-                  );
-                },
-              ),
-            ]),
-            const SizedBox(height: NiraSpace.md),
+                  ]),
+                );
+              },
+            ),
             _section('Identitas dan pemasakan', [
               _field('Kode batch', _code),
               FutureBuilder<Json>(
                 future: _stock,
-                builder: (context, snapshot) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (snapshot.data?['reworkEnabled'] == true)
-                      DropdownButtonFormField<String>(
-                        initialValue: _kind,
-                        decoration: const InputDecoration(
-                          labelText: 'Jenis batch',
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'normal',
-                            child: Text('Produksi biasa'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'rework',
-                            child: Text('Rework dengan nira baru'),
-                          ),
-                        ],
-                        onChanged: _busy || _pending != null
-                            ? null
-                            : (v) => setState(() => _kind = v!),
-                      )
-                    else if (snapshot.hasData)
-                      const Text('Rework belum aktif untuk pabrik ini.')
-                    else if (snapshot.hasError)
-                      const Text('Status rework belum dapat dimuat.'),
-                  ],
-                ),
+                builder: (context, snapshot) {
+                  if (snapshot.data?['reworkEnabled'] != true) {
+                    return const SizedBox.shrink();
+                  }
+                  return DropdownButtonFormField<String>(
+                    initialValue: _kind,
+                    decoration: const InputDecoration(labelText: 'Jenis batch'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'normal',
+                        child: Text('Produksi biasa'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'rework',
+                        child: Text('Rework dengan nira baru'),
+                      ),
+                    ],
+                    onChanged: _busy || _pending != null
+                        ? null
+                        : (v) => setState(() => _kind = v!),
+                  );
+                },
               ),
               FutureBuilder<Json>(
                 future: _masterData,
-                builder: (context, snapshot) => Column(
-                  children: [
-                    if (snapshot.hasError)
-                      const Text(
-                        'Pilihan master belum tersedia. Kode manual tetap diterima.',
-                      ),
-                    if (snapshot.hasData) ...[
+                builder: (context, snapshot) {
+                  final woks = _masters.where((r) => r['kind'] == 'wok');
+                  if (!snapshot.hasData || woks.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    children: [
                       const Text('Pilihan master aktif (opsional)'),
                       Wrap(
                         children: [
-                          for (final r in _masters.where(
-                            (r) => r['kind'] == 'wok',
-                          ))
+                          for (final r in woks)
                             TextButton(
                               onPressed: _busy || _pending != null
                                   ? null
@@ -380,8 +352,8 @@ class _BatchDraftState extends State<BatchDraftPage> {
                         ],
                       ),
                     ],
-                  ],
-                ),
+                  );
+                },
               ),
               _field('Nomor wajan', _wok, number: true),
               ListTile(

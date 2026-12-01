@@ -50,6 +50,9 @@ void main() {
           if (request.url.queryParameters['view'] == 'summary') {
             return response(summary());
           }
+          if (request.url.queryParameters['view'] == 'page') {
+            return response({'items': [], 'nextOffset': null});
+          }
           if (request.url.path.endsWith('/sugar')) {
             return response({
               'active': false,
@@ -76,6 +79,9 @@ void main() {
         await tester.tap(find.bySemanticsLabel('Laporan'));
         await tester.pumpAndSettle();
         expect(details, n);
+        expect(find.text('Persempit periode laporan.'), findsOneWidget);
+        expect(find.text('Lihat rincian per halaman'), findsOneWidget);
+        expect(find.text('Data tidak ditemukan'), findsNothing);
         await tester.tap(find.bySemanticsLabel('Beranda'));
         await tester.pumpAndSettle();
         expect(

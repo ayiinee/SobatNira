@@ -128,12 +128,25 @@ void main() {
           }
           expect(uri.path, startsWith('/tenants/tenant/factories/A/'));
           final synthetic = uri.queryParameters['synthetic'] == 'true';
+          if (uri.path.endsWith('/sugar')) {
+            return http.Response(
+              jsonEncode({'message': 'Cannot GET ${uri.path}'}),
+              404,
+            );
+          }
+          if (uri.queryParameters.containsKey('pagination') ||
+              uri.queryParameters.containsKey('view')) {
+            return http.Response(
+              jsonEncode({'message': 'Terdapat field yang tidak didukung.'}),
+              400,
+            );
+          }
           if (uri.path.endsWith('/lots')) {
             return response({
               'items': [
                 {
                   'id': 'one',
-                  'displayCode': 'PABRIK-A-01',
+                  'displayCode': synthetic ? 'CONTOH-A-01' : 'PABRIK-A-01',
                   'receivedAt': receipt.toIso8601String(),
                   'supplierName': 'Pemasok satu',
                   'netWeightGrams': '1250000',
@@ -182,11 +195,37 @@ void main() {
       await tester.tap(signIn);
       await tester.pumpAndSettle();
       expect(find.text('Pabrik A'), findsOneWidget);
+      expect(find.text('Buka stok gula dan riwayat'), findsNothing);
       expect(requests, isEmpty);
       await tester.tap(find.text('Rekap'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tampilkan data contoh'));
+      final source = find.widgetWithText(
+        CheckboxListTile,
+        'Tampilkan data contoh',
+      );
+      await tester.ensureVisible(source);
+      await tester.tap(source);
       await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(source).value, isTrue);
+      await tester.tap(find.byTooltip('Kembali').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Admin · Data contoh'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Kloter'));
+      await tester.pumpAndSettle();
+      expect(find.text('CONTOH-A-01'), findsOneWidget);
+      expect(find.text('PABRIK-A-01'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Beranda'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rekap'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, 'Tampilkan data contoh'),
+            )
+            .value,
+        isTrue,
+      );
       await tester.tap(find.byTooltip('Kembali').first);
       await tester.pumpAndSettle();
       expect(find.text('-Rp1'), findsOneWidget);
@@ -195,6 +234,7 @@ void main() {
 
       await tester.tap(find.bySemanticsLabel('Laporan'));
       await tester.pumpAndSettle();
+      expect(find.text('Ekspor laporan'), findsNothing);
       for (final (tab, plot) in [
         ('Produksi', 'production-chart-plot'),
         ('Margin', 'margin-chart-plot'),
@@ -202,20 +242,16 @@ void main() {
         await tester.tap(find.text(tab).first);
         await tester.pumpAndSettle();
         expect(find.byKey(ValueKey(plot)), findsOneWidget);
-        final production = tab == 'Produksi';
-        expect(
-          find.text('Filter data laporan'),
-          production ? findsNothing : findsOneWidget,
-        );
+        expect(find.text('Filter data laporan'), findsNothing);
         for (final (label, start, before) in [
           ('Minggu ini', DateTime(2025, 10, 13), DateTime(2025, 10, 20)),
           ('Bulan ini', DateTime(2025, 10), DateTime(2025, 11)),
           ('Rentang tanggal', DateTime(2025, 10, 14), DateTime(2025, 10, 17)),
           ('Tahun ini', DateTime(2025), DateTime(2026)),
         ]) {
-          final calendar = production
-              ? find.byTooltip('Filter tanggal laporan')
-              : find.text('Periode laporan');
+          final calendar = find.byTooltip('Filter tanggal laporan');
+          await tester.ensureVisible(calendar);
+          await tester.pumpAndSettle();
           await tester.tap(calendar.hitTestable());
           await tester.pumpAndSettle();
           await tester.tap(find.text(label));
@@ -439,6 +475,7 @@ void main() {
         client: MockClient((request) async {
           if (request.url.path == '/auth/me') {
             return response({
+              'reportExportsEnabled': true,
               'access': [
                 {
                   'tenantId': 'tenant',
@@ -485,6 +522,11 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.tap(find.bySemanticsLabel('Laporan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ekspor laporan'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Beranda'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Laba'));
       await tester.tap(find.text('Laba'));
       await tester.pumpAndSettle();
@@ -497,16 +539,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      final batchCount = find
-          .ancestor(
-            of: find.text('Jumlah batch'),
-            matching: find.byType(Column),
-          )
-          .first;
-      expect(
-        find.descendant(of: batchCount, matching: find.text('1')),
-        findsOneWidget,
+      expect(find.text('2 kloter · 1 batch'), findsOneWidget);
+      final export = find.text('Ekspor laporan');
+      await tester.scrollUntilVisible(
+        export,
+        140,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
+      expect(export.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

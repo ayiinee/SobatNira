@@ -291,22 +291,8 @@ void main() {
       expect(find.text('29,25 kg'), findsOneWidget);
       expect(find.text('Muat ulang batch'), findsNothing);
       expect(find.byTooltip('Buka koreksi batch'), findsNothing);
-      if (status == 'draft') {
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Validasi'),
-              )
-              .onPressed,
-          isNull,
-        );
-        expect(
-          find.text('Validasi belum tersedia pada versi API ini.'),
-          findsOneWidget,
-        );
-      } else {
-        expect(find.text('Validasi'), findsNothing);
-      }
+      expect(find.text('Validasi'), findsNothing);
+      expect(find.text('Asal hasil dan riwayat rework'), findsNothing);
       expect(find.text('Isi biaya kloter'), findsNothing);
       await tester.tap(find.text('Masak'));
       await tester.pumpAndSettle();

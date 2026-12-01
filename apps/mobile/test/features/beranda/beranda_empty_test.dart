@@ -55,6 +55,7 @@ void main() {
               (normalScroll.evaluate().isEmpty ? compactScroll : normalScroll)
                   .first,
         );
+        await tester.pumpAndSettle();
         expect(message.hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());

@@ -72,15 +72,22 @@ class _StockCardState extends State<SugarStockCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: _data,
+    builder: (context, snapshot) => switch (snapshot.error) {
+      ReviewApiError(missingRoute: true) => const SizedBox.shrink(),
+      _ => _panel(snapshot),
+    },
+  );
+
+  Widget _panel(AsyncSnapshot<Json> snapshot) {
     final lot = widget.lot;
     final contents = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: NiraSpace.md,
       children: [
-        FutureBuilder<Json>(
-          future: _data,
-          builder: (context, snapshot) {
+        Builder(
+          builder: (context) {
             if (!snapshot.hasData) {
               return snapshot.hasError
                   ? SettingsMessage(

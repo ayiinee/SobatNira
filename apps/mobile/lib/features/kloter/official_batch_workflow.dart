@@ -268,10 +268,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         legacyBatch: null,
       );
     } on ReviewApiError catch (error) {
-      if (error.status != 404 ||
-          error.detail?.startsWith('Cannot GET ') != true) {
-        rethrow;
-      }
+      if (!error.missingRoute) rethrow;
     }
     if (widget.initial['status'] != 'approved') {
       return (current: null, legacyBatch: null);
@@ -593,19 +590,20 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           ],
         ),
       ],
-      DocumentLink(
-        'Asal hasil dan riwayat rework',
-        () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => BatchTracePage(
-              api: widget.api,
-              scope: widget.scope,
-              batchId: _id,
-              batchCode: widget.initial['code'] as String,
+      if (batch['kind'] is String)
+        DocumentLink(
+          'Asal hasil dan riwayat rework',
+          () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => BatchTracePage(
+                api: widget.api,
+                scope: widget.scope,
+                batchId: _id,
+                batchCode: widget.initial['code'] as String,
+              ),
             ),
           ),
         ),
-      ),
       if (batch['source_document_id'] != null)
         NiraOutline(
           ExpansionTile(
@@ -724,8 +722,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           snapshot.hasError
               ? 'Rincian batch belum bisa dimuat.'
               : 'Memuat rincian batch.',
-        (_, false, _, _, _, _, _) when legacy =>
-          'Validasi belum tersedia pada versi API ini.',
         (_, false, _, _, _, _, _) => 'Rincian batch belum tersedia.',
         (_, _, 'owner', _, _, _, _) =>
           'Hanya admin yang dapat memvalidasi batch.',
@@ -792,7 +788,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
             : const LinearProgressIndicator(
                 semanticsLabel: 'Memuat data batch',
               ),
-        officialAction: approved || pending || _error != null
+        officialAction: approved || (pending && !legacy) || _error != null
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -809,12 +805,12 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
                         color: Theme.of(context).colorScheme.error,
                       ),
                     ),
-                  if (pending && validationBlock != null)
+                  if (pending && !legacy && validationBlock != null)
                     Text(
                       validationBlock,
                       style: niraText(NiraType.caption, color: niraLeaf),
                     ),
-                  if (approved || pending)
+                  if (approved || (pending && !legacy))
                     BatchReviewActions(
                       batchNumber: widget.initial['wok_number'] as int,
                       batchCode: widget.initial['code'] as String,

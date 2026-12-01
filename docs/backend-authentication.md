@@ -45,7 +45,7 @@ Skema aplikasi tidak diberi izin kepada role Supabase `anon`/`authenticated`. RL
 | --- | --- | --- |
 | `GET /health` | Publik | Status proses NestJS |
 | `GET /demo/draft` | Publik untuk development/test; 404 pada production | Fixture sintetis dari FastAPI |
-| `GET /auth/me` | Token valid | Identitas dan daftar akses pabrik milik user yang masih aktif |
+| `GET /auth/me` | Token valid | Identitas, daftar akses pabrik aktif, dan `reportExportsEnabled` sesuai konfigurasi server |
 | `GET /tenants/:tenantId/factories/:factoryId` | Admin/owner pada cakupan tersebut | ID/nama pabrik, tenant dan role user pada pabrik |
 | `GET /tenants/:tenantId/factories/:factoryId/memberships` | Owner pada cakupan tersebut | Daftar user ID, role dan status aktif anggota pabrik |
 

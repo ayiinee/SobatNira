@@ -31,8 +31,88 @@ class ConnectedLotPager extends ChangeNotifier {
   bool initialized = false;
   int _generation = 0;
   int _loadedPages = 1;
+  List<DemoKloter>? _legacyRows;
   bool _disposed = false;
   bool get hasMore => nextCursor != null;
+
+  Future<void> _refreshLegacy(
+    Map<String, String> base,
+    String? status,
+    int generation,
+    int pages,
+  ) async {
+    final query = base['q']?.toLowerCase() ?? '';
+    final id = base['lotId'];
+    String normalize(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[\s-]+'), '');
+    final term = normalize(query);
+    int rank(DemoKloter lot) {
+      final keys = [normalize(lot.code), normalize(lot.id!)];
+      if (keys.contains(term)) return 0;
+      if (keys.any((key) => key.startsWith(term))) return 1;
+      return keys.any((key) => key.contains(term)) ? 2 : 3;
+    }
+
+    final rows = <String, DemoKloter>{};
+    var offset = 0;
+    while (true) {
+      final page = await api.legacyLotPage(scope, base, offset);
+      if (generation != _generation) return;
+      final batch = (page['items'] as List).cast<Json>();
+      for (final row in batch) {
+        final lot = connectedLot(row);
+        if (id != null
+            ? lot.id == id
+            : query.isEmpty ||
+                  (term.isNotEmpty && rank(lot) < 3) ||
+                  lot.supplier.toLowerCase().contains(query)) {
+          rows[lot.id!] = lot;
+        }
+      }
+      offset += batch.length;
+      if (batch.isEmpty || offset >= (page['total'] as int)) break;
+    }
+    final closed = rows.values.where((lot) => lot.status == KloterStatus.done);
+    counts = {
+      'total': rows.length,
+      'open': rows.length - closed.length,
+      'closed': closed.length,
+    };
+    final visible = rows.values
+        .where(
+          (lot) =>
+              status == null ||
+              (lot.status == KloterStatus.done ? 'closed' : 'open') == status,
+        )
+        .toList();
+    _legacyRows = visible;
+    _showLegacyPages(pages);
+    if (term.isNotEmpty && id == null) {
+      final matches = visible.where((lot) => rank(lot) < 3).toList()
+        ..sort((a, b) {
+          final order = rank(a).compareTo(rank(b));
+          return order == 0 ? a.code.compareTo(b.code) : order;
+        });
+      suggestions = List.unmodifiable(matches.take(5));
+    }
+  }
+
+  void _showLegacyPages(int pages) {
+    final rows = _legacyRows!;
+    items = List.unmodifiable(rows.take(pages * 30));
+    nextCursor = items.length < rows.length ? '${items.length}' : null;
+    _loadedPages = pages;
+  }
+
+  Future<Json?> _firstCursorPage(Map<String, String> filters) async {
+    if (!api.supportsLotCursor) return null;
+    try {
+      return await api.lotCursor(scope, filters: filters);
+    } on ReviewApiError catch (failure) {
+      if (!failure.unsupportedQuery) rethrow;
+      return null;
+    }
+  }
 
   Map<String, String> get filters => {
     'synthetic': '$synthetic',
@@ -86,39 +166,49 @@ class ConnectedLotPager extends ChangeNotifier {
     suggestions = const [];
     notifyListeners();
     try {
-      final responses = await Future.wait([
-        api.lotCursor(scope, filters: pageFilters),
-        api.lotCounts(scope, base),
-        if (search.trim().isNotEmpty && selectedId == null)
-          api.lotSuggestions(scope, {...pageFilters}..remove('searchMode')),
-      ]);
+      final first = await _firstCursorPage(pageFilters);
       if (generation != _generation) return;
-      final rows = <String, DemoKloter>{};
-      var page = responses[0];
-      var loadedPages = 1;
-      for (var index = 0; index < pages; index++) {
-        for (final row in (page['items'] as List).cast<Json>()) {
-          rows[row['id'] as String] = connectedLot(row);
-        }
-        final cursor = page['nextCursor'] as String?;
-        if (index + 1 >= pages || cursor == null) break;
-        page = await api.lotCursor(scope, filters: pageFilters, after: cursor);
-        loadedPages++;
+      if (first == null) {
+        await _refreshLegacy(base, pageFilters['status'], generation, pages);
+      } else {
+        final responses = await Future.wait([
+          api.lotCounts(scope, base),
+          if (search.trim().isNotEmpty && selectedId == null)
+            api.lotSuggestions(scope, {...pageFilters}..remove('searchMode')),
+        ]);
         if (generation != _generation) return;
+        final rows = <String, DemoKloter>{};
+        var page = first;
+        var loadedPages = 1;
+        for (var index = 0; index < pages; index++) {
+          for (final row in (page['items'] as List).cast<Json>()) {
+            rows[row['id'] as String] = connectedLot(row);
+          }
+          final cursor = page['nextCursor'] as String?;
+          if (index + 1 >= pages || cursor == null) break;
+          page = await api.lotCursor(
+            scope,
+            filters: pageFilters,
+            after: cursor,
+          );
+          loadedPages++;
+          if (generation != _generation) return;
+        }
+        final summary = responses[0];
+        if (['total', 'open', 'closed'].any((key) => summary[key] is! int)) {
+          throw const FormatException('Hitungan kloter tidak lengkap.');
+        }
+        items = List.unmodifiable(rows.values);
+        _loadedPages = loadedPages;
+        counts = summary;
+        nextCursor = page['nextCursor'] as String?;
+        _legacyRows = null;
+        suggestions = responses.length < 2
+            ? const []
+            : List.unmodifiable(
+                (responses[1]['items'] as List).cast<Json>().map(connectedLot),
+              );
       }
-      final summary = responses[1];
-      if (['total', 'open', 'closed'].any((key) => summary[key] is! int)) {
-        throw const FormatException('Hitungan kloter tidak lengkap.');
-      }
-      items = List.unmodifiable(rows.values);
-      _loadedPages = loadedPages;
-      counts = summary;
-      nextCursor = page['nextCursor'] as String?;
-      suggestions = responses.length < 3
-          ? const []
-          : List.unmodifiable(
-              (responses[2]['items'] as List).cast<Json>().map(connectedLot),
-            );
     } catch (failure) {
       if (generation != _generation) return;
       error = failure;
@@ -129,7 +219,18 @@ class ConnectedLotPager extends ChangeNotifier {
   }
 
   Future<void> loadMore() async {
-    if (_disposed || loading || loadingMore || nextCursor == null) return;
+    if (_disposed ||
+        loading ||
+        loadingMore ||
+        error != null ||
+        nextCursor == null) {
+      return;
+    }
+    if (_legacyRows != null) {
+      _showLegacyPages(_loadedPages + 1);
+      notifyListeners();
+      return;
+    }
     final generation = _generation;
     final cursor = nextCursor!;
     loadingMore = true;
