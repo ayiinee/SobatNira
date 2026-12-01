@@ -8,6 +8,12 @@
 !apps/api/src/**
 !apps/api/migrations/
 !apps/api/migrations/**
+!apps/api/assets/
+!apps/api/assets/**
+!apps/api/integrations/
+!apps/api/integrations/openclaw/
+!apps/api/integrations/openclaw/owner-agent.mjs
+!apps/api/integrations/openclaw/operator-agent.mjs
 !Dockerfile
 !docs/
 !docs/ai/

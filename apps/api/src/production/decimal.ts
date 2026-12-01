@@ -24,6 +24,25 @@ export function compareDecimals(left: string, right: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+// Signed difference for comparisons: left - right, e.g. "1120" - "1248.5" = "-128.5".
+export function subtractDecimals(left: string, right: string): string {
+  const { integers: [a, b], places } = scaled([left, right]);
+  const value = a - b;
+  const digits = (value < 0n ? -value : value).toString().padStart(places + 1, '0');
+  const text = places ? (digits.slice(0, -places) + '.' + digits.slice(-places)).replace(/0+$/, '').replace(/\.$/, '') : digits;
+  return value < 0n ? `-${text}` : text;
+}
+
+// Percentage change with one decimal (half away from zero); undefined when the base is zero.
+export function percentChange(delta: string, base: string): string | undefined {
+  const negative = delta.startsWith('-');
+  const { integers: [d, b] } = scaled([negative ? delta.slice(1) : delta, base]);
+  if (b === 0n) return undefined;
+  const tenths = (d * 2000n / b + 1n) / 2n;
+  const text = `${tenths / 10n},${tenths % 10n}`;
+  return negative && tenths !== 0n ? `-${text}` : text;
+}
+
 export function sumDecimals(values: string[]): string {
   const { integers, places } = scaled(values);
   const digits = integers.reduce((total, value) => total + value, 0n).toString().padStart(places + 1, '0');

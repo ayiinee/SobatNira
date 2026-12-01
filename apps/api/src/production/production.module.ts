@@ -15,6 +15,7 @@ import { SuppliersRepository } from '../suppliers/suppliers.repository';
 import { ProductionHistoryRepository } from './production.repository';
 import { CalculationController } from './calculation.controller';
 import { Capabilities, CapabilitiesController } from './capabilities';
+import { OwnerAssistant, OwnerAssistantController } from './assistant';
 import { OcrDocumentsModule } from '../documents/ocr-documents.module';
 import { AuthModule } from '../auth/auth.module';
 import { OwnerAgentController, OwnerAgentSessionController, OwnerAgentSessions } from './owner-agent';
@@ -27,9 +28,9 @@ import { LangflowObservationsController } from '../observability/langflow-observ
 @Module({
   imports: [DatabaseModule, AuthModule, OcrDocumentsModule],
   controllers: [ProductionMastersController, ProductionReworkController, SugarInventoryController, CostCorrectionsController, SuppliersController, LotsController, CaneTypesController, CalculationController, BatchesController,
-    CapabilitiesController, OwnerAgentController, OwnerAgentSessionController, ReportExportsController, ExecutionLedgerController,
+    CapabilitiesController, OwnerAssistantController, OwnerAgentController, OwnerAgentSessionController, ReportExportsController, ExecutionLedgerController,
     LangflowObservationsController],
   providers: [ProductionMasters, ProductionRework, SugarInventory, CostCorrections, SuppliersRepository, LotsRepository, CaneTypesRepository, ProductionHistoryRepository, Batches, JuiceRepository,
-    Capabilities, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache, ExecutionLedger],
+    Capabilities, OwnerAssistant, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache, ExecutionLedger],
 })
 export class ProductionModule {}

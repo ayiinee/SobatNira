@@ -47,6 +47,47 @@ export class Review {
     return { ...result, revisions, nextBeforeVersion: result.revisions.length > 100 ? revisions[99].version : null };
   }
 
+  // Owner read model for "Pantau Nota": current-revision review tasks received in the period.
+  // Counts cover the whole period; only `items` is paged.
+  async attention(user: string, factory: string, filters: { from: string; before: string; status?: string;
+    issueCode?: string; documentType?: string; documentId?: string; offset: number }) {
+    const { rows: [result] } = await this.db.query<{ by_status: Record<string, number>;
+      by_reason: Array<{ code: string; count: number }>; matching: number; items: unknown[] }>(`WITH current AS MATERIALIZED (
+      SELECT DISTINCT ON (t.revision_id) t.id AS task_id,t.document_id,t.status,t.revision_id,d.document_type,r.version,
+        r.issues,r.processing_status,r.operator_status,m.received_at,o.display_name AS sender_name,s.media_asset_id
+      FROM admin_review_tasks t JOIN source_documents d ON d.id=t.document_id AND d.current_revision_id=t.revision_id
+      JOIN review_memberships a ON a.factory_id=d.factory_id AND a.user_id=$1 AND a.active AND a.role='OWNER'
+        AND ${ACTIVE_REVIEW_ACCESS_SQL}
+      JOIN document_revisions r ON r.id=t.revision_id JOIN document_submissions s ON s.id=r.submission_id
+      JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id JOIN operator_contacts o ON o.id=m.operator_id
+      WHERE d.factory_id=$2 AND m.received_at>=$3 AND m.received_at<$4 AND t.status<>'SUPERSEDED'
+      ORDER BY t.revision_id,t.created_at DESC,t.id
+    ), matching AS (
+      SELECT c.* FROM current c
+      WHERE ($5::text IS NULL OR c.status=$5 OR ($5='HELD' AND c.status<>'VALIDATED'))
+        AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.issues) i WHERE i->>'code'=$6))
+        AND ($7::text IS NULL OR c.document_type=$7) AND ($8::uuid IS NULL OR c.document_id=$8)
+    )
+    SELECT COALESCE((SELECT jsonb_object_agg(status,n) FROM (SELECT status,count(*)::int AS n FROM current GROUP BY status) s),
+        '{}'::jsonb) AS by_status,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('code',code,'count',n) ORDER BY n DESC,code) FROM (
+        SELECT i->>'code' AS code,count(DISTINCT c.revision_id)::int AS n FROM current c,jsonb_array_elements(c.issues) i
+        WHERE c.status<>'VALIDATED' AND i->>'code' IS NOT NULL GROUP BY 1) reasons),'[]'::jsonb) AS by_reason,
+      (SELECT count(*)::int FROM matching) AS matching,
+      COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.received_at DESC,p.task_id) FROM (
+        SELECT task_id,document_id,status,revision_id,document_type,version,processing_status,operator_status,
+          received_at,sender_name,media_asset_id,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object('code',i->>'code','severity',i->>'severity',
+            'message',i->>'message','field_path',i->>'field_path')),'[]'::jsonb)
+           FROM jsonb_array_elements(issues) i) AS reasons
+        FROM matching ORDER BY received_at DESC,task_id LIMIT 20 OFFSET $9) p),'[]'::jsonb) AS items`,
+    [user, factory, filters.from, filters.before, filters.status ?? null, filters.issueCode ?? null,
+      filters.documentType ?? null, filters.documentId ?? null, filters.offset]);
+    const { offset } = filters;
+    return { byStatus: result.by_status, byReason: result.by_reason, matching: result.matching, items: result.items,
+      nextOffset: offset + result.items.length < result.matching ? offset + 20 : null };
+  }
+
   async user(authorization?: string) {
     if (!authorization || !/^Bearer \S{1,8192}$/.test(authorization)) throw new UnauthorizedException();
     const project = process.env.SUPABASE_URL;

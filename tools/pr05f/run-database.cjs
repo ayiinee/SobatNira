@@ -42,7 +42,7 @@ async function main() {
     const testFiles = process.argv.length > 3 ? process.argv.slice(3) : [
       'test/document_flow.test.cjs', 'test/auth.test.cjs', 'test/production-report.test.cjs',
       'test/adaptive-poller.test.cjs', 'test/report-storage.test.cjs', 'test/integration/owner-agent-database.test.cjs',
-      'test/integration/batch-sources-database.test.cjs', 'test/catalog-cache.test.cjs',
+      'test/integration/owner-assistant-database.test.cjs', 'test/integration/batch-sources-database.test.cjs', 'test/catalog-cache.test.cjs',
       'test/integration/migration-preflight-database.test.cjs', '../../tools/langflow-poc/production-insight.test.mjs',
     ];
     const run = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...testFiles], {

@@ -26,7 +26,7 @@ export const createOwnerNarrator = config => createIntentAgent(config, explanati
 const day = 86_400_000;
 const jakarta = 7 * 3_600_000;
 const dateId = value => new Date(value + jakarta).toISOString().slice(0, 10);
-function interval(value, now) {
+export function interval(value, now) {
   const shifted = new Date(now + jakarta);
   const midnight = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - jakarta;
   let from, before;
