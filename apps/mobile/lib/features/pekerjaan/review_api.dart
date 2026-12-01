@@ -619,6 +619,24 @@ class ReviewApi {
     }
   }
 
+  /// Owner read-only capability (Agents tab); the server re-checks role and factory scope.
+  Future<Json> capability(
+    FactoryScope scope,
+    String operation,
+    Json arguments,
+  ) => writeProduction(
+    [...scope.basePath, 'capabilities', 'query'],
+    {'operation': operation, 'arguments': arguments},
+    expectedStatus: 200,
+  );
+
+  /// "Tanya SobatNira": the answer and its actions are built by the server from official data.
+  Future<Json> askAssistant(FactoryScope scope, Json body) => writeProduction(
+    [...scope.basePath, 'assistant'],
+    body,
+    expectedStatus: 200,
+  );
+
   Future<Json> batchTrace(FactoryScope scope, String id) => getProduction([
     ...scope.basePath,
     'production',

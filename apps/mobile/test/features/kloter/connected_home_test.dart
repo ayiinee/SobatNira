@@ -297,6 +297,7 @@ void main() {
       for (final tab in ['Beranda', 'Kloter', 'Laporan', 'Pengaturan']) {
         expect(find.text(tab), findsOneWidget);
       }
+      expect(find.bySemanticsLabel('Agents'), findsNothing);
       expect(find.text('OCR-A'), findsOneWidget);
       expect(find.text('Rp15.745.000'), findsNothing);
       await tester.tap(find.byTooltip('Pilih pabrik'));

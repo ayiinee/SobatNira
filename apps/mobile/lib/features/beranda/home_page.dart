@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/nira_loading.dart';
 
+import '../agents/agents_backend.dart';
+import '../agents/agents_page.dart';
 import '../beranda/beranda_page.dart';
+import '../pekerjaan/review_detail_page.dart';
 import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
 import '../kloter/connected_production.dart';
@@ -86,9 +89,34 @@ class _NiraHomeState extends State<NiraHome> {
   bool _openingReview = false;
   bool _signingOut = false;
 
+  late final AgentsBackend _agentsDemo = DemoAgentsBackend();
+
+  // The Agents tab is for owners; offline demo mode shows it with synthetic data.
+  bool get _agents => widget.api == null || widget.scope?.role == 'owner';
+
+  /// "owner.demo@gmail.com" -> "Owner Demo"; the session carries no display name.
+  String get _ownerName {
+    final local = widget.api?.accountEmail?.split('@').first ?? '';
+    final words = local.split(RegExp(r'[._-]+')).where((w) => w.isNotEmpty);
+    return words.isEmpty
+        ? 'Pemilik'
+        : words.map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
+  }
+
+  AgentsBackend _agentsBackend() => switch (_live) {
+    final live? => ConnectedAgentsBackend(
+      live.api,
+      live.scope,
+      ownerName: _ownerName,
+      synthetic: live.reports.synthetic,
+    ),
+    null => _agentsDemo,
+  };
+
   @override
   void initState() {
     super.initState();
+    niraShowAgents.value = _agents;
     _live?.refresh();
     if (AndroidReviewPush.supported && widget.api != null) {
       final push = _push = AndroidReviewPush(
@@ -233,6 +261,35 @@ class _NiraHomeState extends State<NiraHome> {
                   ),
                 )
               : null,
+        ),
+        NiraTab.agents when !_agents => const SizedBox.shrink(),
+        NiraTab.agents => AgentsPage(
+          backend: _agentsBackend(),
+          onNavigate: _navigate,
+          onOpenNotifications: _live == null ? null : _openPekerjaan,
+          onOpenReview: _live == null
+              ? null
+              : (taskId) => _navigator.push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => ReviewDetailPage(
+                      api: widget.api!,
+                      taskId: taskId,
+                      onNavigate: _navigate,
+                    ),
+                  ),
+                ),
+          onOpenBatch: _live == null
+              ? null
+              : (batchId, code) => _navigator.push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => BatchTracePage(
+                      api: widget.api!,
+                      scope: widget.scope!,
+                      batchId: batchId,
+                      batchCode: code,
+                    ),
+                  ),
+                ),
         ),
         NiraTab.pengaturan => PengaturanPage(
           settings: _settings,
