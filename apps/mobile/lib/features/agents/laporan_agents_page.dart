@@ -42,7 +42,10 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
   Timer? _poll;
   DateTime? _pollUntil;
 
-  Future<Json> _fetch() => widget.backend.capability('get_report_snapshot', {..._period.json, 'synthetic': widget.backend.synthetic});
+  Future<Json> _fetch() => widget.backend.capability('get_report_snapshot', {
+    ..._period.json,
+    'synthetic': widget.backend.synthetic,
+  });
 
   @override
   void dispose() {
@@ -69,7 +72,10 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
       final reply = await widget.backend.ask({
         'page': 'report',
         'preset': 'meeting_summary',
-        'context': {'period': period.json, 'synthetic': widget.backend.synthetic},
+        'context': {
+          'period': period.json,
+          'synthetic': widget.backend.synthetic,
+        },
         'request_id': ReviewApi.requestUuid(),
       });
       if (mounted && period == _period) setState(() => _summary = reply);
@@ -89,19 +95,30 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
       _exportError = null;
     });
     try {
-      final job = await widget.backend.requestExport(period.from, period.before, _requestId!);
+      final job = await widget.backend.requestExport(
+        period.from,
+        period.before,
+        _requestId!,
+      );
       if (!mounted || period != _period) return;
       setState(() => _job = job);
       _pollUntil = DateTime.now().add(const Duration(minutes: 2));
       _schedule();
     } on ReviewApiError catch (error) {
       if (mounted) {
-        setState(() => _exportError = error.status == 503
-            ? 'Ekspor laporan belum diaktifkan di server pabrik ini.'
-            : error.message);
+        setState(
+          () => _exportError = error.status == 503
+              ? 'Ekspor laporan belum diaktifkan di server pabrik ini.'
+              : error.message,
+        );
       }
     } catch (_) {
-      if (mounted) setState(() => _exportError = 'Permintaan laporan belum terkirim. Coba lagi; permintaan yang sama tidak akan dibuat dua kali.');
+      if (mounted) {
+        setState(
+          () => _exportError =
+              'Permintaan laporan belum terkirim. Coba lagi; permintaan yang sama tidak akan dibuat dua kali.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _requesting = false);
     }
@@ -112,36 +129,61 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
     final status = _job?['status'];
     if (status != 'QUEUED' && status != 'PROCESSING') return;
     if (!DateTime.now().isBefore(_pollUntil!)) {
-      setState(() => _exportError = 'Laporan masih diproses. Buka halaman ini lagi beberapa saat kemudian.');
+      setState(
+        () => _exportError =
+            'Laporan masih diproses. Buka halaman ini lagi beberapa saat kemudian.',
+      );
       return;
     }
-    _poll = Timer(Duration(milliseconds: widget.backend.demo ? 900 : 3000), () async {
-      try {
-        final job = await widget.backend.exportStatus(_job!['id'] as String);
-        if (!mounted) return;
-        setState(() => _job = job);
-        if (job['status'] == 'FAILED') _requestId = null; // a new attempt is a new request
-        _schedule();
-      } catch (_) {
-        if (mounted) _schedule();
-      }
-    });
+    _poll = Timer(
+      Duration(milliseconds: widget.backend.demo ? 900 : 3000),
+      () async {
+        try {
+          final job = await widget.backend.exportStatus(_job!['id'] as String);
+          if (!mounted) return;
+          setState(() => _job = job);
+          if (job['status'] == 'FAILED') {
+            _requestId = null; // a new attempt is a new request
+          }
+          _schedule();
+        } catch (_) {
+          if (mounted) _schedule();
+        }
+      },
+    );
   }
 
   Future<void> _download(ReportFileFormat format) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final bytes = await widget.backend.exportFile(_job!['id'] as String, format);
+      final bytes = await widget.backend.exportFile(
+        _job!['id'] as String,
+        format,
+      );
       final saved = await saveReportFile(
         bytes,
         'laporan-produksi-${_period.from.toIso8601String().substring(0, 10)}.${format.name}',
         format.mimeType,
       );
-      messenger.showSnackBar(SnackBar(content: Text(saved ? 'File ${format.name.toUpperCase()} tersimpan.' : 'Penyimpanan dibatalkan.')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? 'File ${format.name.toUpperCase()} tersimpan.'
+                : 'Penyimpanan dibatalkan.',
+          ),
+        ),
+      );
     } catch (error) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(error is UnsupportedError ? '${error.message}' : 'File belum dapat diunduh. Coba lagi.'),
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            error is UnsupportedError
+                ? '${error.message}'
+                : 'File belum dapat diunduh. Coba lagi.',
+          ),
+        ),
+      );
     }
   }
 
@@ -161,17 +203,28 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
             future: _preview,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return AgentState.fromError(snapshot.error!, () => setState(() => _preview = _fetch()));
+                return AgentState.fromError(
+                  snapshot.error!,
+                  () => setState(() {
+                    _preview = _fetch();
+                  }),
+                );
               }
               final reply = snapshot.data;
-              if (reply == null) return const AgentState.loading(label: 'Menyiapkan pratinjau…');
+              if (reply == null) {
+                return const AgentState.loading(label: 'Menyiapkan pratinjau…');
+              }
               return _previewCard(reply);
             },
           ),
           const SizedBox(height: NiraSpace.lg),
           _summaryCard(),
           const SizedBox(height: NiraSpace.lg),
-          _exportCard(),
+          FutureBuilder<Json>(
+            future: _preview,
+            builder: (context, snapshot) =>
+                _exportCard(empty: snapshot.data?['data_status'] == 'no_data'),
+          ),
         ],
       ),
     );
@@ -179,7 +232,9 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
 
   Widget _previewCard(Json reply) {
     if (reply['data_status'] == 'no_data') {
-      return const AgentState.empty('Belum ada produksi resmi pada periode ini. Pilih periode lain sebelum membuat laporan.');
+      return const AgentState.empty(
+        'Belum ada produksi resmi pada periode ini. Pilih periode lain sebelum membuat laporan.',
+      );
     }
     final result = reply['result'] as Json;
     final totals = result['totals'] as Json? ?? const {};
@@ -187,7 +242,10 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
     final figures = [
       ('Gula final', '${reportNumber(totals['finalSugarKg'])} kg'),
       ('Tebu diterima', '${reportNumber(totals['caneNetKg'])} kg'),
-      ('Kloter dan batch', '${totals['lotCount']} kloter, ${totals['batchCount']} batch'),
+      (
+        'Kloter dan batch',
+        '${totals['lotCount']} kloter, ${totals['batchCount']} batch',
+      ),
       ('Nilai produksi', reportMoney(totals['productionValueRupiah'])),
       ('Margin sementara', reportMoney(totals['productionMarginRupiah'])),
     ];
@@ -197,23 +255,42 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.backend.factoryName, style: niraText(NiraType.section, weight: FontWeight.w700)),
-            Text(_period.dates, style: niraText(NiraType.caption, color: niraLeaf)),
+            Text(
+              widget.backend.factoryName,
+              style: niraText(NiraType.section, weight: FontWeight.w700),
+            ),
+            Text(
+              _period.dates,
+              style: niraText(NiraType.caption, color: niraLeaf),
+            ),
             const SizedBox(height: NiraSpace.md),
             for (final (label, value) in figures)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
                   children: [
-                    Expanded(child: Text(label, style: niraText(NiraType.body, color: niraLeaf))),
-                    Text(value, style: niraText(NiraType.body, weight: FontWeight.w700)),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: niraText(NiraType.body, color: niraLeaf),
+                      ),
+                    ),
+                    Text(
+                      value,
+                      style: niraText(NiraType.body, weight: FontWeight.w700),
+                    ),
                   ],
                 ),
               ),
             if (grades.isNotEmpty) ...[
               const SizedBox(height: NiraSpace.sm),
               Text(
-                grades.map((g) => 'Grade ${g['code']} ${reportNumber(g['weightKg'])} kg').join(', '),
+                grades
+                    .map(
+                      (g) =>
+                          'Grade ${g['code']} ${reportNumber(g['weightKg'])} kg',
+                    )
+                    .join(', '),
                 style: niraText(NiraType.caption, color: niraLeaf),
               ),
             ],
@@ -235,7 +312,10 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Ringkasan untuk rapat', style: niraText(NiraType.section, weight: FontWeight.w700)),
+          Text(
+            'Ringkasan untuk rapat',
+            style: niraText(NiraType.section, weight: FontWeight.w700),
+          ),
           const SizedBox(height: NiraSpace.xs),
           Text(
             'Disusun otomatis dari pratinjau di atas. Angka resmi tetap mengikuti laporan yang diekspor.',
@@ -249,13 +329,18 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
             child: summary == null
                 ? (_summaryError == null
                       ? const SizedBox(width: double.infinity)
-                      : const AgentNotice(['Ringkasan belum bisa disusun. Pratinjau dan ekspor tetap tersedia.']))
+                      : const AgentNotice([
+                          'Ringkasan belum bisa disusun. Pratinjau dan ekspor tetap tersedia.',
+                        ]))
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Semantics(
                         liveRegion: true,
-                        child: SelectableText(summary['answer'] as String? ?? '', style: niraText(NiraType.body, height: 1.5)),
+                        child: SelectableText(
+                          summary['answer'] as String? ?? '',
+                          style: niraText(NiraType.body, height: 1.5),
+                        ),
                       ),
                       Align(
                         alignment: Alignment.centerLeft,
@@ -264,7 +349,8 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
                             context,
                             title: 'Sumber ringkasan',
                             sources: summary['sources'] as List? ?? const [],
-                            limitations: summary['limitations'] as List? ?? const [],
+                            limitations:
+                                summary['limitations'] as List? ?? const [],
                           ),
                           icon: const Icon(Icons.fact_check_outlined, size: 18),
                           label: const Text('Lihat sumber ringkasan'),
@@ -276,16 +362,22 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
           FilledButton.tonalIcon(
             onPressed: _summarizing ? null : _summarize,
             icon: _summarizing
-                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.notes_rounded),
-            label: Text(summary == null ? 'Ringkas untuk rapat' : 'Susun ulang ringkasan'),
+            label: Text(
+              summary == null ? 'Ringkas untuk rapat' : 'Susun ulang ringkasan',
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _exportCard() {
+  /// [empty]: the preview proved the period has no official production, so an export would be blank.
+  Widget _exportCard({required bool empty}) {
     final status = _job?['status'] as String?;
     final busy = _requesting || status == 'QUEUED' || status == 'PROCESSING';
     final (icon, text) = switch (status) {
@@ -297,7 +389,11 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
     };
     return Container(
       padding: const EdgeInsets.all(NiraSpace.lg),
-      decoration: BoxDecoration(color: niraGreen, borderRadius: BorderRadius.circular(niraRadius), boxShadow: const [niraShadow]),
+      decoration: BoxDecoration(
+        color: niraGreen,
+        borderRadius: BorderRadius.circular(niraRadius),
+        boxShadow: const [niraShadow],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -308,7 +404,16 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
               children: [
                 Icon(icon, color: niraYellow),
                 const SizedBox(width: NiraSpace.sm),
-                Expanded(child: Text(text, style: niraText(NiraType.section, color: Colors.white, weight: FontWeight.w700))),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: niraText(
+                      NiraType.section,
+                      color: Colors.white,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -330,9 +435,16 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
                       for (final format in ReportFileFormat.values)
                         Expanded(
                           child: Padding(
-                            padding: EdgeInsets.only(right: format == ReportFileFormat.pdf ? NiraSpace.sm : 0),
+                            padding: EdgeInsets.only(
+                              right: format == ReportFileFormat.pdf
+                                  ? NiraSpace.sm
+                                  : 0,
+                            ),
                             child: FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: niraGreen),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: niraGreen,
+                              ),
                               onPressed: () => _download(format),
                               child: Text('Unduh ${format.name.toUpperCase()}'),
                             ),
@@ -341,9 +453,20 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
                     ],
                   )
                 : FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: niraGreen),
-                    onPressed: busy ? null : _export,
-                    child: Text(busy ? 'Sedang diproses…' : status == 'FAILED' ? 'Buat ulang laporan' : 'Buat Laporan'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: niraGreen,
+                    ),
+                    onPressed: busy || empty ? null : _export,
+                    child: Text(
+                      busy
+                          ? 'Sedang diproses…'
+                          : empty
+                          ? 'Belum ada produksi untuk dilaporkan'
+                          : status == 'FAILED'
+                          ? 'Buat ulang laporan'
+                          : 'Buat Laporan',
+                    ),
                   ),
           ),
         ],

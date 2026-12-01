@@ -30,7 +30,8 @@ class AgentsPage extends StatefulWidget {
   State<AgentsPage> createState() => _AgentsPageState();
 }
 
-class _AgentsPageState extends State<AgentsPage> with SingleTickerProviderStateMixin {
+class _AgentsPageState extends State<AgentsPage>
+    with SingleTickerProviderStateMixin {
   // One entrance sequence per app session; returning to the tab should not replay it.
   static bool _introduced = false;
   late final _intro = AnimationController(
@@ -108,34 +109,42 @@ class _AgentsPageState extends State<AgentsPage> with SingleTickerProviderStateM
         AgentMascot.trace,
         'Telusuri Produksi',
         'Lacak asal tebu hingga tiap batchnya',
-        () => _open(TelusuriProduksiPage(
-          backend: widget.backend,
-          onNavigate: widget.onNavigate,
-          onOpenBatch: widget.onOpenBatch,
-        )),
+        () => _open(
+          TelusuriProduksiPage(
+            backend: widget.backend,
+            onNavigate: widget.onNavigate,
+            onOpenBatch: widget.onOpenBatch,
+          ),
+        ),
       ),
       (
         AgentMascot.analysis,
         'Analisis Produksi',
         'Bandingkan hasil dan distribusi tebu',
-        () => _open(AnalisisProduksiPage(
-          backend: widget.backend,
-          onNavigate: widget.onNavigate,
-          onOpenReport: (period) => _open(LaporanAgentsPage(
+        () => _open(
+          AnalisisProduksiPage(
             backend: widget.backend,
             onNavigate: widget.onNavigate,
-            initialPeriod: period,
-          )),
-        )),
+            onOpenReport: (period) => _open(
+              LaporanAgentsPage(
+                backend: widget.backend,
+                onNavigate: widget.onNavigate,
+                initialPeriod: period,
+              ),
+            ),
+          ),
+        ),
       ),
       (
         AgentMascot.report,
         'Laporan',
         'Buat rekap, PDF, dan XLSX',
-        () => _open(LaporanAgentsPage(
-          backend: widget.backend,
-          onNavigate: widget.onNavigate,
-        )),
+        () => _open(
+          LaporanAgentsPage(
+            backend: widget.backend,
+            onNavigate: widget.onNavigate,
+          ),
+        ),
       ),
     ];
     final held = _attention?['result']?['matching'] as int? ?? 0;
@@ -160,7 +169,8 @@ class _AgentsPageState extends State<AgentsPage> with SingleTickerProviderStateM
                   padding: const EdgeInsets.only(top: NiraSpace.lg),
                   child: _AttentionCard(
                     count: held,
-                    reasons: (_attention!['result']['byReason'] as List).cast<Json>(),
+                    reasons: (_attention!['result']['byReason'] as List)
+                        .cast<Json>(),
                     period: _period,
                     onOpen: () => _open(_nota()),
                   ),
@@ -189,7 +199,11 @@ class _AgentsPageState extends State<AgentsPage> with SingleTickerProviderStateM
 
 /// Fades and lifts one item of the entrance sequence in order.
 class _Staggered extends StatelessWidget {
-  const _Staggered({required this.animation, required this.index, required this.child});
+  const _Staggered({
+    required this.animation,
+    required this.index,
+    required this.child,
+  });
 
   final Animation<double> animation;
   final int index;
@@ -200,12 +214,19 @@ class _Staggered extends StatelessWidget {
     final start = (index * .12).clamp(0.0, .6);
     final curved = CurvedAnimation(
       parent: animation,
-      curve: Interval(start, (start + .45).clamp(0.0, 1.0), curve: Curves.easeOutCubic),
+      curve: Interval(
+        start,
+        (start + .45).clamp(0.0, 1.0),
+        curve: Curves.easeOutCubic,
+      ),
     );
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(
-        position: Tween(begin: const Offset(0, .08), end: Offset.zero).animate(curved),
+        position: Tween(
+          begin: const Offset(0, .08),
+          end: Offset.zero,
+        ).animate(curved),
         child: child,
       ),
     );
@@ -225,14 +246,21 @@ class _Header extends StatelessWidget {
       color: niraGreen,
       borderRadius: BorderRadius.circular(40),
       boxShadow: const [
-        BoxShadow(color: Color(0x33174B35), blurRadius: 10, offset: Offset(0, 4)),
+        BoxShadow(
+          color: Color(0x33174B35),
+          blurRadius: 10,
+          offset: Offset(0, 4),
+        ),
       ],
     ),
     child: Row(
       children: [
         Container(
           padding: const EdgeInsets.all(2),
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+          ),
           child: ClipOval(
             child: Image.asset(
               'assets/sobatnira/art/profil-demo.png',
@@ -258,7 +286,11 @@ class _Header extends StatelessWidget {
                 owner,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: niraText(NiraType.title, color: Colors.white, weight: FontWeight.w600),
+                style: niraText(
+                  NiraType.title,
+                  color: Colors.white,
+                  weight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -315,7 +347,11 @@ class _AttentionCard extends StatelessWidget {
           children: [
             Text(
               'Perlu perhatian',
-              style: niraText(NiraType.caption, color: niraOchre, weight: FontWeight.w700),
+              style: niraText(
+                NiraType.caption,
+                color: niraOchre,
+                weight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: NiraSpace.xs),
             Text(
@@ -388,14 +424,23 @@ class _AgentBannerState extends State<_AgentBanner> {
     );
     final copy = Expanded(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(green ? NiraSpace.lg : NiraSpace.sm, 18, green ? NiraSpace.sm : NiraSpace.lg, 18),
+        padding: EdgeInsets.fromLTRB(
+          green ? NiraSpace.lg : NiraSpace.sm,
+          18,
+          green ? NiraSpace.sm : NiraSpace.lg,
+          18,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               widget.title,
-              style: niraText(NiraType.metric, color: foreground, weight: FontWeight.w600),
+              style: niraText(
+                NiraType.metric,
+                color: foreground,
+                weight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -447,8 +492,20 @@ class _AgentBannerState extends State<_AgentBanner> {
             ),
             child: Row(
               children: green
-                  ? [copy, Padding(padding: const EdgeInsets.only(right: 4), child: mascot)]
-                  : [Padding(padding: const EdgeInsets.only(left: 6), child: mascot), copy],
+                  ? [
+                      copy,
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: mascot,
+                      ),
+                    ]
+                  : [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: mascot,
+                      ),
+                      copy,
+                    ],
             ),
           ),
         ),

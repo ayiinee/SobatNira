@@ -63,9 +63,13 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
   Future<List<Json>> _find(String term) async {
     if (_batchMode) {
       // shortcut: batch codes are filtered on the newest page of batches; a server-side batch search would cover older ones.
-      _batchRows ??= ((await widget.backend.batches(0))['items'] as List).cast<Json>();
+      _batchRows ??= ((await widget.backend.batches(0))['items'] as List)
+          .cast<Json>();
       final q = term.toLowerCase();
-      return [for (final row in _batchRows!) if ('${row['code']}'.toLowerCase().contains(q)) row];
+      return [
+        for (final row in _batchRows!)
+          if ('${row['code']}'.toLowerCase().contains(q)) row,
+      ];
     }
     return ((await widget.backend.lots(term))['items'] as List).cast<Json>();
   }
@@ -73,7 +77,11 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
   void _searchChanged(String term) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) setState(() => _results = _find(term.trim()));
+      if (mounted) {
+        setState(() {
+          _results = _find(term.trim());
+        });
+      }
     });
   }
 
@@ -113,8 +121,14 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     });
     try {
       final results = await Future.wait([
-        widget.backend.capability('get_lot_traceability', {'lotId': id, 'synthetic': widget.backend.synthetic}),
-        widget.backend.capability('get_lot_contribution_summary', {'lotId': id, 'synthetic': widget.backend.synthetic}),
+        widget.backend.capability('get_lot_traceability', {
+          'lotId': id,
+          'synthetic': widget.backend.synthetic,
+        }),
+        widget.backend.capability('get_lot_contribution_summary', {
+          'lotId': id,
+          'synthetic': widget.backend.synthetic,
+        }),
       ]);
       if (mounted && token == _token) {
         setState(() {
@@ -132,7 +146,10 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
   Future<Json> _origin(String lotId) => _origins.putIfAbsent(
     lotId,
     () => widget.backend
-        .capability('get_lot_traceability', {'lotId': lotId, 'synthetic': widget.backend.synthetic})
+        .capability('get_lot_traceability', {
+          'lotId': lotId,
+          'synthetic': widget.backend.synthetic,
+        })
         .then((reply) => reply['result'] as Json),
   );
 
@@ -140,7 +157,9 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     if (remember) _history.add((_highlight, {..._open}));
     setState(() {
       _highlight = lotId;
-      if (lotId != null) _open = {..._open, 'intake', 'milling', 'contribution'};
+      if (lotId != null) {
+        _open = {..._open, 'intake', 'milling', 'contribution'};
+      }
     });
   }
 
@@ -234,12 +253,22 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     future: _results,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return AgentState.fromError(snapshot.error!, () => setState(() => _results = _find(_search.text.trim())));
+        return AgentState.fromError(
+          snapshot.error!,
+          () => setState(() {
+            _results = _find(_search.text.trim());
+          }),
+        );
       }
       final rows = snapshot.data;
       if (rows == null) return const AgentState.loading(label: 'Mencari…');
       if (rows.isEmpty) {
-        return AgentState.empty(_batchMode ? 'Tidak ada batch dengan kode itu.' : 'Tidak ada kloter dengan kode itu.');
+        final item = _batchMode ? 'batch' : 'kloter';
+        return AgentState.empty(
+          _search.text.trim().isEmpty
+              ? 'Belum ada $item yang tercatat di pabrik ini.'
+              : 'Tidak ada $item dengan kode itu.',
+        );
       }
       return Column(
         children: [
@@ -248,10 +277,17 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
                 backgroundColor: agentSage,
-                child: Icon(_batchMode ? Icons.local_fire_department_outlined : Icons.agriculture_outlined, color: niraGreen),
+                child: Icon(
+                  _batchMode
+                      ? Icons.local_fire_department_outlined
+                      : Icons.agriculture_outlined,
+                  color: niraGreen,
+                ),
               ),
               title: Text(
-                _batchMode ? '${row['code']}' : '${row['displayCode'] ?? 'Kloter tanpa kode'}',
+                _batchMode
+                    ? '${row['code']}'
+                    : '${row['displayCode'] ?? 'Kloter tanpa kode'}',
                 style: niraText(NiraType.body, weight: FontWeight.w600),
               ),
               subtitle: Text(
@@ -261,7 +297,9 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
                 style: niraText(NiraType.caption, color: niraLeaf),
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _batchMode ? _selectBatch(row['id'] as String) : _selectLot(row['id'] as String),
+              onTap: () => _batchMode
+                  ? _selectBatch(row['id'] as String)
+                  : _selectLot(row['id'] as String),
             ),
         ],
       );
@@ -275,18 +313,30 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
 
   Widget _selection() {
     if (_error case final error?) {
-      return AgentState.fromError(error, () => _batchId != null ? _selectBatch(_batchId!) : _selectLot(_lotId!));
+      return AgentState.fromError(
+        error,
+        () => _batchId != null ? _selectBatch(_batchId!) : _selectLot(_lotId!),
+      );
     }
-    if (_loading) return const AgentState.loading(label: 'Menyusun jejak produksi…');
+    if (_loading) {
+      return const AgentState.loading(label: 'Menyusun jejak produksi…');
+    }
     final batch = _batchMode;
-    final title = batch ? 'Batch ${_trace?['code'] ?? ''}' : 'Kloter ${_lot?['code'] ?? 'tanpa kode'}';
+    final title = batch
+        ? 'Batch ${_trace?['code'] ?? ''}'
+        : 'Kloter ${_lot?['code'] ?? 'tanpa kode'}';
     return Column(
       key: ValueKey('trail-$_batchId-$_lotId'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: Text(title, style: niraText(NiraType.title, weight: FontWeight.w700))),
+            Expanded(
+              child: Text(
+                title,
+                style: niraText(NiraType.title, weight: FontWeight.w700),
+              ),
+            ),
             TextButton(
               onPressed: () => setState(() => _batchId = _lotId = null),
               child: const Text('Ganti'),
@@ -297,7 +347,8 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => widget.onOpenBatch!(_batchId!, _trace?['code'] as String?),
+              onPressed: () =>
+                  widget.onOpenBatch!(_batchId!, _trace?['code'] as String?),
               icon: const Icon(Icons.open_in_new_rounded, size: 18),
               label: const Text('Buka detail resmi batch'),
             ),
@@ -308,14 +359,25 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     );
   }
 
-  Widget _stage(int number, String key, String title, bool recorded, Widget child, {bool last = false}) => _Stage(
+  Widget _stage(
+    int number,
+    String key,
+    String title,
+    bool recorded,
+    Widget child, {
+    bool last = false,
+  }) => _Stage(
     number: number,
     title: title,
     recorded: recorded,
     open: _open.contains(key),
     emphasis: _highlight != null && key != 'result',
     last: last,
-    onToggle: () => setState(() => _open = _open.contains(key) ? ({..._open}..remove(key)) : {..._open, key}),
+    onToggle: () => setState(
+      () => _open = _open.contains(key)
+          ? ({..._open}..remove(key))
+          : {..._open, key},
+    ),
     child: child,
   );
 
@@ -325,13 +387,28 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     for (final row in juice) {
       final id = row['originLotId'] as String;
       final ml = double.tryParse('${row['quantityMl']}') ?? 0;
-      byLot[id] = (row['lotCode'] as String? ?? id.substring(0, 8), (byLot[id]?.$2 ?? 0) + ml);
+      byLot[id] = (
+        row['lotCode'] as String? ?? id.substring(0, 8),
+        (byLot[id]?.$2 ?? 0) + ml,
+      );
     }
     final grades = (_trace?['grades'] as List? ?? const []).cast<Json>();
     final origin = _highlight;
     return [
-      _stage(1, 'intake', 'Penerimaan', origin != null, _originDetail(origin, intake: true)),
-      _stage(2, 'milling', 'Penggilingan', origin != null, _originDetail(origin, intake: false)),
+      _stage(
+        1,
+        'intake',
+        'Penerimaan',
+        origin != null,
+        _originDetail(origin, intake: true),
+      ),
+      _stage(
+        2,
+        'milling',
+        'Penggilingan',
+        origin != null,
+        _originDetail(origin, intake: false),
+      ),
       _stage(
         3,
         'contribution',
@@ -341,12 +418,19 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
             ? _missing('Debit nira untuk batch ini belum tercatat.')
             : _Bars(
                 rows: [
-                  for (final MapEntry(key: id, value: (code, ml)) in byLot.entries)
-                    (id, 'Kloter $code', ml, '${reportNumber(millilitersToLiters(_mlText(ml)))} L'),
+                  for (final MapEntry(key: id, value: (code, ml))
+                      in byLot.entries)
+                    (
+                      id,
+                      'Kloter $code',
+                      ml,
+                      '${reportNumber(millilitersToLiters(_mlText(ml)))} L',
+                    ),
                 ],
                 selected: origin,
                 onSelect: (id) => _highlightLot(id == origin ? null : id),
-                caption: 'Panjang batang memakai skala liter yang sama. Ketuk kloter untuk menyorot asalnya.',
+                caption:
+                    'Panjang batang memakai skala liter yang sama. Ketuk kloter untuk menyorot asalnya.',
               ),
       ),
       _stage(
@@ -364,7 +448,10 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
                     style: niraText(NiraType.metric, weight: FontWeight.w700),
                   ),
                   for (final g in grades)
-                    Text('Grade ${g['code']}: ${reportNumber(g['weightKg'])} kg', style: niraText(NiraType.body)),
+                    Text(
+                      'Grade ${g['code']}: ${reportNumber(g['weightKg'])} kg',
+                      style: niraText(NiraType.body),
+                    ),
                   const SizedBox(height: NiraSpace.xs),
                   Text(
                     'Kg gula dihitung dari HASIL timbang; liter di atas menunjukkan asal nira, bukan bagian kg tiap kloter.',
@@ -377,18 +464,25 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     ];
   }
 
-  String _mlText(double ml) => ml == ml.roundToDouble() ? ml.toStringAsFixed(0) : ml.toString();
+  String _mlText(double ml) =>
+      ml == ml.roundToDouble() ? ml.toStringAsFixed(0) : ml.toString();
 
   Widget _originDetail(String? lotId, {required bool intake}) {
     if (lotId == null) {
-      return _missing('Ketuk kloter pada Kontribusi nira untuk melihat ${intake ? 'penerimaannya' : 'penggilingannya'}.');
+      return _missing(
+        'Ketuk kloter pada Kontribusi nira untuk melihat ${intake ? 'penerimaannya' : 'penggilingannya'}.',
+      );
     }
     return FutureBuilder<Json>(
       future: _origin(lotId),
       builder: (context, snapshot) {
         final lot = snapshot.data;
-        if (snapshot.hasError) return _missing('Rincian kloter ini belum dapat dimuat.');
-        if (lot == null) return const AgentState.loading(label: 'Memuat kloter…');
+        if (snapshot.hasError) {
+          return _missing('Rincian kloter ini belum dapat dimuat.');
+        }
+        if (lot == null) {
+          return const AgentState.loading(label: 'Memuat kloter…');
+        }
         return _recordDetail(lot, intake: intake);
       },
     );
@@ -400,18 +494,30 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     final approved = DateTime.tryParse('${record['approvedAt']}')?.toLocal();
     final document = record['document'] as Json?;
     final amount = intake
-        ? (lot['netWeightGrams'] == null ? null : '${reportNumber(millilitersToLiters('${lot['netWeightGrams']}'))} kg tebu bersih')
-        : (lot['juiceProducedLiters'] == null ? null : '${reportNumber(lot['juiceProducedLiters'])} L nira dihasilkan');
+        ? (lot['netWeightGrams'] == null
+              ? null
+              : '${reportNumber(millilitersToLiters('${lot['netWeightGrams']}'))} kg tebu bersih')
+        : (lot['juiceProducedLiters'] == null
+              ? null
+              : '${reportNumber(lot['juiceProducedLiters'])} L nira dihasilkan');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Kloter ${lot['code'] ?? 'tanpa kode'}', style: niraText(NiraType.body, weight: FontWeight.w600)),
+        Text(
+          'Kloter ${lot['code'] ?? 'tanpa kode'}',
+          style: niraText(NiraType.body, weight: FontWeight.w600),
+        ),
         if (amount != null) Text(amount, style: niraText(NiraType.body)),
-        if (intake && lot['caneTypeCode'] != null) Text('Jenis tebu ${lot['caneTypeCode']}', style: niraText(NiraType.caption, color: niraLeaf)),
+        if (intake && lot['caneTypeCode'] != null)
+          Text(
+            'Jenis tebu ${lot['caneTypeCode']}',
+            style: niraText(NiraType.caption, color: niraLeaf),
+          ),
         Text(
           [
             if (approved != null) 'Disahkan ${formatDateTime(approved)}',
-            if (document?['revisionNumber'] != null) 'nota revisi ${document!['revisionNumber']}',
+            if (document?['revisionNumber'] != null)
+              'nota revisi ${document!['revisionNumber']}',
           ].join(', '),
           style: niraText(NiraType.caption, color: niraLeaf),
         ),
@@ -421,15 +527,31 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
 
   List<Widget> _lotStages() {
     final lot = _lot ?? const {};
-    final uses = (_lotUse?['result']?['items'] as List? ?? const []).cast<Json>();
+    final uses = (_lotUse?['result']?['items'] as List? ?? const [])
+        .cast<Json>();
     final byBatch = <String, double>{};
     for (final row in uses) {
-      byBatch.update(row['batchId'] as String, (v) => v + (double.tryParse('${row['quantityMl']}') ?? 0),
-          ifAbsent: () => double.tryParse('${row['quantityMl']}') ?? 0);
+      byBatch.update(
+        row['batchId'] as String,
+        (v) => v + (double.tryParse('${row['quantityMl']}') ?? 0),
+        ifAbsent: () => double.tryParse('${row['quantityMl']}') ?? 0,
+      );
     }
     return [
-      _stage(1, 'intake', 'Penerimaan', lot['intake'] != null, _recordDetail(lot, intake: true)),
-      _stage(2, 'milling', 'Penggilingan', lot['milling'] != null, _recordDetail(lot, intake: false)),
+      _stage(
+        1,
+        'intake',
+        'Penerimaan',
+        lot['intake'] != null,
+        _recordDetail(lot, intake: true),
+      ),
+      _stage(
+        2,
+        'milling',
+        'Penggilingan',
+        lot['milling'] != null,
+        _recordDetail(lot, intake: false),
+      ),
       _stage(
         3,
         'contribution',
@@ -440,18 +562,31 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
             : _Bars(
                 rows: [
                   for (final MapEntry(key: id, value: ml) in byBatch.entries)
-                    (id, 'Batch ${id.length > 8 ? id.substring(0, 8) : id}', ml, '${reportNumber(millilitersToLiters(_mlText(ml)))} L'),
+                    (
+                      id,
+                      'Batch ${id.length > 8 ? id.substring(0, 8) : id}',
+                      ml,
+                      '${reportNumber(millilitersToLiters(_mlText(ml)))} L',
+                    ),
                 ],
                 selected: null,
                 onSelect: _selectBatch,
                 caption: 'Ketuk batch untuk menelusuri hasilnya.',
               ),
       ),
-      _stage(4, 'result', 'Hasil batch', false, _missing('Pilih batch pada Kontribusi nira untuk melihat hasilnya.'), last: true),
+      _stage(
+        4,
+        'result',
+        'Hasil batch',
+        false,
+        _missing('Pilih batch pada Kontribusi nira untuk melihat hasilnya.'),
+        last: true,
+      ),
     ];
   }
 
-  Widget _missing(String text) => Text(text, style: niraText(NiraType.body, color: niraLeaf));
+  Widget _missing(String text) =>
+      Text(text, style: niraText(NiraType.body, color: niraLeaf));
 }
 
 /// One step of the vertical trail; opens in place.
@@ -490,11 +625,18 @@ class _Stage extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: recorded ? niraGreen : Colors.white,
-                  border: Border.all(color: recorded ? niraGreen : niraMuted, width: 1.5),
+                  border: Border.all(
+                    color: recorded ? niraGreen : niraMuted,
+                    width: 1.5,
+                  ),
                 ),
                 child: Text(
                   '$number',
-                  style: niraText(NiraType.caption, weight: FontWeight.w700, color: recorded ? Colors.white : niraLeaf),
+                  style: niraText(
+                    NiraType.caption,
+                    weight: FontWeight.w700,
+                    color: recorded ? Colors.white : niraLeaf,
+                  ),
                 ),
               ),
               if (!last)
@@ -522,16 +664,33 @@ class _Stage extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
-                        Expanded(child: Text(title, style: niraText(NiraType.section, weight: FontWeight.w700))),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: niraText(
+                              NiraType.section,
+                              weight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                         if (!recorded)
                           Padding(
                             padding: const EdgeInsets.only(right: 4),
-                            child: Text('Belum tercatat', style: niraText(NiraType.caption, color: niraOchre)),
+                            child: Text(
+                              'Belum tercatat',
+                              style: niraText(
+                                NiraType.caption,
+                                color: niraOchre,
+                              ),
+                            ),
                           ),
                         AnimatedRotation(
                           turns: open ? .5 : 0,
                           duration: agentMotion(context, 220),
-                          child: const Icon(Icons.expand_more_rounded, color: niraLeaf),
+                          child: const Icon(
+                            Icons.expand_more_rounded,
+                            color: niraLeaf,
+                          ),
                         ),
                       ],
                     ),
@@ -542,7 +701,10 @@ class _Stage extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   alignment: Alignment.topCenter,
                   child: open
-                      ? Padding(padding: const EdgeInsets.only(top: NiraSpace.xs), child: child)
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: NiraSpace.xs),
+                          child: child,
+                        )
                       : const SizedBox(width: double.infinity),
                 ),
               ],
@@ -556,7 +718,12 @@ class _Stage extends StatelessWidget {
 
 /// Horizontal bars on one shared scale; the selected bar stays green, the rest fade back.
 class _Bars extends StatelessWidget {
-  const _Bars({required this.rows, required this.selected, required this.onSelect, required this.caption});
+  const _Bars({
+    required this.rows,
+    required this.selected,
+    required this.onSelect,
+    required this.caption,
+  });
 
   final List<(String id, String label, double value, String text)> rows;
   final String? selected;
@@ -586,29 +753,55 @@ class _Bars extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(label, style: niraText(NiraType.body, weight: id == selected ? FontWeight.w700 : FontWeight.w500)),
+                          child: Text(
+                            label,
+                            style: niraText(
+                              NiraType.body,
+                              weight: id == selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
                         ),
-                        Text(text, style: niraText(NiraType.body, weight: FontWeight.w600)),
+                        Text(
+                          text,
+                          style: niraText(
+                            NiraType.body,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     LayoutBuilder(
                       builder: (context, constraints) => Stack(
                         children: [
-                          Container(height: 12, decoration: BoxDecoration(color: niraLine.withValues(alpha: .5), borderRadius: BorderRadius.circular(6))),
+                          Container(
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: niraLine.withValues(alpha: .5),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
                           TweenAnimationBuilder<double>(
-                            tween: Tween(begin: 0, end: max == 0 ? 0 : value / max),
+                            tween: Tween(
+                              begin: 0,
+                              end: max == 0 ? 0 : value / max,
+                            ),
                             duration: agentMotion(context, 600),
                             curve: Curves.easeOutCubic,
-                            builder: (context, fraction, _) => AnimatedContainer(
-                              duration: agentMotion(context, 240),
-                              height: 12,
-                              width: constraints.maxWidth * fraction,
-                              decoration: BoxDecoration(
-                                color: selected == null || id == selected ? niraGreen : niraGreen.withValues(alpha: .25),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
+                            builder: (context, fraction, _) =>
+                                AnimatedContainer(
+                                  duration: agentMotion(context, 240),
+                                  height: 12,
+                                  width: constraints.maxWidth * fraction,
+                                  decoration: BoxDecoration(
+                                    color: selected == null || id == selected
+                                        ? niraGreen
+                                        : niraGreen.withValues(alpha: .25),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                ),
                           ),
                         ],
                       ),

@@ -8,7 +8,12 @@ import 'agents_widgets.dart';
 import 'nota_detail_page.dart';
 import 'tanya_panel.dart';
 
-typedef _Filters = ({AgentPeriod period, String? status, String? type, String? reason});
+typedef _Filters = ({
+  AgentPeriod period,
+  String? status,
+  String? type,
+  String? reason,
+});
 
 /// Pantau Nota: which notes are held, the reason recorded on the active revision, and where
 /// to check it. OCR status, operator confirmation and approval stay separate.
@@ -97,9 +102,19 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
     final args = (action['args'] as Json?) ?? const {};
     switch (action['type']) {
       case 'filter_status':
-        _apply((period: _filters.period, status: args['status'] as String?, type: _filters.type, reason: null), remember: true);
+        _apply((
+          period: _filters.period,
+          status: args['status'] as String?,
+          type: _filters.type,
+          reason: null,
+        ), remember: true);
       case 'filter_reason':
-        _apply((period: _filters.period, status: 'HELD', type: _filters.type, reason: args['issueCode'] as String?), remember: true);
+        _apply((
+          period: _filters.period,
+          status: 'HELD',
+          type: _filters.type,
+          reason: args['issueCode'] as String?,
+        ), remember: true);
       case 'open_review':
         final open = widget.onOpenReview;
         if (open == null) return false;
@@ -133,28 +148,57 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
         children: [
           AgentPeriodBar(
             value: f.period,
-            onChanged: (p) => _apply((period: p, status: f.status, type: f.type, reason: f.reason)),
+            onChanged: (p) => _apply((
+              period: p,
+              status: f.status,
+              type: f.type,
+              reason: f.reason,
+            )),
           ),
           const SizedBox(height: NiraSpace.md),
           AgentChips<String?>(
             semanticsLabel: 'Status nota',
             options: [
-              for (final s in ['HELD', 'MANUAL_REVIEW_REQUIRED', 'PENDING_VALIDATION', 'RETURNED_FOR_CORRECTION', 'VALIDATED'])
+              for (final s in [
+                'HELD',
+                'MANUAL_REVIEW_REQUIRED',
+                'PENDING_VALIDATION',
+                'RETURNED_FOR_CORRECTION',
+                'VALIDATED',
+              ])
                 (s, agentStatusLabels[s]!),
               (null, 'Semua status'),
             ],
             selected: f.status,
-            onSelected: (s) => _apply((period: f.period, status: s, type: f.type, reason: s == 'VALIDATED' ? null : f.reason)),
+            onSelected: (s) => _apply((
+              period: f.period,
+              status: s,
+              type: f.type,
+              reason: s == 'VALIDATED' ? null : f.reason,
+            )),
           ),
           const SizedBox(height: NiraSpace.sm),
           AgentChips<String?>(
             semanticsLabel: 'Jenis nota',
-            options: const [(null, 'Semua jenis'), ('TRUCK_ARRIVAL_NOTE', 'Nota truk'), ('PRODUCTION_NOTE', 'Nota produksi')],
+            options: const [
+              (null, 'Semua jenis'),
+              ('TRUCK_ARRIVAL_NOTE', 'Nota truk'),
+              ('PRODUCTION_NOTE', 'Nota produksi'),
+            ],
             selected: f.type,
-            onSelected: (t) => _apply((period: f.period, status: f.status, type: t, reason: f.reason)),
+            onSelected: (t) => _apply((
+              period: f.period,
+              status: f.status,
+              type: t,
+              reason: f.reason,
+            )),
           ),
           const SizedBox(height: NiraSpace.lg),
-          _Count(count: _loading && _data == null ? null : matching, status: f.status, reason: f.reason),
+          _Count(
+            count: _loading && _data == null ? null : matching,
+            status: f.status,
+            reason: f.reason,
+          ),
           if (reasons.isNotEmpty) ...[
             const SizedBox(height: NiraSpace.sm),
             Wrap(
@@ -168,22 +212,28 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
                     checkmarkColor: niraGreen,
                     selectedColor: agentSage,
                     backgroundColor: Colors.white,
-                    side: BorderSide(color: f.reason == r['code'] ? niraGreen : niraLine),
-                    label: Text('${agentReasonLabel(r['code'] as String)} (${r['count']})'),
-                    labelStyle: niraText(NiraType.caption, weight: FontWeight.w600),
-                    onSelected: (on) => _apply(
-                      (period: f.period, status: f.status == 'VALIDATED' ? 'HELD' : f.status, type: f.type, reason: on ? r['code'] as String : null),
-                      remember: true,
+                    side: BorderSide(
+                      color: f.reason == r['code'] ? niraGreen : niraLine,
                     ),
+                    label: Text(
+                      '${agentReasonLabel(r['code'] as String)} (${r['count']})',
+                    ),
+                    labelStyle: niraText(
+                      NiraType.caption,
+                      weight: FontWeight.w600,
+                    ),
+                    onSelected: (on) => _apply((
+                      period: f.period,
+                      status: f.status == 'VALIDATED' ? 'HELD' : f.status,
+                      type: f.type,
+                      reason: on ? r['code'] as String : null,
+                    ), remember: true),
                   ),
               ],
             ),
           ],
           const SizedBox(height: NiraSpace.md),
-          AnimatedSwitcher(
-            duration: agentMotion(context, 220),
-            child: _list(),
-          ),
+          AnimatedSwitcher(duration: agentMotion(context, 220), child: _list()),
           const SizedBox(height: NiraSpace.lg),
           TanyaPanel(
             key: ValueKey(f.period),
@@ -201,10 +251,16 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
 
   Widget _list() {
     if (_error case final error?) {
-      return KeyedSubtree(key: const ValueKey('error'), child: AgentState.fromError(error, _load));
+      return KeyedSubtree(
+        key: const ValueKey('error'),
+        child: AgentState.fromError(error, _load),
+      );
     }
     if (_loading && _items.isEmpty) {
-      return const AgentState.loading(key: ValueKey('loading'), label: 'Memuat nota…');
+      return const AgentState.loading(
+        key: ValueKey('loading'),
+        label: 'Memuat nota…',
+      );
     }
     if (_items.isEmpty) {
       return const AgentState.empty(
@@ -216,7 +272,8 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
     return Column(
       key: ValueKey(_filters),
       children: [
-        for (final item in _items) _NotaTile(item: item, onTap: () => _openDetail(item)),
+        for (final item in _items)
+          _NotaTile(item: item, onTap: () => _openDetail(item)),
         if (next != null)
           TextButton(
             onPressed: _more ? null : () => _load(append: true),
@@ -240,7 +297,11 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
 }
 
 class _Count extends StatelessWidget {
-  const _Count({required this.count, required this.status, required this.reason});
+  const _Count({
+    required this.count,
+    required this.status,
+    required this.reason,
+  });
 
   final int? count;
   final String? status, reason;
@@ -254,7 +315,10 @@ class _Count extends StatelessWidget {
         duration: agentMotion(context, 240),
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation,
-          child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(animation), child: child),
+          child: ScaleTransition(
+            scale: Tween(begin: .85, end: 1.0).animate(animation),
+            child: child,
+          ),
         ),
         child: Text(
           count == null ? '–' : '$count',
@@ -268,7 +332,8 @@ class _Count extends StatelessWidget {
           [
             'nota',
             if (status != null) agentStatusLabels[status]!.toLowerCase(),
-            if (reason != null) 'karena ${agentReasonLabel(reason!).toLowerCase()}',
+            if (reason != null)
+              'karena ${agentReasonLabel(reason!).toLowerCase()}',
           ].join(' '),
           style: niraText(NiraType.body, color: niraLeaf),
         ),
@@ -288,7 +353,9 @@ class _NotaTile extends StatelessWidget {
     final reasons = (item['reasons'] as List? ?? const []).cast<Json>();
     final status = item['status'] as String;
     final validated = status == 'VALIDATED';
-    final received = DateTime.tryParse(item['received_at'] as String? ?? '')?.toLocal();
+    final received = DateTime.tryParse(
+      item['received_at'] as String? ?? '',
+    )?.toLocal();
     final type = switch (item['document_type']) {
       'TRUCK_ARRIVAL_NOTE' => 'Nota truk',
       'PRODUCTION_NOTE' => 'Nota produksi',
@@ -324,7 +391,9 @@ class _NotaTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        reasons.isEmpty ? agentStatusLabels[status] ?? status : agentReasonLabel(reasons.first['code'] as String),
+                        reasons.isEmpty
+                            ? agentStatusLabels[status] ?? status
+                            : agentReasonLabel(reasons.first['code'] as String),
                         style: niraText(NiraType.body, weight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),

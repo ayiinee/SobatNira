@@ -45,9 +45,21 @@ class _TanyaPanelState extends State<TanyaPanel> {
   String? _asked;
 
   static const _starters = {
-    'analysis': [('what_changed', 'Apa yang berubah?'), ('biggest_grade_change', 'Grade mana yang memberi perubahan terbesar?')],
-    'nota': [('held_reasons', 'Nota mana yang perlu ditindaklanjuti?'), ('why_held', 'Kenapa nota ini tertahan?')],
-    'trace': [('biggest_contributor', 'Kloter mana yang paling banyak menyumbang nira?'), ('explain_units', 'Apa beda liter nira dan kg gula?')],
+    'analysis': [
+      ('what_changed', 'Apa yang berubah?'),
+      ('biggest_grade_change', 'Grade mana yang memberi perubahan terbesar?'),
+    ],
+    'nota': [
+      ('held_reasons', 'Nota mana yang perlu ditindaklanjuti?'),
+      ('why_held', 'Kenapa nota ini tertahan?'),
+    ],
+    'trace': [
+      (
+        'biggest_contributor',
+        'Kloter mana yang paling banyak menyumbang nira?',
+      ),
+      ('explain_units', 'Apa beda liter nira dan kg gula?'),
+    ],
     'report': [('meeting_summary', 'Ringkas untuk rapat')],
   };
 
@@ -57,7 +69,11 @@ class _TanyaPanelState extends State<TanyaPanel> {
     super.dispose();
   }
 
-  Future<void> _ask({String? preset, String? question, required String shown}) async {
+  Future<void> _ask({
+    String? preset,
+    String? question,
+    required String shown,
+  }) async {
     final token = ++_token;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -70,10 +86,15 @@ class _TanyaPanelState extends State<TanyaPanel> {
         'page': widget.page,
         'preset': ?preset,
         'question': ?question,
-        'context': {...widget.requestContext(), 'synthetic': widget.backend.synthetic},
+        'context': {
+          ...widget.requestContext(),
+          'synthetic': widget.backend.synthetic,
+        },
         'request_id': ReviewApi.requestUuid(),
       });
-      if (!mounted || token != _token) return; // a newer question or a context change won
+      if (!mounted || token != _token) {
+        return; // a newer question or a context change won
+      }
       setState(() => _reply = reply);
     } catch (error) {
       if (!mounted || token != _token) return;
@@ -94,7 +115,8 @@ class _TanyaPanelState extends State<TanyaPanel> {
     final fromReply = _reply?['suggestions'];
     if (fromReply is List && fromReply.isNotEmpty) {
       return [
-        for (final s in fromReply.cast<Json>()) (s['preset'] as String, s['label'] as String),
+        for (final s in fromReply.cast<Json>())
+          (s['preset'] as String, s['label'] as String),
       ];
     }
     return _starters[widget.page] ?? const [];
@@ -141,7 +163,9 @@ class _TanyaPanelState extends State<TanyaPanel> {
                 backgroundColor: agentSage,
                 side: BorderSide.none,
                 shape: const StadiumBorder(),
-                onPressed: _loading ? null : () => _ask(preset: preset, shown: label),
+                onPressed: _loading
+                    ? null
+                    : () => _ask(preset: preset, shown: label),
               ),
           ],
         ),
@@ -173,7 +197,10 @@ class _TanyaPanelState extends State<TanyaPanel> {
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: animation,
               child: SlideTransition(
-                position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(animation),
+                position: Tween(
+                  begin: const Offset(0, .04),
+                  end: Offset.zero,
+                ).animate(animation),
                 child: child,
               ),
             ),
@@ -193,7 +220,10 @@ class _TanyaPanelState extends State<TanyaPanel> {
           children: [
             const SizedBox.square(
               dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: niraGreen),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: niraGreen,
+              ),
             ),
             const SizedBox(width: NiraSpace.sm),
             Expanded(
@@ -247,7 +277,11 @@ class _TanyaPanelState extends State<TanyaPanel> {
                 for (final action in actions)
                   if (action['type'] == 'show_source')
                     TextButton.icon(
-                      onPressed: () => showAgentSources(context, sources: sources, limitations: limits),
+                      onPressed: () => showAgentSources(
+                        context,
+                        sources: sources,
+                        limitations: limits,
+                      ),
                       icon: const Icon(Icons.fact_check_outlined, size: 18),
                       label: Text(action['label'] as String),
                     )
@@ -257,7 +291,13 @@ class _TanyaPanelState extends State<TanyaPanel> {
                         if (!widget.onAction(action)) {
                           ScaffoldMessenger.of(context)
                             ..hideCurrentSnackBar()
-                            ..showSnackBar(const SnackBar(content: Text('Tampilan ini belum tersedia di halaman ini.')));
+                            ..showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Tampilan ini belum tersedia di halaman ini.',
+                                ),
+                              ),
+                            );
                         }
                       },
                       child: Text(action['label'] as String),
@@ -276,14 +316,12 @@ class _TanyaPanelState extends State<TanyaPanel> {
             AgentNotice(limits),
           ],
           const SizedBox(height: NiraSpace.sm),
-          Text(
-            switch (status) {
-              'clarify' => 'Perlu pilihan Anda sebelum menjawab.',
-              'fallback' || 'unsupported' => 'Pilih pertanyaan siap tekan di atas.',
-              _ => 'Disusun otomatis dari data resmi pabrik ini.',
-            },
-            style: niraText(NiraType.caption, color: niraLeaf),
-          ),
+          Text(switch (status) {
+            'clarify' => 'Perlu pilihan Anda sebelum menjawab.',
+            'fallback' ||
+            'unsupported' => 'Pilih pertanyaan siap tekan di atas.',
+            _ => 'Disusun otomatis dari data resmi pabrik ini.',
+          }, style: niraText(NiraType.caption, color: niraLeaf)),
         ],
       ),
     );

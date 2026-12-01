@@ -148,7 +148,11 @@ Json _attention(Json args) {
   final byReason = <String, int>{};
   for (final note in _notes.where((n) => n['status'] != 'VALIDATED')) {
     for (final reason in note['reasons'] as List) {
-      byReason.update(reason['code'] as String, (n) => n + 1, ifAbsent: () => 1);
+      byReason.update(
+        reason['code'] as String,
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
     }
   }
   final byStatus = <String, int>{};
@@ -189,7 +193,10 @@ Json demoReviewDetail(String taskId) {
             {
               'row_reference': 'baris 1',
               'pan_number': field(1),
-              'output': {'grade': field('AP'), 'hasil_kg': field(250, 'READ', 'kg')},
+              'output': {
+                'grade': field('AP'),
+                'hasil_kg': field(250, 'READ', 'kg'),
+              },
             },
             {
               'row_reference': 'baris 2',
@@ -258,9 +265,17 @@ Json demoBatchTrace(String batchId) {
       {'code': 'AP', 'weightKg': row['physical_weight_kg']},
     ],
     'juice': [
-      {'originLotId': 'demo-lot-a', 'lotCode': 'MJT-A', 'quantityMl': mixed ? '90000' : '125000'},
+      {
+        'originLotId': 'demo-lot-a',
+        'lotCode': 'MJT-A',
+        'quantityMl': mixed ? '90000' : '125000',
+      },
       if (mixed)
-        {'originLotId': 'demo-lot-b', 'lotCode': 'MJT-B', 'quantityMl': '35000'},
+        {
+          'originLotId': 'demo-lot-b',
+          'lotCode': 'MJT-B',
+          'quantityMl': '35000',
+        },
     ],
   };
 }
@@ -289,14 +304,23 @@ Json demoGradeBatches(String grade) => {
 const _demoSuggestions = {
   'analysis': [
     {'preset': 'what_changed', 'label': 'Apa yang berubah?'},
-    {'preset': 'biggest_grade_change', 'label': 'Grade mana yang memberi perubahan terbesar?'},
+    {
+      'preset': 'biggest_grade_change',
+      'label': 'Grade mana yang memberi perubahan terbesar?',
+    },
   ],
   'nota': [
-    {'preset': 'held_reasons', 'label': 'Nota mana yang perlu ditindaklanjuti?'},
+    {
+      'preset': 'held_reasons',
+      'label': 'Nota mana yang perlu ditindaklanjuti?',
+    },
     {'preset': 'why_held', 'label': 'Kenapa nota ini tertahan?'},
   ],
   'trace': [
-    {'preset': 'biggest_contributor', 'label': 'Kloter mana yang paling banyak menyumbang nira?'},
+    {
+      'preset': 'biggest_contributor',
+      'label': 'Kloter mana yang paling banyak menyumbang nira?',
+    },
     {'preset': 'explain_units', 'label': 'Apa beda liter nira dan kg gula?'},
   ],
   'report': [
@@ -309,10 +333,18 @@ const _demoSuggestions = {
 Json _demoCompare(Json? context) {
   final period = context?['period'] as Json?;
   if (period == null) return <String, dynamic>{};
-  final from = DateTime.parse(period['from'] as String), before = DateTime.parse(period['before'] as String);
+  final from = DateTime.parse(period['from'] as String),
+      before = DateTime.parse(period['before'] as String);
   return {
-    'first': context?['compare'] ??
-        {'from': from.subtract(before.difference(from)).toUtc().toIso8601String(), 'before': from.toUtc().toIso8601String()},
+    'first':
+        context?['compare'] ??
+        {
+          'from': from
+              .subtract(before.difference(from))
+              .toUtc()
+              .toIso8601String(),
+          'before': from.toUtc().toIso8601String(),
+        },
     'second': period,
   };
 }
@@ -338,7 +370,11 @@ Json demoAssistant(Json body) {
           'meeting_summary',
         _ => null,
       };
-  Json reply(String answer, [List<Json> actions = const [], String status = 'ok']) => {
+  Json reply(
+    String answer, [
+    List<Json> actions = const [],
+    String status = 'ok',
+  ]) => {
     'status': status,
     'answer': answer,
     'actions': actions,
@@ -359,16 +395,32 @@ Json demoAssistant(Json body) {
       'Perubahan terbesar dari grade AP: +150 kg (dari 600 kg ke 750 kg).'
       '${preset == 'biggest_grade_change' ? '\nGrade BP: -22 kg.' : ''}',
       [
-        {'type': 'compare_periods', 'args': _demoCompare(body['context'] as Json?), 'label': 'Tampilkan perbandingan'},
-        {'type': 'filter_grade', 'args': {'grade': 'AP'}, 'label': 'Sorot grade AP'},
-        {'type': 'show_source', 'args': <String, dynamic>{}, 'label': 'Lihat sumber'},
+        {
+          'type': 'compare_periods',
+          'args': _demoCompare(body['context'] as Json?),
+          'label': 'Tampilkan perbandingan',
+        },
+        {
+          'type': 'filter_grade',
+          'args': {'grade': 'AP'},
+          'label': 'Sorot grade AP',
+        },
+        {
+          'type': 'show_source',
+          'args': <String, dynamic>{},
+          'label': 'Lihat sumber',
+        },
       ],
     ),
     'held_reasons' => reply(
       '3 nota belum disahkan pada periode ini.\n'
       'HASIL baris perlu diperiksa: 1 nota.\nTemplate nota belum dikenali: 1 nota.',
       [
-        {'type': 'filter_status', 'args': {'status': 'HELD'}, 'label': 'Tampilkan nota tertahan'},
+        {
+          'type': 'filter_status',
+          'args': {'status': 'HELD'},
+          'label': 'Tampilkan nota tertahan',
+        },
         {
           'type': 'filter_reason',
           'args': {'issueCode': 'OUTPUT_ROW_VERIFICATION_REQUIRED'},
@@ -385,7 +437,11 @@ Json demoAssistant(Json body) {
       'Status OCR: perlu tinjauan manual. Konfirmasi operator: belum diminta. Pengesahan: perlu tinjauan manual.\n'
       'HASIL baris perlu diperiksa (baris 2): HASIL baris 2 belum terbaca.',
       [
-        {'type': 'show_source', 'args': <String, dynamic>{}, 'label': 'Lihat bukti'},
+        {
+          'type': 'show_source',
+          'args': <String, dynamic>{},
+          'label': 'Lihat bukti',
+        },
       ],
     ),
     'biggest_contributor' when selection['batchId'] == null => reply(
@@ -398,8 +454,16 @@ Json demoAssistant(Json body) {
       'Kontribusi terbesar: kloter MJT-A, 90 L (72,0% dari nira batch).\n'
       'Peringkat memakai liter nira yang dikonsumsi, bukan kg gula hasil batch.',
       [
-        {'type': 'highlight_lot', 'args': {'lotId': 'demo-lot-a'}, 'label': 'Sorot kloter MJT-A'},
-        {'type': 'open_stage', 'args': {'stage': 'contribution'}, 'label': 'Buka kontribusi nira'},
+        {
+          'type': 'highlight_lot',
+          'args': {'lotId': 'demo-lot-a'},
+          'label': 'Sorot kloter MJT-A',
+        },
+        {
+          'type': 'open_stage',
+          'args': {'stage': 'contribution'},
+          'label': 'Buka kontribusi nira',
+        },
       ],
     ),
     'explain_units' => reply(

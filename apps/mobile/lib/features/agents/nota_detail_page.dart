@@ -61,17 +61,23 @@ List<NotaField> notaFields(Object? extraction, String? assetId) {
             }
           }
         }
-        fields.add(NotaField(
-          path,
-          '${_fieldNames[key] ?? key.replaceAll('_', ' ')}${row.isEmpty ? '' : ', $row'}',
-          node['normalized_value'],
-          node['status'] as String? ?? 'READ',
-          box,
-        ));
+        fields.add(
+          NotaField(
+            path,
+            '${_fieldNames[key] ?? key.replaceAll('_', ' ')}${row.isEmpty ? '' : ', $row'}',
+            node['normalized_value'],
+            node['status'] as String? ?? 'READ',
+            box,
+          ),
+        );
         return;
       }
       for (final entry in node.entries) {
-        walk(entry.value, path.isEmpty ? '${entry.key}' : '$path.${entry.key}', row);
+        walk(
+          entry.value,
+          path.isEmpty ? '${entry.key}' : '$path.${entry.key}',
+          row,
+        );
       }
     } else if (node is List) {
       for (final (i, child) in node.indexed) {
@@ -115,7 +121,10 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
     final detail = await widget.backend.reviewDetail(task);
     Uint8List? photo;
     try {
-      photo = await widget.backend.photo(task, widget.item['media_asset_id'] as String);
+      photo = await widget.backend.photo(
+        task,
+        widget.item['media_asset_id'] as String,
+      );
     } catch (_) {
       photo = null; // the text still names the field to check
     }
@@ -140,25 +149,47 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
           if (snapshot.hasError) {
             return Padding(
               padding: EdgeInsets.symmetric(horizontal: inset),
-              child: AgentState.fromError(snapshot.error!, () => setState(() => _load = _fetch())),
+              child: AgentState.fromError(
+                snapshot.error!,
+                () => setState(() {
+                  _load = _fetch();
+                }),
+              ),
             );
           }
-          if (!snapshot.hasData) return const AgentState.loading(label: 'Memuat nota…');
+          if (!snapshot.hasData) {
+            return const AgentState.loading(label: 'Memuat nota…');
+          }
           final (detail, photo) = snapshot.data!;
           final asset = widget.item['media_asset_id'] as String?;
           final fields = notaFields(detail['extraction'], asset);
-          final reasons = (detail['issues'] as List? ?? widget.item['reasons'] as List? ?? const []).cast<Json>();
-          final focus = fields.where((f) => f.path == _focus).firstOrNull ??
-              fields.where((f) => reasons.any((r) => r['field_path'] == f.path)).firstOrNull;
+          final reasons =
+              (detail['issues'] as List? ??
+                      widget.item['reasons'] as List? ??
+                      const [])
+                  .cast<Json>();
+          final focus =
+              fields.where((f) => f.path == _focus).firstOrNull ??
+              fields
+                  .where((f) => reasons.any((r) => r['field_path'] == f.path))
+                  .firstOrNull;
           return ListView(
-            padding: EdgeInsets.fromLTRB(inset, NiraSpace.sm, inset, NiraSpace.xl),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              NiraSpace.sm,
+              inset,
+              NiraSpace.xl,
+            ),
             children: [
               _StatusTrio(item: widget.item),
               const SizedBox(height: NiraSpace.md),
-              for (final reason in reasons) _ReasonTile(
-                reason: reason,
-                onShow: fields.any((f) => f.path == reason['field_path']) ? () => _show(reason['field_path'] as String) : null,
-              ),
+              for (final reason in reasons)
+                _ReasonTile(
+                  reason: reason,
+                  onShow: fields.any((f) => f.path == reason['field_path'])
+                      ? () => _show(reason['field_path'] as String)
+                      : null,
+                ),
               const SizedBox(height: NiraSpace.md),
               NiraTabs(
                 labels: const ['Draf OCR', 'Foto & revisi'],
@@ -169,12 +200,18 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
               AnimatedSwitcher(
                 duration: agentMotion(context, 220),
                 child: _tab == 0
-                    ? _Draft(key: const ValueKey('draft'), fields: fields, focus: focus?.path, onShow: _show)
+                    ? _Draft(
+                        key: const ValueKey('draft'),
+                        fields: fields,
+                        focus: focus?.path,
+                        onShow: _show,
+                      )
                     : _Evidence(
                         key: ValueKey('photo-${focus?.path}'),
                         photo: photo,
                         field: focus,
-                        revisions: (detail['revisions'] as List? ?? const []).cast<Json>(),
+                        revisions: (detail['revisions'] as List? ?? const [])
+                            .cast<Json>(),
                       ),
               ),
               if (widget.onOpenReview case final open?) ...[
@@ -195,7 +232,8 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
                 },
                 onAction: (action) {
                   final args = (action['args'] as Json?) ?? const {};
-                  if (action['type'] == 'open_review' && widget.onOpenReview != null) {
+                  if (action['type'] == 'open_review' &&
+                      widget.onOpenReview != null) {
                     widget.onOpenReview!(args['taskId'] as String);
                     return true;
                   }
@@ -220,11 +258,25 @@ class _StatusTrio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final received = DateTime.tryParse(item['received_at'] as String? ?? '')?.toLocal();
+    final received = DateTime.tryParse(
+      item['received_at'] as String? ?? '',
+    )?.toLocal();
     final rows = [
-      ('Status OCR', agentOcrLabels[item['processing_status']] ?? _plain(item['processing_status'])),
-      ('Konfirmasi operator', agentOperatorLabels[item['operator_status']] ?? _plain(item['operator_status'])),
-      ('Pengesahan', (agentStatusLabels[item['status']] ?? _plain(item['status'])).toLowerCase()),
+      (
+        'Status OCR',
+        agentOcrLabels[item['processing_status']] ??
+            _plain(item['processing_status']),
+      ),
+      (
+        'Konfirmasi operator',
+        agentOperatorLabels[item['operator_status']] ??
+            _plain(item['operator_status']),
+      ),
+      (
+        'Pengesahan',
+        (agentStatusLabels[item['status']] ?? _plain(item['status']))
+            .toLowerCase(),
+      ),
     ];
     return NiraOutline(
       Padding(
@@ -233,7 +285,9 @@ class _StatusTrio extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              received == null ? 'Nota tanpa waktu masuk' : 'Masuk ${formatDateTime(received)}',
+              received == null
+                  ? 'Nota tanpa waktu masuk'
+                  : 'Masuk ${formatDateTime(received)}',
               style: niraText(NiraType.section, weight: FontWeight.w700),
             ),
             const SizedBox(height: NiraSpace.sm),
@@ -242,8 +296,19 @@ class _StatusTrio extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(
                   children: [
-                    Expanded(child: Text(label, style: niraText(NiraType.caption, color: niraLeaf))),
-                    Text(value, style: niraText(NiraType.caption, weight: FontWeight.w600)),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: niraText(NiraType.caption, color: niraLeaf),
+                      ),
+                    ),
+                    Text(
+                      value,
+                      style: niraText(
+                        NiraType.caption,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -277,13 +342,20 @@ class _ReasonTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(agentReasonLabel(reason['code'] as String), style: niraText(NiraType.body, weight: FontWeight.w600)),
+                Text(
+                  agentReasonLabel(reason['code'] as String),
+                  style: niraText(NiraType.body, weight: FontWeight.w600),
+                ),
                 if (reason['message'] case final String message)
-                  Text(message, style: niraText(NiraType.caption, color: niraLeaf)),
+                  Text(
+                    message,
+                    style: niraText(NiraType.caption, color: niraLeaf),
+                  ),
               ],
             ),
           ),
-          if (onShow != null) TextButton(onPressed: onShow, child: const Text('Lihat bukti')),
+          if (onShow != null)
+            TextButton(onPressed: onShow, child: const Text('Lihat bukti')),
         ],
       ),
     ),
@@ -291,7 +363,12 @@ class _ReasonTile extends StatelessWidget {
 }
 
 class _Draft extends StatelessWidget {
-  const _Draft({required this.fields, required this.focus, required this.onShow, super.key});
+  const _Draft({
+    required this.fields,
+    required this.focus,
+    required this.onShow,
+    super.key,
+  });
 
   final List<NotaField> fields;
   final String? focus;
@@ -310,10 +387,18 @@ class _Draft extends StatelessWidget {
                   borderRadius: BorderRadius.circular(niraRadius),
                   onTap: () => onShow(field.path),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: NiraSpace.sm, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: NiraSpace.sm,
+                      vertical: 10,
+                    ),
                     child: Row(
                       children: [
-                        Expanded(child: Text(field.label, style: niraText(NiraType.body))),
+                        Expanded(
+                          child: Text(
+                            field.label,
+                            style: niraText(NiraType.body),
+                          ),
+                        ),
                         Text(
                           field.problem ? 'Belum terbaca' : '${field.value}',
                           style: niraText(
@@ -332,7 +417,12 @@ class _Draft extends StatelessWidget {
 }
 
 class _Evidence extends StatelessWidget {
-  const _Evidence({required this.photo, required this.field, required this.revisions, super.key});
+  const _Evidence({
+    required this.photo,
+    required this.field,
+    required this.revisions,
+    super.key,
+  });
 
   final Uint8List? photo;
   final NotaField? field;
@@ -437,7 +527,12 @@ class _EvidencePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    paintImage(canvas: canvas, rect: Offset.zero & size, image: image, fit: BoxFit.fill);
+    paintImage(
+      canvas: canvas,
+      rect: Offset.zero & size,
+      image: image,
+      fit: BoxFit.fill,
+    );
     final normalized = box;
     if (normalized == null) return;
     // Normalized coordinates map onto the whole original image, which fills this box exactly.
@@ -453,9 +548,15 @@ class _EvidencePainter extends CustomPainter {
     );
     canvas.save();
     canvas.clipRect(rect);
-    paintImage(canvas: canvas, rect: Offset.zero & size, image: image, fit: BoxFit.fill);
+    paintImage(
+      canvas: canvas,
+      rect: Offset.zero & size,
+      image: image,
+      fit: BoxFit.fill,
+    );
     canvas.restore();
-    final outline = Path()..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(6)));
+    final outline = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(6)));
     for (final metric in outline.computeMetrics()) {
       canvas.drawPath(
         metric.extractPath(0, metric.length * progress),

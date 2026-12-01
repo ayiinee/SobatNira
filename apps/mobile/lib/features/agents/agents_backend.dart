@@ -124,8 +124,10 @@ class DemoAgentsBackend implements AgentsBackend {
   Future<Json> lots(String search) =>
       Future.delayed(latency, () => demoLots(search));
   @override
-  Future<Json> batches(int offset) =>
-      Future.delayed(latency, () => {'items': demoBatchRows, 'nextOffset': null});
+  Future<Json> batches(int offset) => Future.delayed(
+    latency,
+    () => {'items': demoBatchRows, 'nextOffset': null},
+  );
   @override
   Future<Json> batchTrace(String batchId) =>
       Future.delayed(latency, () => demoBatchTrace(batchId));

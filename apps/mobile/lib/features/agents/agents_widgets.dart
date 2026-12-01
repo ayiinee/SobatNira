@@ -88,7 +88,12 @@ class AgentPageFrame extends StatelessWidget {
     title: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Image.asset(mascot.path, width: 30, height: 30, excludeFromSemantics: true),
+        Image.asset(
+          mascot.path,
+          width: 30,
+          height: 30,
+          excludeFromSemantics: true,
+        ),
         const SizedBox(width: NiraSpace.sm),
         Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
       ],
@@ -108,7 +113,11 @@ class AgentPeriod {
 
   factory AgentPeriod.lastDays(int days, [DateTime? now]) {
     final end = _day(now ?? DateTime.now()).add(const Duration(days: 1));
-    return AgentPeriod(end.subtract(Duration(days: days)), end, '$days hari terakhir');
+    return AgentPeriod(
+      end.subtract(Duration(days: days)),
+      end,
+      '$days hari terakhir',
+    );
   }
 
   factory AgentPeriod.month(int offset, [DateTime? now]) {
@@ -188,7 +197,11 @@ class AgentChips<T> extends StatelessWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.selected, required this.onTap});
+  const _Chip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -222,7 +235,11 @@ class _Chip extends StatelessWidget {
               child: selected
                   ? const Padding(
                       padding: EdgeInsets.only(right: 4),
-                      child: Icon(Icons.check_rounded, size: 16, color: niraGreen),
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: niraGreen,
+                      ),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -242,7 +259,11 @@ class _Chip extends StatelessWidget {
 
 /// Period presets plus a custom range; the chosen dates stay visible under the chips.
 class AgentPeriodBar extends StatelessWidget {
-  const AgentPeriodBar({required this.value, required this.onChanged, super.key});
+  const AgentPeriodBar({
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
 
   final AgentPeriod value;
   final ValueChanged<AgentPeriod> onChanged;
@@ -261,7 +282,10 @@ class AgentPeriodBar extends StatelessWidget {
       children: [
         AgentChips<AgentPeriod?>(
           semanticsLabel: 'Periode',
-          options: [for (final p in presets) (p, p.label), (null, 'Pilih tanggal')],
+          options: [
+            for (final p in presets) (p, p.label),
+            (null, 'Pilih tanggal'),
+          ],
           selected: preset,
           onSelected: (choice) async {
             if (choice != null) return onChanged(choice);
@@ -319,7 +343,9 @@ class AgentState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (_kind == _Kind.loading) return NiraLoading(label: message, compact: true);
+    if (_kind == _Kind.loading) {
+      return NiraLoading(label: message, compact: true);
+    }
     final (icon, color) = switch (_kind) {
       _Kind.denied => (Icons.lock_outline_rounded, niraGreen),
       _Kind.error => (Icons.cloud_off_rounded, niraOchre),
@@ -350,7 +376,11 @@ enum _Kind { loading, empty, error, denied }
 
 /// A quiet notice for partial data or limits that apply to what is shown.
 class AgentNotice extends StatelessWidget {
-  const AgentNotice(this.lines, {this.icon = Icons.info_outline_rounded, super.key});
+  const AgentNotice(
+    this.lines, {
+    this.icon = Icons.info_outline_rounded,
+    super.key,
+  });
 
   final List<String> lines;
   final IconData icon;
@@ -398,7 +428,10 @@ Future<void> showAgentSources(
         Text(title, style: niraText(NiraType.section, weight: FontWeight.w600)),
         const SizedBox(height: NiraSpace.sm),
         if (sources.isEmpty)
-          Text('Belum ada sumber tercatat untuk tampilan ini.', style: niraText(NiraType.body, color: niraLeaf))
+          Text(
+            'Belum ada sumber tercatat untuk tampilan ini.',
+            style: niraText(NiraType.body, color: niraLeaf),
+          )
         else
           for (final source in sources.take(12))
             Padding(
@@ -420,11 +453,13 @@ Future<void> showAgentSources(
 String _describe(Object? source) {
   if (source is! Map) return '$source';
   final parts = [
-    if (source['resource'] case final String resource) _resources[resource] ?? resource,
+    if (source['resource'] case final String resource)
+      _resources[resource] ?? resource,
     if (source['snapshotId'] case final String id) 'Snapshot ${_short(id)}',
     if (source['lotId'] case final String id) 'Kloter ${_short(id)}',
     if (source['id'] case final String id) _short(id),
-    if (source['batchIds'] case final List ids when ids.isNotEmpty) '${ids.length} batch',
+    if (source['batchIds'] case final List ids when ids.isNotEmpty)
+      '${ids.length} batch',
   ];
   return parts.isEmpty ? 'Catatan resmi' : parts.join(', ');
 }
