@@ -26,6 +26,7 @@ class KloterDetailPage extends StatelessWidget {
     this.approvedPhoto,
     this.approvedPhotoOriginal,
     this.statusMessage,
+    this.stock,
     super.key,
   });
 
@@ -42,6 +43,7 @@ class KloterDetailPage extends StatelessWidget {
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Widget? statusMessage;
+  final Widget? stock;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -184,6 +186,10 @@ class KloterDetailPage extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (stock case final panel?) ...[
+                      const SizedBox(height: NiraSpace.lg),
+                      panel,
+                    ],
                   ],
                 ),
               ),

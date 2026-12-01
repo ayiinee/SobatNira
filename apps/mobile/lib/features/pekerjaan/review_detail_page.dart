@@ -91,6 +91,13 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
     }
   }
 
+  void _loadLatest() {
+    _asset = null;
+    _photoCaption = null;
+    _evidence = [];
+    _task = _load();
+  }
+
   Future<void> _change(Json task, String action, Json values) async {
     final signature = jsonEncode([task['revision_id'], action, values]);
     if (_retrySignature != signature) {
@@ -111,23 +118,24 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         if (action == 'reconcile') {
           _taskId = outcome['task_id'] as String;
         }
-        _asset = null;
-        _photoCaption = null;
-        _evidence = [];
-        _task = _load();
+        _loadLatest();
       });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Perubahan tersimpan.')));
     } catch (error) {
       if (!mounted) return;
+      if (error is ReviewApiError && error.status == 409) {
+        setState(_loadLatest);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error is ReviewApiError
-                ? error.message
-                : 'Perubahan belum dapat dipastikan. Coba lagi.',
-          ),
+          content: Text(switch (error) {
+            ReviewApiError(status: 409) =>
+              'Data nota berubah. Periksa revisi terbaru sebelum melanjutkan.',
+            ReviewApiError() => error.message,
+            _ => 'Perubahan belum dapat dipastikan. Coba lagi.',
+          }),
         ),
       );
     } finally {
@@ -286,20 +294,6 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
           },
     tab: NiraTab.pengaturan,
     title: const Text('Detail nota'),
-    actions: [
-      IconButton(
-        tooltip: 'Muat ulang',
-        onPressed: _saving
-            ? null
-            : () => setState(() {
-                _asset = null;
-                _photoCaption = null;
-                _evidence = [];
-                _task = _load();
-              }),
-        icon: const Icon(Icons.refresh),
-      ),
-    ],
     body: FutureBuilder<Json>(
       future: _task,
       builder: (context, snapshot) {
@@ -321,7 +315,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
                     textAlign: TextAlign.center,
                   ),
                   TextButton(
-                    onPressed: () => setState(() => _task = _load()),
+                    onPressed: () => setState(_loadLatest),
                     child: const Text('Coba lagi'),
                   ),
                 ],

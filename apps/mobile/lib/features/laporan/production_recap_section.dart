@@ -268,7 +268,7 @@ class _RecapField extends StatelessWidget {
           Text(
             missing ? 'Belum tersedia' : text,
             style: niraText(
-              NiraType.section,
+              missing ? NiraType.body : NiraType.section,
               weight: missing ? FontWeight.w400 : FontWeight.w600,
             ),
           ),

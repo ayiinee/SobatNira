@@ -21,12 +21,14 @@ class LaporanPage extends StatefulWidget {
   const LaporanPage({
     required this.analytics,
     required this.onOpenDetail,
+    this.onOpenStock,
     this.reports,
     super.key,
   });
 
   final DemoAnalytics analytics;
   final ValueChanged<ReportDetailKind> onOpenDetail;
+  final VoidCallback? onOpenStock;
   final ConnectedReports? reports;
 
   @override
@@ -141,6 +143,14 @@ class _LaporanPageState extends State<LaporanPage> {
           boxes: true,
         ),
       ),
+      if (widget.onOpenStock case final openStock?) ...[
+        const SizedBox(height: NiraSpace.md),
+        OutlinedButton.icon(
+          onPressed: openStock,
+          icon: const Icon(Icons.inventory_2_outlined),
+          label: const Text('Stok pabrik'),
+        ),
+      ],
       const SizedBox(height: NiraSpace.md),
       _chartCard(),
       const SizedBox(height: NiraSpace.md),

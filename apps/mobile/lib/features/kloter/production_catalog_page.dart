@@ -88,7 +88,7 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
         masterKind: widget.masterKind,
       ),
     );
-    if (mounted && saved == true) _reload(reset: true);
+    if (mounted) _reload(reset: saved == true);
   }
 
   @override
@@ -237,12 +237,6 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
             ],
           );
         },
-      ),
-      const SizedBox(height: NiraSpace.md),
-      TextButton.icon(
-        onPressed: _reload,
-        icon: const Icon(Icons.refresh),
-        label: const Text('Muat ulang'),
       ),
     ];
     if (widget.onNavigate case final navigate?) {
@@ -438,7 +432,7 @@ class _CatalogEditorState extends State<_CatalogEditor> {
               'Kode jenis tebu sudah terdaftar. Gunakan kode lain.',
             ReviewApiError() => error.message,
             _ =>
-              'Penyimpanan belum terkonfirmasi. Tutup form dan muat ulang daftar sebelum mencoba lagi.',
+              'Penyimpanan belum terkonfirmasi. Tutup form untuk memeriksa daftar terbaru sebelum mencoba lagi.',
           };
         });
       }

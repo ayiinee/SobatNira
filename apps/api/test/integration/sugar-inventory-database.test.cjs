@@ -60,3 +60,52 @@ test('pre-activation batches and their corrections never backfill the physical o
   assert.equal((await f.request(stock+'/history')).body.items.length,1);
  }finally {await f.close();}
 });
+
+test('lot stock and history filter by sugar origin before pagination', async () => {
+  const f = await mobileClosureFixture({ consume: false });
+  try {
+    const root = f.root + '/production';
+    const stock = root + '/sugar';
+    const lotId = f.ids.lot;
+    assert.equal((await f.request(root + '/masters', 'POST', {
+      requestId: randomUUID(), kind: 'grade', code: 'A', version: 0,
+      name: 'Grade A', active: true, reason: 'Master sintetis',
+    })).status, 201);
+    assert.equal((await f.request(stock + '/opening', 'POST', {
+      requestId: randomUUID(), version: 0, reason: 'Hitung fisik sintetis',
+      items: [
+        { gradeCode: 'A', quality: 'good', weightKg: '2.000001', originLotId: lotId },
+        { gradeCode: 'A', quality: 'good', weightKg: '4', originLotId: f.ids.secondLot },
+        { gradeCode: 'A', quality: 'good', weightKg: '8' },
+      ],
+    })).status, 201);
+    const factory = (await f.request(stock)).body;
+    const scoped = (await f.request(stock + '?lotId=' + lotId)).body;
+    assert.equal(factory.sources.length, 3);
+    assert.ok(factory.totals);
+    assert.equal(scoped.lotId, lotId);
+    assert.equal(scoped.totals, undefined);
+    assert.equal(scoped.sources.length, 1);
+    const source = scoped.sources[0];
+    assert.equal(source.onHandKg, '2.000001');
+    assert.equal((await f.request(stock + '/adjustments', 'POST', {
+      requestId: randomUUID(), version: scoped.version, reason: 'Penyesuaian sintetis',
+      sourceId: source.id, direction: 'add', weightKg: '0.1',
+    })).status, 201);
+
+    const history = stock + '/history?lotId=' + lotId + '&limit=1';
+    const first = (await f.request(history)).body;
+    const second = (await f.request(history + '&offset=1')).body;
+    assert.deepEqual(first.items.map(row => row.sourceId), [source.id]);
+    assert.deepEqual(second.items.map(row => row.sourceId), [source.id]);
+    assert.notEqual(first.items[0].id, second.items[0].id);
+    assert.equal(first.hasMore, true);
+    assert.equal(second.hasMore, false);
+    assert.equal((await f.request(stock + '/history')).body.items.length, 4);
+    assert.equal((await f.request(stock + '/history?lotId=invalid')).status, 400);
+    assert.equal((await f.request(f.siblingRoot + '/production/sugar?lotId=' + lotId)).status, 404);
+    assert.equal((await f.request(f.siblingRoot + '/production/sugar/history?lotId=' + lotId)).status, 404);
+  } finally {
+    await f.close();
+  }
+});

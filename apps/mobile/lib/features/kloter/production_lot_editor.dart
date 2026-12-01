@@ -134,12 +134,12 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
           () => _error = error is ReviewApiError
               ? switch (error.status) {
                   409 =>
-                    'Penerimaan kloter sudah disahkan. Muat ulang detail dan gunakan koreksi nota untuk data penerimaan.',
+                    'Penerimaan kloter sudah disahkan. Gunakan koreksi nota untuk mengubah data penerimaan.',
                   400 || 404 =>
-                    'Pemasok atau kloter tidak tersedia. Muat ulang detail atau pilih pemasok aktif kembali.',
+                    'Pemasok atau kloter tidak tersedia. Buka kembali detail atau pilih pemasok aktif.',
                   _ => error.message,
                 }
-              : 'Penyimpanan belum terkonfirmasi. Kembali dan muat ulang daftar sebelum mencoba lagi.',
+              : 'Penyimpanan belum terkonfirmasi. Kembali ke daftar untuk memeriksa hasilnya sebelum mencoba lagi.',
         );
       }
     } finally {

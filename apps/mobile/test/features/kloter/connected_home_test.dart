@@ -530,7 +530,7 @@ void main() {
       ]) {
         expect(find.text(extra), findsNothing);
       }
-      expect(stockReads, 0);
+      expect(stockReads, 1);
       await tap(find.text('Data tebu dan penggilingan'));
       final processScroll = find.byWidgetPredicate(
         (widget) =>
@@ -539,7 +539,7 @@ void main() {
       final editLot = find.text('Edit kloter');
       await tester.scrollUntilVisible(editLot, 140, scrollable: processScroll);
       expect(editLot.hitTestable(), findsOneWidget);
-      expect(stockReads, 0);
+      expect(stockReads, 1);
       await tap(find.text('Penggilingan'));
       expect(find.text('Stok fisik nira'), findsOneWidget);
       final transfer = find.text('Transfer nira');
@@ -549,7 +549,7 @@ void main() {
       await tester.scrollUntilVisible(closure, 120, scrollable: processScroll);
       await tester.pumpAndSettle();
       expect(closure.hitTestable(), findsOneWidget);
-      expect(stockReads, 1);
+      expect(stockReads, 2);
       await tap(find.byTooltip('Kembali'));
       final batchEntry = find.text('BATCH-UJI-1');
       await tester.ensureVisible(batchEntry);

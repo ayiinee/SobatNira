@@ -236,6 +236,17 @@ class _NiraHomeState extends State<NiraHome> {
           analytics: _analytics,
           reports: _live?.reports,
           onOpenDetail: _openReportDetail,
+          onOpenStock: _live == null || _live.api.usesLegacyProduction
+              ? null
+              : () => _navigator.push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => SugarStockPage(
+                      api: _live.api,
+                      scope: _live.scope,
+                      synthetic: _live.reports.synthetic,
+                    ),
+                  ),
+                ),
         ),
         NiraTab.agents when !_agents => const SizedBox.shrink(),
         NiraTab.agents => AgentsPage(
@@ -695,16 +706,16 @@ class _LotDetailState extends State<_LotDetail> {
           reportLink: _production,
         ),
         loadStock: () => _api.juice(_scope, _id, synthetic: _synthetic),
-        statusMessage: Column(
-          children: [
-            SugarStockCard(
-              api: _api,
-              scope: _scope,
-              synthetic: _synthetic,
-              lot: (id: _id, code: _lot.code),
-            ),
-            if (snapshot.hasError) _LoadFailed(snapshot.error!, _reload),
-          ],
+        statusMessage: snapshot.hasError
+            ? _LoadFailed(snapshot.error!, _reload)
+            : null,
+        stock: SugarStockCard(
+          key: ValueKey((_scope.tenantId, _scope.factoryId, _id, _synthetic)),
+          api: _api,
+          scope: _scope,
+          synthetic: _synthetic,
+          lot: (id: _id, code: _lot.code),
+          refreshKey: _request,
         ),
       );
     },

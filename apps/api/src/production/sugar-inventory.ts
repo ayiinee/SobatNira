@@ -29,7 +29,14 @@ function quality(value: unknown) {
 export class SugarInventory {
   constructor(private readonly db: DatabaseService, private readonly juice: JuiceRepository) {}
 
-  async read(access: FactoryAccess, synthetic: boolean) {
+  private async assertLot(access: FactoryAccess, lotId: string) {
+    found((await this.db.query(`WITH ${FACTORY_SCOPE_CTE} SELECT l.id FROM sobatnira.lots l
+      JOIN authorized_scope a ON (a."tenantId",a."factoryId")=(l.tenant_id,l.factory_id)
+      WHERE l.id=$4`,[...scopeValues(access),lotId])).rows[0]);
+  }
+
+  async read(access: FactoryAccess, synthetic: boolean, lotId?: string) {
+    if (lotId) await this.assertLot(access,lotId);
     const scope=[...scopeValues(access),synthetic];
     const state=(await this.db.query(`WITH ${FACTORY_SCOPE_CTE} SELECT i.* FROM sobatnira.production_inventory_state i
       JOIN authorized_scope a ON (a."tenantId",a."factoryId")=(i.tenant_id,i.factory_id) WHERE i.is_synthetic=$4`,scope)).rows[0];
@@ -40,7 +47,11 @@ export class SugarInventory {
       FROM sobatnira.production_sugar_sources s JOIN authorized_scope a
         ON (a."tenantId",a."factoryId")=(s.tenant_id,s.factory_id)
       LEFT JOIN sobatnira.lots l ON (l.tenant_id,l.factory_id,l.id)=(s.tenant_id,s.factory_id,s.origin_lot_id)
-      WHERE s.is_synthetic=$4 ORDER BY s.grade_code,s.quality,s.id`,scope)).rows;
+      WHERE s.is_synthetic=$4 AND ($5::uuid IS NULL OR s.origin_lot_id=$5)
+      ORDER BY s.grade_code,s.quality,s.id`,[...scope,lotId ?? null])).rows;
+    const inventory = {active:!!state,version:state?.version ?? 0,activatedAt:state?.activated_at ?? null,
+      synthetic,reworkEnabled:state?.rework_enabled ?? false,limitation:INVENTORY_LIMITATION,sources};
+    if (lotId) return {...inventory,lotId};
     const totals=(await this.db.query(`WITH ${FACTORY_SCOPE_CTE} SELECT
       COALESCE((SELECT sum(b.physical_weight_kg) FROM sobatnira.production_batches b WHERE b.tenant_id=a."tenantId" AND b.factory_id=a."factoryId"
         AND b.is_synthetic=$4 AND b.status='approved' AND b.approved_at >= $5::timestamptz),0)::text AS "grossWeightKg",
@@ -51,23 +62,25 @@ export class SugarInventory {
       FROM authorized_scope a`,[...scopeValues(access),synthetic,state?.activated_at ?? null])).rows[0];
     const gross=units(totals?.grossWeightKg ?? '0'), reused=units(totals?.reusedWeightKg ?? '0');
     const net=gross-reused;
-    return {totals:{...totals,netAdditionalKg:(net<0n?'-':'')+kilograms(net<0n?-net:net)},active:!!state,version:state?.version ?? 0,activatedAt:state?.activated_at ?? null,
-      synthetic,reworkEnabled:state?.rework_enabled ?? false,limitation:INVENTORY_LIMITATION,sources};
+    return {...inventory,totals:{...totals,netAdditionalKg:(net<0n?'-':'')+kilograms(net<0n?-net:net)}};
   }
 
   async history(access: FactoryAccess, query: unknown) {
-    const q=object(query,['synthetic','limit','offset']);
+    const q=object(query,['synthetic','lotId','limit','offset']);
     const synthetic=q.synthetic === 'true';
     if(q.synthetic!==undefined && !['true','false'].includes(String(q.synthetic))) throw new BadRequestException('synthetic tidak valid.');
     const page=parsePage({limit:q.limit,offset:q.offset});
+    const lotId=q.lotId===undefined ? undefined : uuid(q.lotId,'lotId');
+    if (lotId) await this.assertLot(access,lotId);
     const items=(await this.db.query(`WITH ${FACTORY_SCOPE_CTE} SELECT e.id,e.source_id AS "sourceId",
       trim_scale(e.quantity_delta_kg)::text AS "quantityDeltaKg",e.kind,e.event_id AS "eventId",
       e.actor_id AS "actorId",e.reason,e.created_at AS "createdAt",s.grade_code AS "gradeCode",s.quality
       FROM sobatnira.production_sugar_entries e JOIN sobatnira.production_sugar_sources s ON s.id=e.source_id
       JOIN authorized_scope a ON (a."tenantId",a."factoryId")=(e.tenant_id,e.factory_id)
-      WHERE s.is_synthetic=$4 ORDER BY e.created_at DESC,e.id LIMIT $5 OFFSET $6`,
-      [...scopeValues(access),synthetic,page.limit,page.offset])).rows;
-    return {items,...page};
+      WHERE s.is_synthetic=$4 AND ($5::uuid IS NULL OR s.origin_lot_id=$5)
+      ORDER BY e.created_at DESC,e.id LIMIT $6 OFFSET $7`,
+      [...scopeValues(access),synthetic,lotId ?? null,page.limit+1,page.offset])).rows;
+    return {items:items.slice(0,page.limit),...page,hasMore:items.length>page.limit};
   }
 
   async command(access: FactoryAccess, input: unknown, kind: string,
@@ -199,9 +212,9 @@ export class SugarInventory {
 export class SugarInventoryController {
   constructor(private readonly inventory: SugarInventory) {}
   @Get() read(@CurrentFactory() a: FactoryAccess,@Query() query: unknown) {
-    const q=object(query,['synthetic']);
+    const q=object(query,['synthetic','lotId']);
     if(q.synthetic!==undefined && !['true','false'].includes(String(q.synthetic))) throw new BadRequestException('synthetic tidak valid.');
-    return this.inventory.read(a,q.synthetic==='true');
+    return this.inventory.read(a,q.synthetic==='true',q.lotId===undefined ? undefined : uuid(q.lotId,'lotId'));
   }
   @Get('history') history(@CurrentFactory() a: FactoryAccess,@Query() q: unknown) { return this.inventory.history(a,q); }
   @Post('opening') @FactoryRoles('admin') opening(@CurrentFactory() a: FactoryAccess,@Body() b: unknown) { return this.inventory.opening(a,b); }

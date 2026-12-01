@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -114,9 +115,17 @@ class DetailMetrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final statusWidth = widestMetricStatus(
+        context,
+        metrics.map((metric) => metric.$2),
+        niraText(NiraType.title, weight: FontWeight.w700),
+      );
       final minWidth =
-          MediaQuery.textScalerOf(context).scale(20) *
-              (singleLineLabels ? 3.5 : 4.5) +
+          math.max(
+            MediaQuery.textScalerOf(context).scale(20) *
+                (singleLineLabels ? 3.5 : 4.5),
+            statusWidth + NiraSpace.md + 2,
+          ) +
           _horizontalInset * 2;
       final columns = (constraints.maxWidth / minWidth).floor().clamp(
         1,

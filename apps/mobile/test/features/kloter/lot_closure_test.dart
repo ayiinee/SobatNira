@@ -242,18 +242,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      expect(
-        tester
-            .widget<IconButton>(
-              find.byWidgetPredicate(
-                (widget) =>
-                    widget is IconButton &&
-                    widget.tooltip == 'Muat ulang penutupan',
-              ),
-            )
-            .onPressed,
-        isNull,
-      );
+      expect(find.byIcon(Icons.refresh), findsNothing);
       closed = true;
       response.completeError(TimeoutException('Synthetic response was lost.'));
       await tester.pumpAndSettle();
@@ -319,8 +308,7 @@ void main() {
       await press(tester, 'Sebelumnya', tooltip: true);
       expect(offsets.last, '0');
       denied = true;
-      await tester.tap(find.byTooltip('Muat ulang penutupan'));
-      await tester.pumpAndSettle();
+      await press(tester, 'Berikutnya', tooltip: true);
       expect(find.text('Data tidak tersedia untuk akun ini.'), findsOneWidget);
       expect(find.text('Tutup kloter'), findsNothing);
       expect(find.text('Buka kembali kloter'), findsNothing);

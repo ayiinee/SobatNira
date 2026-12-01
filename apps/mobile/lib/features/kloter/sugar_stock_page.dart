@@ -26,27 +26,52 @@ class SugarStockCard extends StatefulWidget {
     required this.api,
     required this.scope,
     this.synthetic = false,
-    this.lot,
+    required this.lot,
+    this.refreshKey,
   });
   final ReviewApi api;
   final FactoryScope scope;
   final bool synthetic;
-  final ({String id, String code})? lot;
+  final ({String id, String code}) lot;
+  final Object? refreshKey;
   @override
   State<SugarStockCard> createState() => _StockCardState();
 }
 
 class _StockCardState extends State<SugarStockCard> {
-  late Future<Json> _data = widget.api.sugarStock(
+  late Future<Json> _data = _loadSugar();
+  late Future<List<Json>> _materials = _loadMaterials();
+
+  Future<Json> _loadSugar() => widget.api.sugarStock(
     widget.scope,
     synthetic: widget.synthetic,
+    lotId: widget.lot.id,
   );
+
+  Future<List<Json>> _loadMaterials() => Future.wait([
+    widget.api.caneStock(
+      widget.scope,
+      widget.lot.id,
+      synthetic: widget.synthetic,
+    ),
+    widget.api.juice(widget.scope, widget.lot.id, synthetic: widget.synthetic),
+  ]);
+
+  void _reload() {
+    _data = _loadSugar();
+    _materials = _loadMaterials();
+  }
+
   @override
   void didUpdateWidget(covariant SugarStockCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.synthetic != widget.synthetic ||
-        oldWidget.scope.factoryId != widget.scope.factoryId) {
-      _data = widget.api.sugarStock(widget.scope, synthetic: widget.synthetic);
+        oldWidget.scope.factoryId != widget.scope.factoryId ||
+        oldWidget.scope.tenantId != widget.scope.tenantId ||
+        oldWidget.lot.id != widget.lot.id ||
+        oldWidget.api != widget.api ||
+        oldWidget.refreshKey != widget.refreshKey) {
+      _reload();
     }
   }
 
@@ -61,46 +86,55 @@ class _StockCardState extends State<SugarStockCard> {
         ),
       ),
     );
-    if (mounted) {
-      setState(
-        () => _data = widget.api.sugarStock(
-          widget.scope,
-          synthetic: widget.synthetic,
-        ),
-      );
-    }
+    if (mounted) setState(_reload);
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Json>(
-    future: _data,
-    builder: (context, snapshot) => switch (snapshot.error) {
-      ReviewApiError(missingRoute: true) => const SizedBox.shrink(),
-      _ => _panel(snapshot),
-    },
-  );
-
-  Widget _panel(AsyncSnapshot<Json> snapshot) {
-    final lot = widget.lot;
+  Widget build(BuildContext context) {
     final contents = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: NiraSpace.md,
       children: [
-        Builder(
-          builder: (context) {
-            if (!snapshot.hasData) {
+        FutureBuilder<List<Json>>(
+          future: _materials,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const NiraLoading(
+                label: 'Memuat stok tebu dan nira…',
+                compact: true,
+              );
+            }
+            if (snapshot.hasError) {
+              return SettingsLoadError(
+                message: 'Stok tebu dan nira belum bisa dimuat.',
+                accessDenied: false,
+                onRetry: () => setState(_reload),
+              );
+            }
+            final [cane, juice] = snapshot.requireData;
+            return _materialStock(
+              cane['quantityKg'],
+              juice['availableMl'],
+              juiceLabel: 'Nira tersedia',
+            );
+          },
+        ),
+        FutureBuilder<Json>(
+          future: _data,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting ||
+                !snapshot.hasData) {
               return snapshot.hasError
                   ? SettingsMessage(
                       icon: Icons.info_outline,
-                      message: lot == null
-                          ? 'Saldo belum tersedia. Buka stok untuk mencoba lagi.'
-                          : 'Saldo gula belum bisa dimuat. Coba buka rincian stok.',
+                      message:
+                          'Saldo gula belum bisa dimuat. Coba buka rincian stok.',
                     )
                   : const NiraLoading(label: 'Memuat saldo…', compact: true);
             }
             final stock = snapshot.requireData;
             final sources = (stock['sources'] as List).cast<Json>().where(
-              (r) => lot == null || r['originLotId'] == lot.id,
+              (r) => r['originLotId'] == widget.lot.id,
             );
             BigInt total(String quality) => sources
                 .where((r) => r['quality'] == quality)
@@ -108,31 +142,15 @@ class _StockCardState extends State<SugarStockCard> {
                   BigInt.zero,
                   (a, r) => a + productionWeightUnits(r['onHandKg'] as String)!,
                 );
-            final totals = stock['totals'] as Json?;
             final active = stock['active'] == true;
             final limitation = Text(
-              lot == null
-                  ? 'Saldo gula belum mencakup pengiriman.'
-                  : 'Saldo belum mencakup pengiriman.',
+              'Saldo gula belum mencakup pengiriman.',
               style: niraText(NiraType.body, color: niraLeaf),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: NiraSpace.md,
               children: [
-                if (lot == null && totals != null)
-                  NiraSummaryPair(
-                    first: NiraSummaryCard(
-                      'Stok tebu',
-                      _kg(totals['caneKg']),
-                      cane: true,
-                    ),
-                    second: NiraSummaryCard(
-                      'Stok nira',
-                      '${reportNumber(millilitersToLiters(totals['juiceOnHandMl'] as String))} L',
-                      watermarkIcon: Icons.water_drop_outlined,
-                    ),
-                  ),
                 if (active)
                   Row(
                     spacing: NiraSpace.sm,
@@ -172,11 +190,9 @@ class _StockCardState extends State<SugarStockCard> {
                       spacing: NiraSpace.xs,
                       children: [
                         Text(
-                          lot == null
-                              ? 'Saldo awal gula belum dicatat'
-                              : 'Saldo awal belum dicatat',
+                          'Saldo awal gula pabrik belum dicatat',
                           style: niraText(
-                            lot == null ? NiraType.section : 19,
+                            NiraType.section,
                             weight: FontWeight.w700,
                           ),
                         ),
@@ -210,13 +226,11 @@ class _StockCardState extends State<SugarStockCard> {
                   spacing: NiraSpace.xs,
                   children: [
                     Text(
-                      lot == null
-                          ? 'Buka stok gula dan riwayat'
-                          : 'Lihat stok dan riwayat',
+                      'Lihat stok dan riwayat',
                       style: niraText(NiraType.body, weight: FontWeight.w700),
                     ),
                     Text(
-                      'Riwayat seluruh pabrik',
+                      'Riwayat gula kloter',
                       style: niraText(NiraType.body, color: niraLeaf),
                     ),
                   ],
@@ -257,9 +271,7 @@ class _StockCardState extends State<SugarStockCard> {
                       container: true,
                       headingLevel: 2,
                       child: Text(
-                        lot == null
-                            ? 'Stok dan penelusuran produksi'
-                            : 'Stok gula kloter',
+                        'Stok kloter',
                         style: niraText(
                           23,
                           color: Colors.white,
@@ -280,6 +292,19 @@ class _StockCardState extends State<SugarStockCard> {
 }
 
 String _kg(Object? value) => value == null ? '—' : '${reportNumber(value)} kg';
+
+Widget _materialStock(
+  Object? caneKg,
+  Object? juiceMl, {
+  required String juiceLabel,
+}) => NiraSummaryPair(
+  first: NiraSummaryCard('Stok tebu', _kg(caneKg), cane: true),
+  second: NiraSummaryCard(
+    juiceLabel,
+    juiceMl is String ? '${reportNumber(millilitersToLiters(juiceMl))} L' : '—',
+    watermarkIcon: Icons.water_drop_outlined,
+  ),
+);
 
 class _StockMetric extends StatelessWidget {
   const _StockMetric(this.label, this.value);
@@ -391,16 +416,20 @@ class _SugarStockState extends State<SugarStockPage> {
   String? _error;
   List<String> get _base => [...widget.scope.basePath, 'production', 'sugar'];
   bool get _manage => widget.scope.role == 'admin' && !widget.synthetic;
-  String get _openingLabel =>
-      widget.lot == null ? 'Catat saldo awal' : 'Catat saldo awal pabrik';
+  String get _openingLabel => 'Catat saldo awal pabrik';
   Future<List<Json>> _load() => Future.wait([
-    widget.api.sugarStock(widget.scope, synthetic: widget.synthetic),
+    widget.api.sugarStock(
+      widget.scope,
+      synthetic: widget.synthetic,
+      lotId: widget.lot?.id,
+    ),
     widget.api.getProduction(
       [..._base, 'history'],
       query: {
         'synthetic': '${widget.synthetic}',
         'limit': '20',
         'offset': '$_offset',
+        if (widget.lot case final lot?) 'lotId': lot.id,
       },
     ),
   ]);
@@ -623,17 +652,12 @@ class _SugarStockState extends State<SugarStockPage> {
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
     title: Text(
-      widget.reworkBatchId == null
-          ? 'Stok gula dan riwayat'
-          : 'Gula sumber rework',
+      widget.reworkBatchId != null
+          ? 'Gula sumber rework'
+          : widget.lot == null
+          ? 'Stok pabrik'
+          : 'Stok gula dan riwayat',
     ),
-    actions: [
-      IconButton(
-        onPressed: _busy ? null : () => setState(() => _data = _load()),
-        icon: const Icon(Icons.refresh),
-        tooltip: 'Muat ulang stok',
-      ),
-    ],
     body: FutureBuilder<List<Json>>(
       future: _data,
       builder: (context, snapshot) {
@@ -662,6 +686,8 @@ class _SugarStockState extends State<SugarStockPage> {
         final active = state['active'] == true;
         final totals = state['totals'] as Json?;
         final movements = (history['items'] as List).cast<Json>();
+        final hasMore = history['hasMore'] as bool? ?? movements.length >= 20;
+        final loading = snapshot.connectionState == ConnectionState.waiting;
         final lot = widget.lot;
         final sources = (state['sources'] as List).cast<Json>().where(
           (s) => lot == null || s['originLotId'] == lot.id,
@@ -702,8 +728,16 @@ class _SugarStockState extends State<SugarStockPage> {
                 ],
               ),
             ),
-            if (totals != null) ...[
+            if (lot == null && totals != null) ...[
               const SizedBox(height: NiraSpace.lg),
+              if (widget.reworkBatchId == null) ...[
+                _materialStock(
+                  totals['caneKg'],
+                  totals['juiceOnHandMl'],
+                  juiceLabel: 'Stok fisik nira',
+                ),
+                const SizedBox(height: NiraSpace.lg),
+              ],
               const _StockHeading('Ringkasan seluruh pabrik'),
               const SizedBox(height: NiraSpace.sm),
               SettingsPanel(
@@ -745,7 +779,7 @@ class _SugarStockState extends State<SugarStockPage> {
                 pending: true,
               ),
             ],
-            if (pending != null) ...[
+            if (pending != null && lot == null) ...[
               const SizedBox(height: NiraSpace.lg),
               SettingsMessage(
                 icon: Icons.schedule_outlined,
@@ -765,7 +799,14 @@ class _SugarStockState extends State<SugarStockPage> {
                 child: const Text('Coba lagi permintaan yang sama'),
               ),
             ],
-            if (!active && canEdit) ...[
+            if (pending != null && lot != null) ...[
+              const SizedBox(height: NiraSpace.lg),
+              const SettingsMessage(
+                icon: Icons.schedule_outlined,
+                message: 'Perubahan stok menunggu konfirmasi di Stok pabrik.',
+              ),
+            ],
+            if (!active && canEdit && lot == null) ...[
               const SizedBox(height: NiraSpace.lg),
               FilledButton.icon(
                 onPressed: () => _opening(state),
@@ -848,12 +889,16 @@ class _SugarStockState extends State<SugarStockPage> {
               ],
             ],
             const SizedBox(height: NiraSpace.xl),
-            const _StockHeading('Riwayat seluruh pabrik'),
+            _StockHeading(
+              lot == null ? 'Riwayat seluruh pabrik' : 'Riwayat gula kloter',
+            ),
             const SizedBox(height: NiraSpace.sm),
             if (movements.isEmpty)
-              const SettingsMessage(
+              SettingsMessage(
                 icon: Icons.history,
-                message: 'Belum ada mutasi stok untuk ditampilkan.',
+                message: lot == null
+                    ? 'Belum ada mutasi stok untuk ditampilkan.'
+                    : 'Belum ada mutasi gula untuk kloter ini.',
               ),
             for (final row in movements) ...[
               SettingsPanel(
@@ -882,13 +927,13 @@ class _SugarStockState extends State<SugarStockPage> {
               ),
               const SizedBox(height: NiraSpace.sm),
             ],
-            if (_offset > 0 || movements.length >= 20)
+            if (_offset > 0 || hasMore)
               Wrap(
                 spacing: NiraSpace.sm,
                 runSpacing: NiraSpace.sm,
                 children: [
                   TextButton(
-                    onPressed: _offset == 0
+                    onPressed: _offset == 0 || loading
                         ? null
                         : () => setState(() {
                             _offset -= 20;
@@ -897,7 +942,7 @@ class _SugarStockState extends State<SugarStockPage> {
                     child: const Text('Sebelumnya'),
                   ),
                   TextButton(
-                    onPressed: movements.length < 20
+                    onPressed: !hasMore || loading
                         ? null
                         : () => setState(() {
                             _offset += 20;
@@ -907,7 +952,7 @@ class _SugarStockState extends State<SugarStockPage> {
                   ),
                 ],
               ),
-            if (_busy) const LinearProgressIndicator(),
+            if (_busy || loading) const LinearProgressIndicator(),
           ],
         );
       },

@@ -131,12 +131,6 @@ TextStyle niraText(
   letterSpacing: 0,
 );
 
-void showUnavailable(BuildContext context) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(const SnackBar(content: Text('Belum tersedia di demo')));
-}
-
 class NiraIcon extends StatelessWidget {
   const NiraIcon(this.name, this.size, {this.color, super.key});
 

@@ -652,17 +652,16 @@ class _QuickActions extends StatelessWidget {
         spacing: NiraSpace.md,
         runSpacing: NiraSpace.lg,
         children: [
-          for (final (label, icon) in _actions)
-            SizedBox(
-              width: width,
-              child: _QuickActionTile(
-                label: label,
-                icon: icon,
-                onTap: () => onSelected == null
-                    ? showUnavailable(context)
-                    : onSelected!(icon),
+          if (onSelected case final select?)
+            for (final (label, icon) in _actions)
+              SizedBox(
+                width: width,
+                child: _QuickActionTile(
+                  label: label,
+                  icon: icon,
+                  onTap: () => select(icon),
+                ),
               ),
-            ),
         ],
       );
     },

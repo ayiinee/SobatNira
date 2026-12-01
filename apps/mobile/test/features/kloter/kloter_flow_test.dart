@@ -557,6 +557,11 @@ void main() {
     await tap(tester, find.byTooltip('Kembali'));
     final pendingBatches = find.text('1 Batch perlu ditinjau');
     await tester.scrollUntilVisible(pendingBatches, -120);
+    await Scrollable.ensureVisible(
+      tester.element(pendingBatches),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     expect(pendingBatches.hitTestable(), findsOneWidget);
     final back = find.byTooltip('Kembali');
     await tester.scrollUntilVisible(back, -120);

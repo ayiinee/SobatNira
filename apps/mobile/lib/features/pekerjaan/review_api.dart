@@ -651,18 +651,31 @@ class ReviewApi {
     }
   }
 
-  Future<Json> sugarStock(FactoryScope scope, {bool synthetic = false}) async {
+  Future<Json> sugarStock(
+    FactoryScope scope, {
+    bool synthetic = false,
+    String? lotId,
+  }) async {
     if (_missingSugarRoute case final error?) throw error;
     try {
       return await getProduction(
         [...scope.basePath, 'production', 'sugar'],
-        query: {'synthetic': '$synthetic'},
+        query: {'synthetic': '$synthetic', 'lotId': ?lotId},
       );
     } on ReviewApiError catch (error) {
       if (error.missingRoute) _missingSugarRoute = error;
       rethrow;
     }
   }
+
+  Future<Json> caneStock(
+    FactoryScope scope,
+    String lotId, {
+    bool synthetic = false,
+  }) => _productionGet(
+    [...scope._base, 'stock', 'sugarcane'],
+    query: {'lotId': lotId, if (synthetic) 'synthetic': 'true'},
+  );
 
   Json? pendingInventory(FactoryScope scope) =>
       _pendingInventory[_transferKey(scope, 'sugar')];

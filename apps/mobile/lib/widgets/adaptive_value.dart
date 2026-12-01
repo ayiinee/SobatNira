@@ -10,6 +10,34 @@ final _number = RegExp(
 
 bool isDisplayNumber(String value) => _number.hasMatch(value);
 
+bool _isMetricStatus(String value) =>
+    value == 'Belum tersedia' || value == 'Belum tercatat';
+
+TextStyle metricValueStyle(String value, TextStyle style) {
+  if (!_isMetricStatus(value) || (style.fontSize ?? 0) <= NiraType.body) {
+    return style;
+  }
+  return style.copyWith(fontSize: NiraType.body, fontWeight: FontWeight.w600);
+}
+
+double widestMetricStatus(
+  BuildContext context,
+  Iterable<String> values,
+  TextStyle style,
+) {
+  var width = 0.0;
+  for (final value in values.toSet().where(_isMetricStatus)) {
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: metricValueStyle(value, style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    if (painter.width > width) width = painter.width;
+    painter.dispose();
+  }
+  return width;
+}
+
 String _unit(RegExpMatch match) {
   final unit = match[5]?.trim() ?? '';
   return unit.isEmpty || unit.startsWith('/') ? unit : ' $unit';
@@ -87,12 +115,13 @@ class NiraValue extends StatelessWidget {
     height: valueTextHeight(context, style),
     child: LayoutBuilder(
       builder: (context, constraints) {
+        final valueStyle = metricValueStyle(value, style);
         final painter = TextPainter(
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
         );
         bool fits(String text) {
-          painter.text = TextSpan(text: text, style: style);
+          painter.text = TextSpan(text: text, style: valueStyle);
           painter.layout();
           return painter.width <= constraints.maxWidth;
         }
@@ -111,7 +140,12 @@ class NiraValue extends StatelessWidget {
         final scroll = !fits(display);
         painter.dispose();
         final changed = display != value || scroll;
-        final text = Text(display, maxLines: 1, softWrap: false, style: style);
+        final text = Text(
+          display,
+          maxLines: 1,
+          softWrap: false,
+          style: valueStyle,
+        );
         Widget content = scroll
             ? SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
