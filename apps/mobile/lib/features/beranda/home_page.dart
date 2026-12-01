@@ -196,13 +196,6 @@ class _NiraHomeState extends State<NiraHome> {
                   compact: true,
                 ),
           statusMessage: _loadStatus(),
-          stockSummary: _live == null
-              ? null
-              : SugarStockCard(
-                  api: _live.api,
-                  scope: _live.scope,
-                  synthetic: _live.reports.synthetic,
-                ),
         ),
         NiraTab.kloter => KloterListPage(
           key: ValueKey(
@@ -223,6 +216,17 @@ class _NiraHomeState extends State<NiraHome> {
           analytics: _analytics,
           reports: _live?.reports,
           onOpenDetail: _openReportDetail,
+          onOpenStock: _live == null
+              ? null
+              : () => _navigator.push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => SugarStockPage(
+                      api: _live.api,
+                      scope: _live.scope,
+                      synthetic: _live.reports.synthetic,
+                    ),
+                  ),
+                ),
           onOpenExport:
               _live != null &&
                   const {'admin', 'owner'}.contains(widget.scope?.role)
@@ -246,8 +250,10 @@ class _NiraHomeState extends State<NiraHome> {
               ? null
               : {
                   for (final entry in [...factoryEntries, ...productionEntries])
-                    if (entry.section != SettingSection.access ||
-                        widget.scope!.role == 'owner')
+                    if (entry.section != SettingSection.shifts &&
+                        entry.section != SettingSection.additives &&
+                        (entry.section != SettingSection.access ||
+                            widget.scope!.role == 'owner'))
                       entry.section: () => _openSettings(entry, _live),
                 },
           catalogLinks: _live == null
@@ -578,7 +584,6 @@ class _LotDetailState extends State<_LotDetail> {
         kloter: _lot,
         demo: widget.demo,
         onNavigate: widget.onNavigate,
-        onOpenPekerjaan: widget.onOpenPekerjaan,
         approvedPhoto: (revision) =>
             _api.approvedPhoto(_scope, revision, variant: 'preview'),
         approvedPhotoOriginal: (revision) =>
@@ -642,10 +647,17 @@ class _LotDetailState extends State<_LotDetail> {
         statusMessage: Column(
           children: [
             SugarStockCard(
+              key: ValueKey((
+                _scope.tenantId,
+                _scope.factoryId,
+                _id,
+                _synthetic,
+              )),
               api: _api,
               scope: _scope,
               synthetic: _synthetic,
               lot: (id: _id, code: _lot.code),
+              refreshKey: _request,
             ),
             if (snapshot.hasError) _LoadFailed(snapshot.error!, _reload),
           ],

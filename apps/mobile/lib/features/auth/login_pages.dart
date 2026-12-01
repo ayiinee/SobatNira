@@ -14,6 +14,15 @@ class LoginWelcomePage extends StatelessWidget {
     children: [
       const _LoginLogo(width: 290),
       const SizedBox(height: NiraSpace.xl),
+      Semantics(
+        header: true,
+        child: Text(
+          'SobatNira',
+          textAlign: TextAlign.center,
+          style: niraText(NiraType.title, weight: FontWeight.w700),
+        ),
+      ),
+      const SizedBox(height: NiraSpace.xl),
       NiraButton('Masuk', onContinue, shadow: false),
     ],
   );
@@ -94,7 +103,7 @@ class _LoginFormPageState extends State<LoginFormPage> {
         backEnabled: !widget.busy,
       ),
       children: [
-        const _LoginLogo(width: 120, alignment: Alignment.centerLeft),
+        const _LoginLogo(width: 200),
         const SizedBox(height: NiraSpace.xl),
         AutofillGroup(
           onDisposeAction: AutofillContextAction.cancel,
@@ -261,14 +270,12 @@ class _LoginScaffold extends StatelessWidget {
 }
 
 class _LoginLogo extends StatelessWidget {
-  const _LoginLogo({required this.width, this.alignment = Alignment.center});
+  const _LoginLogo({required this.width});
 
   final double width;
-  final Alignment alignment;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: alignment,
+  Widget build(BuildContext context) => Center(
     child: Image.asset(
       'assets/sobatnira/art/ukaisya-logo.png',
       width: width,

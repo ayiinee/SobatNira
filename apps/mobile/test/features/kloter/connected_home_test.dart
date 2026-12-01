@@ -431,6 +431,8 @@ void main() {
             }),
             '$root/lots/first' => _json(first),
             '$root/lots/second' => _json(second),
+            '$root/stock/sugarcane' => _json({'quantityKg': '0'}),
+            '$root/production/sugar' => _json({'active': false, 'sources': []}),
             '$root/production/batches' => _json({
               'items': request.url.queryParameters['lotId'] == 'first'
                   ? [batch]
@@ -496,8 +498,10 @@ void main() {
       );
       await tap(find.text('Pemasok first'));
       expect(find.text('1.250,01 kg'), findsOneWidget);
+      expect(find.text('OCR-SAMA'), findsOneWidget);
+      expect(find.text('Pemasok first'), findsOneWidget);
       expect(find.text('ID kloter'), findsOneWidget);
-      expect(find.text('Tanggal penerimaan'), findsOneWidget);
+      expect(find.text('Ringkasan kloter'), findsOneWidget);
       expect(find.text('19,5 °Bx'), findsOneWidget);
       expect(find.text('90 L'), findsOneWidget);
       for (final extra in [
@@ -509,13 +513,15 @@ void main() {
       ]) {
         expect(find.text(extra), findsNothing);
       }
-      expect(stockReads, 0);
+      expect(stockReads, 1);
       await tap(find.text('Buka data tebu dan penggilingan'));
+      expect(find.text('Buka Pekerjaan'), findsNothing);
       final editLot = find.text('Edit kloter');
       await tester.scrollUntilVisible(editLot, 140);
       expect(editLot.hitTestable(), findsOneWidget);
-      expect(stockReads, 0);
+      expect(stockReads, 1);
       await tap(find.text('Penggilingan'));
+      expect(find.text('Buka Pekerjaan'), findsNothing);
       expect(find.text('Stok fisik nira'), findsOneWidget);
       final transfer = find.text('Transfer nira');
       await tester.scrollUntilVisible(transfer, 120);
@@ -524,7 +530,7 @@ void main() {
       await tester.scrollUntilVisible(closure, 120);
       await tester.pumpAndSettle();
       expect(closure.hitTestable(), findsOneWidget);
-      expect(stockReads, 1);
+      expect(stockReads, 2);
       await tap(find.byTooltip('Kembali'));
       final batchEntry = find.text('BATCH-UJI-1');
       await tester.scrollUntilVisible(batchEntry, 160);
@@ -539,9 +545,18 @@ void main() {
 
       await tap(find.text('Pemasok second'));
       expect(find.text('875 kg'), findsOneWidget);
-      final emptyBatch = find.text('Belum ada batch');
+      final emptyBatch = find.text('Belum ada catatan pemasakan');
       await tester.scrollUntilVisible(emptyBatch, 160);
+      await Scrollable.ensureVisible(tester.element(emptyBatch), alignment: .5);
+      await tester.pumpAndSettle();
       expect(emptyBatch.hitTestable(), findsOneWidget);
+      final emptyBadge = find.text('0 batch');
+      expect(emptyBadge, findsOneWidget);
+      expect(
+        tester.getCenter(emptyBadge).dx,
+        greaterThan(tester.getCenter(find.text('Batch kloter')).dx),
+      );
+      expect(find.text('Semua ditinjau'), findsNothing);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
       // Beranda and the independently filtered Kloter tab each fetch one page.

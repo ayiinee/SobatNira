@@ -25,6 +25,7 @@ class LaporanPage extends StatefulWidget {
     required this.analytics,
     required this.onOpenDetail,
     this.onOpenExport,
+    this.onOpenStock,
     this.reports,
     super.key,
   });
@@ -32,6 +33,7 @@ class LaporanPage extends StatefulWidget {
   final DemoAnalytics analytics;
   final ValueChanged<ReportDetailKind> onOpenDetail;
   final VoidCallback? onOpenExport;
+  final VoidCallback? onOpenStock;
   final ConnectedReports? reports;
 
   @override
@@ -122,6 +124,10 @@ class _LaporanPageState extends State<LaporanPage> {
       ),
       if (_reports case final reports?) ConnectedReportStatus(reports: reports),
       ..._exportAction(),
+      if (widget.onOpenStock case final openStock?) ...[
+        const SizedBox(height: NiraSpace.sm),
+        _reportLink('Stok pabrik', Icons.inventory_2_outlined, openStock),
+      ],
       const SizedBox(height: NiraSpace.md),
       _chartCard(),
       const SizedBox(height: NiraSpace.md),
@@ -197,8 +203,13 @@ class _LaporanPageState extends State<LaporanPage> {
   List<Widget> _exportAction() => [
     if (widget.onOpenExport case final onOpenExport?) ...[
       const SizedBox(height: NiraSpace.md),
+      _reportLink('Ekspor laporan', Icons.file_download_outlined, onOpenExport),
+    ],
+  ];
+
+  Widget _reportLink(String label, IconData icon, VoidCallback open) =>
       OutlinedButton.icon(
-        onPressed: onOpenExport,
+        onPressed: open,
         style: OutlinedButton.styleFrom(
           alignment: Alignment.centerLeft,
           minimumSize: const Size(0, 48),
@@ -209,16 +220,14 @@ class _LaporanPageState extends State<LaporanPage> {
             borderRadius: BorderRadius.circular(niraRadius),
           ),
         ),
-        icon: const Icon(Icons.file_download_outlined, size: 20),
-        label: const Row(
+        icon: Icon(icon, size: 20),
+        label: Row(
           children: [
-            Expanded(child: Text('Ekspor laporan')),
-            Icon(Icons.chevron_right, size: 20),
+            Expanded(child: Text(label)),
+            const Icon(Icons.chevron_right, size: 20),
           ],
         ),
-      ),
-    ],
-  ];
+      );
 
   Widget _chartCard({bool margin = false}) => margin
       ? MarginChart(rows: _rows.where((row) => row.value != '—').toList())

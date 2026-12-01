@@ -147,17 +147,17 @@ void main() {
     });
     await _tap(tester, _menu('Pengaturan'));
 
+    expect(_menu('Shift kerja'), findsNothing);
+    expect(_menu('Bahan tambahan (BTP)'), findsNothing);
     for (final (menu, content) in [
       ('Identitas pabrik', 'Tenant Uji'),
       ('Fasilitas Produksi', 'Kelola master produksi'),
-      ('Shift kerja', 'Jadwal sif belum tersedia'),
       ('Hak akses & pengguna', 'Nonaktif'),
       (
         'Aturan produksi',
         'Beberapa grade boleh dicatat. Total berat grade harus sama dengan hasil fisik.',
       ),
       ('Grade produk', 'Kelola master produksi'),
-      ('Bahan tambahan (BTP)', 'Daftar BTP belum tersedia'),
       ('Formulir produksi', 'Nota Kedatangan Truk'),
       ('Harga & Biaya', 'KLOTER-A'),
     ]) {

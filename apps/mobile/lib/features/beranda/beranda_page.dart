@@ -27,7 +27,6 @@ class BerandaPage extends StatefulWidget {
     this.period = 'Semua tanggal',
     this.reportStatus,
     this.statusMessage,
-    this.stockSummary,
     this.pager,
     super.key,
   });
@@ -42,7 +41,6 @@ class BerandaPage extends StatefulWidget {
   final String? profileInitial;
   final ({String cane, String lots})? summary;
   final Widget? statusMessage;
-  final Widget? stockSummary;
   final Widget? reportStatus;
   final String? profit;
   final ConnectedLotPager? pager;
@@ -114,13 +112,6 @@ class _BerandaPageState extends State<BerandaPage> {
                       showEmpty ? _emptyList() : _card(items[index]),
                 ),
               ),
-              if (widget.stockSummary case final stock?)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: inset),
-                    child: stock,
-                  ),
-                ),
               if (widget.pager case final pager?)
                 SliverToBoxAdapter(child: LotPageFooter(pager)),
             ],
@@ -237,19 +228,8 @@ class _BerandaPageState extends State<BerandaPage> {
                               ),
                               itemCount:
                                   (showEmpty ? 1 : items.length) +
-                                  (widget.pager == null ? 0 : 1) +
-                                  (widget.stockSummary == null ? 0 : 1),
-                              itemBuilder: (context, index) =>
-                                  index ==
-                                      (showEmpty ? 1 : items.length) +
-                                          (widget.pager == null ? 0 : 1)
-                                  ? Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: NiraSpace.lg,
-                                      ),
-                                      child: widget.stockSummary!,
-                                    )
-                                  : showEmpty
+                                  (widget.pager == null ? 0 : 1),
+                              itemBuilder: (context, index) => showEmpty
                                   ? (index == 0
                                         ? _emptyList()
                                         : LotPageFooter(widget.pager!))
@@ -299,7 +279,7 @@ class _BerandaPageState extends State<BerandaPage> {
   );
 
   Widget _tabs([ScrollController? controller]) => NiraTabs(
-    labels: [widget.pager == null ? 'Tinjau' : 'Perlu diuji', 'Tuntas'],
+    labels: const ['Tinjau', 'Tuntas'],
     selected: _selected,
     inset: 27,
     wideIndicator: true,
@@ -694,17 +674,16 @@ class _QuickActions extends StatelessWidget {
         spacing: NiraSpace.md,
         runSpacing: NiraSpace.lg,
         children: [
-          for (final (label, icon) in _actions)
-            SizedBox(
-              width: width,
-              child: _QuickActionTile(
-                label: label,
-                icon: icon,
-                onTap: () => onSelected == null
-                    ? showUnavailable(context)
-                    : onSelected!(icon),
+          if (onSelected case final select?)
+            for (final (label, icon) in _actions)
+              SizedBox(
+                width: width,
+                child: _QuickActionTile(
+                  label: label,
+                  icon: icon,
+                  onTap: () => select(icon),
+                ),
               ),
-            ),
         ],
       );
     },

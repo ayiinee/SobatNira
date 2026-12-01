@@ -72,7 +72,7 @@ class _CostCorrectionInboxState extends State<CostCorrectionInbox> {
             content: Text(
               error is ReviewApiError
                   ? error.detail ?? error.message
-                  : 'Persetujuan belum terkonfirmasi. Muat ulang sebelum mencoba lagi.',
+                  : 'Persetujuan belum terkonfirmasi. Periksa daftar terbaru sebelum mencoba lagi.',
             ),
           ),
         );

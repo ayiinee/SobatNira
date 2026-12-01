@@ -324,20 +324,14 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   List<Widget> _summary() => [
     if (!_official)
       const DocumentPreview(batch: true)
-    else if (widget.officialPreview case final preview?) ...[
-      const DetailSectionTitle('Foto nota produksi'),
-      const SizedBox(height: NiraSpace.xs),
-      Text(
-        'Satu nota dapat memuat beberapa baris pemasakan.',
-        style: niraText(NiraType.body, color: niraLeaf),
-      ),
-      const SizedBox(height: NiraSpace.md),
-      preview,
-    ],
-    SizedBox(height: _official ? NiraSpace.xl : NiraSpace.md),
-    DetailSectionTitle(_official ? 'Data proses batch' : 'Ringkasan proses'),
+    else
+      ?widget.officialPreview,
+    const SizedBox(height: NiraSpace.md),
+    const DetailSectionTitle('Ringkasan proses'),
     const SizedBox(height: NiraSpace.sm),
     EditableFields(
+      showEquals: true,
+      showLocked: true,
       fields: detailFields(
         batchSummaryLabels,
         _data?.summary ?? _batch.review.fields,
@@ -401,15 +395,10 @@ class _BatchDetailPageState extends State<BatchDetailPage>
 
   List<Widget> _cooking() => [
     const DetailSectionTitle('Data pemasakan'),
-    if (_official || _reviewed) ...[
-      const SizedBox(height: NiraSpace.xs),
-      Text(
-        'Data baca-saja',
-        style: niraText(NiraType.caption, color: niraLeaf),
-      ),
-    ],
     const SizedBox(height: NiraSpace.sm),
     EditableFields(
+      showEquals: true,
+      showLocked: true,
       fields: detailFields(
         batchCookingLabels,
         _data?.cooking ?? _batch.cooking,

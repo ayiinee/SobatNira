@@ -10,6 +10,72 @@ import 'package:sobatnira/features/pekerjaan/pekerjaan_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 
 void main() {
+  testWidgets(
+    'review conflict loads the latest revision without another write',
+    (tester) async {
+      var reads = 0;
+      var writes = 0;
+      final api = ReviewApi(
+        'synthetic-token',
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/read')) return http.Response('{}', 200);
+          if (path.endsWith('/return')) {
+            writes++;
+            return http.Response('{}', 409);
+          }
+          if (path.endsWith('/assets/photo')) return http.Response('', 404);
+          expect(path, endsWith('/review-tasks/task-demo'));
+          reads++;
+          return http.Response(
+            jsonEncode({
+              'id': 'task-demo',
+              'document_id': 'document-demo',
+              'revision_id': 'revision-$reads',
+              'version': reads,
+              'document_type': 'TRUCK_ARRIVAL_NOTE',
+              'media_asset_id': 'photo',
+              'status': 'PENDING_VALIDATION',
+              'role': 'ADMIN',
+              'actions': ['RETURN'],
+              'issues': [],
+              'extraction': {},
+              'revisions': [],
+              'operator_confirmation': {
+                'version': reads,
+                'confirmed_by': 'Operator Demo',
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: ReviewDetailPage(api: api, taskId: 'task-demo'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.refresh), findsNothing);
+      final returnButton = find.widgetWithText(OutlinedButton, 'Kembalikan');
+      await tester.scrollUntilVisible(returnButton, 160);
+      await tester.ensureVisible(returnButton);
+      await tester.pumpAndSettle();
+      await tester.tap(returnButton);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Periksa nota sintetis');
+      await tester.tap(find.widgetWithText(FilledButton, 'Kembalikan'));
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(writes, 1);
+      final latest = find.text('Dikonfirmasi Operator Demo pada revisi 2');
+      await tester.scrollUntilVisible(latest, -160);
+      expect(latest, findsOneWidget);
+    },
+  );
+
   testWidgets('Koreksi stok opens the new approved task and retains the reason', (
     tester,
   ) async {

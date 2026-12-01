@@ -379,9 +379,10 @@ void main() {
     await mount(tester, api);
     expect(find.textContaining('Kloter ditutup.'), findsOneWidget);
     expect(find.text('Kirim transfer'), findsNothing);
+    expect(find.byIcon(Icons.refresh), findsNothing);
     denied = true;
-    await tester.tap(find.byTooltip('Muat ulang saldo'));
-    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, api);
     expect(find.text('Data tidak tersedia untuk akun ini.'), findsOneWidget);
     expect(find.text('Kirim transfer'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

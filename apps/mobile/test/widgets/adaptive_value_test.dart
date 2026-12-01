@@ -33,6 +33,72 @@ void main() {
     },
   );
 
+  testWidgets('missing metrics use readable status text at narrow widths', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (width, scale) in [(475.0, 1.0), (360.0, 1.0), (320.0, 2.0)]) {
+      await tester.binding.setSurfaceSize(Size(width, 1000));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 30),
+              children: const [
+                KloterDetailSummary('Ringkasan kloter', [
+                  ('Tebu bersih', 'Belum tersedia'),
+                  ('Brix tebu', 'Belum tersedia'),
+                  ('Nira dihasilkan', 'Belum tersedia'),
+                ]),
+                DetailMetrics([
+                  ('Stok fisik nira', 'Belum tersedia'),
+                  ('Nira direservasi', '0 L'),
+                  ('Nira tersedia', '85 L'),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final missing = find.text('Belum tersedia');
+      expect(missing, findsNWidgets(4));
+      for (final text in tester.widgetList<Text>(missing)) {
+        expect(text.style?.fontSize, NiraType.body);
+      }
+      if (scale == 1) {
+        for (final element in missing.evaluate()) {
+          final paragraph = element.renderObject! as RenderParagraph;
+          final lines = paragraph
+              .getBoxesForSelection(
+                const TextSelection(baseOffset: 0, extentOffset: 14),
+              )
+              .map((box) => box.top)
+              .toSet();
+          expect(lines, hasLength(1));
+        }
+      }
+      expect(find.byTooltip('Belum tersedia'), findsNothing);
+      expect(
+        tester.widget<Text>(find.text('0 L')).style?.fontSize,
+        NiraType.title,
+      );
+      expect(
+        tester.widget<Text>(find.text('85 L')).style?.fontSize,
+        NiraType.title,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   for (final width in [320.0, 360.0, 430.0]) {
     for (final scale in [1.0, 1.5, 2.0]) {
       testWidgets(

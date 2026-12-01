@@ -17,7 +17,6 @@ class KloterProcessPage extends StatefulWidget {
     required this.demo,
     required this.kloter,
     required this.onNavigate,
-    this.onOpenPekerjaan,
     this.approvedPhoto,
     this.approvedPhotoOriginal,
     this.loadStock,
@@ -30,7 +29,6 @@ class KloterProcessPage extends StatefulWidget {
   final DemoProduction demo;
   final DemoKloter kloter;
   final ValueChanged<NiraTab> onNavigate;
-  final VoidCallback? onOpenPekerjaan;
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Future<Json> Function()? loadStock;
@@ -114,7 +112,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         tab: NiraTab.kloter,
         onNavigate: widget.onNavigate,
         bottomAction: connected
-            ? NiraButton('Buka Pekerjaan', widget.onOpenPekerjaan)
+            ? null
             : NiraButton(
                 review.verified
                     ? (intake
@@ -171,12 +169,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                     : () => widget.approvedPhotoOriginal!(
                         kloter.noteRevision(intake: intake)!,
                       ),
-                fallback: widget.onOpenPekerjaan == null
-                    ? const Text('Foto belum tersedia')
-                    : DocumentLink(
-                        'Foto, bukti, dan revisi di Pekerjaan',
-                        widget.onOpenPekerjaan!,
-                      ),
+                fallback: const Text('Foto belum tersedia'),
               ),
             ] else
               const DocumentPreview(batch: false),

@@ -527,7 +527,7 @@ void main() {
     await tap(tester, find.text('Ringkasan'));
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('Semua batch telah ditinjau'), findsOneWidget);
+    expect(find.text('Semua ditinjau'), findsOneWidget);
     expect(find.text('Batch 3'), findsOneWidget);
   });
 
@@ -543,7 +543,7 @@ void main() {
     expect(find.byTooltip('Batalkan validasi batch'), findsNothing);
     await tap(tester, find.byTooltip('Kembali'));
     await tap(tester, find.text('Batch 1'));
-    expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     expect(
       tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
       isNull,
@@ -557,6 +557,11 @@ void main() {
     await tap(tester, find.byTooltip('Kembali'));
     final pendingBatches = find.text('1 batch perlu ditinjau');
     await tester.scrollUntilVisible(pendingBatches, -120);
+    await Scrollable.ensureVisible(
+      tester.element(pendingBatches),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     expect(pendingBatches.hitTestable(), findsOneWidget);
     await tap(tester, find.byTooltip('Kembali'));
     final card = tester.widget<KloterCard>(

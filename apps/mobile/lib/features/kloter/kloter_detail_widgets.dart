@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -12,7 +13,7 @@ import '../../widgets/summary_card.dart';
 import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
-const reviewedActionHeight = 44.0;
+const reviewedActionHeight = 48.0;
 
 class KloterDetailBody extends StatelessWidget {
   const KloterDetailBody({
@@ -172,11 +173,14 @@ class KloterDetailFacts extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      value == '—' ? 'Belum tercatat' : value,
-                      style: niraText(
-                        valueSize,
-                        color: color,
-                        weight: FontWeight.w700,
+                      _detailValue(value),
+                      style: metricValueStyle(
+                        _detailValue(value),
+                        niraText(
+                          valueSize,
+                          color: color,
+                          weight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -203,17 +207,105 @@ class KloterDetailSummary extends StatelessWidget {
       Semantics(
         container: true,
         headingLevel: 2,
-        child: DetailSectionTitle(title),
+        child: Text(title, style: niraText(18, weight: FontWeight.w700)),
       ),
-      NiraOutline(
-        Padding(
-          padding: const EdgeInsets.all(NiraSpace.md),
-          child: KloterDetailFacts(metrics, valueSize: NiraType.title),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: niraLine),
+          borderRadius: BorderRadius.circular(niraRadius),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final valueSize = MediaQuery.textScalerOf(
+              context,
+            ).scale(NiraType.title);
+            final statusWidth = widestMetricStatus(
+              context,
+              metrics.map((metric) => _detailValue(metric.$2)),
+              _summaryValueStyle,
+            );
+            final minimumCellWidth =
+                math.max(valueSize * 4, statusWidth) + NiraSpace.lg;
+            final stacked =
+                constraints.maxWidth <
+                metrics.length * minimumCellWidth + metrics.length - 1;
+            if (stacked) {
+              return Column(
+                children: [
+                  for (final (index, metric) in metrics.indexed) ...[
+                    if (index > 0) const Divider(height: 1, color: niraLine),
+                    _metric(metric, stacked: true),
+                  ],
+                ],
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (index, metric) in metrics.indexed) ...[
+                      if (index > 0)
+                        const VerticalDivider(width: 1, color: niraLine),
+                      Expanded(child: _metric(metric, stacked: false)),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     ],
   );
+
+  Widget _metric((String, String) metric, {required bool stacked}) {
+    final (label, amount) = metric;
+    final display = _detailValue(amount);
+    final labelText = Text(
+      label,
+      style: niraText(NiraType.body, color: niraLeaf),
+    );
+    final value = Text(
+      display,
+      textAlign: stacked ? TextAlign.end : TextAlign.start,
+      style: metricValueStyle(display, _summaryValueStyle),
+    );
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: stacked
+            ? const EdgeInsets.symmetric(
+                horizontal: NiraSpace.md,
+                vertical: NiraSpace.sm,
+              )
+            : const EdgeInsets.symmetric(horizontal: NiraSpace.sm),
+        child: stacked
+            ? Row(
+                spacing: NiraSpace.sm,
+                children: [
+                  Expanded(child: labelText),
+                  Expanded(child: value),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: NiraSpace.xs,
+                children: [labelText, value],
+              ),
+      ),
+    );
+  }
 }
+
+String _detailValue(String value) => value == '—' ? 'Belum tercatat' : value;
+
+final _summaryValueStyle = niraText(
+  NiraType.title,
+  weight: FontWeight.w700,
+).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
 String kloterDetailWeight(DemoKloter kloter) =>
     kloter.weight.replaceFirst(RegExp(r'\s*kg$', caseSensitive: false), ' kg');
@@ -236,9 +328,18 @@ class DetailMetrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final valueStyle = niraText(NiraType.title, weight: FontWeight.w700);
+      final statusWidth = widestMetricStatus(
+        context,
+        metrics.map((metric) => metric.$2),
+        valueStyle,
+      );
       final minWidth =
-          MediaQuery.textScalerOf(context).scale(20) *
-              (singleLineLabels ? 3.5 : 4.5) +
+          math.max(
+            MediaQuery.textScalerOf(context).scale(NiraType.title) *
+                (singleLineLabels ? 3.5 : 4.5),
+            statusWidth + NiraSpace.md + 2,
+          ) +
           _horizontalInset * 2;
       final columns = (constraints.maxWidth / minWidth).floor().clamp(
         1,
@@ -266,10 +367,7 @@ class DetailMetrics extends StatelessWidget {
         if (painter.height > labelHeight) labelHeight = painter.height;
         painter.dispose();
       }
-      final valueHeight = valueTextHeight(
-        context,
-        niraText(NiraType.title, weight: FontWeight.w700),
-      );
+      final valueHeight = valueTextHeight(context, valueStyle);
       final height =
           (labelHeight + valueHeight + NiraSpace.xs + NiraSpace.sm * 2).clamp(
             60.0,
@@ -384,14 +482,15 @@ class DetailSectionTitle extends StatelessWidget {
 }
 
 class DocumentLink extends StatelessWidget {
-  const DocumentLink(this.label, this.onTap, {super.key});
+  const DocumentLink(this.label, this.onTap, {this.semanticLabel, super.key});
   final String label;
   final VoidCallback onTap;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    label: label,
+    label: semanticLabel ?? label,
     button: true,
     onTap: onTap,
     excludeSemantics: true,
@@ -782,20 +881,6 @@ class BatchReviewActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (verified && onCorrection != null) {
-      return Tooltip(
-        message: 'Buka koreksi batch',
-        excludeFromSemantics: true,
-        child: OutlinedButton.icon(
-          onPressed: onCorrection,
-          icon: const Icon(Icons.edit_outlined, size: 20),
-          label: const Text('Buka koreksi batch'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, reviewedActionHeight),
-          ),
-        ),
-      );
-    }
     return Row(
       children: [
         Expanded(
@@ -806,11 +891,13 @@ class BatchReviewActions extends StatelessWidget {
             minimumHeight: reviewedActionHeight,
           ),
         ),
-        if (verified && onReopen != null) ...[
+        if (verified && (onReopen != null || onCorrection != null)) ...[
           const SizedBox(width: NiraSpace.sm),
           IconButton.filled(
-            tooltip: 'Batalkan validasi batch',
-            onPressed: () => _confirm(context),
+            tooltip: onCorrection == null
+                ? 'Batalkan validasi batch'
+                : 'Buka koreksi batch',
+            onPressed: onCorrection ?? () => _confirm(context),
             style: IconButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Colors.white,
@@ -821,7 +908,7 @@ class BatchReviewActions extends StatelessWidget {
                 borderRadius: BorderRadius.circular(niraRadius),
               ),
             ),
-            icon: const Icon(Icons.undo_rounded),
+            icon: const Icon(Icons.close_rounded),
           ),
         ],
       ],
@@ -835,6 +922,7 @@ class EditableFields extends StatelessWidget {
     required this.onEdit,
     this.canEdit,
     this.showEquals = false,
+    this.showLocked = false,
     super.key,
   });
 
@@ -842,6 +930,7 @@ class EditableFields extends StatelessWidget {
   final ValueChanged<DemoField>? onEdit;
   final bool Function(DemoField)? canEdit;
   final bool showEquals;
+  final bool showLocked;
 
   @override
   Widget build(BuildContext context) => NiraOutline(
@@ -868,7 +957,11 @@ class EditableFields extends StatelessWidget {
   Widget _field(DemoField field) {
     final editable = onEdit != null && (canEdit?.call(field) ?? true);
     return Semantics(
-      label: editable ? 'Edit ${field.label}' : null,
+      label: editable
+          ? 'Edit ${field.label}'
+          : showLocked
+          ? '${field.label}, terkunci'
+          : null,
       button: editable,
       child: InkWell(
         onTap: editable ? () => onEdit!(field) : null,
@@ -918,9 +1011,13 @@ class EditableFields extends StatelessWidget {
                           ),
                         ),
                 ),
-                if (editable) ...[
+                if (editable || showLocked) ...[
                   const SizedBox(width: NiraSpace.xs),
-                  const Icon(Icons.edit_rounded, color: niraLeaf, size: 20),
+                  Icon(
+                    editable ? Icons.edit_rounded : Icons.lock_outline_rounded,
+                    color: editable ? niraLeaf : niraMuted,
+                    size: 20,
+                  ),
                 ],
               ],
             ),

@@ -421,31 +421,7 @@ class _PekerjaanPageState extends State<PekerjaanPage>
 
   Widget _taskCard(Json task) => Card(
     margin: EdgeInsets.zero,
-    elevation: 0,
-    color: Colors.white,
-    clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      side: const BorderSide(color: niraLine),
-      borderRadius: BorderRadius.circular(niraRadius * 1.5),
-    ),
     child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-      minVerticalPadding: NiraSpace.md,
-      horizontalTitleGap: NiraSpace.md,
-      leading: Container(
-        padding: const EdgeInsets.all(NiraSpace.sm),
-        decoration: BoxDecoration(
-          color: niraGreen.withValues(alpha: .075),
-          borderRadius: BorderRadius.circular(niraRadius),
-        ),
-        child: Icon(
-          task['document_type'] == 'TRUCK_ARRIVAL_NOTE'
-              ? Icons.local_shipping_outlined
-              : Icons.description_outlined,
-          color: niraGreen,
-          size: 20,
-        ),
-      ),
       title: Text(
         documentType(task['document_type']),
         style: niraText(NiraType.body, weight: FontWeight.w700),
