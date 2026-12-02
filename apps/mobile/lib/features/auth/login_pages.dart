@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
-import '../../widgets/page_header.dart';
 
 class LoginWelcomePage extends StatelessWidget {
   const LoginWelcomePage({required this.onContinue, super.key});
@@ -288,8 +287,8 @@ class _WelcomeGreenField extends CustomPainter {
       shadeHeight != oldDelegate.shadeHeight;
 }
 
-class LoginFormPage extends StatefulWidget {
-  const LoginFormPage({
+class LoginFormSheet extends StatefulWidget {
+  const LoginFormSheet({
     required this.onSubmit,
     required this.onBack,
     this.busy = false,
@@ -303,10 +302,10 @@ class LoginFormPage extends StatefulWidget {
   final String? message;
 
   @override
-  State<LoginFormPage> createState() => _LoginFormPageState();
+  State<LoginFormSheet> createState() => _LoginFormSheetState();
 }
 
-class _LoginFormPageState extends State<LoginFormPage> {
+class _LoginFormSheetState extends State<LoginFormSheet> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -352,79 +351,122 @@ class _LoginFormPageState extends State<LoginFormPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !widget.busy) widget.onBack();
-    },
-    child: _LoginScaffold(
-      header: NiraPageHeader(
-        title: const Text('Masuk ke SobatNira'),
-        onBack: widget.onBack,
-        backEnabled: !widget.busy,
-      ),
-      children: [
-        const _LoginLogo(width: 200),
-        const SizedBox(height: NiraSpace.xl),
-        AutofillGroup(
-          onDisposeAction: AutofillContextAction.cancel,
-          child: Form(
-            key: _form,
-            autovalidateMode: _submitted
-                ? AutovalidateMode.onUserInteraction
-                : AutovalidateMode.disabled,
+    canPop: !widget.busy,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Material(
+        color: niraPaper,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(
+            NiraSpace.xl,
+            NiraSpace.sm,
+            NiraSpace.xl,
+            NiraSpace.xl,
+          ),
+          child: SingleChildScrollView(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  controller: _email,
-                  focusNode: _emailFocus,
-                  readOnly: widget.busy,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.username],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-                  validator: _emailError,
-                  errorBuilder: _fieldError,
-                  decoration: _decoration('Email'),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: widget.busy ? null : widget.onBack,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(48, 48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    child: const Text('Batalkan'),
+                  ),
                 ),
+                Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text(
+                    'Masuk ke SobatNira',
+                    textAlign: TextAlign.center,
+                    style: niraText(NiraType.metric, weight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: NiraSpace.xl),
+                _credentials(),
+                if (widget.message case final String message) ...[
+                  const SizedBox(height: NiraSpace.md),
+                  Semantics(liveRegion: true, child: Text(message)),
+                ],
                 const SizedBox(height: NiraSpace.lg),
-                TextFormField(
-                  controller: _password,
-                  focusNode: _passwordFocus,
-                  readOnly: widget.busy,
-                  obscureText: !_passwordVisible,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.password],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onFieldSubmitted: (_) => _submit(),
-                  validator: (value) =>
-                      (value ?? '').isEmpty ? 'Masukkan kata sandi.' : null,
-                  errorBuilder: _fieldError,
-                  decoration: _decoration(
-                    'Kata sandi',
-                  ).copyWith(suffixIcon: _passwordToggle()),
+                Semantics(
+                  liveRegion: widget.busy,
+                  child: NiraButton(
+                    widget.busy ? 'Memeriksa akun…' : 'Masuk',
+                    widget.busy ? null : _submit,
+                    shadow: false,
+                    visualDensity: VisualDensity.standard,
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        if (widget.message case final String message) ...[
-          const SizedBox(height: NiraSpace.md),
-          Semantics(liveRegion: true, child: Text(message)),
-        ],
-        const SizedBox(height: NiraSpace.xl),
-        Semantics(
-          liveRegion: widget.busy,
-          child: NiraButton(
-            widget.busy ? 'Memeriksa akun…' : 'Masuk',
-            widget.busy ? null : _submit,
-            shadow: false,
+      ),
+    ),
+  );
+
+  Widget _credentials() => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: Form(
+      key: _form,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            label: 'Email',
+            child: TextFormField(
+              controller: _email,
+              focusNode: _emailFocus,
+              readOnly: widget.busy,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username],
+              autocorrect: false,
+              enableSuggestions: false,
+              onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+              validator: _emailError,
+              errorBuilder: _fieldError,
+              decoration: _decoration('Email', Icons.mail_outline_rounded),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: NiraSpace.lg),
+          Semantics(
+            label: 'Kata sandi',
+            child: TextFormField(
+              controller: _password,
+              focusNode: _passwordFocus,
+              readOnly: widget.busy,
+              obscureText: !_passwordVisible,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.password],
+              autocorrect: false,
+              enableSuggestions: false,
+              onFieldSubmitted: (_) => _submit(),
+              validator: (value) =>
+                  (value ?? '').isEmpty ? 'Masukkan kata sandi.' : null,
+              errorBuilder: _fieldError,
+              decoration: _decoration(
+                'Kata sandi',
+                Icons.lock_outline_rounded,
+              ).copyWith(suffixIcon: _passwordToggle()),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -436,6 +478,7 @@ class _LoginFormPageState extends State<LoginFormPage> {
       message: label,
       excludeFromSemantics: true,
       child: IconButton(
+        visualDensity: VisualDensity.standard,
         onPressed: widget.busy
             ? null
             : () => setState(() => _passwordVisible = !_passwordVisible),
@@ -449,14 +492,11 @@ class _LoginFormPageState extends State<LoginFormPage> {
     );
   }
 
-  InputDecoration _decoration(String label) => InputDecoration(
-    labelText: label,
-    floatingLabelBehavior: FloatingLabelBehavior.always,
-    floatingLabelStyle: niraText(NiraType.section, color: niraLeaf),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(niraRadius),
-      borderSide: const BorderSide(color: niraLeaf),
+  InputDecoration _decoration(String hint, IconData icon) => InputDecoration(
+    hint: ExcludeSemantics(
+      child: Text(hint, style: niraText(NiraType.section, color: niraLeaf)),
     ),
+    prefixIcon: Icon(icon, color: niraLeaf),
   );
 
   Widget _fieldError(BuildContext context, String message) => Semantics(
@@ -466,64 +506,6 @@ class _LoginFormPageState extends State<LoginFormPage> {
       style: niraText(
         NiraType.caption,
         color: Theme.of(context).colorScheme.error,
-      ),
-    ),
-  );
-}
-
-class _LoginScaffold extends StatelessWidget {
-  const _LoginScaffold({required this.children, this.header});
-
-  final Widget? header;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scrollHeader =
-                constraints.maxHeight < 400 ||
-                MediaQuery.textScalerOf(context).scale(NiraType.metric) > 36;
-            final content = LayoutBuilder(
-              builder: (context, available) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: available.maxHeight),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: niraPageInset(context),
-                      vertical: NiraSpace.xl,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [if (scrollHeader) ?header, ...children],
-                    ),
-                  ),
-                ),
-              ),
-            );
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: header != null && !scrollHeader
-                    ? Column(
-                        children: [
-                          header!,
-                          Expanded(child: content),
-                        ],
-                      )
-                    : content,
-              ),
-            );
-          },
-        ),
       ),
     ),
   );

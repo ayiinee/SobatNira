@@ -7,6 +7,8 @@ import 'package:http/testing.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 
+import '../../support/demo_login.dart';
+
 Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.tap(finder);
@@ -132,7 +134,7 @@ void main() {
       'admin@example.invalid',
     );
     await tester.enterText(find.byType(TextField).last, 'fixture-password');
-    await tap(tester, find.text('Masuk'));
+    await tap(tester, loginSheetButton('Masuk'));
     await tap(tester, find.byTooltip('Pilih pabrik'));
     await tap(tester, find.text('Pabrik B'));
     await tap(tester, find.bySemanticsLabel('Pengaturan'));

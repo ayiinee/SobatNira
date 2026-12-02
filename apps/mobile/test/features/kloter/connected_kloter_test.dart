@@ -81,7 +81,7 @@ void main() {
         find.byType(TextFormField).at(1),
         'fixture-password',
       );
-      final submit = find.widgetWithText(FilledButton, 'Masuk');
+      final submit = loginSheetButton('Masuk');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();

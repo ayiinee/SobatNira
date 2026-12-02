@@ -290,7 +290,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'admin@example.invalid');
       await tester.enterText(fields.at(1), 'sobatnira-demo');
-      final submit = find.widgetWithText(FilledButton, 'Masuk');
+      final submit = loginSheetButton('Masuk');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -483,7 +483,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'admin@example.invalid');
       await tester.enterText(fields.at(1), 'sobatnira-demo');
-      final submit = find.widgetWithText(FilledButton, 'Masuk');
+      final submit = loginSheetButton('Masuk');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();

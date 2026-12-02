@@ -177,7 +177,7 @@ void main() {
         find.byType(TextFormField).at(1),
         'synthetic-password',
       );
-      final signIn = find.widgetWithText(FilledButton, 'Masuk');
+      final signIn = loginSheetButton('Masuk');
       await tester.ensureVisible(signIn);
       await tester.tap(signIn);
       await tester.pumpAndSettle();
@@ -475,8 +475,8 @@ void main() {
         find.byType(TextFormField).at(1),
         'synthetic-password',
       );
-      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Masuk'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.ensureVisible(loginSheetButton('Masuk'));
+      await tester.tap(loginSheetButton('Masuk'));
       await tester.pumpAndSettle();
       expect(find.text('-Rp1'), findsWidgets);
       expect(
