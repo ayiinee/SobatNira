@@ -51,13 +51,20 @@ void main() {
           home: Scaffold(
             body: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 30),
-              children: const [
-                KloterDetailSummary('Ringkasan kloter', [
-                  ('Tebu bersih', 'Belum tersedia'),
-                  ('Brix tebu', 'Belum tersedia'),
-                  ('Nira dihasilkan', 'Belum tersedia'),
-                ]),
-                DetailMetrics([
+              children: [
+                KloterSummaryCard(
+                  metrics: const [
+                    (Icons.grass_outlined, 'Tebu bersih', 'Belum tersedia'),
+                    (Icons.speed_outlined, 'Brix tebu', 'Belum tersedia'),
+                    (
+                      Icons.water_drop_outlined,
+                      'Nira dihasilkan',
+                      'Belum tersedia',
+                    ),
+                  ],
+                  onOpenProcess: () {},
+                ),
+                const DetailMetrics([
                   ('Stok fisik nira', 'Belum tersedia'),
                   ('Nira direservasi', '0 L'),
                   ('Nira tersedia', '85 L'),

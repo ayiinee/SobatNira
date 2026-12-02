@@ -17,6 +17,7 @@ class KloterDetailPage extends StatelessWidget {
     required this.demo,
     required this.onNavigate,
     this.loadStock,
+    this.caneStock,
     this.production,
     this.onEdit,
     this.onTransfer,
@@ -32,6 +33,7 @@ class KloterDetailPage extends StatelessWidget {
   final DemoProduction demo;
   final ValueChanged<NiraTab> onNavigate;
   final Future<Map<String, dynamic>> Function()? loadStock;
+  final Widget? caneStock;
   final Widget? production;
   final Future<bool> Function()? onEdit;
   final Future<void> Function()? onTransfer;
@@ -40,6 +42,25 @@ class KloterDetailPage extends StatelessWidget {
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Widget? statusMessage;
+
+  Future<void> _openProcess(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => KloterProcessPage(
+          demo: demo,
+          kloter: kloter,
+          onNavigate: onNavigate,
+          approvedPhoto: approvedPhoto,
+          approvedPhotoOriginal: approvedPhotoOriginal,
+          loadStock: loadStock,
+          onEdit: onEdit,
+          onTransfer: onTransfer,
+          onClosure: onClosure,
+        ),
+      ),
+    );
+    onReturnFromProcess?.call();
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -51,53 +72,85 @@ class KloterDetailPage extends StatelessWidget {
         onNavigate: onNavigate,
         body: KloterDetailBody(
           section: 0,
-          header: const [DetailTitle('Detail kloter')],
-          padding: EdgeInsets.fromLTRB(inset, 0, inset, NiraSpace.xl),
-          children: [
-            KloterHeading(kloter, inset: 0),
-            const SizedBox(height: NiraSpace.lg),
-            KloterDetailSummary('Ringkasan kloter', [
-              ('Tebu bersih', kloterDetailWeight(kloter)),
-              ('Brix tebu', formatQuantity(kloter.brix, '°Bx')),
-              if (kloter.record == null)
-                ('Nira batch', formatQuantity(kloter.batchJuiceLiters, 'L'))
-              else
-                ('Nira dihasilkan', formatQuantity(kloter.juiceLiters, 'L')),
-            ]),
-            const SizedBox(height: NiraSpace.md),
-            NiraButton(
-              'Buka data tebu dan penggilingan',
-              () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => KloterProcessPage(
-                      demo: demo,
-                      kloter: kloter,
-                      onNavigate: onNavigate,
-                      approvedPhoto: approvedPhoto,
-                      approvedPhotoOriginal: approvedPhotoOriginal,
-                      loadStock: loadStock,
-                      onEdit: onEdit,
-                      onTransfer: onTransfer,
-                      onClosure: onClosure,
-                    ),
+          header: const [
+            DetailTitle('Detail kloter'),
+            SizedBox(
+              height: 6,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x1C0B231A), Color(0x000B231A)],
                   ),
-                );
-                onReturnFromProcess?.call();
-              },
-              trailingIcon: Icons.arrow_forward_rounded,
+                ),
+              ),
+            ),
+          ],
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            NiraSpace.sm,
+            inset,
+            NiraSpace.xl,
+          ),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(NiraSpace.sm),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: niraGreen, width: 1.35),
+                borderRadius: BorderRadius.circular(niraRadius),
+                boxShadow: kloterPanelShadows,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: NiraSpace.sm,
+                children: [
+                  KloterHeading(kloter, inset: 0),
+                  caneStock ?? const KloterCaneStockBanner(),
+                ],
+              ),
+            ),
+            const SizedBox(height: NiraSpace.lg),
+            KloterSummaryCard(
+              metrics: [
+                (
+                  Icons.grass_outlined,
+                  'Tebu bersih',
+                  kloterDetailWeight(kloter),
+                ),
+                (
+                  Icons.speed_outlined,
+                  'Brix tebu',
+                  formatQuantity(kloter.brix, '°Bx'),
+                ),
+                if (kloter.record == null)
+                  (
+                    Icons.water_drop_outlined,
+                    'Nira batch',
+                    formatQuantity(kloter.batchJuiceLiters, 'L'),
+                  )
+                else
+                  (
+                    Icons.water_drop_outlined,
+                    'Nira dihasilkan',
+                    formatQuantity(kloter.juiceLiters, 'L'),
+                  ),
+              ],
+              onOpenProcess: () => _openProcess(context),
             ),
             if (statusMessage case final status?) ...[
               const SizedBox(height: NiraSpace.lg),
               status,
             ],
-            const SizedBox(height: NiraSpace.xl),
+            const SizedBox(height: NiraSpace.lg),
             Container(
               padding: const EdgeInsets.all(NiraSpace.md),
               decoration: BoxDecoration(
                 color: niraPaper,
                 border: Border.all(color: niraGreen, width: 1.15),
                 borderRadius: BorderRadius.circular(niraRadius),
+                boxShadow: kloterPanelShadows,
               ),
               child:
                   production ??
@@ -203,8 +256,53 @@ class KloterBatchHeading extends StatelessWidget {
     if (count == null) return title;
 
     final complete = count == 0;
+    if (complete && !paginated) {
+      return OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: NiraSpace.sm,
+        overflowSpacing: NiraSpace.sm,
+        children: [
+          title,
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: NiraSpace.sm,
+              vertical: NiraSpace.xs,
+            ),
+            decoration: BoxDecoration(
+              color: niraGreen,
+              borderRadius: BorderRadius.circular(niraRadius),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: NiraSpace.xs,
+              children: [
+                const ExcludeSemantics(
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                ),
+                Flexible(
+                  child: Text(
+                    'Semua ditinjau',
+                    style: niraText(
+                      NiraType.caption,
+                      color: Colors.white,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     final label = complete
-        ? (paginated ? 'Halaman ini ditinjau' : 'Semua ditinjau')
+        ? 'Halaman ini ditinjau'
         : '$count batch perlu ditinjau${paginated ? ' di halaman ini' : ''}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,6 +330,7 @@ class KloterBatchEmpty extends StatelessWidget {
       color: Colors.white,
       border: Border.all(color: niraLine),
       borderRadius: BorderRadius.circular(niraRadius),
+      boxShadow: kloterItemShadows,
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(
@@ -326,6 +425,9 @@ class KloterBatchTile extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: surface,
+        elevation: 2,
+        shadowColor: const Color(0x4D0B231A),
+        surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(niraRadius),

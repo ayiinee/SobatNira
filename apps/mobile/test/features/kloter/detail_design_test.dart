@@ -100,14 +100,11 @@ void main() {
     }
     await inter.load();
   });
-  for (final (width, scale, stacked) in [
-    (475.0, 1.0, false),
-    (320.0, 1.0, true),
-    (475.0, 2.0, true),
-  ]) {
-    testWidgets('lot summary layout at width $width and scale $scale', (
+  for (final (width, scale) in [(475.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('framed lot summary at width $width and scale $scale', (
       tester,
     ) async {
+      var opened = 0;
       await tester.binding.setSurfaceSize(Size(width, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -125,31 +122,59 @@ void main() {
                 padding: EdgeInsets.symmetric(
                   horizontal: niraPageInset(context),
                 ),
-                child: const KloterDetailSummary('Ringkasan kloter', [
-                  ('Tebu bersih', '1.250 kg'),
-                  ('Brix tebu', '12,5 °Bx'),
-                  ('Nira dihasilkan', '90 L'),
-                ]),
+                child: KloterSummaryCard(
+                  metrics: const [
+                    (Icons.grass_outlined, 'Tebu bersih', '1.250 kg'),
+                    (Icons.speed_outlined, 'Brix tebu', '12,5 °Bx'),
+                    (Icons.water_drop_outlined, 'Nira dihasilkan', '90 L'),
+                  ],
+                  onOpenProcess: () => opened++,
+                ),
               ),
             ),
           ),
         ),
       );
 
-      final cane = tester.getTopLeft(find.text('1.250 kg'));
-      final brix = tester.getTopLeft(find.text('12,5 °Bx'));
-      final juice = tester.getTopLeft(find.text('90 L'));
-      if (stacked) {
-        expect(find.byType(Divider), findsNWidgets(2));
-        expect(cane.dy, lessThan(brix.dy));
-        expect(brix.dy, lessThan(juice.dy));
-      } else {
-        expect(find.byType(VerticalDivider), findsNWidgets(2));
-        expect(cane.dy, brix.dy);
-        expect(brix.dy, juice.dy);
-        expect(cane.dx, lessThan(brix.dx));
-        expect(brix.dx, lessThan(juice.dx));
+      final cane = tester.getTopRight(find.text('1.250 kg'));
+      final brix = tester.getTopRight(find.text('12,5 °Bx'));
+      final juice = tester.getTopRight(find.text('90 L'));
+      expect(cane.dy, lessThan(brix.dy));
+      expect(brix.dy, lessThan(juice.dy));
+      expect(cane.dx, brix.dx);
+      expect(brix.dx, juice.dx);
+      for (final icon in [
+        Icons.grass_outlined,
+        Icons.speed_outlined,
+        Icons.water_drop_outlined,
+      ]) {
+        final item = find.byIcon(icon);
+        expect(tester.widget<Icon>(item).color, Colors.white);
+        final background = tester.widget<DecoratedBox>(
+          find.ancestor(
+            of: item,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+            ),
+          ),
+        );
+        final decoration = background.decoration as BoxDecoration;
+        expect(decoration.color, niraGreen);
+        expect(decoration.shape, BoxShape.circle);
       }
+      final action = find.widgetWithText(
+        FilledButton,
+        'Buka data tebu dan penggilingan',
+      );
+      expect(
+        tester.widget<FilledButton>(action).style?.backgroundColor?.resolve({}),
+        niraGreen,
+      );
+      await tester.tap(action);
+      expect(opened, 1);
       expect(tester.takeException(), isNull);
     });
   }

@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/connected_production.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
+import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/laporan_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
@@ -383,6 +384,7 @@ void main() {
         'netWeightGrams': '875000',
       };
       final opened = <String>[];
+      final caneLotIds = <String?>[];
       var stockReads = 0;
       var listReads = 0;
       final reportLotIds = <String?>[];
@@ -417,6 +419,11 @@ void main() {
               'availableMl': '1000',
             });
           }
+          if (path == '$root/stock/sugarcane') {
+            final lotId = request.url.queryParameters['lotId'];
+            caneLotIds.add(lotId);
+            return _json({'quantityKg': lotId == 'first' ? '0' : '24.5'});
+          }
           if (path == '$root/lots/first' || path == '$root/lots/second') {
             opened.add(path);
           }
@@ -431,8 +438,6 @@ void main() {
             }),
             '$root/lots/first' => _json(first),
             '$root/lots/second' => _json(second),
-            '$root/stock/sugarcane' => _json({'quantityKg': '0'}),
-            '$root/production/sugar' => _json({'active': false, 'sources': []}),
             '$root/production/batches' => _json({
               'items': request.url.queryParameters['lotId'] == 'first'
                   ? [batch]
@@ -501,7 +506,24 @@ void main() {
       expect(find.text('OCR-SAMA'), findsOneWidget);
       expect(find.text('Pemasok first'), findsOneWidget);
       expect(find.text('ID kloter'), findsOneWidget);
+      expect(find.text('Tanggal penerimaan'), findsOneWidget);
+      Finder headingIcon(IconData icon) => find.descendant(
+        of: find.byType(KloterHeading),
+        matching: find.byIcon(icon),
+      );
+      expect(headingIcon(Icons.badge_outlined), findsOneWidget);
+      expect(headingIcon(Icons.calendar_month_outlined), findsOneWidget);
       expect(find.text('Ringkasan kloter'), findsOneWidget);
+      final caneStock = find.text('Stok tebu tersisa');
+      expect(
+        tester.getCenter(caneStock).dy,
+        lessThan(tester.getCenter(find.text('Ringkasan kloter')).dy),
+      );
+      expect(find.text('0 kg'), findsOneWidget);
+      await tap(caneStock);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Lihat detail'), findsNothing);
+      expect(find.text('Coba lagi'), findsNothing);
       expect(find.text('19,5 °Bx'), findsOneWidget);
       expect(find.text('90 L'), findsOneWidget);
       for (final extra in [
@@ -513,13 +535,15 @@ void main() {
       ]) {
         expect(find.text(extra), findsNothing);
       }
-      expect(stockReads, 1);
+      expect(stockReads, 0);
       await tap(find.text('Buka data tebu dan penggilingan'));
+      expect(headingIcon(Icons.badge_outlined), findsNothing);
+      expect(headingIcon(Icons.calendar_month_outlined), findsNothing);
       expect(find.text('Buka Pekerjaan'), findsNothing);
       final editLot = find.text('Edit kloter');
       await tester.scrollUntilVisible(editLot, 140);
       expect(editLot.hitTestable(), findsOneWidget);
-      expect(stockReads, 1);
+      expect(stockReads, 0);
       await tap(find.text('Penggilingan'));
       expect(find.text('Buka Pekerjaan'), findsNothing);
       expect(find.text('Stok fisik nira'), findsOneWidget);
@@ -530,7 +554,7 @@ void main() {
       await tester.scrollUntilVisible(closure, 120);
       await tester.pumpAndSettle();
       expect(closure.hitTestable(), findsOneWidget);
-      expect(stockReads, 2);
+      expect(stockReads, 1);
       await tap(find.byTooltip('Kembali'));
       final batchEntry = find.text('BATCH-UJI-1');
       await tester.scrollUntilVisible(batchEntry, 160);
@@ -545,8 +569,17 @@ void main() {
 
       await tap(find.text('Pemasok second'));
       expect(find.text('875 kg'), findsOneWidget);
+      expect(find.text('24,5 kg'), findsOneWidget);
       final emptyBatch = find.text('Belum ada catatan pemasakan');
-      await tester.scrollUntilVisible(emptyBatch, 160);
+      await tester.scrollUntilVisible(
+        emptyBatch,
+        160,
+        scrollable: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
       await Scrollable.ensureVisible(tester.element(emptyBatch), alignment: .5);
       await tester.pumpAndSettle();
       expect(emptyBatch.hitTestable(), findsOneWidget);
@@ -559,6 +592,7 @@ void main() {
       expect(find.text('Semua ditinjau'), findsNothing);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
+      expect(caneLotIds.toSet(), {'first', 'second'});
       // Beranda and the independently filtered Kloter tab each fetch one page.
       expect(listReads, 2);
       expect(reportLotIds, [null]);

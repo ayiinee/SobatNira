@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/kloter/sugar_stock_page.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/widgets/summary_card.dart';
@@ -147,22 +149,9 @@ void main() {
     );
     await _show(
       tester,
-      Scaffold(
-        body: SugarStockCard(api: api, scope: _scope('owner'), lot: _lot),
-      ),
+      SugarStockPage(api: api, scope: _scope('owner'), lot: _lot),
       const Size(320, 1200),
     );
-    expect(find.text('Stok kloter'), findsOneWidget);
-    expect(find.text('Stok tebu'), findsOneWidget);
-    expect(find.text('50,25 L'), findsOneWidget);
-    expect(find.text('65 L'), findsNothing);
-    expect(find.text('12,5 kg'), findsOneWidget);
-    expect(find.text('25 kg'), findsNothing);
-    expect(find.text('Saldo gula belum mencakup pengiriman.'), findsOneWidget);
-    expect(find.text('Riwayat gula kloter'), findsOneWidget);
-    await tester.tap(find.text('Lihat stok dan riwayat'));
-    await tester.pumpAndSettle();
-
     expect(find.text('Kloter A-01'), findsOneWidget);
     expect(
       find.text('Pengeluaran selain rework belum dicatat.'),
@@ -192,38 +181,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('inactive lot stock card fits enlarged text at 320px', (
+  testWidgets('cane stock retries inline with enlarged text at 320px', (
     tester,
   ) async {
+    var reads = 0;
+    final result = Completer<String?>();
     await _show(
       tester,
       Scaffold(
         body: MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
           child: SingleChildScrollView(
-            child: SugarStockCard(
-              api: _api(sources: [], active: false),
-              scope: _scope('owner'),
-              lot: _lot,
+            child: KloterCaneStockBanner(
+              loadStock: () async {
+                if (++reads == 1) throw StateError('Gagal memuat');
+                return result.future;
+              },
             ),
           ),
         ),
       ),
       const Size(320, 800),
     );
-    final title = tester.widget<Text>(find.text('Stok kloter'));
-    expect(title.style?.fontSize, 23);
-    expect(title.style?.color, Colors.white);
-    expect(find.text('Saldo awal gula pabrik belum dicatat'), findsOneWidget);
-    expect(find.text('Saldo gula belum mencakup pengiriman.'), findsOneWidget);
-    expect(find.text('Gula baik'), findsNothing);
-    final action = find.widgetWithText(
-      OutlinedButton,
-      'Lihat stok dan riwayat',
-    );
-    await tester.ensureVisible(action);
+    expect(find.text('Stok tebu tersisa'), findsOneWidget);
+    expect(find.text('Belum tersedia'), findsOneWidget);
+    final retry = find.widgetWithText(OutlinedButton, 'Coba lagi');
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pump();
+    expect(find.text('Memuat…'), findsOneWidget);
+    expect(retry, findsNothing);
+    result.complete('25.5');
     await tester.pumpAndSettle();
-    expect(action.hitTestable(), findsOneWidget);
+    expect(find.text('25,5 kg'), findsOneWidget);
+    expect(retry, findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(reads, 2);
     expect(tester.takeException(), isNull);
   });
 
