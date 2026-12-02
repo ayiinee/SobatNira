@@ -15,10 +15,45 @@ import 'package:sobatnira/sobatnira_ui.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('aset logo Ukaisya tersedia di bundle Flutter', () async {
-    final logo = await rootBundle.load('assets/sobatnira/art/ukaisya-logo.png');
-    expect(logo.lengthInBytes, greaterThan(0));
+  test('aset sambutan tersedia di bundle Flutter', () async {
+    for (final file in ['ukaisya-logo.png', 'welcome-catat-panen.webp']) {
+      final asset = await rootBundle.load('assets/sobatnira/art/$file');
+      expect(asset.lengthInBytes, greaterThan(0));
+    }
   });
+
+  for (final (size, scale) in [
+    (const Size(470, 610), 1.0),
+    (const Size(320, 420), 2.0),
+  ]) {
+    testWidgets('sambutan dapat dibuka pada $size dengan skala $scale', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var visits = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: LoginWelcomePage(onContinue: () => visits++),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SobatNira'), findsOneWidget);
+      final action = find.widgetWithText(FilledButton, 'Masuk');
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(52));
+      await tester.tap(action);
+      expect(visits, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('entri utama meminta konfigurasi saat API belum disiapkan', (
     tester,

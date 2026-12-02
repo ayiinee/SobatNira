@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,22 +12,280 @@ class LoginWelcomePage extends StatelessWidget {
   final VoidCallback onContinue;
 
   @override
-  Widget build(BuildContext context) => _LoginScaffold(
-    children: [
-      const _LoginLogo(width: 290),
-      const SizedBox(height: NiraSpace.xl),
-      Semantics(
-        header: true,
-        child: Text(
-          'SobatNira',
-          textAlign: TextAlign.center,
-          style: niraText(NiraType.title, weight: FontWeight.w700),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: niraPaper,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+    child: Scaffold(
+      backgroundColor: niraPaper,
+      resizeToAvoidBottomInset: false,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: LayoutBuilder(builder: _buildContent),
         ),
       ),
-      const SizedBox(height: NiraSpace.xl),
-      NiraButton('Masuk', onContinue, shadow: false),
-    ],
+    ),
   );
+
+  Widget _buildContent(BuildContext context, BoxConstraints viewport) {
+    final compact = viewport.maxHeight < 450;
+    // The elliptical edge removes 12 logical pixels of height on average.
+    final greenHeight = viewport.maxHeight * .45 + 12;
+    final artWidth = math.min(
+      viewport.maxWidth * .88,
+      math.min(viewport.maxHeight * (compact ? .45 : .61), 356.0),
+    );
+    final artHeight = artWidth * 3 / 4;
+    final logoTop =
+        MediaQuery.paddingOf(context).top +
+        (viewport.maxHeight * .052).clamp(12.0, 44.0);
+    final artTop = math.max(
+      logoTop + (compact ? 48 : 58),
+      greenHeight - artHeight * (compact ? .64 : .5) - 12,
+    );
+    final artworkSectionHeight = artTop + artHeight;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, content) => SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: artworkSectionHeight,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: greenHeight,
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: _WelcomeGreenField(
+                                shadeHeight: logoTop + 64,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: logoTop,
+                          left: 0,
+                          right: 0,
+                          child: const SizedBox(
+                            height: 48,
+                            child: _LoginLogo(width: 122),
+                          ),
+                        ),
+                        Positioned(
+                          top: artTop,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: Image.asset(
+                              'assets/sobatnira/art/welcome-catat-panen.webp',
+                              width: artWidth,
+                              height: artHeight,
+                              fit: BoxFit.contain,
+                              semanticLabel:
+                                  'Dua petugas menata dan mencatat tebu',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(
+                        0.0,
+                        content.maxHeight - artworkSectionHeight,
+                      ),
+                    ),
+                    child: _WelcomeIntro(compact: compact),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _WelcomeEntry(onContinue: onContinue),
+      ],
+    );
+  }
+}
+
+class _WelcomeIntro extends StatelessWidget {
+  const _WelcomeIntro({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      NiraSpace.xl,
+      NiraSpace.xs,
+      NiraSpace.xl,
+      NiraSpace.md,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'SobatNira',
+            textAlign: TextAlign.center,
+            style: niraText(
+              compact ? NiraType.metric : NiraType.hero,
+              weight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ),
+        const SizedBox(height: NiraSpace.sm),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: compact ? 360 : 275),
+          child: Text(
+            'Pantau kloter, stok, dan hasil produksi tebu.',
+            textAlign: TextAlign.center,
+            style: niraText(NiraType.body, color: niraLeaf, height: 1.5),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _WelcomeEntry extends StatelessWidget {
+  const _WelcomeEntry({required this.onContinue});
+
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: niraPaper,
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(
+        NiraSpace.xl,
+        NiraSpace.md,
+        NiraSpace.xl,
+        NiraSpace.xl,
+      ),
+      child: FilledButton(
+        onPressed: onContinue,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          visualDensity: VisualDensity.standard,
+          backgroundColor: niraGreen,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: NiraSpace.lg,
+            vertical: NiraSpace.sm,
+          ),
+          textStyle: niraText(NiraType.section, weight: FontWeight.w700),
+        ),
+        child: const Text('Masuk', textAlign: TextAlign.center),
+      ),
+    ),
+  );
+}
+
+class _WelcomeGreenField extends CustomPainter {
+  const _WelcomeGreenField({required this.shadeHeight});
+
+  final double shadeHeight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final curve = Radius.elliptical(size.width / 2, 56);
+    final field = RRect.fromRectAndCorners(
+      bounds,
+      bottomLeft: curve,
+      bottomRight: curve,
+    );
+    canvas.save();
+    canvas.clipRRect(field);
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF102E24), niraGreen, niraGreenHover],
+          stops: [0, .61, 1],
+        ).createShader(bounds),
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(.7, .15),
+          radius: .85,
+          colors: [Color(0x55478367), Color(0x00478367)],
+        ).createShader(bounds),
+    );
+
+    final contours = Paint()
+      ..color = const Color(0x17D9E6B8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (var index = 0; index < 6; index++) {
+      final shift = index * 19.0;
+      canvas.drawPath(
+        Path()
+          ..moveTo(size.width * .28 + shift, -5)
+          ..quadraticBezierTo(
+            size.width * .42 + shift,
+            size.height * .45,
+            size.width + 5,
+            size.height * .68 - shift,
+          ),
+        contours,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(-6, size.height * .41 + shift)
+          ..quadraticBezierTo(
+            size.width * .36,
+            size.height * .60 + shift,
+            size.width * .73,
+            size.height + shift,
+          ),
+        contours,
+      );
+    }
+
+    final shade = Rect.fromLTWH(0, 0, size.width, shadeHeight);
+    canvas.drawRect(
+      shade,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x66000000), Color(0x3D000000), Colors.transparent],
+          stops: [0, .45, 1],
+        ).createShader(shade),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeGreenField oldDelegate) =>
+      shadeHeight != oldDelegate.shadeHeight;
 }
 
 class LoginFormPage extends StatefulWidget {
