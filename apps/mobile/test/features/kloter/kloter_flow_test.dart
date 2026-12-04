@@ -209,6 +209,7 @@ void main() {
     await tap(tester, find.byTooltip('Berikutnya'));
     await tap(tester, find.byTooltip('Filter tanggal'));
     await tap(tester, find.text('Minggu ini'));
+    await tap(tester, find.text('Terapkan periode'));
     expect(find.byType(NiraPagination), findsNothing);
     expect(find.text('KLOTER-20'), findsOneWidget);
     expect(find.text('10 Oktober 2026'), findsNothing);
@@ -267,22 +268,22 @@ void main() {
     expect(find.text('MJT-260926-2A'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Filter tanggal'));
-    await tap(tester, find.text('Rentang tanggal'));
-    await tap(tester, find.text('31'));
-    expect(
-      find.text('Tanggal selesai harus sama atau setelah tanggal mulai.'),
-      findsOneWidget,
-    );
+    await tap(tester, find.bySemanticsLabel('31 Oktober 2026'));
+    expect(find.textContaining('Pilih tanggal akhir'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Terapkan'))
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Terapkan periode'),
+          )
           .onPressed,
       isNull,
     );
 
-    await tap(tester, find.byTooltip('Kembali ke filter tanggal'));
-    await tap(tester, find.text('Rentang tanggal'));
-    await tap(tester, find.text('Terapkan'));
+    await tap(tester, find.byTooltip('Tutup pemilihan periode'));
+    await tap(tester, find.byTooltip('Filter tanggal'));
+    await tap(tester, find.bySemanticsLabel('20 Oktober 2026'));
+    await tap(tester, find.bySemanticsLabel('20 Oktober 2026'));
+    await tap(tester, find.text('Terapkan periode'));
     expect(find.byType(KloterCard), findsOneWidget);
     await tap(tester, find.text('MJT-260926-2A'));
     expect(find.text('Detail kloter'), findsOneWidget);
@@ -292,9 +293,11 @@ void main() {
 
     await tap(tester, find.byTooltip('Filter tanggal: Rentang tanggal'));
     await tap(tester, find.text('Hari ini'));
+    await tap(tester, find.text('Terapkan periode'));
     expect(find.text('Kloter tidak ditemukan'), findsOneWidget);
     await tap(tester, find.byTooltip('Filter tanggal: Hari ini'));
-    await tap(tester, find.text('Reset'));
+    await tap(tester, find.text('Semua tanggal'));
+    await tap(tester, find.text('Terapkan periode'));
     expect(find.text('MJT-260926-2A'), findsOneWidget);
   });
 

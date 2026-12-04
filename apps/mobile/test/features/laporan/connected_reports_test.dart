@@ -11,6 +11,7 @@ import 'package:sobatnira/features/laporan/laporan_page.dart';
 import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
+import 'package:sobatnira/features/kloter/demo_production.dart' show formatDate;
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
@@ -99,143 +100,213 @@ Json fixture() => {
 http.Response response(Json value) => http.Response(jsonEncode(value), 200);
 
 void main() {
-  testWidgets(
-    'data contoh dipilih secara eksplisit dan kedua grafik memakai periode data',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(393, 853));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final receipt = DateTime(2025, 10, 15, 12);
-      final report = fixture();
-      final lot = (report['items'] as List).cast<Json>().first;
-      final requests = <Uri>[];
-      final api = ReviewApi(
-        'token',
-        client: MockClient((request) async {
-          final uri = request.url;
-          if (uri.path == '/auth/me') {
-            return response({
-              'access': [
-                for (final factory in ['A', 'B'])
-                  {
-                    'tenantId': 'tenant',
-                    'tenantName': 'SobatNira Uji',
-                    'factoryId': factory,
-                    'factoryName': 'Pabrik $factory',
-                    'role': 'admin',
-                  },
-              ],
-            });
-          }
-          expect(uri.path, startsWith('/tenants/tenant/factories/A/'));
-          final synthetic = uri.queryParameters['synthetic'] == 'true';
-          if (uri.path.endsWith('/lots')) {
-            return response({
-              'items': [
-                {
-                  'id': 'one',
-                  'displayCode': 'PABRIK-A-01',
-                  'receivedAt': receipt.toIso8601String(),
-                  'supplierName': 'Pemasok satu',
-                  'netWeightGrams': '1250000',
-                  'status': 'open',
-                  'synthetic': synthetic,
-                },
-              ],
-              'total': 1,
-            });
-          }
-          expect(uri.path, endsWith('/production-report'));
-          if (synthetic) requests.add(uri);
-          final from = uri.queryParameters['from'];
-          final before = uri.queryParameters['before'];
-          final includesLot =
-              (from == null || !receipt.isBefore(DateTime.parse(from))) &&
-              (before == null || receipt.isBefore(DateTime.parse(before)));
+  testWidgets('kalender langsung dan kedua grafik membagikan periode laporan', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 853));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final receipt = DateTime(today.year, today.month, 15, 12);
+    final report = fixture();
+    final lot = (report['items'] as List).cast<Json>().first;
+    final requests = <Uri>[];
+    final api = ReviewApi(
+      'token',
+      client: MockClient((request) async {
+        final uri = request.url;
+        if (uri.path == '/auth/me') {
           return response({
-            ...report,
-            'synthetic': synthetic,
-            'items': [
-              if (includesLot)
-                {...lot, 'receivedAt': receipt.toIso8601String()},
+            'access': [
+              for (final factory in ['A', 'B'])
+                {
+                  'tenantId': 'tenant',
+                  'tenantName': 'SobatNira Uji',
+                  'factoryId': factory,
+                  'factoryName': 'Pabrik $factory',
+                  'role': 'admin',
+                },
             ],
           });
-        }),
-      );
-      await tester.pumpWidget(
-        SobatNiraApp(
-          connected: true,
-          configurationErrors: const [],
-          signIn: (_, _) async => api,
-        ),
-      );
-      await openDemoLogin(tester);
-      await tester.enterText(
-        find.byType(TextFormField).at(0),
-        'admin@example.invalid',
-      );
-      await tester.enterText(
-        find.byType(TextFormField).at(1),
-        'synthetic-password',
-      );
-      final signIn = loginSheetButton('Masuk');
-      await tester.ensureVisible(signIn);
-      await tester.tap(signIn);
-      await tester.pumpAndSettle();
-      expect(find.text('Pabrik A'), findsOneWidget);
-      expect(requests, isEmpty);
-      await tester.tap(find.text('Rekap'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Tampilkan data contoh'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Kembali').first);
-      await tester.pumpAndSettle();
-      expect(find.text('-Rp1'), findsOneWidget);
-      expect(requests, isNotEmpty);
-      expect(requests.first.queryParameters.containsKey('from'), isFalse);
-
-      await tester.tap(find.bySemanticsLabel('Laporan'));
-      await tester.pumpAndSettle();
-      for (final (tab, plot) in [
-        ('Produksi', 'production-chart-plot'),
-        ('Margin', 'margin-chart-plot'),
-      ]) {
-        await tester.tap(find.text(tab).first);
-        await tester.pumpAndSettle();
-        expect(find.byKey(ValueKey(plot)), findsOneWidget);
-        final production = tab == 'Produksi';
-        expect(
-          find.text('Filter data laporan'),
-          production ? findsNothing : findsOneWidget,
-        );
-        for (final (label, start, before) in [
-          ('Minggu ini', DateTime(2025, 10, 13), DateTime(2025, 10, 20)),
-          ('Bulan ini', DateTime(2025, 10), DateTime(2025, 11)),
-          ('Rentang tanggal', DateTime(2025, 10, 14), DateTime(2025, 10, 17)),
-          ('Tahun ini', DateTime(2025), DateTime(2026)),
-        ]) {
-          final calendar = production
-              ? find.byTooltip('Filter tanggal laporan')
-              : find.text('Periode laporan');
-          await tester.tap(calendar.hitTestable());
-          await tester.pumpAndSettle();
-          await tester.tap(find.text(label));
-          await tester.pumpAndSettle();
-          if (label == 'Rentang tanggal') {
-            await tester.tap(find.bySemanticsLabel('14 Oktober 2025'));
-            await tester.pumpAndSettle();
-            await tester.tap(find.bySemanticsLabel('16 Oktober 2025'));
-            await tester.pumpAndSettle();
-            await tester.tap(find.text('Terapkan'));
-            await tester.pumpAndSettle();
-          }
-          final query = requests.last.queryParameters;
-          expect(DateTime.parse(query['from']!), start.toUtc());
-          expect(DateTime.parse(query['before']!), before.toUtc());
-          expect(find.byKey(ValueKey(plot)), findsOneWidget);
         }
+        expect(uri.path, startsWith('/tenants/tenant/factories/A/'));
+        final synthetic = uri.queryParameters['synthetic'] == 'true';
+        if (uri.path.endsWith('/lots')) {
+          return response({
+            'items': [
+              {
+                'id': 'one',
+                'displayCode': 'PABRIK-A-01',
+                'receivedAt': receipt.toIso8601String(),
+                'supplierName': 'Pemasok satu',
+                'netWeightGrams': '1250000',
+                'status': 'open',
+                'synthetic': synthetic,
+              },
+            ],
+            'total': 1,
+          });
+        }
+        expect(uri.path, endsWith('/production-report'));
+        requests.add(uri);
+        final from = uri.queryParameters['from'];
+        final before = uri.queryParameters['before'];
+        final includesLot =
+            (from == null || !receipt.isBefore(DateTime.parse(from))) &&
+            (before == null || receipt.isBefore(DateTime.parse(before)));
+        return response({
+          ...report,
+          'synthetic': synthetic,
+          'items': [
+            if (includesLot) {...lot, 'receivedAt': receipt.toIso8601String()},
+          ],
+        });
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(
+        connected: true,
+        configurationErrors: const [],
+        signIn: (_, _) async => api,
+      ),
+    );
+    await openDemoLogin(tester);
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'admin@example.invalid',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'synthetic-password',
+    );
+    final signIn = loginSheetButton('Masuk');
+    await tester.ensureVisible(signIn);
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+    expect(find.text('Pabrik A'), findsOneWidget);
+    await tester.tap(find.text('Rekap'));
+    await tester.pumpAndSettle();
+    final loaded = requests.length;
+    final trigger = find.byTooltip('Pilih periode laporan');
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih periode'), findsOneWidget);
+    final exampleSwitch = find.widgetWithText(
+      CheckboxListTile,
+      'Tampilkan data contoh',
+    );
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: exampleSwitch),
+      findsNothing,
+    );
+    expect(find.text('Periode penerimaan'), findsNothing);
+    final first = DateTime(today.year, today.month, 14);
+    final last = DateTime(today.year, today.month, 16);
+    final apply = find.widgetWithText(FilledButton, 'Terapkan periode');
+    await tester.tap(find.bySemanticsLabel(formatDate(first)));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    await tester.tap(find.byTooltip('Tutup pemilihan periode'));
+    await tester.pumpAndSettle();
+    expect(requests.length, loaded);
+
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(formatDate(last)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(formatDate(first)));
+    await tester.pumpAndSettle();
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    final selected = requests.last.queryParameters;
+    expect(DateTime.parse(selected['from']!), first.toUtc());
+    expect(
+      DateTime.parse(selected['before']!),
+      DateTime(today.year, today.month, 17).toUtc(),
+    );
+    expect(selected['synthetic'], isNot('true'));
+    await tester.scrollUntilVisible(exampleSwitch, 160);
+    await Scrollable.ensureVisible(
+      tester.element(exampleSwitch),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(exampleSwitch);
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters['synthetic'], 'true');
+    expect(requests.last.queryParameters['from'], selected['from']);
+    await tester.scrollUntilVisible(exampleSwitch, 160);
+    await Scrollable.ensureVisible(
+      tester.element(exampleSwitch),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(exampleSwitch);
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters['synthetic'], 'false');
+    await tester.tap(find.byTooltip('Kembali').first);
+    await tester.pumpAndSettle();
+    expect(find.text('-Rp1'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Laporan'));
+    await tester.pumpAndSettle();
+    for (final (tab, plot) in [
+      ('Produksi', 'production-chart-plot'),
+      ('Margin', 'margin-chart-plot'),
+    ]) {
+      await tester.tap(find.text(tab).first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey(plot)), findsOneWidget);
+      final production = tab == 'Produksi';
+      expect(
+        find.text('Filter data laporan'),
+        production ? findsNothing : findsOneWidget,
+      );
+      final monday = DateTime(
+        today.year,
+        today.month,
+        today.day - today.weekday + 1,
+      );
+      for (final (label, start, before) in [
+        (
+          'Minggu ini',
+          monday,
+          DateTime(monday.year, monday.month, monday.day + 7),
+        ),
+        (
+          'Bulan ini',
+          DateTime(today.year, today.month),
+          DateTime(today.year, today.month + 1),
+        ),
+        ('Rentang tanggal', first, DateTime(today.year, today.month, 17)),
+        ('Tahun ini', DateTime(today.year), DateTime(today.year + 1)),
+      ]) {
+        final calendar = production
+            ? find.byTooltip('Filter tanggal laporan')
+            : find.text('Periode laporan');
+        await tester.tap(calendar.hitTestable());
+        await tester.pumpAndSettle();
+        if (label == 'Rentang tanggal') {
+          await tester.tap(find.bySemanticsLabel(formatDate(first)));
+          await tester.pumpAndSettle();
+          await tester.tap(find.bySemanticsLabel(formatDate(last)));
+        } else {
+          await tester.tap(find.text(label));
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Terapkan periode'));
+        await tester.pumpAndSettle();
+        final query = requests.last.queryParameters;
+        expect(DateTime.parse(query['from']!), start.toUtc());
+        expect(DateTime.parse(query['before']!), before.toUtc());
+        final includesReceipt =
+            !receipt.isBefore(start) && receipt.isBefore(before);
+        expect(
+          find.byKey(ValueKey(plot)),
+          includesReceipt ? findsOneWidget : findsNothing,
+        );
       }
-    },
-  );
+    }
+  });
 
   test(
     'one backend snapshot feeds totals, unique recap identities and PDF without floating point money',

@@ -10,6 +10,8 @@ class NiraPageHeader extends StatelessWidget {
     this.actionsWidth,
     this.onBack,
     this.backEnabled = true,
+    this.leadingIcon = Icons.arrow_back_rounded,
+    this.leadingTooltip = 'Kembali',
     super.key,
   });
 
@@ -19,6 +21,8 @@ class NiraPageHeader extends StatelessWidget {
   final double? actionsWidth;
   final VoidCallback? onBack;
   final bool backEnabled;
+  final IconData leadingIcon;
+  final String leadingTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +44,7 @@ class NiraPageHeader extends StatelessWidget {
                   child: SizedBox.square(
                     dimension: 48,
                     child: IconButton.outlined(
-                      tooltip: 'Kembali',
+                      tooltip: leadingTooltip,
                       onPressed: backEnabled
                           ? onBack ?? () => Navigator.maybePop(context)
                           : null,
@@ -49,7 +53,7 @@ class NiraPageHeader extends StatelessWidget {
                         side: const BorderSide(color: niraLine),
                         backgroundColor: Colors.white,
                       ),
-                      icon: const Icon(Icons.arrow_back_rounded),
+                      icon: Icon(leadingIcon),
                     ),
                   ),
                 ),

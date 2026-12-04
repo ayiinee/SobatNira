@@ -331,8 +331,7 @@ void main() {
       await tester.ensureVisible(recap);
       await tester.tap(recap);
       await tester.pumpAndSettle();
-      expect(find.text('Cetak laporan'), findsOneWidget);
-      expect(find.text('Simpan PDF'), findsOneWidget);
+      expect(find.text('Ekspor laporan'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
       final expenses = find.text('Biaya Ops');

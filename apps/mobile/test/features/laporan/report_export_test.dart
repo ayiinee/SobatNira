@@ -11,7 +11,6 @@ import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/production_recap.dart';
-import 'package:sobatnira/features/laporan/report_date_button.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/main.dart';
@@ -178,15 +177,67 @@ void main() {
         expect(find.text(title), findsOneWidget);
         expect(tester.getCenter(find.text(title)).dx, closeTo(393 / 2, .5));
         expect(find.text('Nama pabrik'), findsOneWidget);
-        expect(find.byTooltip('Filter tanggal laporan'), findsOneWidget);
+        expect(find.byTooltip('Pilih periode laporan'), findsOneWidget);
+        expect(find.text('Periode laporan'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text(row),
           120,
           scrollable: _reportScroll(),
         );
-        expect(find.text('ID kloter'), findsWidgets);
+        expect(
+          find.text('ID kloter'),
+          label == 'Laba' ? findsNothing : findsWidgets,
+        );
         expect(find.text('Margin kloter'), findsWidgets);
         expect(find.text(row), findsOneWidget);
+        if (label == 'Laba') {
+          final next = find.byTooltip('Berikutnya');
+          await tester.scrollUntilVisible(
+            next,
+            120,
+            scrollable: _reportScroll(),
+          );
+          await tester.pumpAndSettle();
+          await Scrollable.ensureVisible(tester.element(next), alignment: .5);
+          await tester.pumpAndSettle();
+          await tester.tap(next);
+          await tester.pumpAndSettle();
+          expect(find.text('2 dari 2'), findsOneWidget);
+          tester.state<ScrollableState>(_reportScroll()).position.jumpTo(0);
+          await tester.pumpAndSettle();
+          expect(find.text('10 kloter'), findsOneWidget);
+        }
+        final export = find.text('Ekspor laporan');
+        await Scrollable.ensureVisible(tester.element(export));
+        await tester.pumpAndSettle();
+        await tester.tap(export);
+        await tester.pumpAndSettle();
+        final closeExport = find.byTooltip('Tutup ekspor');
+        final sheetTitle = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Ekspor laporan'),
+        );
+        expect(
+          tester.getCenter(closeExport).dx,
+          lessThan(tester.getCenter(sheetTitle).dx),
+        );
+        expect(find.text('Tutup ekspor'), findsNothing);
+        final sheet = find.byType(BottomSheet);
+        expect(
+          find.descendant(of: sheet, matching: find.text(title)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: sheet,
+            matching: find.byIcon(Icons.calendar_month_outlined),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: sheet, matching: find.text('Periode laporan')),
+          findsNothing,
+        );
         final saveButton = find.ancestor(
           of: find.text('Simpan PDF'),
           matching: find.byWidgetPredicate(
@@ -220,6 +271,8 @@ void main() {
         expect(printing.saved, isTrue);
         expect(printing.filename, file);
         expect(String.fromCharCodes(printing.bytes!.take(5)), '%PDF-');
+        await tester.tap(closeExport);
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Kembali'));
         await tester.pumpAndSettle();
       }
@@ -256,7 +309,12 @@ void main() {
               factory: factory,
               period: '16 November 2026 - 30 November 2026',
               rows: const [
-                AnalyticsRow('Pemasok uji', 'KLOTER-UJI-1', 'Rp375.000', ''),
+                AnalyticsRow(
+                  'Pemasok uji',
+                  'KLOTER-UJI-1',
+                  '-Rp1.250.000.000.000',
+                  '',
+                ),
               ],
             ),
           ),
@@ -265,10 +323,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Laporan laba').hitTestable(), findsOneWidget);
-    final calendar = find.descendant(
-      of: find.byType(ReportDateButton),
-      matching: find.byType(InkWell),
-    );
+    final calendar = find.byTooltip('Pilih periode laporan');
     await tester.scrollUntilVisible(calendar, 100, scrollable: _reportScroll());
     await Scrollable.ensureVisible(tester.element(calendar), alignment: .5);
     await tester.pumpAndSettle();
@@ -278,13 +333,46 @@ void main() {
           .contains(tester.getCenter(calendar)),
       isTrue,
     );
-    for (final label in ['ID kloter', 'Tanggal penerimaan', 'Margin kloter']) {
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih periode'), findsOneWidget);
+    expect(find.text('Terapkan periode').hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('Tutup pemilihan periode'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID kloter'), findsNothing);
+    for (final label in [
+      'KLOTER-UJI-1',
+      'Tanggal penerimaan',
+      'Margin kloter',
+      '-Rp1.250.000.000.000',
+    ]) {
       final field = find.text(label);
       await tester.scrollUntilVisible(field, 100, scrollable: _reportScroll());
       await Scrollable.ensureVisible(tester.element(field), alignment: .5);
       await tester.pumpAndSettle();
       expect(field.hitTestable(), findsOneWidget);
     }
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.state<ScrollableState>(_reportScroll()).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    final export = find.text('Ekspor laporan');
+    await tester.scrollUntilVisible(export, 100, scrollable: _reportScroll());
+    await Scrollable.ensureVisible(tester.element(export), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(export);
+    await tester.pumpAndSettle();
+    final period = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('16 November 2026 - 30 November 2026'),
+    );
+    expect(period.hitTestable(), findsOneWidget);
+    final periodContext = tester.element(period);
+    expect(MediaQuery.textScalerOf(periodContext).scale(16), 32);
+    final savePdf = find.text('Simpan PDF');
+    await Scrollable.ensureVisible(tester.element(savePdf));
+    await tester.pumpAndSettle();
+    expect(savePdf.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -378,6 +466,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Laba'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Ekspor laporan'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Cetak laporan'));
     await tester.runAsync(
       () => printing.completed.future.timeout(const Duration(seconds: 20)),
@@ -395,34 +485,33 @@ void main() {
           .onPressed,
       isNotNull,
     );
-    await tester.tap(find.byTooltip('Filter tanggal laporan'));
+    await tester.tap(find.byTooltip('Tutup ekspor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pilih periode laporan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hari ini'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tutup pemilihan periode'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp6.290.000'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pilih periode laporan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hari ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terapkan periode'));
+    await tester.pumpAndSettle();
     expect(find.text('Rp0'), findsOneWidget);
+    expect(find.text('0 kloter'), findsOneWidget);
     expect(
-      tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Cetak laporan'),
-          )
-          .onPressed,
-      isNull,
+      find.text('Belum ada kloter dengan perhitungan margin pada periode ini.'),
+      findsOneWidget,
     );
-    expect(
-      tester
-          .widget<OutlinedButton>(
-            find
-                .ancestor(
-                  of: find.text('Simpan PDF'),
-                  matching: find.byWidgetPredicate(
-                    (widget) => widget is OutlinedButton,
-                  ),
-                )
-                .first,
-          )
-          .onPressed,
-      isNull,
+    final export = find.ancestor(
+      of: find.text('Ekspor laporan'),
+      matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
     );
+    expect(tester.widget<OutlinedButton>(export).onPressed, isNull);
     expect(tester.takeException(), isNull);
   });
 }

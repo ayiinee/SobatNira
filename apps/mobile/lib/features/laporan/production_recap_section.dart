@@ -6,8 +6,13 @@ import 'production_recap.dart';
 import 'report_paginated_list.dart';
 
 class ProductionRecapSummary extends StatelessWidget {
-  const ProductionRecapSummary({required this.recap, super.key});
+  const ProductionRecapSummary({
+    required this.recap,
+    this.provisional = false,
+    super.key,
+  });
   final ProductionRecap recap;
+  final bool provisional;
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +20,11 @@ class ProductionRecapSummary extends StatelessWidget {
     final sugarCount = recap.sugarCount;
     final marginCount = recap.marginCount;
     final coverage = <String>[
-      if (sugarCount == marginCount && sugarCount < lots)
+      if (sugarCount < lots &&
+          recap.kloter.every(
+            (lot) =>
+                (readRecapNumber(lot.sugar) != null) == (lot.margin != null),
+          ))
         'Gula final dan margin tercatat pada $sugarCount dari $lots kloter.'
       else ...[
         if (sugarCount < lots)
@@ -34,11 +43,12 @@ class ProductionRecapSummary extends StatelessWidget {
           ];
           final inline =
               constraints.maxWidth >=
-              20 * MediaQuery.textScalerOf(context).scale(NiraType.section);
+              19 * MediaQuery.textScalerOf(context).scale(NiraType.section);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: NiraSpace.sm,
+            spacing: NiraSpace.xs,
             children: [
+              const _RecapHeading('Ringkasan produksi', size: NiraType.section),
               if (inline)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,7 +66,10 @@ class ProductionRecapSummary extends StatelessWidget {
               ],
               if (coverage.isNotEmpty)
                 const Divider(height: 1, color: niraLine),
-              for (final message in coverage)
+              for (final message in [
+                ...coverage,
+                if (provisional) 'Margin kloter terbuka masih sementara.',
+              ])
                 Text(message, style: niraText(NiraType.body, color: niraLeaf)),
             ],
           );
@@ -67,13 +80,8 @@ class ProductionRecapSummary extends StatelessWidget {
 }
 
 class ProductionRecapSection extends StatefulWidget {
-  const ProductionRecapSection({
-    required this.recap,
-    required this.synthetic,
-    super.key,
-  });
+  const ProductionRecapSection({required this.recap, super.key});
   final ProductionRecap recap;
-  final bool synthetic;
 
   @override
   State<ProductionRecapSection> createState() => _ProductionRecapSectionState();
@@ -95,7 +103,7 @@ class _ProductionRecapSectionState extends State<ProductionRecapSection> {
           children: [
             const _RecapHeading('Rincian per kloter'),
             Text(
-              '${lots.length} kloter · ${widget.synthetic ? 'Data contoh' : 'Data disahkan'}',
+              '${lots.length} kloter diterima',
               style: niraText(NiraType.body, color: niraLeaf),
             ),
           ],
@@ -188,7 +196,7 @@ class _KloterRecap extends StatelessWidget {
               ('Nira dihasilkan', lot.juice),
               ('Rendemen', lot.rendemen),
               ('Jenis tebu', lot.caneType),
-              ('Nomor kendaraan', lot.vehicle),
+              if (_hasRecapValue(lot.vehicle)) ('Nomor kendaraan', lot.vehicle),
             ]),
             const Divider(height: 1, color: niraLine),
             _RecapHeading(
@@ -232,9 +240,20 @@ class _BatchRecap extends StatelessWidget {
           batch.code ?? 'Batch ${batch.number}',
           size: NiraType.section,
         ),
-        _RecapField(
-          'Status batch',
-          batch.verified ? 'Tervalidasi' : 'Perlu ditinjau',
+        Wrap(
+          spacing: NiraSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Icon(
+              batch.verified ? Icons.check_circle_outline : Icons.schedule,
+              size: 18,
+              color: niraGreen,
+            ),
+            Text(
+              batch.verified ? 'Tervalidasi' : 'Perlu ditinjau',
+              style: niraText(NiraType.body, weight: FontWeight.w600),
+            ),
+          ],
         ),
         const Divider(height: 1, color: niraLine),
         _RecapFields([
@@ -242,10 +261,19 @@ class _BatchRecap extends StatelessWidget {
           ('Grade dan berat', batch.grade),
           ('Nira yang dimasak', batch.juice),
           ('Waktu batch', batch.time),
-          ('Brix tebu acuan', batch.brix),
-          ('Takaran gamping', batch.lime),
-          ('Sesi masak', batch.shift),
+          if (_hasRecapValue(batch.brix)) ('Brix tebu acuan', batch.brix),
+          if (_hasRecapValue(batch.lime)) ('Takaran gamping', batch.lime),
+          if (_hasRecapValue(batch.shift)) ('Sesi masak', batch.shift),
         ]),
+        if ([
+          batch.brix,
+          batch.lime,
+          batch.shift,
+        ].any((value) => !_hasRecapValue(value)))
+          Text(
+            'Sebagian data proses belum tersedia.',
+            style: niraText(NiraType.body, color: niraLeaf),
+          ),
       ],
     ),
   );
@@ -283,7 +311,7 @@ class _RecapField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = value?.trim();
-    final missing = text == null || text.isEmpty || text == '-' || text == '—';
+    final missing = !_hasRecapValue(text);
     return Semantics(
       container: true,
       child: Column(
@@ -292,7 +320,7 @@ class _RecapField extends StatelessWidget {
         children: [
           Text(label, style: niraText(NiraType.body, color: niraLeaf)),
           Text(
-            missing ? 'Belum tersedia' : text,
+            missing ? 'Belum tersedia' : text!,
             style: niraText(
               missing ? NiraType.body : NiraType.section,
               weight: missing ? FontWeight.w400 : FontWeight.w600,
@@ -340,4 +368,9 @@ class _RecapEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(message, style: niraText(NiraType.section));
+}
+
+bool _hasRecapValue(String? value) {
+  final text = value?.trim();
+  return text != null && text.isNotEmpty && text != '-' && text != '—';
 }

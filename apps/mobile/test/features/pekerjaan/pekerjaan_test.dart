@@ -280,6 +280,7 @@ void main() {
     var validated = false;
     var notificationRead = false;
     var listed = 0;
+    final filters = <Map<String, String>>[];
     final task = {
       'id': 'task-demo',
       'document_id': 'document-demo',
@@ -308,6 +309,7 @@ void main() {
         }
         if (endpoint == 'review-tasks') {
           listed++;
+          filters.add(request.url.queryParameters);
           return http.Response(
             jsonEncode({
               'items': validated ? [] : [task],
@@ -397,6 +399,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Menunggu validasi'), findsOneWidget);
     expect(find.text('1 laporan baru'), findsOneWidget);
+    await tester.tap(find.text('Filter tanggal penerimaan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih periode'), findsOneWidget);
+    await tester.tap(find.text('Hari ini'));
+    await tester.pumpAndSettle();
+    expect(listed, 1);
+    await tester.tap(find.text('Terapkan periode'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    expect(
+      DateTime.parse(filters.last['received_from']!),
+      DateTime(now.year, now.month, now.day).toUtc(),
+    );
+    expect(
+      DateTime.parse(filters.last['received_before']!),
+      DateTime(now.year, now.month, now.day + 1).toUtc(),
+    );
     await tester.tap(find.text('Nota Kedatangan Truk'));
     await tester.pumpAndSettle();
     expect(
@@ -429,7 +448,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('1 laporan baru'), findsNothing);
-    expect(listed, 2);
+    expect(listed, 3);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

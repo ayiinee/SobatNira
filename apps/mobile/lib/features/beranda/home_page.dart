@@ -460,8 +460,6 @@ class _NiraHomeState extends State<NiraHome> {
       );
       return;
     }
-    await _live?.reports.ensureDetails();
-    if (!mounted) return;
     _navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => ReportExportPage(
