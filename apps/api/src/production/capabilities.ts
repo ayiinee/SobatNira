@@ -10,6 +10,7 @@ import { Batches } from './batches';
 import { contributionRanking } from './production-report';
 import { sumDecimals } from './decimal';
 import { found, object, parsePage, scopeValues, timestamp, uuid } from './production.dto';
+import { ExecutionLedger } from '../observability/execution-ledger';
 
 function synthetic(value: unknown) {
   if (value !== undefined && typeof value !== 'boolean') throw new BadRequestException('synthetic harus boolean.');
@@ -28,13 +29,20 @@ function period(input: unknown, useSynthetic: boolean) {
 @Injectable()
 export class Capabilities {
   constructor(private readonly batches: Batches, private readonly lots: LotsRepository,
-    private readonly db: DatabaseService, private readonly review: Review) {}
+    private readonly db: DatabaseService, private readonly review: Review, private readonly ledger: ExecutionLedger) {}
 
   async query(access: FactoryAccess, input: unknown) {
     if (access.role !== 'owner') throw new ForbiddenException('Akses owner diperlukan.');
     const body = object(input, ['operation', 'arguments', 'request_id', 'correlation_id']);
     const request_id = body.request_id === undefined ? randomUUID() : uuid(body.request_id, 'request_id');
     const correlation_id = body.correlation_id === undefined ? request_id : uuid(body.correlation_id, 'correlation_id');
+    const analytics = ['get_grade_distribution','get_production_metrics','get_production_summary',
+      'compare_production_periods','get_production_insight','get_report_snapshot'].includes(String(body.operation));
+    return this.ledger.observeQuery(access,analytics?'analytics':'owner_query',request_id,correlation_id,
+      () => this.execute(access,body,request_id,correlation_id));
+  }
+
+  private async execute(access:FactoryAccess,body:Record<string,unknown>,request_id:string,correlation_id:string) {
     const scope = { tenantId: access.tenantId, factoryId: access.factoryId };
     const reply = (result: unknown, sources: unknown[], missing_relations: string[] = [],
       data_status = missing_relations.length ? 'partial' : 'complete', limitations: string[] = []) => ({
@@ -48,7 +56,8 @@ export class Capabilities {
         const lot = found(await this.lots.find(access, uuid(args.lotId, 'lotId'), synthetic(args.synthetic)));
         const missing = [...(lot.intake ? [] : ['approved_intake']), ...(lot.milling ? [] : ['approved_milling'])];
         return reply({ id: lot.id, code: lot.displayCode, status: lot.status, receivedAt: lot.receivedAt,
-          synthetic: lot.synthetic, intake: lot.intake, milling: lot.milling },
+          synthetic: lot.synthetic, intake: lot.intake, milling: lot.milling, netWeightGrams: lot.netWeightGrams,
+          caneTypeCode: lot.caneTypeCode, juiceProducedLiters: lot.juiceProducedLiters },
         [{ resource: 'lots', id: lot.id }], missing);
       }
       case 'get_batch_traceability': {
@@ -94,6 +103,31 @@ export class Capabilities {
           rows.nextOffset !== null ? ['additional_contribution_rows'] : [], rows.items.length
             ? rows.nextOffset !== null ? 'partial' : 'complete' : 'no_data', ['approved_consumed_nira_only']);
       }
+      case 'get_document_attention': {
+        const args = object(body.arguments, ['from', 'before', 'status', 'issueCode', 'documentType', 'documentId', 'offset']);
+        const { from, before } = period({ from: args.from, before: args.before }, false);
+        const status = args.status;
+        if (status !== undefined && !['HELD', 'MANUAL_REVIEW_REQUIRED', 'PENDING_VALIDATION',
+          'RETURNED_FOR_CORRECTION', 'VALIDATED'].includes(status as string)) throw new BadRequestException('status tidak valid.');
+        const issueCode = args.issueCode;
+        if (issueCode !== undefined && (typeof issueCode !== 'string' || !/^[A-Z][A-Z0-9_]{1,63}$/.test(issueCode))) {
+          throw new BadRequestException('issueCode tidak valid.');
+        }
+        const documentType = args.documentType;
+        if (documentType !== undefined && !['TRUCK_ARRIVAL_NOTE', 'PRODUCTION_NOTE', 'UNKNOWN'].includes(documentType as string)) {
+          throw new BadRequestException('documentType tidak valid.');
+        }
+        const { offset } = parsePage({ offset: args.offset });
+        const attention = await this.review.attention(access.userId, scope.factoryId, { from, before, offset,
+          status: status as string | undefined, issueCode: issueCode as string | undefined,
+          documentType: documentType as string | undefined,
+          documentId: args.documentId === undefined ? undefined : uuid(args.documentId, 'documentId') });
+        return reply({ from, before, periodBasis: 'whatsapp_received_at', ...attention },
+          [{ resource: 'admin_review_tasks' }, { resource: 'document_revisions' }],
+          attention.nextOffset !== null ? ['additional_attention_rows'] : [],
+          attention.matching ? attention.nextOffset !== null ? 'partial' : 'complete' : 'no_data',
+          ['documents_still_in_ocr_not_counted', 'status_ocr_is_not_approval']);
+      }
       case 'compare_production_periods': {
         const args = object(body.arguments, ['first', 'second', 'synthetic']);
         const useSynthetic = synthetic(args.synthetic);
@@ -101,7 +135,7 @@ export class Capabilities {
         const secondPeriod = period(args.second, useSynthetic);
         const [first, second] = await this.batches.compareProductionReports(access, firstPeriod, secondPeriod, 500);
         const summarize = (report: typeof first) => ({ from: report.from, before: report.before,
-          periodBasis: report.periodBasis, synthetic: report.synthetic, totals: report.totals });
+          periodBasis: report.periodBasis, synthetic: report.synthetic, totals: report.totals, grades: report.grades });
         return reply({ first: summarize(first), second: summarize(second) },
           [...this.reportSources(first.items), ...this.reportSources(second.items)], [],
           first.items.length || second.items.length ? 'complete' : 'no_data', ['margin_has_business_scope_limits']);

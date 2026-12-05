@@ -1,21 +1,25 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { PoolClient } from 'pg';
+import { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { DocumentType, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
 import { Database } from './database';
 import { MediaStorage } from './media';
-import { correctField } from './revisions';
+import { correctField, initializeProductionBatchIds } from './revisions';
+import { codeKey, kloterLinks } from './kloter-links';
 import { closeClarifications, describeQuestion, openClarifications, Question } from './clarifications';
 import { enqueueNotice } from './notices';
 import { operatorChecks } from './operator-readiness';
+import { confirmReadOutput, withOutputIssues } from './output-evidence';
 import { enqueueReviewPush } from './review-push';
+import { ACTIVE_OPERATOR_FACTORY_SQL } from './production-access';
 
 type Operator = { id: string; factory_id: string };
 type PhotoPreparation = { factoryId: string; key: string | null; documentId?: string; revisionId?: string };
 type PhotoAttempt = { outcome: Record<string, unknown> } | { pending: PhotoPreparation };
 export type Revision = { id: string; document_id: string; submission_id: string; version: number;
   processing_status: string; operator_status: string; extraction: Note | null; issues: Issue[] };
-type Action = { action: 'CONFIRM' | 'CORRECT' | 'ANSWER' | 'RETRY_OCR' | 'SELECT_DOCUMENT_TYPE'; document_id: string; revision_id: string;
+type Action = { action: 'CONFIRM' | 'CORRECT' | 'ANSWER' | 'RETRY_OCR' | 'SELECT_DOCUMENT_TYPE' | 'MARK_NEW';
+  document_id: string; revision_id: string;
   question_id?: string; field_path?: string; value?: unknown };
 const digest = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const json = (value: unknown) => JSON.stringify(value);
@@ -42,7 +46,7 @@ const quotedSubmission = `SELECT s.* FROM document_submissions s
 
 function canRetake(revision: Revision) {
   const checks = revision.operator_status === 'PENDING' && revision.extraction
-    ? operatorChecks(revision.extraction, revision.issues) : null;
+    ? operatorChecks(revision.extraction, revision.issues, revision.submission_id) : null;
   return revision.operator_status !== 'CONFIRMED' &&
     (['NEEDS_CLARIFICATION','MANUAL_REVIEW_REQUIRED','FAILED_FINAL'].includes(revision.processing_status) ||
       Boolean(checks?.questions.size || checks?.documentBlocked)) &&
@@ -65,7 +69,7 @@ export async function audit(db: PoolClient, revision: Revision, action: string, 
 }
 
 export async function editRevision(db: PoolClient, base: Revision, next: Note, path: string, source: 'OPERATOR' | 'ADMIN') {
-  const issues = base.issues.filter((issue) => issue.field_path !== path);
+  const issues = withOutputIssues(next, base.issues.filter((issue) => issue.field_path !== path), base.submission_id);
   const checks = operatorChecks(next, issues);
   const { rows: [revision] } = await db.query<Revision>(`INSERT INTO document_revisions
     (document_id, submission_id, parent_revision_id, version, processing_status, operator_status, extraction, issues)
@@ -78,13 +82,33 @@ export async function editRevision(db: PoolClient, base: Revision, next: Note, p
   return revision;
 }
 
+type Query = { query<T extends QueryResultRow = QueryResultRow>(sql: string, args?: unknown[]): Promise<QueryResult<T>> };
+
+// Other production notes in the factory with a kloter code also written on this note. A kloter is cooked on one
+// sheet, so a later photo with the same code is a follow-up or a duplicate even when the first note is validated.
+export async function sameKloterDrafts(db: Query, factoryId: string, documentId: string, note: Note | null) {
+  const codes = (note?.cane_blocks as Array<{ cane_label: { status: string; normalized_value: unknown } }> | undefined ?? [])
+    .flatMap(block => block.cane_label.status === 'READ' ? [codeKey(block.cane_label.normalized_value)] : []).filter(Boolean);
+  if (!codes.length) return [];
+  const { rows } = await db.query<{ id: string }>(`SELECT d.id FROM source_documents d
+    JOIN document_revisions r ON r.id=d.current_revision_id
+    WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE' AND r.extraction IS NOT NULL
+      AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED')
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.extraction->'cane_blocks') b
+        WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[]))
+    ORDER BY d.created_at DESC,d.id LIMIT 5`, [factoryId, documentId, codes]);
+  return rows.map(({ id }) => id);
+}
+
 @Injectable()
 export class Intake {
   constructor(private readonly db: Database, private readonly media: MediaStorage) {}
 
   private async operator(db: PoolClient, event: Inbound) {
-    const { rows: [operator] } = await db.query<Operator>(`SELECT id, factory_id FROM operator_contacts
-      WHERE phone_e164=$1 AND active FOR UPDATE`, [event.sender_phone_e164]);
+    const { rows: [operator] } = await db.query<Operator>(`SELECT o.id,o.factory_id FROM operator_contacts o
+      JOIN sobatnira.factories f ON f.id=o.factory_id JOIN sobatnira.tenants t ON t.id=f.tenant_id
+      WHERE o.phone_e164=$1 AND o.active AND f.is_active AND t.is_active FOR UPDATE OF o FOR SHARE OF f,t`,
+    [event.sender_phone_e164]);
     if (!operator) throw new ForbiddenException('OPERATOR_NOT_ACTIVE');
     return operator;
   }
@@ -174,11 +198,15 @@ export class Intake {
           throw new ConflictException('STALE_OR_UNAVAILABLE_RETAKE');
         }
         // A verified quote in the same factory conversation supports an explicit shift handoff.
-        const { rows: [source] } = await db.query<{ explicit_new: boolean }>(`SELECT s.explicit_new FROM document_submissions s
+        const { rows: [source] } = await db.query<{ explicit_new: boolean; provider_timestamp: string }>(`SELECT s.explicit_new,
+          m.event->>'provider_timestamp' AS provider_timestamp FROM document_submissions s
           JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
           WHERE s.id=$1 AND m.event->>'chat_id'=$2 AND (m.operator_id=$3 OR $4::boolean)`,
         [previous?.submission_id, event.chat_id, operator.id, !!quoted && !retakeRevision]);
         if (!source) throw new NotFoundException('Rujukan nota tidak tersedia pada percakapan ini');
+        if (Date.parse(event.provider_timestamp) < Date.parse(source.provider_timestamp)) {
+          throw new ConflictException('STALE_PHOTO');
+        }
         if (retakeRevision) submissionExplicitNew = source.explicit_new;
         else {
           if (document.document_type !== 'PRODUCTION_NOTE') throw new ConflictException('Hanya nota produksi mendukung foto revisi');
@@ -228,13 +256,15 @@ export class Intake {
 
   async status(phone: string, documentId: string, revisionId: string) {
     const { rows: [revision] } = await this.db.query<Revision & { factory_id: string; follow_up: unknown;
-      review_status: string | null; failed_notice: boolean; sent_questions: (string | null)[]; previous_extraction: Note | null;
+      review_status: string | null; failed_notice: boolean; unknown_notice: boolean;
+      sent_questions: (string | null)[]; previous_extraction: Note | null;
       photo_recorded_at: string | null; operator_id: string; chat_id: string; document_type: DocumentType;
       selected_document_type: string | null }>(`SELECT r.*,o.id AS operator_id,m.event->>'chat_id' AS chat_id,
       d.document_type,${operatorTypeHint('r')} AS selected_document_type,
       CASE WHEN m.outcome->>'revision_id'=r.id::text THEN m.outcome->>'recorded_at' END AS photo_recorded_at,
       (SELECT t.status FROM admin_review_tasks t WHERE t.revision_id=r.id ORDER BY t.created_at DESC,t.id LIMIT 1) AS review_status,
       EXISTS(SELECT 1 FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='FAILED') AS failed_notice,
+      EXISTS(SELECT 1 FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='UNKNOWN_DELIVERY') AS unknown_notice,
       ARRAY(SELECT n.question_id FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='SENT') AS sent_questions,
       (SELECT p.extraction FROM document_revisions p WHERE p.id=r.parent_revision_id AND p.submission_id=r.submission_id) AS previous_extraction,
       d.factory_id,(SELECT e.details FROM audit_events e WHERE e.revision_id=r.id AND e.action='OPERATOR_FOLLOW_UP_REQUESTED' LIMIT 1) AS follow_up
@@ -242,13 +272,13 @@ export class Intake {
       JOIN document_revisions requested ON requested.id=$3 AND requested.document_id=d.id AND requested.submission_id=r.submission_id
       JOIN operator_contacts o ON o.factory_id=d.factory_id
       JOIN document_submissions s ON s.id=r.submission_id JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
-      WHERE o.phone_e164=$1 AND o.active AND d.id=$2 AND m.operator_id=o.id`,
+      WHERE o.phone_e164=$1 AND o.active AND d.id=$2 AND m.operator_id=o.id AND ${ACTIVE_OPERATOR_FACTORY_SQL}`,
     [phone, documentId, revisionId]);
     if (!revision) throw new NotFoundException('Revisi aktif tidak ditemukan');
-    const { factory_id, review_status, previous_extraction, failed_notice, sent_questions, operator_id, chat_id,
+    const { factory_id, review_status, previous_extraction, failed_notice, unknown_notice, sent_questions, operator_id, chat_id,
       document_type, selected_document_type, ...stored } = revision;
     const pending = revision.operator_status === 'PENDING' && revision.extraction;
-    const checks = pending ? operatorChecks(pending, revision.issues) : null;
+    const checks = pending ? operatorChecks(pending, revision.issues, revision.submission_id) : null;
     const can_confirm = checks !== null && !checks.documentBlocked && checks.questions.size === 0;
     const path = checks && !checks.documentBlocked ? checks.questions.keys().next().value : undefined;
     const question = path && pending ? await this.pendingQuestion(revision, pending, path) : null;
@@ -263,22 +293,45 @@ export class Intake {
         }
       }
     }
-    const result = { ...stored, review_status, can_confirm,
+    const result = { ...stored, review_status, can_confirm, question_count: checks?.questions.size ?? 0,
       document_type_selection_allowed: canSelectType(revision, document_type, selected_document_type, review_status),
       workflow_status: workflowStatus(revision, review_status, can_confirm, revision.follow_up),
       pending_question: describeQuestion(question, extraction, issues), changed_fields: [...updatedPaths],
-      notice_retry_available: failed_notice || Boolean(question && sent_questions.length && !sent_questions.includes(question.id)),
-      photo_retake_allowed: !['VALIDATED','PENDING_VALIDATION'].includes(review_status ?? '') && canRetake(revision) };
+      notice_retry_available: !unknown_notice &&
+        (failed_notice || Boolean(question && sent_questions.length && !sent_questions.includes(question.id))),
+      photo_retake_allowed: !['VALIDATED','PENDING_VALIDATION'].includes(review_status ?? '') && canRetake(revision),
+      kloter_links: await kloterLinks(this.db, factory_id, documentId, extraction),
+      booked_lots: review_status === 'VALIDATED' ? await this.bookedLots(documentId) : [] };
     if (!revision.issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED')) return result;
-    const { rows } = await this.db.query<{ id: string }>(`SELECT d.id FROM source_documents d
-      JOIN document_revisions r ON r.id=d.current_revision_id
-      JOIN document_submissions s ON s.id=r.submission_id
-      JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
-      WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE'
-      AND m.operator_id=$3 AND m.event->>'chat_id'=$4 AND r.extraction IS NOT NULL
-      AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED')
-      ORDER BY d.created_at DESC,d.id LIMIT 5`, [factory_id, documentId, operator_id, chat_id]);
-    return { ...result, candidate_documents: rows.map(({ id }) => id) };
+    return { ...result, candidate_documents: await sameKloterDrafts(this.db, factory_id, documentId, extraction) };
+  }
+
+  private async bookedLots(documentId: string) {
+    const { rows } = await this.db.query<{ code: string }>(`SELECT COALESCE(l.display_code,'') AS code
+      FROM sobatnira.intake_records i JOIN sobatnira.lots l ON l.id=i.lot_id WHERE i.ocr_document_id=$1
+      UNION SELECT COALESCE(l.display_code,'') FROM sobatnira.milling_records m JOIN sobatnira.lots l ON l.id=m.lot_id
+      WHERE m.ocr_document_id=$1 ORDER BY 1`, [documentId]);
+    return rows.map(({ code }) => code).filter(Boolean);
+  }
+
+  // Drafts this operator sent in this chat that still wait for an answer or KIRIM.
+  async openDrafts(phone: string, chat: string) {
+    const { rows } = await this.db.query(`SELECT d.id AS document_id,r.id AS revision_id,d.document_type,r.processing_status,
+        m.received_at,n.question_id,n.id IS NOT NULL AS summary_sent,
+        r.issues @> '[{"code":"DOCUMENT_REFERENCE_REQUIRED"}]'::jsonb AS needs_choice
+      FROM operator_contacts o JOIN whatsapp_inbound_messages m ON m.operator_id=o.id
+      JOIN document_submissions s ON s.inbound_message_id=m.id
+      JOIN source_documents d ON d.id=s.document_id AND d.factory_id=o.factory_id
+      JOIN document_revisions r ON r.id=d.current_revision_id AND r.submission_id=s.id
+      LEFT JOIN LATERAL (SELECT n.id,n.question_id FROM whatsapp_notices n WHERE n.revision_id=r.id AND n.status='SENT'
+        AND n.kind IN ('OCR_RESULT','ADMIN_RETURNED') ORDER BY n.id LIMIT 1) n ON true
+      WHERE o.phone_e164=$1 AND o.active AND m.event->>'chat_id'=$2 AND ${ACTIVE_OPERATOR_FACTORY_SQL}
+        AND (r.operator_status='PENDING' OR r.processing_status IN ('QUEUED','PROCESSING')
+          OR r.issues @> '[{"code":"DOCUMENT_REFERENCE_REQUIRED"}]'::jsonb)
+        AND NOT EXISTS (SELECT 1 FROM admin_review_tasks t WHERE t.revision_id=r.id)
+        AND m.received_at>now()-interval '14 days'
+      ORDER BY m.received_at DESC,m.id LIMIT 10`, [phone, chat]);
+    return { items: rows };
   }
 
   private async pendingQuestion(revision: Revision, note: Note, path: string): Promise<Question | null> {
@@ -292,7 +345,7 @@ export class Intake {
       const active = await db.query(`SELECT d.id FROM source_documents d JOIN document_revisions r ON r.id=d.current_revision_id
         WHERE d.id=$1 AND r.id=$2 AND r.operator_status='PENDING' FOR UPDATE OF d`, [revision.document_id, revision.id]);
       if (!active.rowCount) return null;
-      await openClarifications(db, revision.id, note, revision.issues);
+      await openClarifications(db, revision.id, note, withOutputIssues(note, revision.issues, revision.submission_id));
       return (await db.query<Question>(query, args)).rows[0] ?? null;
     });
   }
@@ -304,7 +357,8 @@ export class Intake {
       JOIN document_revisions r ON r.id=d.current_revision_id
       JOIN document_submissions active ON active.id=r.submission_id
       JOIN whatsapp_inbound_messages original ON original.id=active.inbound_message_id
-      WHERE o.phone_e164=$3 AND original.operator_id=o.id AND original.event->>'chat_id'=$2`, [quotedMessageId, chat, phone]);
+      WHERE o.phone_e164=$3 AND original.operator_id=o.id AND original.event->>'chat_id'=$2
+        AND ${ACTIVE_OPERATOR_FACTORY_SQL}`, [quotedMessageId, chat, phone]);
     if (!reference) throw new NotFoundException('Rujukan foto tidak tersedia pada percakapan ini');
     return reference;
   }
@@ -315,7 +369,8 @@ export class Intake {
       JOIN source_documents d ON d.id=r.document_id AND d.current_revision_id=r.id
       JOIN document_submissions s ON s.id=r.submission_id JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
       JOIN operator_contacts o ON o.id=m.operator_id AND o.active AND o.factory_id=d.factory_id
-      WHERE n.provider_message_id=$1 AND n.status='SENT' AND m.event->>'chat_id'=$2 AND o.phone_e164=$3`,
+      WHERE n.provider_message_id=$1 AND n.status='SENT' AND m.event->>'chat_id'=$2 AND o.phone_e164=$3
+        AND ${ACTIVE_OPERATOR_FACTORY_SQL}`,
     [quotedMessageId, chat, phone]);
     if (!reference) throw new NotFoundException('Ringkasan aktif tidak ditemukan pada percakapan ini');
     return reference;
@@ -326,14 +381,14 @@ export class Intake {
       FROM operator_contacts o JOIN whatsapp_inbound_messages m ON m.operator_id=o.id
       JOIN document_submissions s ON s.inbound_message_id=m.id JOIN source_documents d ON d.id=s.document_id AND d.factory_id=o.factory_id
       JOIN document_revisions r ON r.id=d.current_revision_id AND r.submission_id=s.id
-      WHERE o.phone_e164=$1 AND o.active AND m.event->>'chat_id'=$2
+      WHERE o.phone_e164=$1 AND o.active AND m.event->>'chat_id'=$2 AND ${ACTIVE_OPERATOR_FACTORY_SQL}
       ORDER BY m.received_at DESC,m.id LIMIT 1`, [phone, chat]);
     if (!reference) throw new NotFoundException('Belum ada nota pada percakapan ini');
     return reference;
   }
 
   async reply(event: Inbound, action: Action) {
-    if (!action || !['CONFIRM', 'CORRECT', 'ANSWER', 'RETRY_OCR', 'SELECT_DOCUMENT_TYPE'].includes(action.action) || !UUID.test(action.document_id) || !UUID.test(action.revision_id) ||
+    if (!action || !['CONFIRM', 'CORRECT', 'ANSWER', 'RETRY_OCR', 'SELECT_DOCUMENT_TYPE', 'MARK_NEW'].includes(action.action) || !UUID.test(action.document_id) || !UUID.test(action.revision_id) ||
         (action.action === 'CORRECT' && typeof action.field_path !== 'string') ||
         (action.action === 'SELECT_DOCUMENT_TYPE' && action.value !== 'TRUCK_ARRIVAL_NOTE' && action.value !== 'PRODUCTION_NOTE') ||
         (action.action === 'ANSWER' && (!action.question_id || !UUID.test(action.question_id)))) throw new BadRequestException('Aksi operator tidak valid');
@@ -381,7 +436,22 @@ export class Intake {
       if (!base.extraction) {
         throw new ConflictException('Revisi memerlukan tinjauan dokumen');
       }
-      const checks = operatorChecks(base.extraction, base.issues);
+      if (action.action === 'MARK_NEW') {
+        // The operator says the photo is a separate sheet: keep its reading and give its rows their own batch IDs.
+        if (!base.issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED') || base.operator_status === 'CONFIRMED') {
+          throw new ConflictException('MARK_NEW_UNAVAILABLE');
+        }
+        const note = structuredClone(base.extraction);
+        initializeProductionBatchIds(note);
+        const revision = await editRevision(db, { ...base, issues: base.issues.filter(({ code }) =>
+          code !== 'DOCUMENT_REFERENCE_REQUIRED') }, note, '', 'OPERATOR');
+        await audit(db, revision, 'OPERATOR_MARKED_NEW', operator.id, { inbound_message_id: inbound.id });
+        await enqueueNotice(db, revision.id, 'OCR_RESULT');
+        const outcome = { document_id: doc.id, revision_id: revision.id, operator_status: revision.operator_status };
+        await db.query('UPDATE whatsapp_inbound_messages SET outcome=$2 WHERE id=$1', [inbound.id, json(outcome)]);
+        return { ...outcome, duplicate: false };
+      }
+      const checks = operatorChecks(base.extraction, base.issues, base.submission_id);
       if (checks.documentBlocked) throw new ConflictException('OPERATOR_DOCUMENT_BLOCKED');
       let outcome;
       if (action.action !== 'CONFIRM') {
@@ -394,8 +464,8 @@ export class Intake {
           if (!question || question.field_path !== checks.questions.keys().next().value) throw new ConflictException('STALE_QUESTION');
         }
         const path = question?.field_path ?? action.field_path!;
-        const corrected = correctField(base.extraction, path, action.value, 'OPERATOR_CORRECTION');
-        if (operatorChecks(corrected, base.issues.filter(issue => issue.field_path !== path)).questions.has(path)) {
+        const corrected = correctField(base.extraction, path, action.value, 'OPERATOR_CORRECTION', base.submission_id);
+        if (operatorChecks(corrected, base.issues.filter(issue => issue.field_path !== path), base.submission_id).questions.has(path)) {
           throw new BadRequestException('OPERATOR_ANSWER_INVALID');
         }
         const revision = await editRevision(db, base, corrected, path, 'OPERATOR');
@@ -410,14 +480,18 @@ export class Intake {
         if (checks.questions.size) throw new ConflictException('OPERATOR_CLARIFICATION_REQUIRED');
         await db.query(`INSERT INTO operator_confirmations (revision_id, operator_id, inbound_message_id) VALUES ($1,$2,$3)`,
           [base.id, operator.id, inbound.id]);
-        await db.query(`UPDATE document_revisions SET operator_status='CONFIRMED' WHERE id=$1`, [base.id]);
+        // KIRIM after the full summary verifies its clear GRADE/HASIL cells; the values themselves are unchanged.
+        const verified = structuredClone(base.extraction);
+        const outputConfirmed = confirmReadOutput(verified, base.submission_id);
+        await db.query(`UPDATE document_revisions SET operator_status='CONFIRMED',extraction=$2,issues=$3 WHERE id=$1`,
+          [base.id, json(verified), json(withOutputIssues(verified, base.issues, base.submission_id))]);
         await closeClarifications(db, base.id);
         const { rows: [task] } = await db.query(`INSERT INTO admin_review_tasks (document_id, revision_id) VALUES ($1,$2) RETURNING id`,
           [doc.id, base.id]);
         await db.query(`INSERT INTO admin_review_notifications (task_id,user_id)
           SELECT $1,user_id FROM review_memberships WHERE factory_id=$2 AND active AND role='ADMIN'`, [task.id, operator.factory_id]);
         await enqueueReviewPush(db, task.id, operator.factory_id);
-        await audit(db, base, 'OPERATOR_CONFIRMED', operator.id);
+        await audit(db, base, 'OPERATOR_CONFIRMED', operator.id, outputConfirmed.length ? { output_confirmed: outputConfirmed } : {});
         outcome = { document_id: doc.id, revision_id: base.id, task_id: task.id, operator_status: 'CONFIRMED' };
       }
       await db.query('UPDATE whatsapp_inbound_messages SET outcome=$2 WHERE id=$1', [inbound.id, json(outcome)]);

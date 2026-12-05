@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { Logger } = require('@nestjs/common');
 const { once } = require('node:events');
 const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
@@ -12,7 +12,10 @@ const { createApplication } = require('../dist/application.js');
 const { Database } = require('../dist/documents/database.js');
 const { assertBusinessMigrationsApplied } = require('../dist/database/migrations.js');
 const { DocumentProcessor } = require('../dist/documents/processing.js');
-const { mergeProduction } = require('../dist/documents/revisions.js');
+const { initializeProductionBatchIds, mergeProduction } = require('../dist/documents/revisions.js');
+const { fields, readEnvelope } = require('../dist/documents/contracts.js');
+const { attachIntakeCandidates } = require('../dist/documents/lot-candidates.js');
+const { ProductionMilling } = require('../dist/documents/production-milling.js');
 const { intakeFixture } = require('./integration/intake-fixture.cjs');
 
 const fixture = (name) => readFile(join(__dirname, '../../../docs/ai/examples', `${name}.example.json`), 'utf8').then(JSON.parse);
@@ -166,20 +169,248 @@ test('progressive merge preserves evidence and distinct runs with reused wajan',
   const review = summary({ extraction: note, processing_status: 'NEEDS_CLARIFICATION', can_confirm: false,
     pending_question: { field_path: 'cane_blocks.0.batches.1.output.hasil_kg', candidates: [25, 26] },
     changed_fields: ['cane_blocks.0.batches.0.output.hasil_kg'] });
-  assert.match(review, /Blok SYNTHETIC-A · Wajan .* · Berat hasil/);
-  assert.match(review, /Perubahan pada revisi ini/);
-  assert.ok(review.indexOf('*JAWAB*') < review.indexOf('Perubahan pada revisi ini'));
-  assert.match(review, /Belum dicatat/);
-  assert.doesNotMatch(review, /KONFIRMASI/);
-  assert.match(summary({ processing_status: 'QUEUED' }), /menunggu giliran baca/);
+  assert.match(review, /Baris 2 · Wajan .* — Berat hasil/);
+  assert.match(review, /Berubah dari foto sebelumnya/);
+  assert.ok(review.indexOf('Berubah dari foto sebelumnya') < review.indexOf('Perlu dilengkapi'));
+  assert.match(review, /Ketik nilainya saja, misalnya \*25\*/);
+  assert.doesNotMatch(review, /KIRIM/);
+  assert.match(summary({ processing_status: 'QUEUED' }), /menunggu giliran dibaca/);
   assert.match(summary({ processing_status: 'PROCESSING' }), /sedang dibaca/);
   const lengthy = structuredClone(note);
   lengthy.cane_blocks[0].batches = Array(7).fill(first);
-  const ready = { extraction: lengthy, processing_status: 'EXTRACTED', can_confirm: true };
-  assert.match(summary(ready), /STATUS 2/);
-  assert.match(summary(ready, 2, { fromStatus: true }), /ringkasan otomatis nota ini dengan \*KONFIRMASI\*/);
+  // KIRIM verifies the whole note, so every row is in the same message.
+  const ready = summary({ extraction: lengthy, processing_status: 'EXTRACTED', can_confirm: true });
+  assert.match(ready, /7\. Wajan/);
+  assert.match(ready, /Total:\* 7 masakan · \*175 kg\*/);
+  assert.match(ready, /Ketik \*KIRIM\*/);
   incoming.cane_blocks[0].batches.push(structuredClone(repeatedPan));
   assert.equal(mergeProduction(original, incoming).issues[0].code, 'ROW_MATCH_REQUIRED');
+});
+
+test('a revision fills an unfinished time and keeps IDs and evidence for repeated pans', async () => {
+  const base = await fixture('production-note-progressive-update');
+  const block = base.cane_blocks[0];
+  const first = block.batches[0];
+  const known = (field, value) => Object.assign(field, { status: 'READ', raw_value: String(value), normalized_value: value });
+  const evidence = (asset_id, y) => [{ asset_id, coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [.3, y, .012, .028] }];
+  const blank = field => Object.assign(field, { status: 'NOT_YET_FILLED', raw_value: null, normalized_value: null, evidence: [] });
+  known(block.cane_label, 'SYNTHETIC-A');
+  known(first.brix, 15);
+  known(first.cooking.isi_kg, 115);
+  known(first.output.grade, 'AP');
+  known(first.output.hasil_kg, 18);
+  blank(first.cooking.jam_turun);
+  first.pan_number.evidence = evidence('image-v1', .25);
+  const second = structuredClone(first);
+  known(second.cooking.jam_turun, '10:20');
+  second.pan_number.evidence = evidence('image-v1', .42);
+  block.batches.push(second);
+  initializeProductionBatchIds(base);
+  const initial = structuredClone(base);
+  const [firstId, secondId] = block.batches.map(row => row.draft_batch_id);
+  const incoming = structuredClone(base);
+  const [updated, retained] = incoming.cane_blocks[0].batches;
+  known(updated.cooking.jam_turun, '09:15');
+  known(updated.output.hasil_kg, 19);
+  updated.pan_number.evidence = evidence('image-v2', .255);
+  updated.output.hasil_kg.evidence = evidence('image-v2', .255);
+  first.output.grade.evidence = evidence('image-v1', .25);
+  initial.cane_blocks[0].batches[0].output.grade.evidence = evidence('image-v1', .25);
+  blank(updated.output.grade);
+  const forgedId = randomUUID();
+  updated.draft_batch_id = forgedId;
+
+  const added = structuredClone(retained);
+  known(added.cooking.jam_turun, '11:30');
+  added.pan_number.evidence = evidence('image-v2', .65);
+  incoming.cane_blocks[0].batches.push(added);
+
+  const merged = mergeProduction(base, incoming);
+  const rows = merged.note.cane_blocks[0].batches;
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map(row => row.row_reference), [...block.batches.map(row => row.row_reference), 'ROW-3']);
+  assert.deepEqual(rows.slice(0, 2).map(row => row.draft_batch_id), [firstId, secondId]);
+  assert.equal(new Set(rows.map(row => row.draft_batch_id)).size, 3);
+  assert.ok(rows.every(row => row.draft_batch_id !== forgedId));
+  assert.deepEqual(rows.map(row => row.cooking.jam_turun.normalized_value), ['09:15', '10:20', '11:30']);
+  assert.deepEqual([rows[0].output.grade.normalized_value, rows[0].output.hasil_kg.normalized_value], ['AP', 19]);
+  assert.equal(rows[0].output.grade.evidence[0].asset_id, 'image-v1');
+  assert.equal(rows[0].output.hasil_kg.evidence[0].asset_id, 'image-v2');
+  assert.ok(merged.issues.some(issue => issue.code === 'REVISION_FIELD_CHANGED' && issue.field_path.endsWith('.hasil_kg')));
+  assert.deepEqual(base, initial);
+
+  const rival = structuredClone(updated);
+  known(rival.cooking.jam_turun, '09:20');
+  incoming.cane_blocks[0].batches.push(rival);
+  const blocked = mergeProduction(base, incoming);
+  assert.equal(blocked.issues[0].code, 'ROW_MATCH_REQUIRED');
+  assert.ok(blocked.note.cane_blocks[0].batches.every(row => !row.draft_batch_id));
+});
+
+test('a changed marker needs strong row evidence with no competing block', async () => {
+  const base = await fixture('production-note-progressive-update');
+  const [block] = base.cane_blocks;
+  const [row] = block.batches;
+  const read = (field, value) => Object.assign(field, { status: 'READ', raw_value: String(value), normalized_value: value });
+  const bbox = y => [{ asset_id: 'fixture', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [.4, y, .015, .02] }];
+  read(block.cane_label, 'OLD');
+  read(row.cooking.jam_turun, '10:20');
+  row.pan_number.evidence = bbox(.25);
+  initializeProductionBatchIds(base);
+  const original = structuredClone(base);
+  const incoming = structuredClone(base);
+  const [renamed] = incoming.cane_blocks;
+  read(renamed.cane_label, 'CORRECTED');
+  renamed.batches[0].pan_number.evidence = bbox(.26);
+  const prediction = randomUUID();
+  renamed.batches[0].draft_batch_id = prediction;
+  const merged = mergeProduction(base, incoming);
+  assert.equal(merged.note.cane_blocks.length, 1);
+  assert.equal(merged.note.cane_blocks[0].cane_label.normalized_value, 'CORRECTED');
+  assert.equal(merged.note.cane_blocks[0].batches[0].draft_batch_id, row.draft_batch_id);
+  assert.deepEqual(merged.issues.map(issue => issue.code), ['REVISION_FIELD_CHANGED']);
+
+  const assertBlocked = (result) => {
+    assert.deepEqual(result.issues.map(issue => issue.code), ['ROW_MATCH_REQUIRED']);
+    assert.ok(result.note.cane_blocks.every(block => block.batches.every(batch => !batch.draft_batch_id)));
+  };
+  const reframed = structuredClone(incoming);
+  reframed.cane_blocks[0].batches[0].pan_number.evidence = bbox(.6);
+  assertBlocked(mergeProduction(base, reframed));
+
+  const weak = structuredClone(incoming);
+  const [weakRow] = weak.cane_blocks[0].batches;
+  Object.assign(weakRow.cooking.jam_turun, { status: 'NOT_YET_FILLED', raw_value: null, normalized_value: null, evidence: [] });
+  weakRow.pan_number.evidence = [];
+  assertBlocked(mergeProduction(base, weak));
+
+  const competingHistory = structuredClone(base);
+  const rival = structuredClone(block);
+  read(rival.cane_label, 'OTHER');
+  rival.batches[0].draft_batch_id = randomUUID();
+  competingHistory.cane_blocks.push(rival);
+  const historyBefore = structuredClone(competingHistory);
+  assertBlocked(mergeProduction(competingHistory, incoming));
+  assert.deepEqual(competingHistory, historyBefore);
+
+  const split = structuredClone(incoming);
+  split.cane_blocks.push(structuredClone(block));
+  assertBlocked(mergeProduction(base, split));
+
+  const independent = structuredClone(split);
+  const [separateRow] = independent.cane_blocks[0].batches;
+  read(separateRow.cooking.jam_turun, '10:45');
+  separateRow.pan_number.evidence = bbox(.6);
+  const withNewBlock = mergeProduction(base, independent);
+  assert.ok(withNewBlock.issues.every(issue => issue.severity !== 'BLOCKER'));
+  const ids = withNewBlock.note.cane_blocks.map(item => item.batches[0].draft_batch_id);
+  assert.equal(ids[1], row.draft_batch_id);
+  assert.ok(ids[0] && ids[0] !== ids[1] && ids[0] !== prediction);
+  assert.deepEqual(base, original);
+});
+
+
+test('OCR 1.0.0 binds source hash, crop boxes and attempt evidence', async () => {
+  const note = await fixture('production-note-progressive-update');
+  const ids = Object.fromEntries(['request_id','document_id','submission_id','revision_id','source_asset_id']
+    .map(key => [key, randomUUID()]));
+  const box = { asset_id: ids.source_asset_id, coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [.20,.25,.05,.03] };
+  for (const [, field] of fields(note)) field.evidence = field.evidence.map(() => structuredClone(box));
+  const hash = 'a'.repeat(64);
+  const env = { ...ids, schema_version: '1.0.0', document_type: 'PRODUCTION_NOTE', status: 'COMPLETED',
+    extraction: note, issues: [], processing: { ocr_engine: 'PADDLEOCR', started_at: '2026-11-16T03:30:00Z',
+      duration_ms: 1, source_sha256: hash, raw_ocr: [{ text: 'AP', ...box }] } };
+  assert.equal(readEnvelope(env, ids, hash), env);
+  assert.throws(() => readEnvelope(env, ids, 'b'.repeat(64)), /INVALID_OCR_CONTRACT/);
+  const wrongField = structuredClone(env);
+  wrongField.extraction.cane_blocks[0].batches[0].output.hasil_kg.evidence = [{ ...box, bbox: [.9,.25,.2,.03] }];
+  assert.throws(() => readEnvelope(wrongField, ids, hash), /INVALID_OCR_CONTRACT/);
+  const wrongDiagnostic = structuredClone(env);
+  wrongDiagnostic.processing.raw_ocr[0].asset_id = randomUUID();
+  assert.throws(() => readEnvelope(wrongDiagnostic, ids, hash), /INVALID_OCR_CONTRACT/);
+  const wrongWarning = structuredClone(env);
+  wrongWarning.issues.push({ code: 'TEST', severity: 'WARNING', message: 'Fixture', evidence: [{ ...box, asset_id: randomUUID() }] });
+  assert.throws(() => readEnvelope(wrongWarning, ids, hash), /INVALID_OCR_CONTRACT/);
+  const legacy = structuredClone(env);
+  delete legacy.processing.source_sha256;
+  assert.equal(readEnvelope(legacy, ids, hash), legacy);
+});
+
+test('inserting an earlier row preserves source references and booked markers require review', async () => {
+  const base = await fixture('production-note-progressive-update');
+  const prior = base.cane_blocks[0];
+  Object.assign(prior.cane_label, { status: 'READ', raw_value: 'LOT-PR04', normalized_value: 'LOT-PR04' });
+  initializeProductionBatchIds(base);
+  const [row] = prior.batches;
+  const current = structuredClone(base);
+  const block = current.cane_blocks[0];
+  const added = structuredClone(row);
+  added.pan_number.normalized_value = '3';
+  added.cooking.jam_turun.normalized_value = '10:00';
+  added.row_reference = row.row_reference;
+  block.batches.unshift(added);
+  const merged = mergeProduction(base, current);
+  assert.ok(!merged.issues.some(issue => issue.severity === 'BLOCKER'));
+  const [first, matched] = merged.note.cane_blocks[0].batches;
+  assert.equal(matched.row_reference, row.row_reference);
+  assert.equal(matched.draft_batch_id, row.draft_batch_id);
+  assert.notEqual(first.row_reference, row.row_reference);
+  assert.notEqual(first.draft_batch_id, row.draft_batch_id);
+  block.cane_label.normalized_value = 'CORRECTED-MARKER';
+  const booked = mergeProduction(base, current, new Set([prior.cane_label.normalized_value]));
+  assert.equal(booked.issues[0].code, 'ROW_MATCH_REQUIRED');
+});
+
+test('missing rows keep evidence while conflicting reorder and near candidates require review', async () => {
+  const base = await fixture('production-note-progressive-update');
+  const block = base.cane_blocks[0];
+  const set = (field, value) => Object.assign(field, { status: 'READ', normalized_value: value, raw_value: String(value) });
+  set(block.cane_label, 'PR04A-A');
+  const first = block.batches[0];
+  const second = structuredClone(first);
+  const setBox = (row, y) => row.pan_number.evidence = [{ asset_id: 'fixture', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED',
+    bbox: [.28,y,.02,.02] }];
+  set(first.pan_number, '1'); set(second.pan_number, '1');
+  set(first.cooking.jam_turun, '09:00'); set(second.cooking.jam_turun, '12:00');
+  setBox(first, .25); setBox(second, .45);
+  block.batches.push(second);
+  initializeProductionBatchIds(base);
+
+  const cropped = structuredClone(base);
+  cropped.cane_blocks[0].batches.pop();
+  const result = mergeProduction(base, cropped);
+  assert.deepEqual(result.note.cane_blocks[0].batches[1], second);
+  assert.equal(result.note.cane_blocks[0].batches.length, 2);
+
+  const reordered = structuredClone(base);
+  reordered.cane_blocks[0].batches.reverse();
+  setBox(reordered.cane_blocks[0].batches[0], .25);
+  setBox(reordered.cane_blocks[0].batches[1], .45);
+  const moved = mergeProduction(base, reordered);
+  assert.equal(moved.issues[0].code, 'ROW_MATCH_REQUIRED');
+  assert.ok(moved.note.cane_blocks[0].batches.every(row => !row.draft_batch_id));
+
+  const oldUnclear = structuredClone(base);
+  const uncertain = oldUnclear.cane_blocks[0].batches[0];
+  Object.assign(uncertain.cooking.jam_turun, { status: 'ILLEGIBLE', normalized_value: null });
+  const proposed = structuredClone(base);
+  const extra = structuredClone(first);
+  set(extra.cooking.jam_turun, '10:00'); setBox(extra, .255);
+  proposed.cane_blocks[0].batches.splice(1, 0, extra);
+  const competing = mergeProduction(oldUnclear, proposed);
+  assert.equal(competing.issues[0].code, 'ROW_MATCH_REQUIRED');
+  assert.ok(competing.note.cane_blocks[0].batches.every(row => !row.draft_batch_id));
+
+  const different = structuredClone(base);
+  different.cane_blocks[0].batches.pop();
+  setBox(extra, .65);
+  different.cane_blocks[0].batches.push(extra);
+  const distinct = mergeProduction(base, different);
+  const ids = distinct.note.cane_blocks[0].batches.map(row => row.draft_batch_id);
+  assert.equal(ids.length, 3);
+  assert.equal(new Set(ids).size, 3);
+  assert.ok(ids.includes(first.draft_batch_id) && ids.includes(second.draft_batch_id));
+  assert.notEqual(ids[2], extra.draft_batch_id);
 });
 
 test('OpenClaw bridge rejects multiple attachments and formats revision-bound commands', async () => {
@@ -196,9 +427,9 @@ test('OpenClaw bridge rejects multiple attachments and formats revision-bound co
       return Response.json({ operator_status: 'CONFIRMED' });
     } });
   const metadata = { senderId: phone(101), conversationId: 'SYNTHETIC', messageId: 'provider-msg', timestamp: 1794799800000 };
-  assert.match((await bridge.handle({ ...metadata, media: [{}, {}] }, {})).text, /tepat satu/);
+  assert.match((await bridge.handle({ ...metadata, media: [{}, {}] }, {})).text, /satu foto/);
   assert.equal(calls, 0);
-  assert.match((await bridge.handle({ ...metadata, body: `KONFIRMASI ${ids.join(' ')}` }, {})).text, /masuk antrean/);
+  assert.match((await bridge.handle({ ...metadata, body: `KONFIRMASI ${ids.join(' ')}` }, {})).text, /Terkirim ke admin/);
   assert.equal(calls, 1);
 });
 
@@ -217,9 +448,9 @@ test('OpenClaw requires a quoted active summary to choose the OCR document type'
     } });
   const message = { senderId: phone(101), conversationId: 'SYNTHETIC', messageId: 'type-choice',
     timestamp: 1794799800000, body: 'JENIS TRUK' };
-  assert.match((await bridge.handle(message, {})).text, /Balas ringkasan otomatis/);
+  assert.match((await bridge.handle(message, {})).text, /Balas \*pesan ringkasan\*/);
   assert.match((await bridge.handle({ ...message, replyToId: 'type-summary', body: 'JENIS LAIN' }, {})).text, /JENIS PRODUKSI/);
-  assert.match((await bridge.handle({ ...message, replyToId: 'type-summary' }, {})).text, /antrean pembacaan ulang/);
+  assert.match((await bridge.handle({ ...message, replyToId: 'type-summary' }, {})).text, /dibaca ulang/);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].event.quoted_message_id, 'type-summary');
   assert.deepEqual(requests[0].action, { document_id, revision_id, action: 'SELECT_DOCUMENT_TYPE', value: 'TRUCK_ARRIVAL_NOTE' });
@@ -271,7 +502,7 @@ test('OpenClaw reply dispatch uses the WhatsApp context and owns only the config
   assert.equal(await dispatch({ ...target, originatingAccountId: 'other' }, context), undefined);
   assert.equal((await dispatch({ ...target, originatingAccountId: 'work', originatingChatType: 'group' }, context)).queuedFinal, false);
   assert.equal((await dispatch({ ...target, originatingAccountId: 'work' }, context)).queuedFinal, true);
-  assert.match(sent[0], /masuk antrean/);
+  assert.match(sent[0], /Terkirim ke admin/);
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(hooks.get('before_agent_run')({ channelId: 'whatsapp', accountId: 'work' }, {}).outcome, 'block');
   assert.equal(hooks.get('before_agent_run')({ channelId: 'whatsapp', accountId: 'other' }, {}), undefined);
@@ -280,40 +511,124 @@ test('OpenClaw reply dispatch uses the WhatsApp context and owns only the config
   assert.equal(hooks.get('reply_payload_sending')(failure, { accountId: 'other' }), undefined);
 });
 
-test('short WhatsApp commands keep status readable and bind writes to a quoted revision', async () => {
+test('short WhatsApp commands work without a quote when one draft is open', async () => {
   const { createBridge } = await import('../integrations/openclaw/index.mjs');
-  const [document_id, revision_id, question_id] = Array.from({ length: 3 }, () => randomUUID());
+  const [document_id, revision_id, question_id, other] = Array.from({ length: 4 }, () => randomUUID());
   const calls = [];
+  let drafts = [];
   const bridge = createBridge({ apiUrl: 'http://127.0.0.1', token: 'fixture', mediaDir: tmpdir(),
     request(url, options) {
       calls.push([url, options]);
+      if (url.pathname.endsWith('open-drafts')) return Response.json({ items: drafts });
       if (url.pathname.endsWith('latest-context') || url.pathname.endsWith('quoted-context')) {
         return Response.json({ document_id, revision_id, ...(url.searchParams.get('action') === 'true' && {
           question_id: options.headers['X-Quoted-Message-Id'] === 'old-receipt' ? null : question_id,
         }) });
       }
       if (url.pathname.endsWith('text-events')) return Response.json({ revision_id });
-      return Response.json({ id: revision_id, version: 2, processing_status: 'NEEDS_CLARIFICATION', operator_status: 'PENDING',
-        pending_question: { id: question_id, field_path: 'header.net_weight_kg', candidates: [1250, 1280] },
-        extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: { net_weight_kg: { normalized_value: 5050, status: 'READ', unit: 'kg' } } } });
+      return Response.json({ id: revision_id, document_id, version: 2, processing_status: 'NEEDS_CLARIFICATION',
+        operator_status: 'PENDING', question_count: 2,
+        pending_question: { id: question_id, field_path: 'header.net_weight_kg', issue_code: 'OCR_VISION_DISAGREE', candidates: [1250, 1280] },
+        kloter_links: [{ block: null, code: 'K-243', status: 'UNMATCHED' }],
+        extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: {
+          net_weight_kg: { normalized_value: 5050, status: 'READ', unit: 'kg' },
+          arrival_date: { normalized_value: '2026-11-16', status: 'READ', unit: null },
+          kloter_code: { normalized_value: 'K-243', status: 'READ', unit: null } } } });
     } });
   const event = { senderId: phone(101), conversationId: 'SYNTHETIC', messageId: 'synthetic-short', timestamp: Date.now() };
-  const draft = await bridge.handle({ ...event, body: 'STATUS' }, {});
-  assert.match(draft.text, /Berat bersih — 5\.050 kg/);
-  assert.doesNotMatch(draft.text, /KONFIRMASI/);
-  assert.doesNotMatch(draft.text, new RegExp(document_id));
+  const say = async (body, extra = {}) => (await bridge.handle({ ...event, body, ...extra }, {})).text;
+  const lastAction = () => JSON.parse(calls.findLast(([url]) => url.pathname.endsWith('text-events'))[1].body).action;
+
+  assert.match(await say('STATUS'), /Belum ada nota|NOTA KEDATANGAN TRUK/);
+  drafts = [{ document_id, revision_id, document_type: 'TRUCK_ARRIVAL_NOTE', summary_sent: true, question_id, needs_choice: false }];
+  const draft = await say('STATUS');
+  assert.match(draft, /Berat bersih: \*5\.050 kg\*/);
+  assert.match(draft, /🆕 Kloter \*K-243\* belum terdaftar/);
+  assert.match(draft, /Perlu dilengkapi \(1\/2\)/);
+  assert.match(draft, /Kemungkinan: \*1\.250\* atau \*1\.280\*/);
+  assert.doesNotMatch(draft, /Ketik \*KIRIM\*/);
+  assert.doesNotMatch(draft, new RegExp(document_id));
   assert.equal(calls[0][1].headers['X-Chat-Id'], 'SYNTHETIC');
-  assert.match((await bridge.handle({ ...event, body: 'KONFIRMASI' }, {})).text, /Balas ringkasan/);
-  assert.equal(calls.length, 2);
-  assert.match((await bridge.handle({ ...event, body: 'KONFIRMASI', replyToId: 'receipt' }, {})).text, /antrean admin/);
-  assert.equal(calls[2][0].searchParams.get('action'), 'true');
-  assert.deepEqual(JSON.parse(calls[3][1].body).action, { action: 'CONFIRM', document_id, revision_id });
-  assert.match((await bridge.handle({ ...event, body: 'JAWAB 1.250', replyToId: 'receipt' }, {})).text, /tanpa pemisah ribuan/);
-  assert.match((await bridge.handle({ ...event, body: 'JAWAB 5050', replyToId: 'old-receipt' }, {})).text, /tidak memuat pertanyaan/);
-  assert.match((await bridge.handle({ ...event, body: 'JAWAB 5050', replyToId: 'receipt' }, {})).text, /Jawaban tersimpan/);
-  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).action, { action: 'ANSWER', document_id, revision_id, question_id, value: 5050 });
-  assert.match((await bridge.handle({ ...event, body: 'COBA LAGI', replyToId: 'receipt' }, {})).text, /pembacaan ulang/);
-  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).action, { action: 'RETRY_OCR', document_id, revision_id });
+
+  // A bare number answers the single open question.
+  assert.match(await say('1.250'), /tanpa titik ribuan/);
+  assert.match(await say('5050'), /Tersimpan: \*Berat bersih\* → \*5\.050\*/);
+  assert.deepEqual(lastAction(), { action: 'ANSWER', document_id, revision_id, question_id, value: 5050 });
+  assert.match(await say('JAWAB 5050', { replyToId: 'old-receipt' }), /sudah berganti/);
+
+  assert.match(await say('UBAH BERAT 5100'), /Tersimpan/);
+  assert.deepEqual(lastAction(), { action: 'CORRECT', document_id, revision_id, field_path: 'header.net_weight_kg', value: 5100 });
+  assert.match(await say('UBAH KLOTER k-247'), /Kode kloter\* → \*K-247\*/);
+  assert.match(await say('UBAH 2 HASIL 26'), /UBAH BERAT 1250/);
+  assert.match(await say('UBAH TANGGAL 31-02-2026'), /Tulis tanggal seperti/);
+
+  assert.match(await say('KIRIM'), /Terkirim ke admin\*\nNota truk #[0-9A-F]{8} · kloter \*K-243\* · 5\.050 kg/);
+  assert.deepEqual(lastAction(), { action: 'CONFIRM', document_id, revision_id });
+  drafts.push({ document_id: other, revision_id: other, document_type: 'PRODUCTION_NOTE', summary_sent: true,
+    question_id: null, needs_choice: false });
+  const sent = calls.length;
+  assert.match(await say('KIRIM'), /Ada 2 nota yang belum selesai[\s\S]*Balas \*ringkasan nota\* yang dimaksud dengan \*KIRIM\*/);
+  assert.equal(calls.length, sent + 1);
+  assert.match(await say('KIRIM', { replyToId: 'receipt' }), /Terkirim ke admin/);
+  assert.equal(calls.at(-3)[0].searchParams.get('action'), 'true');
+  assert.match(await say('BARU'), /Tidak ada foto yang menunggu pilihan nota baru/);
+  drafts[1].needs_choice = true;
+  assert.match(await say('BARU'), /nota baru/);
+  assert.deepEqual(lastAction(), { action: 'MARK_NEW', document_id: other, revision_id: other });
+  assert.match(await say('COBA LAGI', { replyToId: 'receipt' }), /dibaca ulang/);
+  assert.deepEqual(lastAction(), { action: 'RETRY_OCR', document_id, revision_id });
+});
+
+test('production summaries link kloter codes, edits address global rows, and approvals reach the operator', async () => {
+  const { summary, editPath, answerValue, validated } = await import('../integrations/openclaw/operator-copy.mjs');
+  const { createBridge } = await import('../integrations/openclaw/index.mjs');
+  const field = (value, extra = {}) => ({ raw_value: String(value), normalized_value: value, status: 'READ', source: 'PADDLE_OCR',
+    unit: null, confidence: 1, evidence: [], ...extra });
+  const row = (pan, time, grade, kg, confidence = 1) => ({ pan_number: field(String(pan), { confidence }), brix: field(16),
+    cooking: { isi_kg: field(110, { unit: 'kg' }), gamping: field('2'), jam_turun: field(time) },
+    output: { grade: field(grade), hasil_kg: field(kg, { unit: 'kg' }) } });
+  const note = { document_type: 'PRODUCTION_NOTE', header: { production_date: field('2026-11-17'), shift: field('A'), chef: field('Indra') },
+    cane_blocks: [{ cane_label: field('K-247'), batches: [row(1, '12:15', 'AP', 29), row(2, '13:19', 'AP', 25, .8)] },
+      { cane_label: field('K-248'), batches: [row(3, '14:23', 'BP', 26)] }] };
+  const text = summary({ document_id: randomUUID(), version: 1, processing_status: 'EXTRACTED', can_confirm: true, extraction: note,
+    kloter_links: [
+      { block: 0, code: 'K-247', status: 'MATCHED', days: 0, lot: { supplier: 'Kebun Sidorukun', received_at: '2026-11-17T00:25:00Z', net_weight_kg: '1265' } },
+      { block: 1, code: 'K-248', status: 'PENDING', date_conflict: true, truck: { arrival_date: '2026-11-18', supplier: 'Kebun Rejo', net_weight_kg: 900 } }] });
+  assert.match(text, /📅 \*17 Nov 2026\* · Sif \*A\* · Chef \*Indra\*/);
+  assert.match(text, /✅ Cocok dengan nota truk: Kebun Sidorukun · 17 Nov 2026 · 1\.265 kg/);
+  assert.match(text, /🕓 Nota truk \*K-248\* sudah ada \(Kebun Rejo · 18 Nov 2026 · 900 kg\), tetapi belum disahkan admin/);
+  assert.match(text, /Tanggal produksi lebih awal/);
+  assert.match(text, /2\. Wajan 2 ⚠️ · turun 13:19 → \*AP · 25 kg\*/);
+  assert.match(text, /3\. Wajan 3 · turun 14:23 → \*BP · 26 kg\*/);
+  assert.match(text, /Total:\* 3 masakan · \*80 kg\*/);
+  assert.match(text, /tulisan kurang jelas/);
+  assert.deepEqual(editPath(note, '3 HASIL 27'), { path: 'cane_blocks.1.batches.0.output.hasil_kg', value: '27' });
+  assert.deepEqual(editPath(note, 'TANGGAL 18-11-2026'), { path: 'header.production_date', value: '18-11-2026' });
+  assert.match(editPath(note, 'KLOTER K-250').error, /2 kloter/);
+  assert.match(editPath(note, '9 HASIL 1').error, /punya 3 baris/);
+  assert.deepEqual(answerValue('header.production_date', '18-11-2026'), { value: '2026-11-18' });
+  assert.deepEqual(answerValue('cane_blocks.0.batches.0.cooking.jam_turun', '9.05'), { value: '09:05' });
+  assert.deepEqual(answerValue('cane_blocks.0.batches.0.output.grade', 'ap'), { value: 'AP' });
+  assert.match(validated({ document_id: randomUUID(), booked_lots: ['K-247'] }), /disahkan admin\*\nTercatat di kloter \*K-247\*/);
+
+  const notice = { id: randomUUID(), revision_id: randomUUID(), document_id: randomUUID(), claim_token: randomUUID(),
+    kind: 'ADMIN_VALIDATED', phone_e164: phone(101), reply_to_id: 'photo', dispatch_v2: true };
+  const results = [];
+  const bridge = createBridge({ apiUrl: 'http://127.0.0.1', token: 'fixture', mediaDir: tmpdir(),
+    request(url, options) {
+      if (url.pathname.endsWith('notices/protocol')) return Response.json({ version: 2 });
+      if (url.pathname.endsWith('notices/claim')) return Response.json({ notice });
+      if (url.pathname.endsWith('/begin')) return Response.json({ ready: true });
+      if (url.pathname.endsWith('/result')) { results.push(JSON.parse(options.body)); return Response.json({ acknowledged: true }); }
+      return Response.json({ id: notice.revision_id, document_id: notice.document_id, workflow_status: 'VALIDATED',
+        processing_status: 'EXTRACTED', operator_status: 'CONFIRMED', booked_lots: ['K-247'], pending_question: null });
+    } });
+  const messages = [];
+  await bridge.deliverNotice(async message => { messages.push(message); return 'provider-receipt'; });
+  assert.match(messages[0].text, /🎉 \*Nota #[0-9A-F]{8} disahkan admin\*\nTercatat di kloter \*K-247\*/);
+  assert.equal(messages[0].replyToId, 'photo');
+  assert.equal(results[0].outcome, 'SENT');
+  assert.equal(results[0].question_id, undefined);
 });
 
 test('WhatsApp acknowledges a recorded photo without waiting for OCR', async (t) => {
@@ -340,7 +655,7 @@ test('WhatsApp acknowledges a recorded photo without waiting for OCR', async (t)
   assert.equal(replied, false);
   accepted.resolve(Response.json({ accepted: true, document_id, revision_id, processing_status: 'QUEUED' }, { status: 202 }));
   const reply = await handle;
-  assert.match(reply.text, /Foto diterima\. Sedang membaca nota/);
+  assert.match(reply.text, /📸 \*Foto diterima\* #[0-9A-F]{8}\n⏳ Sedang dibaca, sekitar 1 menit/);
   assert.ok(reply.text.includes(document_id.slice(0, 8).toUpperCase()));
   assert.deepEqual(calls, ['/internal/v1/whatsapp/inbound']);
 });
@@ -384,7 +699,7 @@ test('OpenRouter gives read-only guidance on verified quotes and uses bounded fa
   await bridge.handle({ ...metadata, body: 'Cara konfirmasi?' }, {});
   assert.equal(reads, 0);
   const answer = await bridge.handle({ ...metadata, replyToId: 'provider-photo', body: `Cara konfirmasi ${document} synthetic@example.invalid?` }, {});
-  assert.match(answer.text, /balas ringkasan otomatis dengan KONFIRMASI/);
+  assert.match(answer.text, /ketik \*KIRIM\*/);
   assert.doesNotMatch(answer.text, new RegExp(document));
   assert.equal(reads, 2);
   assert.deepEqual(requests.map((item) => item.model), ['demo/primary-v1:free', 'demo/fallback-v1:free']);
@@ -501,15 +816,22 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
           headers: { 'X-Internal-Service-Token': process.env.AI_SERVICE_INTERNAL_TOKEN },
         });
         assert.equal(photo.status, 200);
-        assert.deepEqual(Buffer.from(await photo.arrayBuffer()).subarray(0, png.length), png);
-        const note = notes.shift();
+        const photoBytes = Buffer.from(await photo.arrayBuffer());
+        assert.deepEqual(photoBytes.subarray(0, png.length), png);
+        const fixture = structuredClone(notes.shift());
+        const note = fixture?.note ?? fixture;
         if (!note) { response.writeHead(503).end(); return; }
+        for (const [, field] of fields(note)) {
+          for (const evidence of field.evidence) evidence.asset_id = input.image.asset_id;
+        }
         const { request_id, document_id, submission_id, revision_id, schema_version } = input;
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ request_id, document_id,
           submission_id, revision_id, schema_version, document_type: note.document_type, source_asset_id: input.image.asset_id,
           status: note.document_type === 'UNKNOWN' ? 'NEEDS_REVIEW' : 'COMPLETED', issues: note.document_type === 'UNKNOWN' ? note.issues : [],
           extraction: note.document_type === 'UNKNOWN' ? null : note,
-          processing: { ocr_engine: 'SYNTHETIC', started_at: '2026-11-16T03:30:00Z', duration_ms: 0 } }));
+          processing: { ocr_engine: 'SYNTHETIC', started_at: '2026-11-16T03:30:00Z', duration_ms: 0,
+            source_sha256: createHash('sha256').update(photoBytes).digest('hex'),
+            row_output_geometry: fixture.geometry } }));
       } catch (error) { response.writeHead(500).end(); t.diagnostic(error.message); }
     });
     upstream.listen(0, '127.0.0.1');
@@ -533,8 +855,23 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     });
     const status = (target, sender = phone(101)) => fetch(`${base}/internal/v1/whatsapp/documents/${target.document_id}/revisions/${target.revision_id}`,
       { headers: { ...tokenHeaders, 'X-Operator-Phone': sender } }).then((response) => response.json());
+    const outputGeometry = (original, crossRow = false) => {
+      const note = structuredClone(original);
+      const geometry = note.cane_blocks.map(block => block.batches.map((row, index) => {
+        const y = .2 + .12 * index;
+        const result = { coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED' };
+        for (const [key, x] of [['grade', .4], ['hasil_kg', .65]]) {
+          result[key] = [[x,y],[x+.15,y],[x+.15,y+.1],[x,y+.1]];
+          row.output[key].evidence = [{ asset_id: 'synthetic', coordinate_space: result.coordinate_space,
+            bbox: [x+.04, y+.03+(crossRow && index===0 && key==='hasil_kg' ? .12 : 0), .03, .03] }];
+        }
+        return result;
+      }));
+      return { note, geometry };
+    };
     const notice = (path, body = {}) => fetch(`${base}/internal/v1/whatsapp/notices/${path}`, {
-      method: 'POST', headers: { ...tokenHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { ...tokenHeaders, 'Content-Type': 'application/json', 'X-SobatNira-Dispatch-Protocol': '2' },
+      body: JSON.stringify(body),
     }).then(async (response) => {
       assert.equal(response.status, 200, await response.clone().text());
       return response.json();
@@ -574,7 +911,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
 
     const truck = await fixture('truck-arrival-note');
     truck.header.arrival_date = { ...truck.header.arrival_date, normalized_value: '2026-11-16', status: 'READ' };
-    truck.header.vehicle_number = { ...truck.header.vehicle_number, normalized_value: 'SYNTHETIC-TRUCK', status: 'READ' };
+    truck.header.vehicle_number = { ...truck.header.vehicle_number, normalized_value: 'SIM-0018', status: 'READ' };
     truck.header.cane_type.normalized_value = 'BL';
     truck.header.net_weight_kg = { ...truck.header.net_weight_kg, status: 'AMBIGUOUS', normalized_value: null };
     notes.push(truck);
@@ -608,6 +945,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     assert.notEqual(reclaimed.claim_token, delivery.claim_token);
     assert.deepEqual(await notice(`${delivery.id}/result`, { claim_token: delivery.claim_token, outcome: 'SENT', provider_message_id: 'old-receipt' }),
       { acknowledged: false });
+    assert.deepEqual(await notice(`${reclaimed.id}/begin`, { claim_token: reclaimed.claim_token }), { ready: true });
     assert.deepEqual(await notice(`${delivery.id}/result`, { claim_token: reclaimed.claim_token, outcome: 'SENT', provider_message_id: 'legacy-receipt' }),
       { acknowledged: true });
     assert.equal((await status(a)).notice_retry_available, true);
@@ -624,6 +962,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     assert.equal((await status(a)).notice_retry_available, true);
     assert.deepEqual(await retryNotice(), { queued: true });
     const { notice: recovered } = await notice('claim');
+    assert.deepEqual(await notice(`${recovered.id}/begin`, { claim_token: recovered.claim_token }), { ready: true });
     assert.deepEqual(await notice(`${recovered.id}/result`, { claim_token: recovered.claim_token, outcome: 'SENT',
       provider_message_id: 'gateway-receipt', question_id: question.id }), { acknowledged: true });
     assert.equal((await status(a)).notice_retry_available, false);
@@ -792,8 +1131,119 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     assert.equal(adjustedTruck.reconciliations.length, 1);
     assert.deepEqual(await stock(), [{ quantity_delta_kg: '1252', is_synthetic: false }]);
 
+    await t.test('intake candidates use both signed identities and preserve ambiguity', async (t) => {
+      await db.transaction(async (tx) => {
+        const production = await fixture('production-note-progressive-update');
+        const block = production.cane_blocks[0];
+        Object.assign(block.cane_label, { raw_value: 'SYNTHETIC-A SIM-0018 NAMA PEMASOK', normalized_value: 'SYNTHETIC-A', status: 'READ' });
+        const seedReceipt = async (factoryId, plate, approved, options = {}) => {
+          const { tenantId = tenant, supplierId = supplier, sender = truck.header.supplier_name.normalized_value } = options;
+          const receivedAt = '2026-11-17T01:00:00Z';
+          const lotId = randomUUID();
+          await tx.query('INSERT INTO sobatnira.lots(id,tenant_id,factory_id,supplier_id,received_at,display_code) VALUES ($1,$2,$3,$4,$5,$6)',
+            [lotId, tenantId, factoryId, supplierId, receivedAt, 'PR03-' + lotId]);
+          const { rows: [document] } = await tx.query(
+            "INSERT INTO source_documents(factory_id,document_type) VALUES ($1,'TRUCK_ARRIVAL_NOTE') RETURNING id", [factoryId]);
+          const tag = randomUUID();
+          const { rows: [message] } = await tx.query(`INSERT INTO whatsapp_inbound_messages(operator_id,provider_message_id,event,fingerprint)
+            SELECT id,$1,'{}',$1 FROM operator_contacts WHERE factory_id=$2 ORDER BY id LIMIT 1 RETURNING id`, [tag, factory]);
+          const { rows: [asset] } = await tx.query(
+            "INSERT INTO media_assets(factory_id,object_key,mime_type,size_bytes,sha256) VALUES ($1,$2,'image/png',1,$2) RETURNING id",
+            [factoryId, tag]);
+          const { rows: [submission] } = await tx.query(
+            'INSERT INTO document_submissions(document_id,inbound_message_id,media_asset_id) VALUES ($1,$2,$3) RETURNING id',
+            [document.id, message.id, asset.id]);
+          const note = structuredClone(truck);
+          note.header.vehicle_number.normalized_value = plate;
+          note.header.supplier_name.normalized_value = sender;
+          const { rows: [revision] } = await tx.query(`INSERT INTO document_revisions(document_id,submission_id,version,extraction)
+            VALUES ($1,$2,1,$3) RETURNING id`, [document.id, submission.id, JSON.stringify(note)]);
+          if (approved) await tx.query('INSERT INTO document_approvals(document_id,revision_id,user_id) VALUES ($1,$2,$3)',
+            [document.id, revision.id, reviewer]);
+          await tx.query(`INSERT INTO sobatnira.intake_records
+            (tenant_id,factory_id,lot_id,supplier_id,ocr_document_id,ocr_revision_id,cane_type_code,net_weight_kg,occurred_at,approved_by,is_synthetic)
+            VALUES ($1,$2,$3,$4,$5,$6,'BL',1250,$7,$8,false)`,
+          [tenantId, factoryId, lotId, supplierId, document.id, revision.id, receivedAt, reviewer]);
+          return lotId;
+        };
+        await tx.query('SAVEPOINT pr03_candidates');
+        try {
+          const similar = await seedReceipt(factory, 'SIM-O018', true);
+          const other = await seedReceipt(otherFactory, 'SIM-0018', true);
+          const foreignTenant = randomUUID(), foreignFactory = randomUUID(), foreignSupplier = randomUUID();
+          await tx.query("INSERT INTO sobatnira.tenants(id,name) VALUES ($1,'PR03 foreign tenant')", [foreignTenant]);
+          await tx.query("INSERT INTO sobatnira.factories(id,tenant_id,name) VALUES ($1,$2,'PR03 foreign factory')", [foreignFactory, foreignTenant]);
+          await tx.query("INSERT INTO sobatnira.suppliers(id,tenant_id,name) VALUES ($1,$2,'PR03 foreign supplier')", [foreignSupplier, foreignTenant]);
+          const foreign = await seedReceipt(foreignFactory, 'SIM-0018', true, { tenantId: foreignTenant, supplierId: foreignSupplier });
+          await seedReceipt(factory, 'SIM-0018', false);
+          assert.deepEqual(await attachIntakeCandidates(tx, factory, production), []);
+          assert.deepEqual(block.kloter_match, { status: 'CANDIDATE', candidate_kloter_id: lot, match_method: 'ATTRIBUTE_MATCH',
+            match_evidence: ['supplier_name', 'vehicle_number', 'intake_revision:' + detail.revision_id] });
+          await attachIntakeCandidates(tx, otherFactory, production);
+          assert.equal(block.kloter_match.candidate_kloter_id, other);
+          await attachIntakeCandidates(tx, foreignFactory, production);
+          assert.equal(block.kloter_match.candidate_kloter_id, foreign);
+          block.cane_label.raw_value = 'SYNTHETIC-A SIM-O018 NAMA PEMASOK';
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.candidate_kloter_id, similar);
+          block.cane_label.raw_value = 'SYNTHETIC-A SIM-00I8 NAMA PEMASOK';
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.status, 'UNMATCHED');
+          block.cane_label.raw_value = 'SYNTHETIC-A SIM-0018 PEMASOK YANG BERBEDA';
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.status, 'UNMATCHED');
+          block.cane_label.raw_value = 'SYNTHETIC-A SIM-0018 NAMA PEMASOK BARU';
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.candidate_kloter_id, lot);
+          const previousMarker = block.cane_label.normalized_value;
+          block.cane_label.raw_value = 'PENGIRIM: NAMA PEMASOK BARU NO KENDARAAN: SIM-0018';
+          block.cane_label.normalized_value = 'NAMA PEMASOK BARU / SIM-0018';
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.status, 'UNMATCHED');
+          const exactLongName = await seedReceipt(factory, 'SIM-0018', true, { sender: 'NAMA PEMASOK BARU' });
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.candidate_kloter_id, exactLongName);
+          block.cane_label.normalized_value = previousMarker;
+          block.cane_label.raw_value = 'SYNTHETIC-A SIM-0018 NAMA PEMASOK BARU';
+          await attachIntakeCandidates(tx, factory, production);
+          assert.equal(block.kloter_match.status, 'AMBIGUOUS');
+          block.cane_label.raw_value = 'SYNTHETIC-A SIM-0018 NAMA PEMASOK';
+          const later = await seedReceipt(factory, 'SIM-0018', true);
+          const { rows: days } = await tx.query(`SELECT received_at::date::text AS day FROM sobatnira.lots
+            WHERE id IN ($1,$2) ORDER BY received_at`, [lot, later]);
+          assert.deepEqual(days.map(r => r.day), ['2026-11-16', '2026-11-17']);
+          const approvalCount = async () => (await tx.query('SELECT count(*)::int AS count FROM document_approvals')).rows[0].count;
+          const before = await approvalCount();
+          const warnings = await attachIntakeCandidates(tx, factory, production);
+          assert.deepEqual(block.kloter_match, { status: 'AMBIGUOUS', candidate_kloter_id: null, match_method: 'NONE' });
+          assert.equal(warnings[0].code, 'KLOTER_MATCH_AMBIGUOUS');
+          await assert.rejects(app.get(ProductionMilling).post(tx, { documentId: randomUUID(), revisionId: randomUUID(),
+            version: 1, userId: reviewer, factoryId: factory, note: production, mappings: undefined }),
+          { message: 'Isian penggilingan wajib berupa daftar blok.' });
+          assert.equal(await approvalCount(), before);
+          block.cane_label.status = 'AMBIGUOUS';
+          assert.deepEqual(await attachIntakeCandidates(tx, factory, production), []);
+          assert.equal(block.kloter_match.status, 'AMBIGUOUS');
+          t.diagnostic('PR03_FINAL_MATCH ' + JSON.stringify({ exact: 'CANDIDATE', other_factory_and_tenant_excluded: true,
+            unsigned_excluded: true, typo_without_match: 'UNMATCHED', typo_matches_other_plate: 'CANDIDATE',
+            different_sender: 'UNMATCHED', structured_similar_sender_without_exact: 'UNMATCHED',
+            structured_exact_sender: 'CANDIDATE', prefix_without_exact_sender: 'CANDIDATE', prefix_with_exact_sender: 'AMBIGUOUS',
+            distinct_received_days: days.map(r => r.day), same_identities_across_days: 'AMBIGUOUS',
+            ambiguous_candidate_id: null, missing_manual_mapping_http_status: 400, approvals_added: 0 }));
+        } finally {
+          await tx.query('ROLLBACK TO SAVEPOINT pr03_candidates');
+        }
+      });
+    });
+
+
     const production = await fixture('production-note-progressive-update');
-    production.cane_blocks[0].cane_label.normalized_value = 'SYNTHETIC-A';
+    Object.assign(production.header.production_date, {
+      raw_value: '16-11-2026', normalized_value: '2026-11-16',
+    });
+    Object.assign(production.cane_blocks[0].cane_label, {
+      raw_value: 'SYNTHETIC-A SIM-0018 NAMA PEMASOK', normalized_value: 'SYNTHETIC-A', status: 'READ',
+    });
     notes.push(production);
     const stage1 = await photo(event('production-01')).then((response) => response.json());
     assert.equal(await processor.processOne(), true);
@@ -801,6 +1251,11 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     assert.equal(firstProduction.status, 200, await firstProduction.clone().text());
     const firstTask = (await firstProduction.json()).task_id;
     const firstDetail = await mobile(`review-tasks/${firstTask}`).then((response) => response.json());
+    const firstDraftId = firstDetail.extraction.cane_blocks[0].batches[0].draft_batch_id;
+    assert.match(firstDraftId, /^[0-9a-f-]{36}$/i);
+    assert.equal(firstDetail.extraction.cane_blocks[0].kloter_match.candidate_kloter_id, lot);
+    assert.equal((await db.query('SELECT count(*)::int AS count FROM document_approvals WHERE document_id=$1',
+      [stage1.document_id])).rows[0].count, 0);
     const millingChoices = await mobile(`review-tasks/${firstTask}/milling-lots`).then((response) => response.json());
     assert.deepEqual(millingChoices.items.map(({ id }) => id), [lot]);
     const milling = { cane_label: 'SYNTHETIC-A', lot_id: lot, occurred_at: '2026-11-16T09:00:00+07:00',
@@ -833,7 +1288,14 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     const update = structuredClone(production);
     const weight = update.cane_blocks[0].batches[0].output.hasil_kg;
     Object.assign(weight, { raw_value: '25', normalized_value: 25, status: 'READ' });
-    notes.push(update);
+    Object.assign(update.cane_blocks[0].batches[0].output.grade, { raw_value: 'A', normalized_value: 'A', status: 'READ' });
+    const newBatch = structuredClone(update.cane_blocks[0].batches[0]);
+    Object.assign(newBatch.cooking.jam_turun, { raw_value: '17:15', normalized_value: '17:15' });
+    // KIRIM can verify clear cells. Keep the cross-row case genuinely ambiguous.
+    weight.status = 'AMBIGUOUS';
+    update.cane_blocks[0].batches[0].output.grade.status = 'AMBIGUOUS';
+    update.cane_blocks[0].batches.push(newBatch);
+    notes.push(outputGeometry(update, true));
     const shot = await photo(event('production-02', 'IMAGE', phone(102), 'production-01'));
     assert.equal(shot.status, 202, await shot.clone().text());
     const stage2 = await shot.json();
@@ -841,11 +1303,39 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     assert.notEqual(stage2.revision_id, stage1.revision_id);
     await processor.processOne();
     assert.equal((await action(event('wrong-sender', 'TEXT'), stage2)).status, 404);
-    const progressiveReview = await action(event('progress-confirm', 'TEXT', phone(102)), stage2);
+    assert.equal((await action(event('cross-row-confirm', 'TEXT', phone(102)), stage2)).status, 409);
+    let resolved = stage2;
+    for (const [key, value] of [['grade','A'], ['hasil_kg',25]]) {
+      const state = await status(resolved, phone(102));
+      assert.equal(state.can_confirm, false);
+      assert.equal(state.pending_question.issue_code, 'OUTPUT_ROW_VERIFICATION_REQUIRED');
+      assert.equal(state.pending_question.field_path, 'cane_blocks.0.batches.0.output.' + key);
+      const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
+      assert.match(summary(state), /Pastikan GRADE dan HASIL di baris ini sesuai foto/);
+      const answered = await action(event('cross-row-answer-' + key, 'TEXT', phone(102)), resolved, 'ANSWER',
+        { question_id: state.pending_question.id, value });
+      assert.equal(answered.status, 200, await answered.clone().text());
+      resolved = await answered.json();
+    }
+    const progressiveReview = await action(event('progress-confirm', 'TEXT', phone(102)), resolved);
     assert.equal(progressiveReview.status, 200, await progressiveReview.clone().text());
     const progress = await mobile(`review-tasks/${(await progressiveReview.json()).task_id}`).then((response) => response.json());
-    assert.equal(progress.revisions.length, 2);
-    assert.equal(progress.extraction.cane_blocks[0].batches[0].output.hasil_kg.normalized_value, 25);
+    assert.equal(progress.revisions.length, 4);
+    const [updatedBatch, addedBatch] = progress.extraction.cane_blocks[0].batches;
+    assert.equal(progress.extraction.cane_blocks[0].batches.length, 2);
+    assert.equal(updatedBatch.draft_batch_id, firstDraftId);
+    assert.notEqual(addedBatch.draft_batch_id, firstDraftId);
+    assert.equal(updatedBatch.output.hasil_kg.normalized_value, 25);
+    assert.deepEqual(updatedBatch.output_verification.human.fields, ['grade','hasil_kg']);
+    assert.equal(addedBatch.output_verification.photo.revision_id, stage2.revision_id);
+    assert.match(addedBatch.output_verification.photo.source_sha256, /^[a-f0-9]{64}$/);
+    const replayPhoto = await photo(event('production-old-photo-replay'), imageFor('production-01'));
+    assert.equal((await replayPhoto.json()).revision_id, stage1.revision_id);
+    assert.equal((await db.query('SELECT current_revision_id FROM source_documents WHERE id=$1',
+      [stage1.document_id])).rows[0].current_revision_id, resolved.revision_id);
+    assert.equal((await action(event('production-old-confirm', 'TEXT'), stage1)).status, 409);
+    assert.equal((await db.query('SELECT count(*)::int AS count FROM sobatnira.production_batches WHERE lot_id=$1', [lot]))
+      .rows[0].count, 0);
     const returned = await change(progress, 'return', {
       revision_id: progress.revision_id, expected_version: progress.version,
       reason_code: 'NEEDS_CORRECTION', comment: 'Periksa hasil timbang.', request_operator_follow_up: true,
@@ -863,11 +1353,30 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       { ...stage2, revision_id: followUp.id });
     assert.equal(followUpConfirmation.status, 200, await followUpConfirmation.clone().text());
     const followUpTask = (await followUpConfirmation.json()).task_id;
-    const followUpDetail = await mobile(`review-tasks/${followUpTask}`).then((response) => response.json());
-    const followUpDecision = { revision_id: followUpDetail.revision_id, expected_version: followUpDetail.version, decision: 'VALIDATED' };
-    assert.equal((await change(followUpDetail, 'validate', { ...followUpDecision, milling: [{ ...milling, juice_produced_liters: '300' }] },
+    let followUpDetail = await mobile(`review-tasks/${followUpTask}`).then((response) => response.json());
+    const followUpDecision = () => ({ revision_id: followUpDetail.revision_id,
+      expected_version: followUpDetail.version, decision: 'VALIDATED' });
+    assert.equal((await change(followUpDetail, 'validate', { ...followUpDecision(), milling: [{ ...milling, juice_produced_liters: '300' }] },
       randomUUID())).status, 409);
-    const latestApproval = await change(followUpDetail, 'validate', { ...followUpDecision, milling: [] }, randomUUID());
+    // Model an already confirmed draft written before server-side evidence checks.
+    await db.query(`UPDATE document_revisions SET extraction=extraction #- '{cane_blocks,0,batches,0,output_verification}'
+      WHERE id=$1`, [followUpDetail.revision_id]);
+    const legacyDetail = await mobile(`review-tasks/${followUpTask}`).then(response => response.json());
+    assert.deepEqual(legacyDetail.issues.filter(issue => issue.code === 'OUTPUT_ROW_VERIFICATION_REQUIRED')
+      .map(issue => issue.field_path), ['cane_blocks.0.batches.0.output.grade', 'cane_blocks.0.batches.0.output.hasil_kg']);
+    assert.equal((await change(followUpDetail, 'validate', { ...followUpDecision(), milling: [] }, randomUUID())).status, 409);
+    assert.equal((await db.query('SELECT 1 FROM document_approvals WHERE revision_id=$1', [followUpDetail.revision_id])).rowCount, 0);
+    for (const [key, value] of [['grade','A'], ['hasil_kg',25]]) {
+      const corrected = await change(followUpDetail, 'draft', { revision_id: followUpDetail.revision_id,
+        expected_version: followUpDetail.version, field_path: 'cane_blocks.0.batches.0.output.' + key, value },
+      randomUUID(), 'PATCH');
+      assert.equal(corrected.status, 200, await corrected.clone().text());
+      followUpDetail = await mobile(`review-tasks/${followUpTask}`).then((response) => response.json());
+      if (key === 'grade') {
+        assert.equal((await change(followUpDetail, 'validate', { ...followUpDecision(), milling: [] }, randomUUID())).status, 409);
+      }
+    }
+    const latestApproval = await change(followUpDetail, 'validate', { ...followUpDecision(), milling: [] }, randomUUID());
     assert.equal(latestApproval.status, 200, await latestApproval.clone().text());
     assert.equal((await status({ ...stage2, revision_id: followUp.id }, phone(102))).workflow_status, 'VALIDATED');
     assert.deepEqual((await latestApproval.json()).milling, posted);
@@ -897,7 +1406,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     const ambiguousResult = await db.query('SELECT processing_status,issues FROM document_revisions WHERE id=$1', [ambiguous.revision_id]);
     assert.equal(ambiguousResult.rows[0].processing_status, 'NEEDS_CLARIFICATION');
     assert.equal(ambiguousResult.rows[0].issues[0].code, 'DOCUMENT_REFERENCE_REQUIRED');
-    assert.ok(!(await status(ambiguous)).candidate_documents.includes(stage2.document_id));
+    assert.ok((await status(ambiguous)).candidate_documents.includes(stage2.document_id));
     assert.equal((await photo(event('reference-outside-operator', 'IMAGE', phone(101), null,
       `REVISI ${stage2.document_id}`))).status, 404);
     assert.equal((await photo({ ...event('reference-outside-chat', 'IMAGE', phone(102), null,
@@ -977,6 +1486,228 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     assert.equal((await status(incomplete)).pending_question.id, state.pending_question.id);
     assert.equal((await action(event('missing-date-confirm', 'TEXT'), incomplete)).status, 409);
 
+    await t.test('progressive photos preserve same-wajan IDs across marker correction, ambiguity and replay', async (t) => {
+      await db.query("INSERT INTO operator_contacts(factory_id,display_name,phone_e164) VALUES ($1,'PR-03 validator',$2)",
+        [factory, phone(104)]);
+      const make = (id, quoted = null, caption = null) => event(id, 'IMAGE', phone(104), quoted, caption);
+      const initial = await fixture('production-note-progressive-update');
+      const block = initial.cane_blocks[0];
+      const set = (field, value) => Object.assign(field, { status: 'READ', raw_value: String(value), normalized_value: value });
+      const missing = (field) => Object.assign(field, { status: 'NOT_PRESENT', raw_value: null, normalized_value: null, evidence: [] });
+      set(initial.header.production_date, '2026-11-16');
+      set(block.cane_label, 'PR03-FINAL-A');
+      const first = block.batches[0];
+      set(first.pan_number, '1');
+      set(first.cooking.jam_turun, '15:35');
+      set(first.output.grade, 'AP');
+      set(first.output.hasil_kg, 18);
+      const second = structuredClone(first);
+      set(second.cooking.jam_turun, '17:05');
+      set(second.output.grade, 'BP');
+      set(second.output.hasil_kg, 28);
+      block.batches.push(second);
+      const stages = [];
+      const snapshots = new Map();
+      let observedDocument;
+      let lastMessage = null;
+
+      const send = async (label, note) => {
+        const name = 'pr03-final-' + label;
+        // Give the synthetic extraction unique evidence tied to this real fixture upload.
+        notes.push(label === 'retake-after-ambiguity' ? outputGeometry(note) : note);
+        const response = await photo(make(name, lastMessage, lastMessage ? null : 'BARU'));
+        assert.equal(response.status, 202, await response.clone().text());
+        const envelope = await response.json();
+        observedDocument ??= envelope.document_id;
+        assert.equal(envelope.document_id, observedDocument);
+        lastMessage = name;
+        assert.equal(await processor.processOne(), true);
+        const { rows: [record] } = await db.query(
+          'SELECT version,extraction,issues,parent_revision_id,submission_id FROM document_revisions WHERE id=$1',
+          [envelope.revision_id]);
+        const currentBlock = record.extraction.cane_blocks[0];
+        const rows = currentBlock.batches;
+        if (stages.length) assert.equal(record.parent_revision_id, [...snapshots.keys()].at(-1));
+        snapshots.set(envelope.revision_id, record);
+        stages.push({ case: label, version: record.version, marker: currentBlock.cane_label.normalized_value,
+          row_ids: rows.map(row => row.draft_batch_id ?? null),
+          output: rows.map(row => [row.output.grade.normalized_value, row.output.hasil_kg.normalized_value]),
+          blocker: record.issues.find(issue => issue.severity === 'BLOCKER')?.code ?? null });
+        return { envelope, record, rows };
+      };
+
+      const photoEvidence = bbox => [{ asset_id: '00000000-0000-4000-8000-000000000001',
+        coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox }];
+      block.cane_label.evidence = photoEvidence([.2, .2, .1, .02]);
+      // No pan boxes in this fixture. Two exact wajan/time anchors must survive reframing.
+      initial.cane_blocks[0].batches.forEach((row, index) => {
+        const bbox = [.6, .2 + index * .2, .03, .02];
+        for (const field of [row.output.grade, row.output.hasil_kg]) {
+          field.evidence = photoEvidence(bbox);
+        }
+      });
+      const original = await send('initial', initial);
+      const originalIds = original.rows.map(row => row.draft_batch_id);
+      assert.deepEqual(original.rows.map(row => [row.pan_number.normalized_value, row.cooking.jam_turun.normalized_value]),
+        [['1', '15:35'], ['1', '17:05']]);
+      assert.equal(new Set(originalIds).size, 2);
+      assert.ok(originalIds.every(id => /^[0-9a-f-]{36}$/i.test(id)));
+      const delayed = make('pr04-delayed-photo', null, 'REVISI ' + observedDocument);
+      delayed.provider_timestamp = '2026-11-16T03:29:59Z';
+      const rejected = await photo(delayed);
+      assert.equal(rejected.status, 409);
+      assert.match(await rejected.text(), /STALE_PHOTO/);
+      const duplicate = await photo(make('pr03-final-duplicate', lastMessage), imageFor(lastMessage));
+      assert.equal(duplicate.status, 202);
+      const replay = await duplicate.json();
+      assert.equal(replay.document_id, observedDocument);
+      assert.equal(replay.revision_id, original.envelope.revision_id);
+      assert.equal(replay.duplicate, true);
+      stages.push({ case: 'duplicate', reused_version: original.record.version, row_ids: originalIds, new_submission: false });
+
+      const weight = structuredClone(initial);
+      set(weight.cane_blocks[0].batches[0].output.hasil_kg, 19);
+      missing(weight.cane_blocks[0].batches[0].output.grade);
+      const afterWeight = await send('weight', weight);
+      assert.deepEqual(afterWeight.rows.map(row => row.draft_batch_id), originalIds);
+      assert.equal(afterWeight.rows[0].output.hasil_kg.normalized_value, 19);
+      assert.deepEqual(afterWeight.rows[0].output.grade.evidence, original.rows[0].output.grade.evidence);
+      assert.ok(afterWeight.record.issues.some(issue => issue.code === 'OUTPUT_ROW_VERIFICATION_REQUIRED'));
+
+      const grade = structuredClone(weight);
+      set(grade.cane_blocks[0].batches[0].output.grade, 'AP');
+      set(grade.cane_blocks[0].batches[1].output.grade, 'CP');
+      missing(grade.cane_blocks[0].batches[0].output.hasil_kg);
+      const afterGrade = await send('grade', grade);
+      assert.deepEqual(afterGrade.rows.map(row => row.draft_batch_id), originalIds);
+      assert.deepEqual(afterGrade.rows.map(row => [row.output.grade.normalized_value, row.output.hasil_kg.normalized_value]),
+        [['AP', 19], ['CP', 28]]);
+      assert.deepEqual(afterGrade.rows[0].output.hasil_kg.evidence, afterWeight.rows[0].output.hasil_kg.evidence);
+      assert.notEqual(afterGrade.rows[0].output.hasil_kg.evidence[0].asset_id, original.rows[0].output.hasil_kg.evidence[0].asset_id);
+
+      const correctedMarker = structuredClone(grade);
+      set(correctedMarker.cane_blocks[0].cane_label, 'PR03-FINAL-A-CORRECTED');
+      const unreadableWeight = correctedMarker.cane_blocks[0].batches[0].output.hasil_kg;
+      Object.assign(unreadableWeight, { status: 'ILLEGIBLE', evidence: photoEvidence([.61, .21, .03, .02]) });
+      const afterMarker = await send('marker', correctedMarker);
+      assert.deepEqual(afterMarker.rows.map(row => row.draft_batch_id), originalIds);
+      assert.equal(stages.at(-1).blocker, null);
+      assert.equal(afterMarker.record.extraction.cane_blocks.length, 1);
+      assert.equal(stages.at(-1).marker, 'PR03-FINAL-A-CORRECTED');
+      const late = make('pr04a-after-newer-revision', null, 'REVISI ' + observedDocument);
+      late.provider_timestamp = '2026-11-16T03:29:58Z';
+      assert.equal((await photo(late)).status, 409);
+      const pointer = await db.query('SELECT current_revision_id FROM source_documents WHERE id=$1', [observedDocument]);
+      assert.equal(pointer.rows[0].current_revision_id, afterMarker.envelope.revision_id);
+      assert.ok(afterMarker.record.issues.some(issue => issue.code === 'REVISION_FIELD_CHANGED' &&
+        issue.field_path === 'cane_blocks.0.cane_label'));
+      assert.deepEqual(afterMarker.rows[0].output.hasil_kg, afterGrade.rows[0].output.hasil_kg);
+      const { rows: [attempt] } = await db.query(`SELECT a.envelope,s.media_asset_id FROM extraction_attempts a
+        JOIN document_jobs j ON j.id=a.job_id JOIN document_revisions r ON r.id=j.revision_id
+        JOIN document_submissions s ON s.id=r.submission_id WHERE r.id=$1`, [afterMarker.envelope.revision_id]);
+      const originalMarker = original.record.extraction.cane_blocks[0].cane_label;
+      const latestMarker = afterMarker.record.extraction.cane_blocks[0].cane_label;
+      assert.notEqual(originalMarker.evidence[0].asset_id, latestMarker.evidence[0].asset_id);
+      assert.equal(latestMarker.evidence[0].asset_id, attempt.media_asset_id);
+      const rawWeight = attempt.envelope.extraction.cane_blocks[0].batches[0].output.hasil_kg;
+      assert.equal(rawWeight.status, 'ILLEGIBLE');
+      assert.equal(rawWeight.evidence[0].asset_id, attempt.media_asset_id);
+      assert.notEqual(rawWeight.evidence[0].asset_id, afterMarker.rows[0].output.hasil_kg.evidence[0].asset_id);
+
+      const extended = structuredClone(grade);
+      set(extended.cane_blocks[0].cane_label, 'PR03-FINAL-A-CORRECTED');
+      const third = structuredClone(extended.cane_blocks[0].batches[1]);
+      set(third.cooking.jam_turun, '18:20');
+      set(third.output.hasil_kg, 32);
+      extended.cane_blocks[0].batches.push(third);
+      const afterAddition = await send('addition', extended);
+      const finalIds = afterAddition.rows.map(row => row.draft_batch_id);
+      assert.equal(stages.at(-1).blocker, null);
+      assert.equal(afterAddition.record.extraction.cane_blocks.length, 1);
+      assert.equal(afterAddition.rows.length, 3);
+      assert.deepEqual(finalIds.slice(0, 2), originalIds);
+      assert.ok(finalIds.every(id => /^[0-9a-f-]{36}$/i.test(id)));
+      assert.equal(new Set(finalIds).size, 3);
+
+      const competing = structuredClone(extended);
+      const rival = structuredClone(competing.cane_blocks[0]);
+      set(competing.cane_blocks[0].cane_label, 'PR03-FINAL-ALT-1');
+      set(rival.cane_label, 'PR03-FINAL-ALT-2');
+      set(competing.cane_blocks[0].batches[0].output.hasil_kg, 99);
+      competing.cane_blocks.push(rival);
+      const ambiguous = await send('ambiguous-marker', competing);
+      const blockedStatus = await status(ambiguous.envelope, phone(104));
+      assert.equal(stages.at(-1).blocker, 'ROW_MATCH_REQUIRED');
+      assert.ok(ambiguous.record.extraction.cane_blocks.every(item => item.batches.every(row => !row.draft_batch_id)));
+      assert.equal(blockedStatus.can_confirm, false);
+      assert.equal(blockedStatus.photo_retake_allowed, true);
+      const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
+      assert.match(summary(blockedStatus), /Pastikan kode kloter, nomor wajan, dan jam turun terlihat/);
+      const refused = await action(event('pr03-final-ambiguous-confirm', 'TEXT', phone(104)), ambiguous.envelope);
+      assert.equal(refused.status, 409);
+      assert.equal((await refused.json()).message, 'OPERATOR_DOCUMENT_BLOCKED');
+
+      const complete = structuredClone(extended);
+      set(complete.cane_blocks[0].batches[0].output.hasil_kg, 19);
+      const recovered = await send('retake-after-ambiguity', complete);
+      assert.equal(stages.at(-1).blocker, null);
+      assert.equal(recovered.record.parent_revision_id, ambiguous.envelope.revision_id);
+      assert.deepEqual(recovered.rows.map(row => row.draft_batch_id), finalIds);
+      assert.equal(recovered.rows[0].output.hasil_kg.normalized_value, 19);
+
+      const oldPhoto = await photo(make('pr03-final-old-replay', lastMessage), imageFor('pr03-final-initial'));
+      assert.equal(oldPhoto.status, 202);
+      const oldReplay = await oldPhoto.json();
+      assert.equal(oldReplay.duplicate, true);
+      assert.equal(oldReplay.revision_id, original.envelope.revision_id);
+      const active = await db.query('SELECT current_revision_id FROM source_documents WHERE id=$1', [observedDocument]);
+      assert.equal(active.rows[0].current_revision_id, recovered.envelope.revision_id);
+      const stale = await action(event('pr03-final-stale-confirm', 'TEXT', phone(104)), original.envelope);
+      assert.equal(stale.status, 409);
+      assert.equal((await stale.json()).message, 'STALE_REVISION');
+
+      const confirmed = await action(event('pr03-final-confirm-latest', 'TEXT', phone(104)), recovered.envelope);
+      assert.equal(confirmed.status, 200, await confirmed.clone().text());
+      const taskId = (await confirmed.json()).task_id;
+      const detail = await mobile('review-tasks/' + taskId).then(response => response.json());
+      const edit = await change(detail, 'draft', { revision_id: detail.revision_id, expected_version: detail.version,
+        field_path: 'cane_blocks.0.cane_label', value: 'PR03-FINAL-A-ADMIN' }, randomUUID(), 'PATCH');
+      assert.equal(edit.status, 200, await edit.clone().text());
+      const edited = await mobile('review-tasks/' + taskId).then(response => response.json());
+      const reviewedBlock = edited.extraction.cane_blocks[0];
+      assert.equal(reviewedBlock.cane_label.normalized_value, 'PR03-FINAL-A-ADMIN');
+      assert.deepEqual(reviewedBlock.cane_label.evidence, recovered.record.extraction.cane_blocks[0].cane_label.evidence);
+      assert.deepEqual(reviewedBlock.batches.map(row => row.draft_batch_id), finalIds);
+      const { rows: [manual] } = await db.query('SELECT parent_revision_id FROM document_revisions WHERE id=$1', [edited.revision_id]);
+      assert.equal(manual.parent_revision_id, recovered.envelope.revision_id);
+      stages.push({ case: 'admin-marker-edit', version: edited.version, row_ids: finalIds });
+
+      for (const [revisionId, snapshot] of snapshots) {
+        const current = await db.query(
+          'SELECT version,extraction,issues,parent_revision_id,submission_id FROM document_revisions WHERE id=$1', [revisionId]);
+        const expected = structuredClone(snapshot);
+        if (revisionId === recovered.envelope.revision_id) {
+          for (const row of expected.extraction.cane_blocks[0].batches) {
+            row.output_verification = { ...row.output_verification,
+              human: { submission_id: expected.submission_id, fields: ['grade', 'hasil_kg'] } };
+          }
+        }
+        assert.deepEqual(current.rows[0], expected);
+      }
+      const { rows: [counts] } = await db.query(`SELECT
+        (SELECT count(*)::int FROM document_revisions WHERE document_id=$1) AS revisions,
+        (SELECT count(*)::int FROM document_submissions WHERE document_id=$1) AS submissions,
+        (SELECT count(*)::int FROM extraction_attempts a JOIN document_jobs j ON j.id=a.job_id
+          JOIN document_revisions r ON r.id=j.revision_id WHERE r.document_id=$1) AS ocr_attempts,
+        (SELECT count(*)::int FROM document_approvals WHERE document_id=$1) AS approvals,
+        (SELECT count(*)::int FROM sobatnira.milling_records WHERE ocr_document_id=$1) AS milling,
+        (SELECT count(*)::int FROM sobatnira.production_batches WHERE tenant_id=$2) AS official_batches`, [observedDocument, tenant]);
+      assert.deepEqual(counts, { revisions: 8, submissions: 7, ocr_attempts: 7, approvals: 0, milling: 0, official_batches: 0 });
+      t.diagnostic('PR03A_SEQUENCE ' + JSON.stringify({ documents: 1, snapshots_verified: snapshots.size,
+        older_replay_kept_active: true, stale_confirmation_status: 409, competing_marker_confirmation_status: 409,
+        raw_and_retained_evidence_verified: true, ...counts, stages }));
+    });
+
     const unknown = await photo(event('unknown-type-photo')).then((response) => response.json());
     const unknownNote = { document_type: 'UNKNOWN', issues: [{ code: 'UNKNOWN_LAYOUT', severity: 'ERROR', message: 'Foto sintetis' }] };
     notes.push(unknownNote);
@@ -1015,7 +1746,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       assert.equal(project, 'synthetic-fcm');
       assert.equal(delivery.installation_id, installation);
       assert.equal(delivery.user_id, reviewer);
-      return ++sends === 1 ? 'RETRY' : 'SENT';
+      return ++sends === 1 ? 'RETRY' : {receipt:'fixture-review-receipt'};
     });
     Object.assign(process.env, { ANDROID_REVIEW_PUSH_ENABLED: 'true', ANDROID_REVIEW_PUSH_PROJECT_ID: 'synthetic-fcm' });
     t.after(() => { delete process.env.ANDROID_REVIEW_PUSH_ENABLED; delete process.env.ANDROID_REVIEW_PUSH_PROJECT_ID; });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/available_action.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/page_header.dart';
@@ -10,6 +11,7 @@ import '../kloter/demo_production.dart';
 import 'connected_report_controls.dart';
 import 'connected_reports.dart';
 import 'demo_analytics.dart';
+import 'owner_report_export_page.dart';
 import 'printable_report.dart';
 import 'production_recap_section.dart';
 import 'report_paginated_list.dart';
@@ -715,7 +717,6 @@ class _ReportExportPageState extends State<ReportExportPage> {
                               ? null
                               : ConnectedReportStatus(
                                   reports: widget.reports!,
-                                  compact: true,
                                 )),
                     ),
                   ] else ...[
@@ -739,7 +740,7 @@ class _ReportExportPageState extends State<ReportExportPage> {
                       ),
                     ],
                   ],
-                  if (widget.reports case final reports?)
+                  if (widget.reports case final reports?) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
@@ -751,6 +752,39 @@ class _ReportExportPageState extends State<ReportExportPage> {
                           ? null
                           : (value) => reports.setSynthetic(value ?? false),
                     ),
+                    if (!report.isProfit) ...[
+                      NiraAvailableAction(
+                        available: reports.pagedReportsAvailable,
+                        child: TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => selectConnectedReportDimensions(
+                                  context,
+                                  reports,
+                                ),
+                          child: Text(
+                            reports.dimensions.isEmpty
+                                ? 'Filter data laporan'
+                                : 'Filter data laporan (${reports.dimensions.length})',
+                          ),
+                        ),
+                      ),
+                      if (reports.api.reportExportsEnabled &&
+                          const {'admin', 'owner'}.contains(reports.scope.role))
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        OwnerReportExportPage(reports: reports),
+                                  ),
+                                ),
+                          icon: const Icon(Icons.file_download_outlined),
+                          label: const Text('Ekspor laporan di server'),
+                        ),
+                    ],
+                  ],
                 ],
               ),
             ),

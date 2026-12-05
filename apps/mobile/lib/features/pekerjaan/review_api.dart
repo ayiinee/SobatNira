@@ -117,6 +117,10 @@ class ReviewApiError implements Exception {
   bool get unsupportedQuery =>
       status == 400 && detail == 'Terdapat field yang tidak didukung.';
 
+  bool get missingRoute =>
+      status == 404 &&
+      RegExp(r'^Cannot (GET|POST|PATCH|DELETE) /').hasMatch(detail ?? '');
+
   String get message => switch (status) {
     401 => 'Sesi masuk telah berakhir.',
     403 || 404 => 'Data tidak tersedia untuk akun ini.',
@@ -139,6 +143,15 @@ class ReviewApi {
   ReviewApi(this._token, {http.Client? client, this.baseUrl = reviewApiBase})
     : _client = client ?? http.Client();
 
+  bool get usesLegacyProduction =>
+      switch (const String.fromEnvironment('SOBATNIRA_PRODUCTION_API')) {
+        'current' => false,
+        'legacy' => true,
+        _ =>
+          Uri.tryParse(baseUrl)?.host ==
+              'eloquent-analysis-production.up.railway.app',
+      };
+
   final String _token;
   final http.Client _client;
   final String baseUrl;
@@ -146,10 +159,16 @@ class ReviewApi {
   final _pendingReservations = <String, Json>{};
   final _pendingInventory = <String, Json>{};
   bool _supportsLotReport = true;
+  bool _supportsReportSummary = true;
+  bool _supportsLotCursor = true;
+  bool _supportsReviewFilters = true;
+  ReviewApiError? _missingSugarRoute;
+  bool get supportsLotCursor => !usesLegacyProduction && _supportsLotCursor;
   bool _supportsSyntheticLotPage = true;
   void Function()? onSessionExpired;
   String? accountId;
   String? accountEmail;
+  bool reportExportsEnabled = false;
 
   String _transferKey(FactoryScope scope, String lotId) =>
       '${scope.tenantId}/${scope.factoryId}/$lotId';
@@ -325,8 +344,29 @@ class ReviewApi {
     ),
   );
 
-  Future<Json> getProduction(List<String> path, {Map<String, String>? query}) =>
-      _productionGet(path, query: query);
+  Future<Json> getProduction(List<String> path, {Map<String, String>? query}) {
+    if (usesLegacyProduction &&
+        path.length >= 2 &&
+        path[path.length - 2] == 'production' &&
+        const {'masters', 'sugar'}.contains(path.last)) {
+      return Future.error(
+        ReviewApiError(404, detail: 'Cannot GET /${path.join('/')}'),
+      );
+    }
+    return _productionGet(path, query: query);
+  }
+
+  static Future<bool> readFeatureAvailable(Future<Json> request) async {
+    try {
+      await request;
+      return true;
+    } on ReviewApiError catch (error) {
+      return !error.missingRoute && !error.unsupportedQuery;
+    } catch (_) {
+      // A temporary failure does not establish that the route is absent.
+      return true;
+    }
+  }
 
   Future<Json> requestReportExport(
     FactoryScope scope, {
@@ -380,6 +420,7 @@ class ReviewApi {
 
   Future<List<FactoryScope>> factories() async {
     final response = await _productionGet(['auth', 'me']);
+    reportExportsEnabled = response['reportExportsEnabled'] == true;
     if (response['user'] case final Json user) {
       accountId = user['id'] as String?;
       accountEmail = user['email'] as String?;
@@ -397,16 +438,24 @@ class ReviewApi {
     bool synthetic = false,
     bool summaryOnly = false,
     Map<String, String> selection = const {},
-  }) => _productionGet(
-    [...scope._base, 'production', 'production-report'],
-    query: {
-      if (summaryOnly) 'view': 'summary',
+  }) async {
+    final path = [...scope._base, 'production', 'production-report'];
+    final query = {
       'synthetic': '$synthetic',
       if (from != null) 'from': from.toUtc().toIso8601String(),
       if (before != null) 'before': before.toUtc().toIso8601String(),
       ...selection,
-    },
-  );
+    };
+    if (summaryOnly && !usesLegacyProduction && _supportsReportSummary) {
+      try {
+        return await _productionGet(path, query: {...query, 'view': 'summary'});
+      } on ReviewApiError catch (error) {
+        if (!error.unsupportedQuery) rethrow;
+        _supportsReportSummary = false;
+      }
+    }
+    return _productionGet(path, query: query);
+  }
 
   Future<Json> lotProductionReport(
     FactoryScope scope,
@@ -431,21 +480,29 @@ class ReviewApi {
     FactoryScope scope, {
     required bool synthetic,
     required int offset,
+    int limit = 20,
     DateTime? from,
     DateTime? before,
     Map<String, String> selection = const {},
-  }) => _productionGet(
-    [...scope._base, 'production', 'production-report'],
-    query: {
-      'view': 'page',
-      'limit': '20',
-      'offset': '$offset',
-      'synthetic': '$synthetic',
-      if (from != null) 'from': from.toUtc().toIso8601String(),
-      if (before != null) 'before': before.toUtc().toIso8601String(),
-      ...selection,
-    },
-  );
+  }) => usesLegacyProduction
+      ? Future.error(
+          const ReviewApiError(
+            400,
+            detail: 'Terdapat field yang tidak didukung.',
+          ),
+        )
+      : _productionGet(
+          [...scope._base, 'production', 'production-report'],
+          query: {
+            'view': 'page',
+            'limit': '$limit',
+            'offset': '$offset',
+            'synthetic': '$synthetic',
+            if (from != null) 'from': from.toUtc().toIso8601String(),
+            if (before != null) 'before': before.toUtc().toIso8601String(),
+            ...selection,
+          },
+        );
 
   Future<Uint8List> reportExportPdf(FactoryScope scope, String id) async {
     final response = await _client.get(
@@ -587,10 +644,18 @@ class ReviewApi {
     FactoryScope scope, {
     bool synthetic = false,
     String? lotId,
-  }) => getProduction(
-    [...scope.basePath, 'production', 'sugar'],
-    query: {'synthetic': '$synthetic', 'lotId': ?lotId},
-  );
+  }) async {
+    if (_missingSugarRoute case final error?) throw error;
+    try {
+      return await getProduction(
+        [...scope.basePath, 'production', 'sugar'],
+        query: {'synthetic': '$synthetic', 'lotId': ?lotId},
+      );
+    } on ReviewApiError catch (error) {
+      if (error.missingRoute) _missingSugarRoute = error;
+      rethrow;
+    }
+  }
 
   Json? pendingInventory(FactoryScope scope) =>
       _pendingInventory[_transferKey(scope, 'sugar')];
@@ -622,6 +687,24 @@ class ReviewApi {
       rethrow;
     }
   }
+
+  /// Owner read-only capability (Agents tab); the server re-checks role and factory scope.
+  Future<Json> capability(
+    FactoryScope scope,
+    String operation,
+    Json arguments,
+  ) => writeProduction(
+    [...scope.basePath, 'capabilities', 'query'],
+    {'operation': operation, 'arguments': arguments},
+    expectedStatus: 200,
+  );
+
+  /// "Tanya SobatNira": the answer and its actions are built by the server from official data.
+  Future<Json> askAssistant(FactoryScope scope, Json body) => writeProduction(
+    [...scope.basePath, 'assistant'],
+    body,
+    expectedStatus: 200,
+  );
 
   Future<Json> batchTrace(FactoryScope scope, String id) => getProduction([
     ...scope.basePath,
@@ -766,14 +849,36 @@ class ReviewApi {
     FactoryScope scope, {
     Map<String, String> filters = const {},
     String? after,
-  }) => _productionGet(
+  }) async {
+    try {
+      return await _productionGet(
+        scope._lots,
+        query: {
+          ...filters,
+          'pagination': 'cursor',
+          'limit': '30',
+          'includeSummary': 'true',
+          'after': ?after,
+        },
+      );
+    } on ReviewApiError catch (error) {
+      if (error.unsupportedQuery && after == null) _supportsLotCursor = false;
+      rethrow;
+    }
+  }
+
+  Future<Json> legacyLotPage(
+    FactoryScope scope,
+    Map<String, String> filters,
+    int offset,
+  ) => _productionGet(
     scope._lots,
     query: {
-      ...filters,
-      'pagination': 'cursor',
-      'limit': '30',
+      for (final key in ['synthetic', 'receivedFrom', 'receivedBefore'])
+        key: ?filters[key],
+      'offset': '$offset',
+      'limit': '100',
       'includeSummary': 'true',
-      'after': ?after,
     },
   );
 
@@ -958,22 +1063,67 @@ class ReviewApi {
     DateTime? receivedFrom,
     DateTime? receivedBefore,
   }) async {
-    final response = await _json(
-      _client.get(
-        _url('review-tasks', {
-          'status': status,
-          'page': '$page',
-          'page_size': '20',
-          'factory_id': ?factoryId,
-          'revision_id': ?revisionId,
-          'document_type': ?documentType,
-          'received_from': ?receivedFrom?.toUtc().toIso8601String(),
-          'received_before': ?receivedBefore?.toUtc().toIso8601String(),
-        }),
-        headers: _headers,
-      ),
-    );
-    return (response['items'] as List).cast<Json>();
+    const limit = 20;
+    Future<List<Json>> read(
+      int number,
+      int pageSize, {
+      bool filtered = false,
+    }) async {
+      final response = await _json(
+        _client.get(
+          _url('review-tasks', {
+            'status': status,
+            'page': '$number',
+            'page_size': '$pageSize',
+            'factory_id': ?factoryId,
+            'revision_id': ?revisionId,
+            if (filtered) ...{
+              'document_type': ?documentType,
+              'received_from': ?receivedFrom?.toUtc().toIso8601String(),
+              'received_before': ?receivedBefore?.toUtc().toIso8601String(),
+            },
+          }),
+          headers: _headers,
+        ),
+      );
+      return (response['items'] as List).cast<Json>();
+    }
+
+    bool matches(Json task) {
+      if (documentType != null && task['document_type'] != documentType) {
+        return false;
+      }
+      if (receivedFrom == null && receivedBefore == null) return true;
+      final received = DateTime.tryParse('${task['received_at']}');
+      return received != null &&
+          (receivedFrom == null || !received.isBefore(receivedFrom)) &&
+          (receivedBefore == null || received.isBefore(receivedBefore));
+    }
+
+    if (documentType == null &&
+        receivedFrom == null &&
+        receivedBefore == null) {
+      return read(page, limit);
+    }
+    if (_supportsReviewFilters) {
+      try {
+        final items = await read(page, limit, filtered: true);
+        if (items.every(matches)) return items;
+      } on ReviewApiError catch (error) {
+        if (!error.unsupportedQuery) rethrow;
+      }
+      _supportsReviewFilters = false;
+    }
+    // Older API versions accept these parameters but ignore them. Filter the
+    // scoped result before returning a page so later matches are reachable.
+    const legacyLimit = 100;
+    final found = <Json>[];
+    for (var number = 1; found.length < page * limit; number++) {
+      final items = await read(number, legacyLimit);
+      found.addAll(items.where(matches));
+      if (items.length < legacyLimit) break;
+    }
+    return found.skip((page - 1) * limit).take(limit).toList();
   }
 
   Future<Json> detail(String id) =>

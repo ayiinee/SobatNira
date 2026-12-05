@@ -15,18 +15,23 @@ import { SuppliersRepository } from '../suppliers/suppliers.repository';
 import { ProductionHistoryRepository } from './production.repository';
 import { CalculationController } from './calculation.controller';
 import { Capabilities, CapabilitiesController } from './capabilities';
+import { OwnerAssistant, OwnerAssistantController } from './assistant';
+import { Insights, InsightsController } from './insights';
 import { OcrDocumentsModule } from '../documents/ocr-documents.module';
 import { AuthModule } from '../auth/auth.module';
 import { OwnerAgentController, OwnerAgentSessionController, OwnerAgentSessions } from './owner-agent';
 import { ReportExports, ReportExportsController } from './report-exports';
 import { ReportDelivery } from './report-delivery';
 import { CatalogCache } from '../cache/catalog-cache';
+import { ExecutionLedger, ExecutionLedgerController } from '../observability/execution-ledger';
+import { LangflowObservationsController } from '../observability/langflow-observations';
 
 @Module({
   imports: [DatabaseModule, AuthModule, OcrDocumentsModule],
   controllers: [ProductionMastersController, ProductionReworkController, SugarInventoryController, CostCorrectionsController, SuppliersController, LotsController, CaneTypesController, CalculationController, BatchesController,
-    CapabilitiesController, OwnerAgentController, OwnerAgentSessionController, ReportExportsController],
+    CapabilitiesController, OwnerAssistantController, InsightsController, OwnerAgentController, OwnerAgentSessionController, ReportExportsController, ExecutionLedgerController,
+    LangflowObservationsController],
   providers: [ProductionMasters, ProductionRework, SugarInventory, CostCorrections, SuppliersRepository, LotsRepository, CaneTypesRepository, ProductionHistoryRepository, Batches, JuiceRepository,
-    Capabilities, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache],
+    Capabilities, OwnerAssistant, Insights, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache, ExecutionLedger],
 })
 export class ProductionModule {}

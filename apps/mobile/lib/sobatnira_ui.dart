@@ -149,7 +149,12 @@ class NiraIcon extends StatelessWidget {
   );
 }
 
-enum NiraTab { beranda, kloter, laporan, pengaturan }
+enum NiraTab { beranda, kloter, laporan, agents, pengaturan }
+
+/// Whether the navbar shows the owner-only Agents tab. NiraHome sets it when a session starts;
+/// detail pages pushed on the root navigator read it too, so it lives above the widget tree.
+// shortcut: one app-wide flag, fine while only one NiraHome is mounted at a time.
+final niraShowAgents = ValueNotifier(false);
 
 class NiraScaffold extends StatelessWidget {
   const NiraScaffold({
@@ -297,15 +302,24 @@ class _BottomNavigation extends StatelessWidget {
   final NiraTab tab;
   final ValueChanged<NiraTab> onNavigate;
 
-  static const _items = [
+  static const _allItems = [
     (NiraTab.beranda, 'Beranda', 'home', 23.0),
     (NiraTab.kloter, 'Kloter', 'truck', 26.0),
     (NiraTab.laporan, 'Laporan', 'report', 20.0),
+    (NiraTab.agents, 'Agents', 'agents', 25.0),
     (NiraTab.pengaturan, 'Pengaturan', 'settings', 26.0),
   ];
 
+  List<(NiraTab, String, String, double)> get _items => [
+    for (final item in _allItems)
+      if (item.$1 != NiraTab.agents || niraShowAgents.value) item,
+  ];
+
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) =>
+      _bar(context, math.max(0, _items.indexWhere((item) => item.$1 == tab)));
+
+  Widget _bar(BuildContext context, int position) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
       child: Material(
@@ -357,8 +371,8 @@ class _BottomNavigation extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(
-                    begin: tab.index.toDouble(),
-                    end: tab.index.toDouble(),
+                    begin: position.toDouble(),
+                    end: position.toDouble(),
                   ),
                   duration: MediaQuery.disableAnimationsOf(context)
                       ? Duration.zero
@@ -416,7 +430,7 @@ class _BottomNavigation extends StatelessWidget {
                               SizedBox(
                                 width: widths[i],
                                 child: _destination(
-                                  i,
+                                  _items[i],
                                   weights[i],
                                   style,
                                   showLabel,
@@ -437,12 +451,12 @@ class _BottomNavigation extends StatelessWidget {
   );
 
   Widget _destination(
-    int index,
+    (NiraTab, String, String, double) entry,
     double emphasis,
     TextStyle style,
     bool showLabel,
   ) {
-    final (item, label, icon, size) = _items[index];
+    final (item, label, icon, size) = entry;
     return Semantics(
       label: label,
       button: true,

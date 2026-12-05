@@ -256,11 +256,7 @@ void main() {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(plot)), findsOneWidget);
-      final production = tab == 'Produksi';
-      expect(
-        find.text('Filter data laporan'),
-        production ? findsNothing : findsOneWidget,
-      );
+      expect(find.text('Filter data laporan'), findsNothing);
       final monday = DateTime(
         today.year,
         today.month,
@@ -280,9 +276,7 @@ void main() {
         ('Rentang tanggal', first, DateTime(today.year, today.month, 17)),
         ('Tahun ini', DateTime(today.year), DateTime(today.year + 1)),
       ]) {
-        final calendar = production
-            ? find.byTooltip('Filter tanggal laporan')
-            : find.text('Periode laporan');
+        final calendar = find.byTooltip('Filter tanggal laporan');
         await tester.tap(calendar.hitTestable());
         await tester.pumpAndSettle();
         if (label == 'Rentang tanggal') {
@@ -510,6 +504,7 @@ void main() {
         client: MockClient((request) async {
           if (request.url.path == '/auth/me') {
             return response({
+              'reportExportsEnabled': true,
               'access': [
                 {
                   'tenantId': 'tenant',
@@ -556,6 +551,11 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.tap(find.bySemanticsLabel('Laporan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ekspor laporan'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Beranda'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Laba'));
       await tester.tap(find.text('Laba'));
       await tester.pumpAndSettle();
@@ -568,16 +568,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      final batchCount = find
-          .ancestor(
-            of: find.text('Jumlah batch'),
-            matching: find.byType(Column),
-          )
-          .first;
-      expect(
-        find.descendant(of: batchCount, matching: find.text('1')),
-        findsOneWidget,
+      expect(find.text('Jumlah kloter'), findsOneWidget);
+      expect(find.text('Jumlah batch'), findsOneWidget);
+      final export = find.text('Ekspor laporan');
+      await tester.scrollUntilVisible(
+        export,
+        140,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
+      expect(export.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

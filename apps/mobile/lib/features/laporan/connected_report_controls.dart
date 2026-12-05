@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/available_action.dart';
 import '../../widgets/nira_loading.dart';
 import '../../widgets/page_frame.dart';
 import '../kloter/demo_production.dart' show formatDate;
@@ -168,7 +169,9 @@ class _ReportDimensionsDialogState extends State<_ReportDimensionsDialog> {
           child: const Text('Hapus filter'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, _selected),
+          onPressed: _loading || _error
+              ? null
+              : () => Navigator.pop(context, _selected),
           child: const Text('Terapkan'),
         ),
       ],
@@ -189,28 +192,37 @@ class ConnectedReportStatus extends StatelessWidget {
     if (reports.loading) {
       return NiraLoading(label: 'Memuat laporan…', compact: compact);
     }
-    if (reports.error != null) {
+    if (reports.error case final error?) {
       return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            reports.error is ReviewApiError
-                ? (reports.error as ReviewApiError).message
+            error is ReviewApiError
+                ? (error.status == 400 ? error.detail : null) ?? error.message
                 : 'Laporan gagal dimuat.',
+            textAlign: TextAlign.center,
+            style: niraText(NiraType.body, color: niraLeaf),
           ),
           TextButton(
             onPressed: reports.refresh,
             child: const Text('Coba lagi memuat laporan'),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PagedReportDetails(reports: reports),
+          if (!compact) ...[
+            NiraAvailableAction(
+              available: reports.pagedReportsAvailable,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PagedReportDetails(reports: reports),
+                  ),
+                ),
+                child: const Text('Lihat rincian per halaman'),
               ),
             ),
-            child: const Text('Lihat rincian per halaman'),
-          ),
-          if (const {'admin', 'owner'}.contains(reports.scope.role))
-            AsyncReportExport(reports: reports),
+            if (reports.api.reportExportsEnabled &&
+                const {'admin', 'owner'}.contains(reports.scope.role))
+              AsyncReportExport(reports: reports),
+          ],
         ],
       );
     }

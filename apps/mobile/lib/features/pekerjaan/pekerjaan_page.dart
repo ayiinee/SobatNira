@@ -337,91 +337,97 @@ class _PekerjaanPageState extends State<PekerjaanPage>
     ],
   );
 
-  Widget _filters() => Container(
-    padding: const EdgeInsets.all(NiraSpace.md),
-    decoration: BoxDecoration(
-      color: niraGreen.withValues(alpha: .045),
-      border: Border.all(color: niraLine),
-      borderRadius: BorderRadius.circular(niraRadius * 2),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: NiraSpace.md,
-      children: [
-        DropdownButtonFormField<String>(
-          key: ValueKey(_status),
-          initialValue: _status,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Status nota'),
-          items: const [
-            DropdownMenuItem(
-              value: 'PENDING_VALIDATION',
-              child: Text('Menunggu validasi'),
-            ),
-            DropdownMenuItem(value: 'VALIDATED', child: Text('Tervalidasi')),
-            DropdownMenuItem(
-              value: 'RETURNED_FOR_CORRECTION',
-              child: Text('Dikembalikan'),
-            ),
-            DropdownMenuItem(
-              value: 'MANUAL_REVIEW_REQUIRED',
-              child: Text('Perlu tinjauan manual'),
-            ),
-          ],
-          onChanged: (value) => setState(() {
-            _status = value!;
-            _page = 1;
-            _load();
-          }),
-        ),
-        DropdownButtonFormField<String>(
-          initialValue: _documentType,
-          key: ValueKey(_documentType),
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Jenis nota'),
-          items: const [
-            DropdownMenuItem(value: null, child: Text('Semua jenis nota')),
-            DropdownMenuItem(
-              value: 'TRUCK_ARRIVAL_NOTE',
-              child: Text('Nota Kedatangan Truk'),
-            ),
-            DropdownMenuItem(
-              value: 'PRODUCTION_NOTE',
-              child: Text('Nota Produksi'),
-            ),
-            DropdownMenuItem(value: 'UNKNOWN', child: Text('Belum dikenali')),
-          ],
-          onChanged: (value) => setState(() {
-            _documentType = value;
-            _page = 1;
-            _load();
-          }),
-        ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: niraLine),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(niraRadius),
-            ),
+  Widget _filters() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: NiraSpace.md,
+    children: [
+      DropdownButton<String>(
+        key: ValueKey(_status),
+        value: _status,
+        isExpanded: true,
+        items: const [
+          DropdownMenuItem(
+            value: 'PENDING_VALIDATION',
+            child: Text('Menunggu validasi'),
           ),
-          onPressed: _pickReceived,
-          icon: const Icon(Icons.calendar_today_outlined, size: 18),
-          label: Text(switch (_received?.range) {
-            final range? =>
-              '${formatDate(range.start)} – ${formatDate(range.end)}',
-            null => 'Filter tanggal penerimaan',
-          }, textAlign: TextAlign.center),
+          DropdownMenuItem(value: 'VALIDATED', child: Text('Tervalidasi')),
+          DropdownMenuItem(
+            value: 'RETURNED_FOR_CORRECTION',
+            child: Text('Dikembalikan'),
+          ),
+          DropdownMenuItem(
+            value: 'MANUAL_REVIEW_REQUIRED',
+            child: Text('Perlu tinjauan manual'),
+          ),
+        ],
+        onChanged: (value) => setState(() {
+          _status = value!;
+          _page = 1;
+          _load();
+        }),
+      ),
+      ExpansionTile(
+        key: const PageStorageKey('pekerjaan-filter-nota'),
+        tilePadding: EdgeInsets.zero,
+        title: Text(
+          _documentType == null && _received == null
+              ? 'Filter nota'
+              : 'Filter nota aktif',
+          style: niraText(NiraType.body, color: niraGreen),
         ),
-      ],
-    ),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: _documentType,
+            key: ValueKey(_documentType),
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Jenis nota'),
+            items: const [
+              DropdownMenuItem(value: null, child: Text('Semua jenis nota')),
+              DropdownMenuItem(
+                value: 'TRUCK_ARRIVAL_NOTE',
+                child: Text('Nota Kedatangan Truk'),
+              ),
+              DropdownMenuItem(
+                value: 'PRODUCTION_NOTE',
+                child: Text('Nota Produksi'),
+              ),
+              DropdownMenuItem(value: 'UNKNOWN', child: Text('Belum dikenali')),
+            ],
+            onChanged: (value) => setState(() {
+              _documentType = value;
+              _page = 1;
+              _load();
+            }),
+          ),
+          const SizedBox(height: NiraSpace.sm),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: niraLine),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(niraRadius),
+              ),
+            ),
+            onPressed: _pickReceived,
+            icon: const Icon(Icons.calendar_today_outlined, size: 18),
+            label: Text(switch (_received?.range) {
+              final range? =>
+                '${formatDate(range.start)} – ${formatDate(range.end)}',
+              null => 'Filter tanggal penerimaan',
+            }, textAlign: TextAlign.center),
+          ),
+        ],
+      ),
+    ],
   );
 
   Widget _taskCard(Json task) => Card(
     margin: EdgeInsets.zero,
     child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
       title: Text(
         documentType(task['document_type']),
         style: niraText(NiraType.body, weight: FontWeight.w700),

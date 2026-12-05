@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/nira_loading.dart';
+import '../../widgets/available_action.dart';
 
 import '../../sobatnira_ui.dart';
 import '../kloter/connected_production.dart';
@@ -32,6 +33,9 @@ class ConnectedExpensesPage extends StatefulWidget {
 class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
   ConnectedProduction get _production => widget.production;
   late final bool _synthetic = _production.reports.synthetic;
+  late final _correctionsAvailable = ReviewApi.readFeatureAvailable(
+    _production.api.lotCostCorrections(_production.scope),
+  );
   late final _pager = ConnectedLotPager(
     _production.api,
     _production.scope,
@@ -168,35 +172,38 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
         if (_synthetic) 'Data sintetis',
       ].join(' · '),
       children: [
-        if (!_synthetic) ...[
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () async {
-              final changed = await Navigator.of(context).push<bool>(
-                MaterialPageRoute(
-                  builder: (_) => CostCorrectionInbox(
-                    api: _production.api,
-                    scope: _production.scope,
-                  ),
+        if (!_synthetic)
+          NiraAvailableAction(
+            available: _correctionsAvailable,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: NiraSpace.xl),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
                 ),
-              );
-              if (!mounted || changed != true) return;
-              setState(() => _report = _load());
-              _production.refresh();
-            },
-            icon: const Icon(Icons.receipt_long_outlined, size: 20),
-            label: const Text('Pengajuan koreksi biaya'),
+                onPressed: () async {
+                  final changed = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => CostCorrectionInbox(
+                        api: _production.api,
+                        scope: _production.scope,
+                      ),
+                    ),
+                  );
+                  if (!mounted || changed != true) return;
+                  setState(() => _report = _load());
+                  _production.refresh();
+                },
+                icon: const Icon(Icons.receipt_long_outlined, size: 20),
+                label: const Text('Pengajuan koreksi biaya'),
+              ),
+            ),
           ),
-          const SizedBox(height: NiraSpace.xl),
-        ],
         if (snapshot.connectionState != ConnectionState.done)
           const NiraLoading(label: 'Memuat biaya…')
         else if (snapshot.hasError)
-          SettingsLoadError(
-            accessDenied: switch (snapshot.error) {
-              ReviewApiError(status: 403) => true,
-              _ => false,
-            },
+          SettingsLoadError.fromError(
+            snapshot.error,
             message: 'Data harga dan biaya belum bisa dimuat.',
             onRetry: () => setState(() {
               _report = _load();
@@ -336,13 +343,17 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
           for (final (code, price) in prices)
             _amountRow('Grade $code', '${reportMoney(price)}/kg'),
         ],
-        if (!_synthetic) ...[
-          const SizedBox(height: NiraSpace.md),
-          OutlinedButton(
-            onPressed: () => _requestCorrection(lot),
-            child: const Text('Ajukan koreksi biaya'),
+        if (!_synthetic)
+          NiraAvailableAction(
+            available: _correctionsAvailable,
+            child: Padding(
+              padding: const EdgeInsets.only(top: NiraSpace.md),
+              child: OutlinedButton(
+                onPressed: () => _requestCorrection(lot),
+                child: const Text('Ajukan koreksi biaya'),
+              ),
+            ),
           ),
-        ],
       ],
     );
   }

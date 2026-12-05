@@ -141,8 +141,9 @@ async (page, { origin, output }) => {
   await button('Masukkan waktu secara manual').click();
   await field('Waktu pemasakan (format ISO)', '2026-11-16T10:00:00+07:00');
   for (const [name, value] of [
-    ['Volume nira (L)', '40'], ['Hasil fisik (kg)', '25'], ['Kode grade 1', 'A'],
-    ['Berat grade 1 (kg)', '25'], ['Harga grade 1 per kg (Rp)', '20000'],
+    // One batch has one grade; its weight is the physical HASIL.
+    ['Volume nira (L)', '40'], ['Hasil fisik (kg)', '25'], ['Kode grade', 'A'],
+    ['Harga grade per kg (Rp)', '20000'],
   ]) await field(name, value);
   await reveal(button('Simpan draf'));
   await submit('Simpan draf', '/production/batches', 201);
@@ -169,7 +170,6 @@ async (page, { origin, output }) => {
 
   await button('Laporan').click();
   await waitForText('Gula final 25 kg');
-  await button('Ekspor laporan').waitFor();
   await capture('laporan');
   await button('Margin').click();
   const margin = await waitForText('Margin Produksi Rp375.000');
@@ -209,7 +209,9 @@ async (page, { origin, output }) => {
   await field('Email', 'owner@example.invalid');
   await field('Kata sandi', 'sobatnira-demo');
   await button('Masuk').click();
-  await button('Laporan').click();
+  await button('Beranda').click();
+  await button('Rekap').click();
+  await reveal(button('Ekspor laporan'));
   await button('Ekspor laporan').click();
   await button(/Pilih periode ekspor/).click();
   await button(/^Tahun ini /).click();
@@ -217,6 +219,7 @@ async (page, { origin, output }) => {
   const { id } = await created.json();
   await waitForText('File siap diunduh', 30_000);
   await button('Kembali').click();
+  await reveal(button('Ekspor laporan'));
   await button('Ekspor laporan').click();
   await field('ID ekspor', ` ${id} `);
   await button('Cek status').click();

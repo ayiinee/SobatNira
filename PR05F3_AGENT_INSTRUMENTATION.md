@@ -1,0 +1,21 @@
+# PR-05F3 agent instrumentation
+
+| Execution | Source and IDs | Recorded events and limits |
+| --- | --- | --- |
+| OpenClaw capture | Accepted WhatsApp message, revision and document IDs. | Accepted photo intake once per persisted message. |
+| OpenClaw direct help | A server-keyed opaque ID derived from the adapter message ID, active operator and factory. | Fixed help delivered by the adapter is recorded once for an active operator's direct chat. The message ID, phone and message body stay out of the ledger. Requests without a safe factory scope still receive the existing help response. |
+| DocumentProcessor | `document_jobs` ID, document correlation, attempt ordinal. | Queue, running, retry, completed, cancelled when superseded and pending review. |
+| PaddleOCR | Persisted extraction attempt ID, parent job, document and original attempt record. | Native attempt outcome when FastAPI reports `PADDLEOCR`. HTTP transport failures and synthetic OCR envelopes use separate capability labels. Provider duration is reported when available in the envelope. |
+| Gemini | Extraction attempt plus a deterministic attempt ordinal. | Each selective reread records duration and controlled error classification. The outbox projects the attempt only once its parent envelope is accepted. If the envelope is lost before persistence, partial rereads are unavailable. |
+| OpenRouter operator and owner | One opaque task for a classification or narration, with distinct execution UUIDs for fallback attempts. | Start and finish are sent separately to an adapter-authenticated endpoint. NestJS re-resolves operator document/chat or owner session scope. Accepted observations are durable and duplicate receipt is safe. A disconnected adapter can lose an observation before NestJS accepts it. |
+| Human clarification and approval | Clarification request or review task ID and document correlation. | Open, answered, superseded, returned and validated transitions follow domain state. No actor IDs or correction values are copied. |
+| WhatsApp and FCM notices | Persisted notice ID or derived FCM execution ID, with original review task evidence. | Attempts, retry, send, failure and cancellation. FCM installation IDs and provider receipts are excluded. |
+| Owner Assistant and analytics | Authorized request ID, caller correlation ID and an independent observed execution UUID. | Running and terminal success or failure for scoped NestJS capability requests. The analytics category covers reports and production insights. |
+| PDF and XLSX export | Existing report ID and separate delivery trace. | Report state and attempts plus the notice lifecycle; export data and artifact paths stay in the original domain. |
+| Langflow POC | One request ID per invocation by the existing adapter, with the configured flow UUID as the opaque evidence reference. | Running, success and classified failure are persisted independently from downstream analytics. The producer requires the existing POC gateway secret and a scoped owner bearer. The test used a local REST stub. Full runtime execution and cross-process correlation to downstream NestJS analytics remain outside this verification. |
+
+The updated ledger works from real domain transitions. It does not create official approvals or recalculate production data. Direct provider observations accept no free-form prompt, model output or arbitrary source URL. The PR-05F2 synthetic matrix remains available when the optional owner ledger is unconfigured.
+
+For the isolated Langflow POC, enable `AI_EXECUTION_LEDGER_ENABLED=true` in the adapter and NestJS. Pass the existing POC gateway secret through `SOBATNIRA_POC_GATEWAY_SECRET` in both processes and use the POC's scoped owner token. The runtime still receives its own API key. The telemetry path journals only invocation metadata and does not forward the owner token to Langflow.
+
+[OpenClaw adapter](apps/api/integrations/openclaw/index.mjs) · [Provider observer](apps/api/integrations/openclaw/operator-agent.mjs) · [Scoped ingestion](apps/api/src/production/owner-agent.ts) · [Gemini metadata](apps/ai/ocr_service.py) · [Langflow POC adapter](tools/langflow-poc/production-insight.mjs) · [Langflow ingestion](apps/api/src/observability/langflow-observations.ts)

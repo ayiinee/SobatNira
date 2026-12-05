@@ -101,7 +101,7 @@ class _ProductionRecapSectionState extends State<ProductionRecapSection> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: NiraSpace.xs,
           children: [
-            const _RecapHeading('Rincian per kloter'),
+            const _RecapHeading('Produksi per kloter', size: NiraType.section),
             Text(
               '${lots.length} kloter diterima',
               style: niraText(NiraType.body, color: niraLeaf),
@@ -109,15 +109,12 @@ class _ProductionRecapSectionState extends State<ProductionRecapSection> {
           ],
         ),
         if (lots.isEmpty)
-          const _RecapCard(
-            child: _RecapEmpty('Tidak ada data pada periode ini.'),
-          )
+          const _RecapEmpty('Tidak ada data pada periode ini.')
         else
           ReportPaginatedList<RecapKloter>(
             items: lots,
             resetToken: lots.map((lot) => lot.id ?? lot.code).join('|'),
             builder: (page) => Column(
-              spacing: NiraSpace.sm,
               children: [
                 for (final lot in page)
                   _KloterRecap(
@@ -151,21 +148,14 @@ class _KloterRecap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final action = expanded ? 'Tutup rincian kloter' : 'Lihat rincian kloter';
-    return _RecapCard(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: niraLine)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: NiraSpace.sm,
         children: [
-          _RecapField('ID kloter', lot.code),
-          _RecapFields([
-            ('Pemasok', lot.supplier),
-            ('Tanggal penerimaan', formatDate(lot.date)),
-          ]),
-          const Divider(height: 1, color: niraLine),
-          _RecapFields([
-            ('Gula final', lot.sugar),
-            ('Margin kloter', lot.margin),
-          ]),
           Semantics(
             container: true,
             button: true,
@@ -173,19 +163,21 @@ class _KloterRecap extends StatelessWidget {
             label: '$action ${lot.code}',
             onTap: onToggle,
             excludeSemantics: true,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                visualDensity: VisualDensity.standard,
-                backgroundColor: niraGreen.withValues(alpha: .06),
-                foregroundColor: niraGreen,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(niraRadius),
-                ),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                lot.code,
+                style: niraText(NiraType.section, weight: FontWeight.w700),
               ),
-              onPressed: onToggle,
-              icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-              label: Text(action, textAlign: TextAlign.center),
+              subtitle: Text(
+                '${lot.supplier}\n${formatDate(lot.date)}',
+                style: niraText(NiraType.caption, color: niraLeaf),
+              ),
+              trailing: Icon(
+                expanded ? Icons.expand_less : Icons.expand_more,
+                color: niraGreen,
+              ),
+              onTap: onToggle,
             ),
           ),
           if (expanded) ...[
@@ -194,7 +186,9 @@ class _KloterRecap extends StatelessWidget {
             _RecapFields([
               ('Tebu diterima', lot.cane),
               ('Nira dihasilkan', lot.juice),
+              ('Gula final', lot.sugar),
               ('Rendemen', lot.rendemen),
+              ('Margin kloter', lot.margin),
               ('Jenis tebu', lot.caneType),
               if (_hasRecapValue(lot.vehicle)) ('Nomor kendaraan', lot.vehicle),
             ]),
@@ -218,6 +212,7 @@ class _KloterRecap extends StatelessWidget {
                   ],
                 ),
               ),
+            const SizedBox(height: NiraSpace.sm),
           ],
         ],
       ),

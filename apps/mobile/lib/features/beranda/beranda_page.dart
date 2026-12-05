@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/cane_motif.dart';
-import '../../widgets/nira_loading.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/summary_card.dart';
 import '../kloter/demo_production.dart';
@@ -21,11 +20,11 @@ class BerandaPage extends StatefulWidget {
     this.factories = const {},
     this.onFactoryChanged,
     this.profile,
-    this.profileInitial,
     this.summary,
     this.profit,
     this.period = 'Semua tanggal',
     this.reportStatus,
+    this.synthetic = false,
     this.statusMessage,
     this.pager,
     super.key,
@@ -38,10 +37,10 @@ class BerandaPage extends StatefulWidget {
   final Map<String, String> factories;
   final ValueChanged<String>? onFactoryChanged;
   final String? profile;
-  final String? profileInitial;
   final ({String cane, String lots})? summary;
   final Widget? statusMessage;
   final Widget? reportStatus;
+  final bool synthetic;
   final String? profit;
   final ConnectedLotPager? pager;
   final String period;
@@ -76,15 +75,21 @@ class _BerandaPageState extends State<BerandaPage> {
 
   @override
   Widget build(BuildContext context) {
+    final pager = widget.pager;
     final status = _selected == 0 ? KloterStatus.review : KloterStatus.done;
-    final items = widget.kloter.where((item) => item.status == status).toList();
-    final showEmpty = items.isEmpty && widget.statusMessage == null;
+    final items = (pager?.items ?? widget.kloter)
+        .where((item) => item.status == status)
+        .toList();
+    final statusMessage = pager == null
+        ? widget.statusMessage
+        : lotListStatus(pager);
     return LayoutBuilder(
       builder: (context, constraints) {
         _measureHeader();
         final height = constraints.maxHeight;
         final inset = niraPageInset(context);
         final header = _header(inset);
+        final list = _lotSlivers(inset, items, statusMessage);
         final headerHeight = _headerHeight ?? 440;
         if (height - headerHeight < 160 || headerHeight > height * .78) {
           return CustomScrollView(
@@ -92,28 +97,7 @@ class _BerandaPageState extends State<BerandaPage> {
             slivers: [
               SliverToBoxAdapter(child: header),
               SliverToBoxAdapter(child: _tabs()),
-              if (widget.statusMessage case final status?)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: inset),
-                    child: status,
-                  ),
-                ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  inset,
-                  NiraSpace.md,
-                  inset,
-                  NiraSpace.lg,
-                ),
-                sliver: SliverList.builder(
-                  itemCount: showEmpty ? 1 : items.length,
-                  itemBuilder: (context, index) =>
-                      showEmpty ? _emptyList() : _card(items[index]),
-                ),
-              ),
-              if (widget.pager case final pager?)
-                SliverToBoxAdapter(child: LotPageFooter(pager)),
+              list,
             ],
           );
         }
@@ -207,36 +191,12 @@ class _BerandaPageState extends State<BerandaPage> {
                         ),
                       ],
                     ),
-                    const Text('Kloter semua tanggal'),
-                    if (widget.statusMessage case final status?
-                        when status is! NiraLoading)
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: inset),
-                        child: status,
-                      ),
                     Expanded(
-                      child: widget.statusMessage is NiraLoading
-                          ? widget.statusMessage!
-                          : ListView.builder(
-                              key: const ValueKey('beranda-kloter-list'),
-                              controller: scrollController,
-                              padding: EdgeInsets.fromLTRB(
-                                inset,
-                                NiraSpace.md,
-                                inset,
-                                NiraSpace.lg,
-                              ),
-                              itemCount:
-                                  (showEmpty ? 1 : items.length) +
-                                  (widget.pager == null ? 0 : 1),
-                              itemBuilder: (context, index) => showEmpty
-                                  ? (index == 0
-                                        ? _emptyList()
-                                        : LotPageFooter(widget.pager!))
-                                  : index == items.length
-                                  ? LotPageFooter(widget.pager!)
-                                  : _card(items[index]),
-                            ),
+                      child: CustomScrollView(
+                        key: const ValueKey('beranda-kloter-list'),
+                        controller: scrollController,
+                        slivers: [list],
+                      ),
                     ),
                   ],
                 ),
@@ -245,6 +205,29 @@ class _BerandaPageState extends State<BerandaPage> {
           ],
         );
       },
+    );
+  }
+
+  Widget _lotSlivers(
+    double inset,
+    List<DemoKloter> items,
+    Widget? statusMessage,
+  ) {
+    final showEmpty = statusMessage == null && items.isEmpty;
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(inset, NiraSpace.md, inset, NiraSpace.lg),
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          if (statusMessage != null) SliverToBoxAdapter(child: statusMessage),
+          SliverList.builder(
+            itemCount: showEmpty ? 1 : items.length,
+            itemBuilder: (context, index) =>
+                showEmpty ? _emptyList() : _card(items[index]),
+          ),
+          if (widget.pager case final pager?)
+            SliverToBoxAdapter(child: LotPageFooter(pager)),
+        ],
+      ),
     );
   }
 
@@ -261,7 +244,7 @@ class _BerandaPageState extends State<BerandaPage> {
             factories: widget.factories,
             onFactoryChanged: widget.onFactoryChanged,
             profile: widget.profile,
-            profileInitial: widget.profileInitial,
+            synthetic: widget.synthetic,
           ),
           const SizedBox(height: NiraSpace.lg),
           _ProductionSummary(
@@ -306,8 +289,8 @@ class _BerandaPageState extends State<BerandaPage> {
     child: Text(
       widget.pager != null
           ? (_selected == 0
-                ? 'Belum ada kloter yang perlu diuji.'
-                : 'Belum ada kloter tuntas yang sesuai.')
+                ? 'Belum ada kloter terbuka.'
+                : 'Belum ada kloter tuntas.')
           : widget.kloter.isEmpty
           ? 'Belum ada kloter di pabrik ini.'
           : _selected == 0
@@ -325,14 +308,14 @@ class _Profile extends StatefulWidget {
     required this.factories,
     this.onFactoryChanged,
     this.profile,
-    this.profileInitial,
+    required this.synthetic,
   });
 
   final String? factoryId;
   final Map<String, String> factories;
   final ValueChanged<String>? onFactoryChanged;
   final String? profile;
-  final String? profileInitial;
+  final bool synthetic;
 
   @override
   State<_Profile> createState() => _ProfileState();
@@ -361,22 +344,14 @@ class _ProfileState extends State<_Profile> {
     ),
     child: Row(
       children: [
-        if (widget.profile case final profile?)
-          CircleAvatar(
-            radius: 20,
-            child: Text(
-              widget.profileInitial ?? profile.characters.first.toUpperCase(),
-            ),
-          )
-        else
-          ClipOval(
-            child: Image.asset(
-              'assets/sobatnira/art/profil-demo.png',
-              width: 40,
-              height: 40,
-              excludeFromSemantics: true,
-            ),
+        ClipOval(
+          child: Image.asset(
+            'assets/sobatnira/art/profil-demo.png',
+            width: 40,
+            height: 40,
+            excludeFromSemantics: true,
           ),
+        ),
         const SizedBox(width: NiraSpace.md),
         Expanded(
           child: Column(
@@ -389,7 +364,10 @@ class _ProfileState extends State<_Profile> {
               ),
               const SizedBox(height: 1),
               Text(
-                widget.profile ?? 'Admin Demo',
+                [
+                  widget.profile ?? 'Admin Demo',
+                  if (widget.synthetic) 'Data contoh',
+                ].join(' · '),
                 style: niraText(
                   NiraType.section,
                   color: Colors.white,

@@ -184,11 +184,12 @@ void main() {
           120,
           scrollable: _reportScroll(),
         );
-        expect(
-          find.text('ID kloter'),
-          label == 'Laba' ? findsNothing : findsWidgets,
-        );
-        expect(find.text('Margin kloter'), findsWidgets);
+        if (label == 'Laba') {
+          expect(find.text('ID kloter'), findsNothing);
+          expect(find.text('Margin kloter'), findsWidgets);
+        } else {
+          expect(find.text('Produksi per kloter'), findsOneWidget);
+        }
         expect(find.text(row), findsOneWidget);
         if (label == 'Laba') {
           final next = find.byTooltip('Berikutnya');
@@ -436,7 +437,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final open = find.text('Lihat rincian kloter');
+    final open = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.label == 'Lihat rincian kloter KLOTER-UJI-1',
+    );
     await tester.scrollUntilVisible(open, 150, scrollable: _reportScroll());
     await Scrollable.ensureVisible(tester.element(open), alignment: .5);
     await tester.pumpAndSettle();

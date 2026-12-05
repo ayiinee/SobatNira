@@ -10,24 +10,19 @@ import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
 import 'connected_lot_pager.dart';
 import 'lot_page_footer.dart';
-import '../pekerjaan/review_api.dart';
 
 class KloterListPage extends StatefulWidget {
   const KloterListPage({
     required this.kloter,
     required this.onOpenKloter,
-    this.onCreate,
     this.filterToday,
-    this.statusMessage,
     this.pager,
     super.key,
   });
 
   final List<DemoKloter> kloter;
   final ValueChanged<DemoKloter> onOpenKloter;
-  final VoidCallback? onCreate;
   final DateTime? filterToday;
-  final Widget? statusMessage;
   final ConnectedLotPager? pager;
 
   @override
@@ -204,27 +199,7 @@ class _KloterListPageState extends State<KloterListPage> {
   @override
   Widget build(BuildContext context) {
     final pager = widget.pager;
-    final statusMessage = pager == null
-        ? widget.statusMessage
-        : pager.loading
-        ? pager.items.isEmpty
-              ? const NiraLoading(label: 'Memuat kloter…')
-              : const SizedBox(height: 4, child: LinearProgressIndicator())
-        : pager.error == null
-        ? null
-        : Column(
-            children: [
-              Text(
-                pager.error is ReviewApiError
-                    ? (pager.error as ReviewApiError).message
-                    : 'Daftar kloter gagal dimuat.',
-              ),
-              TextButton(
-                onPressed: pager.refresh,
-                child: const Text('Coba lagi daftar kloter'),
-              ),
-            ],
-          );
+    final statusMessage = pager == null ? null : lotListStatus(pager);
     final term = _search.text.trim().toLowerCase();
     final idTerm = _normalizeId(term);
     final suggestions = _suggestions.isShowing && statusMessage == null
@@ -341,12 +316,6 @@ class _KloterListPageState extends State<KloterListPage> {
                     ),
                   ),
                   _filterButton(context),
-                  if (widget.onCreate case final create?)
-                    IconButton(
-                      tooltip: 'Tambah kloter',
-                      onPressed: create,
-                      icon: const Icon(Icons.add, color: niraGreen),
-                    ),
                 ],
               ),
             ),
@@ -364,8 +333,7 @@ class _KloterListPageState extends State<KloterListPage> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
                     if (short) SliverToBoxAdapter(child: tabs),
-                    if (statusMessage is NiraLoading &&
-                        (pager == null || pager.items.isEmpty))
+                    if (statusMessage is NiraLoading)
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: statusMessage,
@@ -402,8 +370,7 @@ class _KloterListPageState extends State<KloterListPage> {
                                       : null,
                                 ),
                             ],
-                            if (pager != null && !pager.loading)
-                              LotPageFooter(pager),
+                            if (pager != null) LotPageFooter(pager),
                           ],
                         ),
                       ),
@@ -450,36 +417,44 @@ class _KloterListPageState extends State<KloterListPage> {
                       horizontal: NiraSpace.lg,
                       vertical: NiraSpace.md,
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            formatDate(date),
-                            style: niraText(
-                              NiraType.body,
-                              weight: FontWeight.w600,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              formatDate(date),
+                              style: niraText(
+                                NiraType.body,
+                                weight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: NiraSpace.sm),
-                        Flexible(
-                          child: Text(
-                            '${items.length} kloter${widget.pager?.hasMore == true ? ' dimuat' : ''}',
-                            textAlign: TextAlign.end,
-                            style: niraText(NiraType.caption, color: niraLeaf),
+                          const SizedBox(width: NiraSpace.sm),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth * .4,
+                            ),
+                            child: Text(
+                              '${items.length} kloter',
+                              textAlign: TextAlign.end,
+                              style: niraText(
+                                NiraType.caption,
+                                color: niraLeaf,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: NiraSpace.sm),
-                        AnimatedRotation(
-                          turns: expanded ? .5 : 0,
-                          duration: const Duration(milliseconds: 200),
-                          child: const Icon(
-                            Icons.keyboard_arrow_down,
-                            color: niraLeaf,
-                            size: 22,
+                          const SizedBox(width: NiraSpace.sm),
+                          AnimatedRotation(
+                            turns: expanded ? .5 : 0,
+                            duration: const Duration(milliseconds: 200),
+                            child: const Icon(
+                              Icons.keyboard_arrow_down,
+                              color: niraLeaf,
+                              size: 22,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

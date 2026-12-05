@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "base": "c071e545ba19896acb457229d105975677b24348",
+  "qa_source": "ff87f0ebe7849cb2db70839941d3db3b97b9719b",
+  "statuses": ["PASS", "FAIL", "BLOCKED", "NOT_RUN", "NOT_IMPLEMENTED"],
+  "migration": [
+    {"id": "fresh_and_release_replay", "status": "PASS"},
+    {"id": "actual_qa_business", "status": "PASS", "evidence": "42P07 reproduced; repaired adoption preserved physical index and QA history"},
+    {"id": "qa_ocr_ordinary_runner", "status": "BLOCKED", "evidence": "Actual OCR ledger predates checksum recording"},
+    {"id": "qa_ocr_reviewed_baseline_fixture", "status": "PASS", "evidence": "Eight canonical sources verified; original timestamps preserved"},
+    {"id": "conflicting_index_and_same_name_object_rejected", "status": "PASS"},
+    {"id": "interrupted_business_and_ocr_recovery", "status": "PASS"}
+  ],
+  "cutover": [
+    {"id": "current_bridge_and_api", "status": "PASS"},
+    {"id": "f6_protocol_2_bridge_with_f7_api", "status": "PASS"},
+    {"id": "f7_bridge_with_api_without_probe", "status": "BLOCKED"},
+    {"id": "new_protocol_1_claim", "status": "BLOCKED"},
+    {"id": "active_protocol_1_receipt", "status": "PASS"},
+    {"id": "expired_protocol_1_hold_and_late_receipt", "status": "PASS"},
+    {"id": "expired_unmarked_protocol_2_recovery", "status": "PASS"},
+    {"id": "mixed_version_direct_db_workers", "status": "BLOCKED"},
+    {"id": "deployment_process_inventory_and_approval", "status": "NOT_RUN"}
+  ],
+  "receipt": [
+    {"id": "whatsapp_report_and_ocr_matching_late_receipts", "status": "PASS"},
+    {"id": "duplicate_conflicting_stale_and_missing_receipts", "status": "PASS"},
+    {"id": "concurrent_receipt_observations", "status": "PASS"},
+    {"id": "fcm_late_in_process_acceptance", "status": "PASS"},
+    {"id": "fcm_operator_settlement_after_worker_restart", "status": "NOT_IMPLEMENTED"},
+    {"id": "automatic_remote_receipt_lookup", "status": "NOT_IMPLEMENTED"},
+    {"id": "live_receipt_semantics", "status": "NOT_RUN"}
+  ],
+  "capabilities": [
+    {"id": "openclaw_baileys", "status": "PASS", "scope": "local adapter and transport stubs"},
+    {"id": "document_processor_fastapi_paddleocr", "status": "PASS", "scope": "native offline CPU and local HTTP faults"},
+    {"id": "gemini_openrouter_langflow", "status": "PASS", "scope": "local stubs only"},
+    {"id": "human_review_and_fcm", "status": "PASS", "scope": "synthetic review and FCM stubs"},
+    {"id": "owner_traceability_analytics_production_data", "status": "PASS"},
+    {"id": "pdf_xlsx_and_private_storage", "status": "PASS", "scope": "private local media"},
+    {"id": "execution_ledger_and_factory_isolation", "status": "PASS"},
+    {"id": "operational_readiness_dashboard", "status": "PASS", "scope": "read-only local snapshot"},
+    {"id": "flutter", "status": "NOT_RUN"},
+    {"id": "staging_production_and_live_providers", "status": "NOT_RUN"}
+  ]
+}

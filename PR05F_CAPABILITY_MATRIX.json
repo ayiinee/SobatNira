@@ -1,0 +1,482 @@
+{
+  "schema_version": 1,
+  "scope": "SYNTHETIC_LOCAL",
+  "capabilities": [
+    {
+      "id": "capture",
+      "name": "Capture and duplicate handling",
+      "status": "PASS",
+      "provider": "Fake WhatsApp transport",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-capture",
+      "input": "Synthetic PNG and replay",
+      "output": "One submission and one OCR job; changed payload rejected",
+      "evidence": [
+        "draft-safety"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Required after extraction",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "ocr",
+      "name": "Classification and structured extraction",
+      "status": "PASS",
+      "provider": "Paddle tokens and HTTP stub",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-ocr",
+      "input": "Truck, production, unknown, and ambiguous notes",
+      "output": "Versioned draft envelope; unknown routes to manual review",
+      "evidence": [
+        "python-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Required for ambiguous or manual drafts",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "paddle",
+      "name": "Native OCR smoke",
+      "status": "PASS",
+      "provider": "Local PaddleOCR",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-paddle",
+      "input": "Generated text and cached model files",
+      "output": "Synthetic digits recognized offline",
+      "evidence": [
+        "native-paddle"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": 22877.759
+    },
+    {
+      "id": "progressive",
+      "name": "Progressive notes and batch row identity",
+      "status": "PASS",
+      "provider": "NestJS revision service",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-progressive",
+      "input": "Revision photos and reused wajan",
+      "output": "Document linkage and row IDs survive correction and replay",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "kloter",
+      "name": "Authenticated intake candidates",
+      "status": "PASS",
+      "provider": "NestJS and PostgreSQL",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-kloter",
+      "input": "Synthetic signed matching and foreign factory records",
+      "output": "Permitted same-scope candidates attached; ambiguous cases retained",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Required for ambiguous matching",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "lab-pair",
+      "name": "GRADE and HASIL annotation pairing",
+      "status": "PASS",
+      "provider": "PR-05D2 validation",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-lab-pair",
+      "input": "Two-pass review with wrong-row challenge",
+      "output": "Wrong-row evidence rejected in the annotation lab",
+      "evidence": [
+        "lab-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "runtime-pair",
+      "name": "GRADE and HASIL runtime evidence",
+      "status": "FAIL",
+      "provider": "NestJS OCR envelope",
+      "provider_status": "FAIL",
+      "execution_id": "pr05f-runtime-pair",
+      "input": "Valid same-image boxes in distinct physical rows",
+      "output": "Envelope accepted and no output clarification was requested",
+      "evidence": [
+        "contract-probe"
+      ],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Resolve runtime gate before using the draft as proof",
+      "error": "cross_row_evidence_accepted",
+      "duration_ms": null
+    },
+    {
+      "id": "single-grade",
+      "name": "Exactly one grade in official batch drafts",
+      "status": "FAIL",
+      "provider": "NestJS production API",
+      "provider_status": "FAIL",
+      "execution_id": "pr05f-single-grade",
+      "input": "Synthetic authorized multi-grade draft with a note row",
+      "output": "Existing batch API accepted the draft; product rule differs",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Confirm policy before changing the business API",
+      "error": "multi_grade_draft_accepted",
+      "duration_ms": null
+    },
+    {
+      "id": "evidence",
+      "name": "Original image identity and evidence",
+      "status": "PASS",
+      "provider": "Private local media and AJV",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-evidence",
+      "input": "Image SHA-256, source boxes, and foreign-asset evidence",
+      "output": "Original bytes verified; hash, bounds and foreign-asset errors rejected",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "review",
+      "name": "Human review, correction, and notifications",
+      "status": "PASS",
+      "provider": "NestJS and mock FCM",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-review",
+      "input": "Ambiguity, stale quote, retry, and two factories",
+      "output": "One review task; scoped evidence and mocked delivery recovery",
+      "evidence": [
+        "draft-safety"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Required; approval remains a separate authorized action",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "queue",
+      "name": "OCR queue and retry",
+      "status": "PASS",
+      "provider": "PostgreSQL and stub FastAPI",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-queue",
+      "input": "HTTP 503 then recovery with concurrent claims",
+      "output": "One claim won; two recorded attempts and completed job",
+      "evidence": [
+        "draft-safety"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": 87.305
+    },
+    {
+      "id": "router",
+      "name": "Agent routing and lifecycle",
+      "status": "PASS",
+      "provider": "OpenClaw bridge with SDK mock",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-router",
+      "input": "Account-scoped events and explicit commands",
+      "output": "Revision and owner operations route through fixed contracts",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": 13.887
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter adapter",
+      "status": "PASS",
+      "provider": "Mock OpenRouter",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-openrouter",
+      "input": "Guidance request with primary 429",
+      "output": "Bounded fallback and strict enum result",
+      "evidence": [
+        "draft-safety"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": 0.318
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini selective crop adapter",
+      "status": "PASS",
+      "provider": "Mock Gemini Direct",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-gemini",
+      "input": "Synthetic crop and typed candidate response",
+      "output": "Bounded crop, disagreement handling and typed response verified",
+      "evidence": [
+        "python-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": 0.322
+    },
+    {
+      "id": "owner",
+      "name": "Conversational owner assistant",
+      "status": "PASS",
+      "provider": "NestJS and fake OpenClaw transport",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-owner",
+      "input": "Pairing, scoped read, report command",
+      "output": "Authorized query and report; grant and scope restrictions verified",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "writes",
+      "name": "Agent business write boundary",
+      "status": "PASS",
+      "provider": "NestJS and guarded PostgreSQL",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-writes",
+      "input": "Unauthorized validation, batch creation and agent action",
+      "output": "401, 403 and 400; protected tables remained empty",
+      "evidence": [
+        "draft-safety"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Required for official business actions",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "trace",
+      "name": "Production traceability",
+      "status": "PASS",
+      "provider": "NestJS and PostgreSQL",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-trace",
+      "input": "Synthetic material attribution and lineage",
+      "output": "Scoped facts returned; missing and inconsistent inputs held",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "analytics",
+      "name": "Analytics and report data",
+      "status": "PASS",
+      "provider": "NestJS and PostgreSQL",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-analytics",
+      "input": "Synthetic summaries, grades, periods and ranking",
+      "output": "Source snapshot and exact metrics; incomplete ranking withheld",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "export",
+      "name": "Report export and recovery",
+      "status": "PASS",
+      "provider": "NestJS PDF and XLSX workers",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-export",
+      "input": "Frozen synthetic snapshot and storage/receipt retry",
+      "output": "PDF and XLSX verified, requester scope enforced, mock receipt stored",
+      "evidence": [
+        "draft-safety"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "cache",
+      "name": "Raster and catalog caches",
+      "status": "PASS",
+      "provider": "In-process cache and fake Redis",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-cache",
+      "input": "Exact image replays and isolated catalog keys",
+      "output": "Raster miss, hit, hit, miss; key/scope invalidation covered",
+      "evidence": [
+        "python-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "langflow",
+      "name": "Langflow proof-of-concept contract",
+      "status": "PASS",
+      "provider": "Loopback REST stub",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-langflow",
+      "input": "Owner access and equivalent read result",
+      "output": "Parity and fail-closed behavior verified in isolated stub",
+      "evidence": [
+        "api-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "dashboard",
+      "name": "AI laboratory dashboard",
+      "status": "PASS",
+      "provider": "PR-05D2 FastAPI lab",
+      "provider_status": "PASS",
+      "execution_id": "pr05f-dashboard",
+      "input": "Reviewed synthetic capability metadata",
+      "output": "Read-only view and all five statuses verified by route tests",
+      "evidence": [
+        "lab-tests"
+      ],
+      "confidence": null,
+      "validation": "Validated on synthetic fixtures",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "field",
+      "name": "Prospective field photos and holdout",
+      "status": "BLOCKED",
+      "provider": "PR-05D dataset gate",
+      "provider_status": "BLOCKED",
+      "execution_id": null,
+      "input": "No separately authorized field sample",
+      "output": "Synthetic output cannot establish prospective accuracy",
+      "evidence": [],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Authorize and annotate an independent field set",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "live",
+      "name": "External providers and device transport",
+      "status": "NOT_RUN",
+      "provider": "Gemini, OpenRouter, Baileys, R2, Supabase and FCM",
+      "provider_status": "NOT_RUN",
+      "execution_id": null,
+      "input": "No live execution authorized",
+      "output": "No live calls or operational messages",
+      "evidence": [],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "flutter-live",
+      "name": "Connected Flutter browser flow",
+      "status": "NOT_RUN",
+      "provider": "Existing Flutter application",
+      "provider_status": "NOT_RUN",
+      "execution_id": null,
+      "input": "Production-style connected client",
+      "output": "Review API tested; Flutter browser validation outside this run",
+      "evidence": [],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "registry",
+      "name": "General agent registry and model write tools",
+      "status": "NOT_IMPLEMENTED",
+      "provider": "No registered generic agent framework",
+      "provider_status": "NOT_IMPLEMENTED",
+      "execution_id": null,
+      "input": "Existing SDK plugin and fixed enum commands",
+      "output": "No independent registry or autonomous write tool found",
+      "evidence": [],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    },
+    {
+      "id": "direct-openai",
+      "name": "Direct OpenAI adapter",
+      "status": "NOT_IMPLEMENTED",
+      "provider": "No direct OpenAI adapter",
+      "provider_status": "NOT_IMPLEMENTED",
+      "execution_id": null,
+      "input": "Provider source inventory",
+      "output": "OpenRouter uses its own compatible HTTP interface",
+      "evidence": [],
+      "confidence": null,
+      "validation": "See verification limits",
+      "human_review": "Depends on workflow",
+      "error": null,
+      "duration_ms": null
+    }
+  ]
+}

@@ -103,6 +103,15 @@ Future<void> _openApp(
           'usage': [],
         }),
         _ when uri.path.endsWith('/lots') => _json({'items': [], 'total': 0}),
+        _ when uri.path.endsWith('/lots/counts') => _json({
+          'total': 0,
+          'open': 0,
+          'closed': 0,
+        }),
+        _ when uri.path.endsWith('/cost-corrections') => http.Response(
+          jsonEncode({'message': 'Cannot GET ${uri.path}'}),
+          404,
+        ),
         _ when uri.path.endsWith('/production-report') => _production(
           synthetic: uri.queryParameters['synthetic'] == 'true',
         ),
@@ -139,26 +148,35 @@ Finder _menu(String label) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('pemilik bisa membuka semua halaman pratinjau', (tester) async {
+  testWidgets('pemilik bisa membuka pengaturan dan master langsung', (
+    tester,
+  ) async {
     final requests = <Uri>[];
     await _openApp(tester, (uri) {
       requests.add(uri);
       return null;
     });
     await _tap(tester, _menu('Pengaturan'));
+    expect(
+      requests.where((uri) => uri.path.endsWith('/masters')),
+      hasLength(1),
+    );
+    for (final name in [
+      'Shift kerja',
+      'Aturan produksi',
+      'Bahan tambahan (BTP)',
+      'Formulir produksi',
+    ]) {
+      expect(_menu(name), findsNothing, reason: name);
+    }
 
     expect(_menu('Shift kerja'), findsNothing);
     expect(_menu('Bahan tambahan (BTP)'), findsNothing);
     for (final (menu, content) in [
       ('Identitas pabrik', 'Tenant Uji'),
-      ('Fasilitas Produksi', 'Kelola master produksi'),
+      ('Fasilitas Produksi', 'Daftar wajan'),
       ('Hak akses & pengguna', 'Nonaktif'),
-      (
-        'Aturan produksi',
-        'Beberapa grade boleh dicatat. Total berat grade harus sama dengan hasil fisik.',
-      ),
-      ('Grade produk', 'Kelola master produksi'),
-      ('Formulir produksi', 'Nota Kedatangan Truk'),
+      ('Grade produk', 'Daftar grade'),
       ('Harga & Biaya', 'KLOTER-A'),
     ]) {
       requests.clear();
@@ -167,21 +185,18 @@ void main() {
       expect(find.text('Simpan perubahan'), findsNothing);
       expect(find.text('Isi biaya'), findsNothing);
       if (menu == 'Grade produk' || menu == 'Fasilitas Produksi') {
-        expect(requests, isEmpty);
-      } else if (menu == 'Formulir produksi') {
-        expect(find.byTooltip('Tambah alias Tanggal'), findsNothing);
-        await _tap(tester, find.text('Nota Kedatangan Truk'));
-        await _tap(tester, find.text('Nota Produksi').last);
-        expect(find.text('shift · Kode atau teks'), findsNothing);
-        await tester.drag(find.byType(ListView), const Offset(0, -600));
-        await tester.pumpAndSettle();
-        expect(find.byTooltip('Kembali').hitTestable(), findsOneWidget);
+        expect(
+          requests.single.path,
+          '/tenants/tenant/factories/A/production/masters',
+        );
       } else if (menu == 'Harga & Biaya') {
+        expect(find.text('Pengajuan koreksi biaya'), findsNothing);
         await _tap(tester, find.text('KLOTER-A'));
         expect(find.text('Komponen biaya'), findsOneWidget);
         expect(find.text('Harga jual per grade'), findsOneWidget);
         expect(find.text('Rp125.000'), findsOneWidget);
         expect(find.text('Rp20.000/kg'), findsOneWidget);
+        expect(find.text('Ajukan koreksi biaya'), findsNothing);
       }
       final back = find.byTooltip('Kembali');
       if (back.evaluate().isEmpty) {
@@ -207,19 +222,15 @@ void main() {
     await _tap(tester, find.text('Pabrik B'));
     await _tap(tester, _menu('Pengaturan'));
     expect(_menu('Hak akses & pengguna'), findsNothing);
+    expect(_menu('Harga & Biaya'), findsNothing);
 
     await _tap(tester, _menu('Identitas pabrik'));
     expect(find.text('Pabrik B'), findsWidgets);
     expect(find.text('ID akun akun-aktif-A'), findsNothing);
-    await _tap(tester, find.byTooltip('Kembali'));
-    requests.clear();
-    await _tap(tester, _menu('Harga & Biaya'));
     expect(
-      find.textContaining('tersedia untuk pemilik pabrik'),
-      findsOneWidget,
+      requests.where((uri) => uri.path.contains('/factories/B/memberships')),
+      isEmpty,
     );
-    expect(find.text('Rp125.000'), findsNothing);
-    expect(requests, isEmpty);
   });
 
   testWidgets('semua kode grade terbaca pada layar sempit dengan teks besar', (
@@ -230,7 +241,6 @@ void main() {
     final gradeMenu = _menu('Grade produk');
     await tester.scrollUntilVisible(gradeMenu, 220);
     await _tap(tester, gradeMenu);
-    await _tap(tester, find.text('Kelola master produksi'));
 
     await tester.binding.setSurfaceSize(const Size(320, 626));
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -267,6 +277,12 @@ void main() {
         return http.Response('', 503);
       }
       if (uri.path.endsWith('/memberships')) return http.Response('', 403);
+      if (uri.path.endsWith('/masters')) {
+        return http.Response(
+          jsonEncode({'message': 'Cannot GET ${uri.path}'}),
+          404,
+        );
+      }
       return null;
     });
     await _tap(tester, _menu('Pengaturan'));
@@ -281,6 +297,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Coba lagi'), findsNothing);
+    await _tap(tester, find.byTooltip('Kembali'));
+    expect(_menu('Grade produk'), findsNothing);
+    expect(_menu('Fasilitas Produksi'), findsNothing);
+    expect(find.text('Belum tersedia'), findsNothing);
   });
 
   testWidgets('master lama tidak muncul setelah mengganti scope', (
@@ -290,7 +310,6 @@ void main() {
     await _tap(tester, _menu('Pengaturan'));
     await tester.scrollUntilVisible(_menu('Grade produk'), 220);
     await _tap(tester, _menu('Grade produk'));
-    await _tap(tester, find.text('Kelola master produksi'));
     expect(find.text('A \u00b7 Grade A'), findsOneWidget);
     expect(find.text('Tambah master'), findsNothing);
     await _tap(tester, find.byTooltip('Kembali'));
@@ -300,7 +319,6 @@ void main() {
     await _tap(tester, _menu('Pengaturan'));
     await tester.scrollUntilVisible(_menu('Grade produk'), 220);
     await _tap(tester, _menu('Grade produk'));
-    await _tap(tester, find.text('Kelola master produksi'));
     expect(find.text('Tambah master'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

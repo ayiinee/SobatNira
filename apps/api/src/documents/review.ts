@@ -12,6 +12,9 @@ import { PostedIntake, TruckIntake } from './truck-intake';
 import { ProductionMilling } from './production-milling';
 import { ACTIVE_REVIEW_ACCESS_SQL, requireProductionAccess } from './production-access';
 import { parseStockReconciliation, StockReconciliation } from './stock-reconciliation';
+import { confirmHumanOutput, withOutputIssues } from './output-evidence';
+import { verifiedUser } from '../auth/factory-principal';
+import { kloterLinks } from './kloter-links';
 
 @Injectable()
 export class Review {
@@ -45,6 +48,47 @@ export class Review {
     return { ...result, revisions, nextBeforeVersion: result.revisions.length > 100 ? revisions[99].version : null };
   }
 
+  // Owner read model for "Pantau Nota": current-revision review tasks received in the period.
+  // Counts cover the whole period; only `items` is paged.
+  async attention(user: string, factory: string, filters: { from: string; before: string; status?: string;
+    issueCode?: string; documentType?: string; documentId?: string; offset: number }) {
+    const { rows: [result] } = await this.db.query<{ by_status: Record<string, number>;
+      by_reason: Array<{ code: string; count: number }>; matching: number; items: unknown[] }>(`WITH current AS MATERIALIZED (
+      SELECT DISTINCT ON (t.revision_id) t.id AS task_id,t.document_id,t.status,t.revision_id,d.document_type,r.version,
+        r.issues,r.processing_status,r.operator_status,m.received_at,o.display_name AS sender_name,s.media_asset_id
+      FROM admin_review_tasks t JOIN source_documents d ON d.id=t.document_id AND d.current_revision_id=t.revision_id
+      JOIN review_memberships a ON a.factory_id=d.factory_id AND a.user_id=$1 AND a.active AND a.role='OWNER'
+        AND ${ACTIVE_REVIEW_ACCESS_SQL}
+      JOIN document_revisions r ON r.id=t.revision_id JOIN document_submissions s ON s.id=r.submission_id
+      JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id JOIN operator_contacts o ON o.id=m.operator_id
+      WHERE d.factory_id=$2 AND m.received_at>=$3 AND m.received_at<$4 AND t.status<>'SUPERSEDED'
+      ORDER BY t.revision_id,t.created_at DESC,t.id
+    ), matching AS (
+      SELECT c.* FROM current c
+      WHERE ($5::text IS NULL OR c.status=$5 OR ($5='HELD' AND c.status<>'VALIDATED'))
+        AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.issues) i WHERE i->>'code'=$6))
+        AND ($7::text IS NULL OR c.document_type=$7) AND ($8::uuid IS NULL OR c.document_id=$8)
+    )
+    SELECT COALESCE((SELECT jsonb_object_agg(status,n) FROM (SELECT status,count(*)::int AS n FROM current GROUP BY status) s),
+        '{}'::jsonb) AS by_status,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('code',code,'count',n) ORDER BY n DESC,code) FROM (
+        SELECT i->>'code' AS code,count(DISTINCT c.revision_id)::int AS n FROM current c,jsonb_array_elements(c.issues) i
+        WHERE c.status<>'VALIDATED' AND i->>'code' IS NOT NULL GROUP BY 1) reasons),'[]'::jsonb) AS by_reason,
+      (SELECT count(*)::int FROM matching) AS matching,
+      COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.received_at DESC,p.task_id) FROM (
+        SELECT task_id,document_id,status,revision_id,document_type,version,processing_status,operator_status,
+          received_at,sender_name,media_asset_id,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object('code',i->>'code','severity',i->>'severity',
+            'message',i->>'message','field_path',i->>'field_path')),'[]'::jsonb)
+           FROM jsonb_array_elements(issues) i) AS reasons
+        FROM matching ORDER BY received_at DESC,task_id LIMIT 20 OFFSET $9) p),'[]'::jsonb) AS items`,
+    [user, factory, filters.from, filters.before, filters.status ?? null, filters.issueCode ?? null,
+      filters.documentType ?? null, filters.documentId ?? null, filters.offset]);
+    const { offset } = filters;
+    return { byStatus: result.by_status, byReason: result.by_reason, matching: result.matching, items: result.items,
+      nextOffset: offset + result.items.length < result.matching ? offset + 20 : null };
+  }
+
   async user(authorization?: string) {
     if (!authorization || !/^Bearer \S{1,8192}$/.test(authorization)) throw new UnauthorizedException();
     const project = process.env.SUPABASE_URL;
@@ -60,8 +104,10 @@ export class Review {
     }
     if (response.status === 401 || response.status === 403) throw new UnauthorizedException();
     if (!response.ok) throw new ServiceUnavailableException('Autentikasi mobile tidak tersedia');
-    const { id } = await response.json();
-    if (typeof id !== 'string' || !UUID.test(id)) throw new UnauthorizedException();
+    const { id,aud } = await response.json();
+    if (typeof id !== 'string' || !UUID.test(id) || (this.db.factoryIsolation && aud !== 'authenticated'))
+      throw new UnauthorizedException();
+    verifiedUser(id);
     return id;
   }
 
@@ -103,9 +149,8 @@ export class Review {
 
   async detail(user: string, id: string) {
     return this.db.transaction(async (db) => {
-      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const { rows: [task] } = await db.query(`SELECT t.*,d.factory_id,d.document_type,r.version,r.extraction,r.issues,r.operator_status,
-        r.processing_status,s.media_asset_id,d.current_revision_id,m.received_at,o.display_name AS sender_name,a.role
+        r.processing_status,r.submission_id,s.media_asset_id,d.current_revision_id,m.received_at,o.display_name AS sender_name,a.role
         FROM admin_review_tasks t JOIN source_documents d ON d.id=t.document_id
         JOIN review_memberships a ON a.factory_id=d.factory_id AND a.user_id=$1 AND a.active AND ${ACTIVE_REVIEW_ACCESS_SQL}
         JOIN document_revisions r ON r.id=t.revision_id JOIN document_submissions s ON s.id=r.submission_id
@@ -135,12 +180,16 @@ export class Review {
       const milling = task.document_type === 'PRODUCTION_NOTE'
         ? await this.productionMilling.posted(db, task.factory_id, task.document_id, task.version) : [];
       const reconciliations = await this.stockReconciliation.history(db, task.factory_id, task.document_id, task.version);
-      return { ...task, revisions: history, operator_confirmation: history.find((row) => row.confirmed_at) ?? null,
-        intake, milling, reconciliations, audit: auditTrail,
+      const { submission_id, ...detail } = task;
+      const issues = task.status === 'PENDING_VALIDATION' && task.extraction
+        ? withOutputIssues(task.extraction, task.issues, submission_id) : task.issues;
+      const links = task.status === 'PENDING_VALIDATION' ? await kloterLinks(db, task.factory_id, task.document_id, task.extraction) : [];
+      return { ...detail, issues, revisions: history, operator_confirmation: history.find((row) => row.confirmed_at) ?? null,
+        intake, milling, reconciliations, audit: auditTrail, kloter_links: links,
         actions: task.current_revision_id !== task.revision_id ? [] : task.status === 'PENDING_VALIDATION'
           ? ['CORRECT', 'VALIDATE', 'RETURN'] : task.status === 'MANUAL_REVIEW_REQUIRED' ? ['MANUAL_ENTRY', 'RETURN']
             : task.status === 'VALIDATED' && (intake || milling.length) ? ['RECONCILE'] : [] };
-    });
+    },true);
   }
 
   intakeLots(user: string, id: string, query: unknown) {
@@ -260,6 +309,7 @@ export class Review {
           throw new BadRequestException('Catatan pemeriksaan foto wajib untuk isian manual');
         }
         const note = manualNote(body);
+        confirmHumanOutput(note, '', base.submission_id);
         if (doc.document_type !== 'UNKNOWN' && note.document_type !== doc.document_type) throw new ConflictException('Jenis nota berbeda dari dokumen sumber');
         const revision = await editRevision(db, { ...base, issues: [] }, note, '', 'ADMIN');
         await db.query('UPDATE source_documents SET document_type=$2 WHERE id=$1', [document, note.document_type]);
@@ -268,7 +318,7 @@ export class Review {
         outcome = { revision_id: revision.id, version: revision.version, status: 'PENDING_VALIDATION' };
       } else if (action === 'CORRECT') {
         if (!base.extraction || typeof body.field_path !== 'string') throw new BadRequestException('Field koreksi wajib');
-        const edited = correctField(base.extraction, body.field_path, body.value, 'ADMIN_CORRECTION');
+        const edited = correctField(base.extraction, body.field_path, body.value, 'ADMIN_CORRECTION', base.submission_id);
         const revision = await editRevision(db, base, edited, body.field_path, 'ADMIN');
         await db.query('UPDATE admin_review_tasks SET revision_id=$2 WHERE id=$1', [task.id, revision.id]);
         const previous = fields(base.extraction).find(([path]) => path === body.field_path)?.[1];
@@ -279,7 +329,8 @@ export class Review {
         if (body.decision !== 'VALIDATED' || (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > 1000))) {
           throw new BadRequestException('Keputusan validasi tidak valid');
         }
-        if (!base.extraction || base.issues.some(({ severity }) => ['ERROR', 'BLOCKER'].includes(severity)) ||
+        if (!base.extraction || withOutputIssues(base.extraction, base.issues, base.submission_id)
+          .some(({ severity }) => ['ERROR', 'BLOCKER'].includes(severity)) ||
             fields(base.extraction).some(([, field]) => ['AMBIGUOUS','ILLEGIBLE'].includes(field.status)) ||
             !fields(base.extraction).some(([, field]) => field.status === 'READ' && field.normalized_value !== null)) {
           throw new ConflictException('Selesaikan konflik hasil ekstraksi sebelum validasi');
@@ -308,6 +359,7 @@ export class Review {
             note: base.extraction, mappings: body.milling,
           }) : null;
         await db.query(`UPDATE admin_review_tasks SET status='VALIDATED' WHERE id=$1`, [task.id]);
+        await enqueueNotice(db, revisionId, 'ADMIN_VALIDATED');
         await audit(db, base, 'ADMIN_VALIDATED', user, intake ? { intake_record_id: intake.id, lot_id: intake.lot_id }
           : milling ? { milling_record_ids: milling.map(({ id }) => id) } : undefined);
         outcome = { revision_id: revisionId, version: base.version, status: 'VALIDATED',

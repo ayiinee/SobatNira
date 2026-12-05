@@ -76,6 +76,51 @@ void main() {
     },
   );
 
+  test('filter antrean tetap berlaku saat API lama mengabaikannya', () async {
+    final requests = <Map<String, String>>[];
+    final tasks = [
+      for (var i = 0; i < 125; i++)
+        {
+          'id': i,
+          'document_type': i < 100 ? 'TRUCK_ARRIVAL_NOTE' : 'PRODUCTION_NOTE',
+          'received_at': i == 100
+              ? '2026-11-15T00:00:00Z'
+              : '2026-11-16T00:00:00Z',
+        },
+    ];
+    final api = ReviewApi(
+      'fixture-token',
+      client: MockClient((request) async {
+        final query = request.url.queryParameters;
+        requests.add(query);
+        expect(query['factory_id'], 'pabrik-uji');
+        expect(query['status'], 'PENDING_VALIDATION');
+        final size = int.parse(query['page_size']!);
+        final page = int.parse(query['page']!);
+        return http.Response(
+          jsonEncode({
+            'items': tasks.skip((page - 1) * size).take(size).toList(),
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(api.close);
+    Future<List<Json>> page(int page) => api.list(
+      'PENDING_VALIDATION',
+      page,
+      factoryId: 'pabrik-uji',
+      documentType: 'PRODUCTION_NOTE',
+      receivedFrom: DateTime.utc(2026, 11, 16),
+      receivedBefore: DateTime.utc(2026, 11, 17),
+    );
+    final first = await page(1);
+    final next = await page(2);
+    expect(first.map((task) => task['id']), List.generate(20, (i) => 101 + i));
+    expect(next.map((task) => task['id']), [121, 122, 123, 124]);
+    expect(requests.where((q) => q.containsKey('document_type')), hasLength(1));
+  });
+
   testWidgets('Koreksi stok opens the new approved task and retains the reason', (
     tester,
   ) async {
@@ -197,6 +242,20 @@ void main() {
                   },
                 ],
               },
+              'kloter_links': [
+                {
+                  'block': 1,
+                  'status': 'MATCHED',
+                  'lot': {
+                    'id': 'lot-b',
+                    'code': 'KLOTER-B',
+                    'supplier': 'Pemasok Demo',
+                    'received_at': '2026-11-16T01:00:00Z',
+                    'net_weight_kg': '1200',
+                    'milled': false,
+                  },
+                },
+              ],
               'milling': [
                 {'cane_label': 'DEMO-A', 'juice_produced_liters': '250'},
                 if (validated)
@@ -234,7 +293,7 @@ void main() {
             {
               'lot_id': 'lot-b',
               'cane_label': 'DEMO-B',
-              'occurred_at': '2026-11-16T09:00:00+07:00',
+              'occurred_at': '2026-11-16T01:00:00.000Z',
               'juice_produced_liters': '180.25',
             },
           ],
@@ -258,14 +317,13 @@ void main() {
     await tester.tap(validate);
     await tester.pumpAndSettle();
     expect(find.text('Penggilingan DEMO-B'), findsOneWidget);
-    await tester.tap(find.text('KLOTER-B'));
+    // The kloter with the same code is listed once, first, and already chosen.
+    expect(find.text('KLOTER-B'), findsOneWidget);
+    expect(find.textContaining('Disarankan: kode sama'), findsOneWidget);
+    expect(find.text('Waktu penggilingan'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Total nira hasil giling (L)'),
       '180,25',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Waktu penggilingan dan zona waktu'),
-      '2026-11-16T09:00:00+07:00',
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gunakan data penggilingan'));
@@ -290,6 +348,7 @@ void main() {
       'sender_name': 'Operator Demo',
       'issue_count': 0,
       'media_asset_id': 'photo-demo',
+      'received_at': DateTime.now().toUtc().toIso8601String(),
     };
     final api = ReviewApi(
       'synthetic-token',
@@ -313,6 +372,22 @@ void main() {
           return http.Response(
             jsonEncode({
               'items': validated ? [] : [task],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/auth/me') {
+          return http.Response(
+            jsonEncode({
+              'access': [
+                {
+                  'tenantId': 'tenant',
+                  'tenantName': 'Tenant Uji',
+                  'factoryId': 'pabrik-uji',
+                  'factoryName': 'Pabrik Uji',
+                  'role': 'admin',
+                },
+              ],
             }),
             200,
           );
@@ -341,6 +416,7 @@ void main() {
           return http.Response(
             jsonEncode({
               ...task,
+              'factory_id': 'pabrik-uji',
               'role': 'ADMIN',
               'status': validated ? 'VALIDATED' : 'PENDING_VALIDATION',
               if (validated) 'intake': {'net_weight_kg': '1250'},
@@ -348,6 +424,14 @@ void main() {
               'issues': [],
               'extraction': {
                 'header': {
+                  'kloter_code': {
+                    'raw_value': 'kloter demo',
+                    'normalized_value': 'KLOTER DEMO',
+                    'status': 'READ',
+                    'source': 'PADDLE_OCR',
+                    'unit': null,
+                    'evidence': [],
+                  },
                   'net_weight_kg': {
                     'raw_value': '1250',
                     'normalized_value': 1250,
@@ -399,6 +483,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Menunggu validasi'), findsOneWidget);
     expect(find.text('1 laporan baru'), findsOneWidget);
+    await tester.tap(find.text('Filter nota'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Filter tanggal penerimaan'));
     await tester.pumpAndSettle();
     expect(find.text('Pilih periode'), findsOneWidget);
@@ -416,6 +502,8 @@ void main() {
       DateTime.parse(filters.last['received_before']!),
       DateTime(now.year, now.month, now.day + 1).toUtc(),
     );
+    await tester.tap(find.text('Filter nota aktif'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Nota Kedatangan Truk'));
     await tester.pumpAndSettle();
     expect(
@@ -435,8 +523,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pilih kloter penerimaan'), findsOneWidget);
     expect(validated, isFalse);
-    await tester.tap(find.text('KLOTER-DEMO'));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('Disarankan: kode sama'), findsOneWidget);
+    expect(find.text('Buat kloter dari nota'), findsOneWidget);
     await tester.tap(find.text('Sahkan dan catat stok'));
     await tester.pumpAndSettle();
     expect(find.text('Tervalidasi'), findsOneWidget);

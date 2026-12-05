@@ -28,8 +28,12 @@ function checkReportSize(items: ProductionReportLot[], maxLots?: number) {
     }
 }
 export function assertGradeWeight(physicalWeightKg: string, grades: Grade[]) {
-    if (compareDecimals(sumDecimals(grades.map(g => g.weightKg)), physicalWeightKg) !== 0)
-        throw new BadRequestException('Total berat grade harus sama dengan berat fisik batch.');
+    if (grades.length !== 1)
+        throw new BadRequestException('Batch harus memiliki tepat satu grade terpilih.');
+    const [grade] = grades;
+    if (compareDecimals(grade.weightKg, physicalWeightKg) !== 0)
+        throw new BadRequestException('Berat grade harus sama dengan HASIL (kg) batch.');
+    return grade;
 }
 
 export function parseBatch(input: unknown) {
@@ -75,7 +79,8 @@ export class Batches {
                     throw new ConflictException('ID batch sudah dipakai.');
                 return old;
             }
-            await assertBatchSource(tx, access, b.lotId, b.source, b.id);
+            const grade = assertGradeWeight(b.physicalWeightKg, b.grades);
+            await assertBatchSource(tx, access, b.lotId, b.source, b.id, grade);
             await assertMasterReferences(tx, access, b);
             if(b.kind==='rework') {
                 const state=(await tx.query('SELECT rework_enabled FROM sobatnira.production_inventory_state WHERE tenant_id=$1 AND factory_id=$2 AND is_synthetic=$3',[access.tenantId,access.factoryId,b.synthetic])).rows[0];
@@ -88,11 +93,14 @@ export class Batches {
             const closed = await tx.query('SELECT 1 FROM sobatnira.lot_closures WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3 AND is_synthetic=$4 AND reopened_at IS NULL', scope);
             if (closed.rows.length)
                 throw new ConflictException('Kloter sudah ditutup.');
-            const result = await tx.query(`INSERT INTO sobatnira.production_batches(id,tenant_id,factory_id,lot_id,code,wok_number,occurred_at,quantity_ml,physical_weight_kg,is_synthetic,input_hash,created_by,source_document_id,source_revision_id,source_block,source_row,kind,master_references)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`, [b.id, access.tenantId, access.factoryId, b.lotId, b.code, b.wokNumber, b.occurredAt, b.quantityMl, b.physicalWeightKg, b.synthetic, hash, access.userId, b.source?.documentId ?? null,b.source?.revisionId ?? null,b.source?.block ?? null,b.source?.rowReference ?? null,b.kind,b.masterReferences]);
-            for (const g of b.grades)
-                await tx.query('INSERT INTO sobatnira.batch_grade_results(batch_id,code,weight_kg,price_per_kg_rupiah) VALUES($1,$2,$3,$4)', [b.id, g.code, g.weightKg, g.pricePerKgRupiah]);
-            await tx.query("INSERT INTO sobatnira.production_batch_events(batch_id,action,actor_id) VALUES($1,'created',$2)", [b.id, access.userId]);
+            const values = { id:b.id, tenant_id:access.tenantId, factory_id:access.factoryId, lot_id:b.lotId,
+                code:b.code, wok_number:b.wokNumber, occurred_at:b.occurredAt, quantity_ml:b.quantityMl,
+                physical_weight_kg:b.physicalWeightKg, is_synthetic:b.synthetic, input_hash:hash, created_by:access.userId,
+                source_document_id:b.source?.documentId, source_revision_id:b.source?.revisionId,
+                source_block:b.source?.block, source_row:b.source?.rowReference, kind:b.kind,
+                master_references:b.masterReferences };
+            const result = await tx.query('SELECT * FROM sobatnira.api_create_batch($1,$2,$3,$4)',
+                [JSON.stringify(values),grade.code,grade.weightKg,grade.pricePerKgRupiah]);
             return result.rows[0];
         });
     }
@@ -123,9 +131,11 @@ export class Batches {
             const b = await this.lockBatch(tx, access, id);
             if (b.status === 'approved')
                 return (await tx.query('SELECT * FROM sobatnira.production_calculation_snapshots WHERE batch_id=$1 AND lot_id=$2 AND correction_id IS NULL AND cost_correction_id IS NULL', [id, b.lot_id])).rows[0] ?? {id,financialStatus:'REWORK_FINANCIALS_PENDING'};
-            await assertBatchSource(tx, access, b.lot_id, b.source_document_id ? {documentId:b.source_document_id, revisionId:b.source_revision_id,block:b.source_block,rowReference:b.source_row} : null, id);
             if (b.status !== 'draft')
                 throw new ConflictException('Batch tidak dapat disahkan.');
+            const grades = (await tx.query<Grade>('SELECT code,weight_kg::text AS "weightKg",price_per_kg_rupiah::text AS "pricePerKgRupiah" FROM sobatnira.batch_grade_results WHERE batch_id=$1', [id])).rows;
+            const grade = assertGradeWeight(String(b.physical_weight_kg), grades);
+            await assertBatchSource(tx, access, b.lot_id, b.source_document_id ? {documentId:b.source_document_id, revisionId:b.source_revision_id,block:b.source_block,rowReference:b.source_row} : null, id, grade);
             const scope = [access.tenantId, access.factoryId, b.lot_id, b.is_synthetic];
             if ((await tx.query('SELECT 1 FROM sobatnira.lot_closures WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3 AND is_synthetic=$4 AND reopened_at IS NULL', scope)).rows.length)
                 throw new ConflictException('Kloter sudah ditutup.');
@@ -133,14 +143,12 @@ export class Batches {
             const reservations = (await tx.query(`SELECT * FROM sobatnira.juice_reservations WHERE tenant_id=$1 AND factory_id=$2 AND batch_id=$3 AND state<>'released' ORDER BY request_id FOR UPDATE`, [access.tenantId, access.factoryId, id])).rows;
             if (!reservations.length || reservations.some(r => r.lot_id !== b.lot_id || r.is_synthetic !== b.is_synthetic || !['reserved', 'consumed'].includes(r.state)) || compareDecimals(sumDecimals(reservations.map(r => String(r.quantity_ml))), String(b.quantity_ml)) !== 0)
                 throw new ConflictException('Reservasi harus sesuai volume, pabrik, dan kategori batch.');
-            const grades = (await tx.query<Grade>('SELECT code,weight_kg::text AS "weightKg",price_per_kg_rupiah::text AS "pricePerKgRupiah" FROM sobatnira.batch_grade_results WHERE batch_id=$1', [id])).rows;
-            assertGradeWeight(String(b.physical_weight_kg), grades);
             await this.rework.finalize(tx, access, b, true);
             await tx.query("UPDATE sobatnira.juice_reservations SET state='consumed',finalized_by=$4,finalized_at=clock_timestamp() WHERE tenant_id=$1 AND factory_id=$2 AND batch_id=$3 AND state='reserved'", [access.tenantId, access.factoryId, id, access.userId]);
-            const approved = (await tx.query("UPDATE sobatnira.production_batches SET status='approved',approved_by=$2,approved_at=clock_timestamp() WHERE id=$1 RETURNING *", [id, access.userId])).rows[0];
+            const approved = (await tx.query("SELECT * FROM sobatnira.api_transition_batch($1,$2,$3,$4,'approved')",
+                [access.tenantId,access.factoryId,id,access.userId])).rows[0];
             await this.inventory.postBatch(tx, access, approved, id);
             const snapshot = await this.snapshot(tx, access, {id, lot_id: b.lot_id, is_synthetic: b.is_synthetic}, null);
-            await tx.query("INSERT INTO sobatnira.production_batch_events(batch_id,action,actor_id) VALUES($1,'approved',$2)", [id, access.userId]);
             return snapshot;
         });
     }
@@ -194,6 +202,7 @@ export class Batches {
             throw new BadRequestException('Versi koreksi tidak valid.');
         }
         const proposed = action === 'save' ? correctionData(body.physicalWeightKg, body.grades) : null;
+        if (proposed) assertGradeWeight(proposed.physicalWeightKg, proposed.grades);
         return this.juice.mutate(access, async (tx) => {
             const batch = await this.lockBatch(tx, access, id);
             const scope = [access.tenantId, access.factoryId, batch.lot_id, batch.is_synthetic];
@@ -245,18 +254,15 @@ export class Batches {
             if (action === 'approve') {
                 const data = existing.proposed_data as ReturnType<typeof correctionData>;
                 assertGradeWeight(data.physicalWeightKg, data.grades);
-                await tx.query('UPDATE sobatnira.production_batches SET physical_weight_kg=$2 WHERE id=$1', [id, data.physicalWeightKg]);
-                await tx.query('DELETE FROM sobatnira.batch_grade_results WHERE batch_id=$1', [id]);
-                for (const grade of data.grades) {
-                    await tx.query(`INSERT INTO sobatnira.batch_grade_results(batch_id,code,weight_kg,price_per_kg_rupiah)
-                      VALUES($1,$2,$3,$4)`, [id, grade.code, grade.weightKg, grade.pricePerKgRupiah]);
-                }
+            }
+            const updated = (await tx.query('SELECT * FROM sobatnira.api_finish_batch_correction($1,$2,$3,$4,$5,$6,$7)',
+                [access.tenantId,access.factoryId,id,access.userId,correctionId,existing.version,
+                    action === 'approve' ? 'approved' : 'discarded'])).rows[0];
+            if (action === 'approve') {
                 await this.inventory.postBatch(tx, access, batch, correctionId, true);
                 await this.snapshot(tx, access, {id, lot_id: batch.lot_id, is_synthetic: batch.is_synthetic}, correctionId);
             }
-            return (await tx.query(`UPDATE sobatnira.production_batch_corrections
-              SET status=$2,updated_by=$3,updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,
-              [correctionId, action === 'approve' ? 'approved' : 'discarded', access.userId])).rows[0];
+            return updated;
         });
     }
 
@@ -266,8 +272,8 @@ export class Batches {
         const batch = found((await tx.query<{lot_id: string}>(`SELECT lot_id FROM sobatnira.production_batches
           WHERE tenant_id=$1 AND factory_id=$2 AND id=$3`, scope)).rows[0]);
         await this.juice.lockLots(tx, access, [batch.lot_id]);
-        return found((await tx.query(`SELECT * FROM sobatnira.production_batches
-          WHERE tenant_id=$1 AND factory_id=$2 AND id=$3 FOR UPDATE`, scope)).rows[0]);
+        return found((await tx.query('SELECT * FROM sobatnira.api_lock_batch($1,$2,$3,$4,false)',
+            [...scope,access.userId])).rows[0]);
     }
 
     async cancel(access: FactoryAccess, id: string) {
@@ -284,10 +290,8 @@ export class Batches {
             await tx.query(`UPDATE sobatnira.juice_reservations SET state='released',finalized_by=$4,finalized_at=clock_timestamp()
               WHERE tenant_id=$1 AND factory_id=$2 AND batch_id=$3 AND state='reserved'`, [...keys, access.userId]);
             await this.rework.finalize(tx, access, row, false);
-            const updated = (await tx.query(`UPDATE sobatnira.production_batches SET status='cancelled'
-              WHERE tenant_id=$1 AND factory_id=$2 AND id=$3 RETURNING *`, keys)).rows[0];
-            await tx.query("INSERT INTO sobatnira.production_batch_events(batch_id,action,actor_id) VALUES($1,'cancelled',$2)", [id, access.userId]);
-            return updated;
+            return (await tx.query("SELECT * FROM sobatnira.api_transition_batch($1,$2,$3,$4,'cancelled')",
+                [...keys,access.userId])).rows[0];
         });
     }
 
@@ -308,7 +312,14 @@ export class Batches {
           [...scopeValues(access), page.limit, page.offset, lotId, synthetic]);
         return { items: rows.rows, ...page };
     }
-    async productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
+    productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
+        if (this.db.roleSeparated) return this.db.readOnlyTransaction(reader =>
+            this.readProductionReport(access,query,maxLots,includeJuiceSources,reader));
+        return this.readProductionReport(access,query,maxLots,includeJuiceSources);
+    }
+
+    private async readProductionReport(access: FactoryAccess, query: unknown, maxLots: number | undefined,
+        includeJuiceSources: boolean, session?: DatabaseSession) {
         const q = object(query, ['from', 'before', 'synthetic', 'supplierId', 'lotId', 'batchId', 'grade', 'view', 'limit', 'offset']);
         if (q.view !== undefined && !['summary', 'page'].includes(String(q.view))) throw new BadRequestException('view laporan tidak valid.');
         if (q.view !== 'page' && (q.limit !== undefined || q.offset !== undefined)) throw new BadRequestException('Pagination memerlukan view=page.');
@@ -323,7 +334,7 @@ export class Batches {
         if (selection.batchId || selection.grade) {
           // Keep the filtered result bounded before computing exact full-result totals.
           const items = await this.reportRows(access, synthetic, from, before, {
-            limit: maxLots + 1, includeJuiceSources, ...selection,
+            limit: (maxLots ?? REPORT_MAX_LOTS) + 1, includeJuiceSources, ...selection, session,
           });
           checkReportSize(items, maxLots);
           const report = reportProductionSelection(items, selection);
@@ -336,22 +347,22 @@ export class Batches {
           }
           return boundedReport({ ...header, ...report });
         }
-        if (q.view === 'summary') return this.reportSummary(access, synthetic, from, before, selection);
+        if (q.view === 'summary') return this.reportSummary(access, synthetic, from, before, selection, session);
         if (q.view === 'page') {
           const page = parsePage({ limit: q.limit, offset: q.offset });
-          return this.db.transaction(async session => {
-          await session.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY', []);
-          const summary = await this.reportSummary(access, synthetic, from, before, selection, session);
-          const items = await this.reportRows(access, synthetic, from, before,
-            { limit: page.limit + 1, offset: page.offset, includeJuiceSources, ...selection, session });
-          const more = items.length > page.limit;
-          checkReportSize(items);
-          return boundedReport({ ...summary, view: 'page', items: productionReport(items.slice(0, page.limit)).items,
-            ...page, nextOffset: more ? page.offset + page.limit : null });
-          });
+          const readPage = async (reader: DatabaseSession) => {
+            const summary = await this.reportSummary(access, synthetic, from, before, selection, reader);
+            const items = await this.reportRows(access, synthetic, from, before,
+              { limit: page.limit + 1, offset: page.offset, includeJuiceSources, ...selection, session:reader });
+            const more = items.length > page.limit;
+            checkReportSize(items);
+            return boundedReport({ ...summary, view: 'page', items: productionReport(items.slice(0, page.limit)).items,
+              ...page, nextOffset: more ? page.offset + page.limit : null });
+          };
+          return session ? readPage(session) : this.db.readOnlyTransaction(readPage);
         }
         const items = await this.reportRows(access, synthetic, from, before, {
-          limit: maxLots === undefined ? null : maxLots + 1, includeJuiceSources, ...selection,
+          limit: maxLots === undefined ? null : maxLots + 1, includeJuiceSources, ...selection, session,
         });
         checkReportSize(items, maxLots);
         return boundedReport({ ...header, ...productionReport(items) });

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Header, HttpCode, Injectable, Post,
+import { BadRequestException, Body, Controller, ForbiddenException, Header, Headers, HttpCode, Injectable, NotFoundException, Post,
   ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { AccessRepository } from '../auth/access.repository';
@@ -6,10 +6,13 @@ import { CurrentFactory, FactoryRoles, Public } from '../auth/auth.decorators';
 import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
 import { AdapterGuard } from '../documents/ocr-documents.module';
+import { requireDispatchProtocol } from '../documents/contracts';
 import { Capabilities } from './capabilities';
 import { object, text, uuid } from './production.dto';
 import { ReportExports } from './report-exports';
 import { ReportDelivery } from './report-delivery';
+import { ExecutionLedger, executionEventId, executionLedgerEnabled, uuidFromDigest } from '../observability/execution-ledger';
+import { asFactoryUser } from '../auth/factory-principal';
 
 function phone(value: unknown) {
   if (typeof value !== 'string' || !/^\+[1-9][0-9]{7,14}$/.test(value)) {
@@ -94,11 +97,89 @@ export class OwnerAgentSessionController {
 @Controller('internal/v1/whatsapp/owner-agent')
 export class OwnerAgentController {
   constructor(private readonly sessions: OwnerAgentSessions, private readonly capabilities: Capabilities,
-    private readonly reports: ReportExports, private readonly delivery: ReportDelivery) {}
+    private readonly reports: ReportExports, private readonly delivery: ReportDelivery,
+    private readonly ledger: ExecutionLedger, private readonly db: DatabaseService) {}
+
+  @Post('help-observation')
+  @HttpCode(200)
+  async helpObservation(@Body() input: unknown) {
+    if (!executionLedgerEnabled()) throw new NotFoundException();
+    const body = object(input, ['phone','message','duration']);
+    const sender = phone(body.phone);
+    const message = text(body.message, 'message', 200);
+    const duration = body.duration;
+    if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 0 || duration > 60_000)
+      throw new BadRequestException('Durasi tidak valid.');
+    const { rows: [scope] } = await this.db.query<{tenantId: string; factoryId: string}>(`
+      SELECT f.tenant_id AS "tenantId", f.id AS "factoryId"
+      FROM operator_contacts o JOIN sobatnira.factories f ON f.id=o.factory_id
+      JOIN sobatnira.tenants t ON t.id=f.tenant_id
+      WHERE o.phone_e164=$1 AND o.active AND f.is_active AND t.is_active`, [sender]);
+    if (!scope) throw new NotFoundException();
+    const digest = createHmac('sha256', process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN!)
+      .update(JSON.stringify(['openclaw-help',scope.factoryId,sender,message])).digest('hex');
+    const run = uuidFromDigest(digest);
+    await this.ledger.record(scope, {event:executionEventId('openclaw-help-result',[run]),
+      run,task:run,correlation:run,source:run,capability:'openclaw_help',state:'SUCCEEDED',
+      at:new Date(),attempt:1,duration,error:null});
+    return {accepted:true};
+  }
+
+  @Post('provider-observation')
+  @HttpCode(200)
+  async providerObservation(@Body() input:unknown) {
+    if (!executionLedgerEnabled()) throw new NotFoundException();
+    const body=object(input,['kind','phone','chat','document','revision','run','task','attempt','phase','duration','error']);
+    const sender=phone(body.phone);
+    const run=uuid(body.run),task=uuid(body.task);
+    const attempt=body.attempt;
+    const phase=body.phase;
+    const duration=body.duration;
+    const error=body.error;
+    if ((attempt!==1 && attempt!==2) || (phase!=='start' && phase!=='finish') ||
+        (phase==='start' && (duration!==null || error!==null)) ||
+        (phase==='finish' && (typeof duration!=='number' || !Number.isInteger(duration) || duration<0 || duration>60_000)) ||
+        (error!==null && (typeof error!=='string' || !['TIMEOUT','RATE_LIMITED','SERVICE_UNAVAILABLE',
+          'HTTP_REJECTED','NETWORK_ERROR','INVALID_RESPONSE'].includes(error))))
+      throw new BadRequestException('Observasi provider tidak valid.');
+    let document:string|undefined;
+    let scope:Pick<FactoryAccess,'tenantId'|'factoryId'>;
+    if (body.kind==='owner' && body.document===undefined && body.revision===undefined && body.chat===sender) {
+      scope=await this.sessions.access(sender);
+    } else if (body.kind==='operator') {
+      document=uuid(body.document);
+      const revision=uuid(body.revision), chat=text(body.chat,'chat',255);
+      const {rows:[match]}=await this.db.query<{tenantId:string;factoryId:string}>(`
+        SELECT f.tenant_id AS "tenantId",f.id AS "factoryId" FROM source_documents d
+        JOIN document_revisions r ON r.id=d.current_revision_id AND r.document_id=d.id
+        JOIN document_submissions s ON s.id=r.submission_id JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
+        JOIN operator_contacts o ON o.id=m.operator_id AND o.factory_id=d.factory_id
+        JOIN sobatnira.factories f ON f.id=d.factory_id JOIN sobatnira.tenants t ON t.id=f.tenant_id
+        WHERE d.id=$1 AND r.id=$2 AND o.phone_e164=$3 AND m.event->>'chat_id'=$4 AND o.active AND f.is_active AND t.is_active`,
+      [document,revision,sender,chat]);
+      if(!match) throw new NotFoundException();
+      scope=match;
+    } else throw new ForbiddenException();
+    const event=executionEventId('openrouter',[run,phase]);
+    await this.ledger.record(scope,{event,run,task,correlation:document??task,source:run,document,
+      capability:body.kind==='owner'?'owner_openrouter':'openrouter', state:phase==='start'?'RUNNING':error?'FAILED':'SUCCEEDED',
+      at:new Date(),attempt,duration:duration as number|null,error:error as string|null});
+    return {accepted:true};
+  }
 
   @Post('notices/claim')
   @HttpCode(200)
-  claim() { return this.delivery.claim(sender => this.sessions.access(sender)); }
+  claim(@Headers('x-sobatnira-dispatch-protocol') protocol: string | undefined) {
+    requireDispatchProtocol(protocol);
+    return this.delivery.claim(sender => this.sessions.access(sender));
+  }
+
+  @Post('notices/begin')
+  @HttpCode(200)
+  begin(@Body() input: unknown) {
+    const body = object(input, ['reportId', 'claim']);
+    return this.delivery.begin(uuid(body.reportId),uuid(body.claim));
+  }
 
   @Post('notices/complete')
   @HttpCode(200)
@@ -118,14 +199,16 @@ export class OwnerAgentController {
     if (body.action === 'disconnect') return this.sessions.disconnect(sender);
     const access = await this.sessions.access(sender);
     if (body.action === 'check') return { allowed: true };
-    if (body.action === 'query') return this.capabilities.query(access, body.query);
+    if (body.action === 'query') return asFactoryUser(access.userId,access.factoryId,()=>this.capabilities.query(access, body.query));
     if (body.action === 'report-request') {
       const message = text(body.messageId, 'messageId', 255);
       const hash = createHash('sha256').update(JSON.stringify(['whatsapp-report', sender, message])).digest('hex');
       const key = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
-      return this.reports.request(access, key, body.query, { phone: sender, messageId: message });
+      return asFactoryUser(access.userId,access.factoryId,()=>
+        this.reports.request(access, key, body.query, { phone: sender, messageId: message }));
     }
-    if (body.action === 'report-status') return this.reports.status(access, uuid(body.reportId, 'reportId'));
+    if (body.action === 'report-status') return asFactoryUser(access.userId,access.factoryId,()=>
+      this.reports.status(access, uuid(body.reportId, 'reportId')));
     throw new BadRequestException('Aksi asisten tidak didukung.');
   }
 }

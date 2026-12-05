@@ -15,7 +15,7 @@ def font(size):
     return ImageFont.load_default(size=size)
 
 
-def generate(folder):
+def generate(folder, *, layout_fixtures=False):
     folder.mkdir(parents=True, exist_ok=True)
     for name, weight in (("truck", "1250"), ("ambiguous", "1250 / 1280")):
         note = Image.new("RGB", (1160, 650), "white")
@@ -24,7 +24,12 @@ def generate(folder):
                                       "BRIX: 12,5", f"BERAT BERSIH: {weight} KG", "JENIS TEBU: BL", "OPERATOR: PETUGAS DEMO")):
             draw.text((55, 35 + index * 78), line, fill="black", font=font(43))
         note.save(folder / f"{name}.png")
-    for name, weight in (("production", "25"), ("update", "26")):
+
+    production = [("production", "25", False, False), ("update", "26", False, False)]
+    if layout_fixtures:
+        production.extend([("layout-production", "25", True, False), ("layout-update", "26", True, False),
+                           ("layout-review", "25", True, True)])
+    for name, weight, color, unreadable_label in production:
         note = Image.new("RGB", (1830, 460), "white")
         draw = ImageDraw.Draw(note)
         for index, line in enumerate(("TGL: 16-11-2026", "SIF: A", "CHEF: DEMO")):
@@ -33,7 +38,12 @@ def generate(folder):
                 ("DEMO-A", "1", "15", "115", "1 1/2", "15:35", "A", weight),
                 ("DEMO-B", "1", "12", "110", "1", "16:35", "B", "22"))
         for y, row in enumerate(rows):
+            if color and y:
+                top = 170 + y * 65
+                draw.rectangle((14, top - 5, 202, top + 42), fill=("#f7dc70" if y == 1 else "#91e2b2"))
             for x, value in enumerate(row):
+                if unreadable_label and y == 1 and x == 0:
+                    continue
                 draw.text((20 + x * 215, 170 + y * 65), value, fill="black", font=font(32))
         note.save(folder / f"{name}.png")
     cooking = Image.new("RGB", (1280, 430), "white")
@@ -58,4 +68,6 @@ def generate(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    generate(parser.parse_args().directory)
+    parser.add_argument("--layout-fixtures", action="store_true")
+    args = parser.parse_args()
+    generate(args.directory, layout_fixtures=args.layout_fixtures)

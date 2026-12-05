@@ -298,6 +298,7 @@ void main() {
       for (final tab in ['Beranda', 'Kloter', 'Laporan', 'Pengaturan']) {
         expect(find.text(tab), findsOneWidget);
       }
+      expect(find.bySemanticsLabel('Agents'), findsNothing);
       expect(find.text('OCR-A'), findsOneWidget);
       expect(find.text('Rp15.745.000'), findsNothing);
       await tester.tap(find.byTooltip('Pilih pabrik'));
@@ -352,6 +353,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Rp125.000'), findsOneWidget);
       expect(find.text('Rp17.000/kg'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Beranda'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Laporan'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Margin sementara untuk kloter yang masih terbuka.'),
+        findsOneWidget,
+      );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
       final pekerjaan = find.text('Pekerjaan');

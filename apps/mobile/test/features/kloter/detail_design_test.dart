@@ -368,22 +368,8 @@ void main() {
       expect(find.text('29,25 kg'), findsOneWidget);
       expect(find.text('Coba lagi memuat batch'), findsNothing);
       expect(find.byTooltip('Buka koreksi batch'), findsNothing);
-      if (status == 'draft') {
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Validasi'),
-              )
-              .onPressed,
-          isNull,
-        );
-        expect(
-          find.text('Validasi belum tersedia pada versi API ini.'),
-          findsOneWidget,
-        );
-      } else {
-        expect(find.text('Validasi'), findsNothing);
-      }
+      expect(find.text('Validasi'), findsNothing);
+      expect(find.text('Asal hasil dan riwayat rework'), findsNothing);
       expect(find.text('Isi biaya kloter'), findsNothing);
       await tester.tap(find.text('Masak'));
       await tester.pumpAndSettle();
@@ -563,7 +549,12 @@ void main() {
       await tester.scrollUntilVisible(weight, 150);
       await tester.tap(weight);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), '28,5');
+      // One grade per batch: the correction edits grade, HASIL and price together.
+      expect(find.text('Edit grade dan hasil'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Berat hasil (kg)'),
+        '28,5',
+      );
       final readsBeforeEdit = detailReads;
       await tester.tap(find.text('Simpan'));
       await tester.pumpAndSettle();

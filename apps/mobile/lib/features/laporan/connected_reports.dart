@@ -48,6 +48,10 @@ class ConnectedReports extends ChangeNotifier {
   final _ReportSelection _selection;
   final ConnectedReports? _parent;
   ConnectedReports? _summaryState;
+  late final Future<bool> pagedReportsAvailable =
+      ReviewApi.readFeatureAvailable(
+        api.reportDetailPage(scope, synthetic: synthetic, offset: 0, limit: 1),
+      );
   bool get _summaryOnly => _parent != null;
   ConnectedReports get summary =>
       _summaryOnly ? this : (_summaryState ??= ConnectedReports._summary(this));

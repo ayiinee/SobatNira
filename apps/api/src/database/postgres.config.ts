@@ -15,6 +15,9 @@ export function postgresClientOptions(config: BackendConfig): ClientConfig {
   for (const key of ['ssl', 'sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'uselibpqcompat']) {
     url.searchParams.delete(key);
   }
+  if (config.databaseDeploymentRole) {
+    for (const key of [...url.searchParams.keys()]) url.searchParams.delete(key);
+  }
   return {
     connectionString: url.toString(),
     ssl: useTls ? {
@@ -25,5 +28,6 @@ export function postgresClientOptions(config: BackendConfig): ClientConfig {
     query_timeout: config.timeoutMs,
     statement_timeout: config.timeoutMs,
     application_name: 'sobatnira-api',
+    ...(config.databaseDeploymentRole ? {options:'-c role=sobatnira_deploy'} : {}),
   };
 }

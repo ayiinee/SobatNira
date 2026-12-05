@@ -132,14 +132,21 @@ test('operator revocation or factory reassignment during upload prevents attachm
 test('PostgreSQL staged upload releases operator locks and preserves concurrent retry and photo aliases',
   { skip: !process.env.TEST_DATABASE_URL, timeout: 30_000 }, async t => {
     const schema = `sobatnira_upload_${randomUUID().replaceAll('-', '')}`;
+    const tenant = randomUUID();
     const admin = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
     let pool;
     t.after(async () => {
       await pool?.end();
-      try { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
+      try {
+        await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        await admin.query('DELETE FROM sobatnira.factories WHERE id=$1 AND tenant_id=$2', [factoryId, tenant]);
+        await admin.query('DELETE FROM sobatnira.tenants WHERE id=$1', [tenant]);
+      }
       finally { await admin.end(); }
     });
     await admin.query(`CREATE SCHEMA ${schema}`);
+    await admin.query("INSERT INTO sobatnira.tenants(id,name) VALUES($1,'Upload fixture')", [tenant]);
+    await admin.query("INSERT INTO sobatnira.factories(id,tenant_id,name) VALUES($1,$2,'Upload fixture')", [factoryId, tenant]);
     const url = new URL(process.env.TEST_DATABASE_URL);
     url.searchParams.set('options', `-c search_path=${schema}`);
     pool = new Pool({ connectionString: url.toString(), max: 4, statement_timeout: 2_000 });
@@ -183,9 +190,15 @@ test('PostgreSQL staged upload releases operator locks and preserves concurrent 
     };
     await assert.rejects(intake.photo({ ...event(), caption: `REVISI ${results[0].document_id}` }, 'image/png', Buffer.concat([bytes, Buffer.from('-revision')])),
       error => error.getStatus() === 409 && /Revisi dokumen berubah/.test(error.message));
+    duringUpload = async () => {
+      await pool.query('UPDATE sobatnira.factories SET is_active=false WHERE id=$1', [factoryId]);
+    };
+    await assert.rejects(intake.photo(event(), 'image/png', bytes), error => error.getStatus() === 403);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM media_uploads WHERE attached_asset_id IS NULL')).rows[0].n, 2);
+    await pool.query('UPDATE sobatnira.factories SET is_active=true WHERE id=$1', [factoryId]);
     duringUpload = async () => {};
     revoke = true;
     await assert.rejects(intake.photo(event(), 'image/png', bytes), error => error.getStatus() === 403);
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM media_uploads WHERE attached_asset_id IS NULL')).rows[0].n, 2);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM media_uploads WHERE attached_asset_id IS NULL')).rows[0].n, 3);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM document_jobs')).rows[0].n, 1);
   });

@@ -1,11 +1,11 @@
-import { BadRequestException, Body, CanActivate, Controller, Delete, ExecutionContext, Get, Header, Headers,
+import { BadRequestException, Body, CanActivate, ConflictException, Controller, Delete, ExecutionContext, Get, Header, Headers,
   HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Query, ServiceUnavailableException, StreamableFile,
   UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Public } from '../auth/auth.decorators';
 import { assertBusinessMigrationsApplied } from '../database/migrations';
-import { MAX_IMAGE_BYTES, readInbound, requireServiceToken, requireUuid } from './contracts';
-import { Database } from './database';
+import { MAX_IMAGE_BYTES, readInbound, requireDispatchProtocol, requireServiceToken, requireUuid } from './contracts';
+import { Database, OcrWorkerDatabase } from './database';
 import { Intake } from './intake';
 import { imageMime, MediaStorage } from './media';
 import { validateEvidence } from '../evidence/evidence.validation';
@@ -19,11 +19,14 @@ import { MillingModule } from '../milling/milling.module';
 import { ProductionMilling } from './production-milling';
 import { StockReconciliation } from './stock-reconciliation';
 import { Operators, OperatorsController } from './operators';
+import { asService, verifiedAdapter } from '../auth/factory-principal';
+import { object } from '../production/production.dto';
 
 @Injectable()
 export class AdapterGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     requireServiceToken(context.switchToHttp().getRequest().headers['x-internal-service-token'], process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN);
+    verifiedAdapter();
     return true;
   }
 }
@@ -46,9 +49,22 @@ class WhatsAppController {
     return { status: 'ok', component: 'sobatnira-whatsapp-intake', mode: process.env.SOBATNIRA_MODE ?? 'legacy' };
   }
 
+  @Get('notices/protocol')
+  @Header('Cache-Control', 'private, no-store')
+  dispatchProtocol() { return { version: 2 }; }
+
   @Post('notices/claim')
   @HttpCode(200)
-  claimNotice() { return this.notices.claim(); }
+  claimNotice(@Headers('x-sobatnira-dispatch-protocol') version?:string) {
+    requireDispatchProtocol(version);
+    return this.notices.claim();
+  }
+
+  @Post('notices/:id/begin')
+  @HttpCode(200)
+  beginNotice(@Param('id') id:string,@Body() body?:{claim_token?:unknown}) {
+    return this.notices.begin(requireUuid(id),requireUuid(body?.claim_token));
+  }
 
   @Post('notices/:id/result')
   @HttpCode(200)
@@ -70,7 +86,12 @@ class WhatsAppController {
     if (inbound.media_mime_type && inbound.media_mime_type !== mime) throw new BadRequestException('Tipe media tidak cocok');
     await validateEvidence({ ...file, size: file.buffer.length });
     const result = await this.intake.photo(inbound, mime, file.buffer);
-    return result.duplicate ? result : { ...result, commit_confirmed_at_ms: Date.now() };
+    if (result.duplicate) return result;
+    const committed = Date.now();
+    // Jobs ahead of this photo let the operator know the expected wait.
+    const { rows: [queue] } = await this.db.query<{ ahead: number }>(`SELECT count(*)::int AS ahead FROM document_jobs
+      WHERE status IN ('QUEUED','PROCESSING') AND revision_id<>$1`, [result.revision_id]);
+    return { ...result, commit_confirmed_at_ms: committed, queue_ahead: queue.ahead };
   }
 
   @Get('documents/:documentId/revisions/:revisionId')
@@ -110,6 +131,15 @@ class WhatsAppController {
     return this.intake.latestContext(phone, chat);
   }
 
+  @Get('open-drafts')
+  @Header('Cache-Control', 'private, no-store')
+  openDrafts(@Headers('x-operator-phone') phone: string, @Headers('x-chat-id') chat: string) {
+    if (!/^\+[1-9][0-9]{7,14}$/.test(phone) || !chat || chat.length > 255) {
+      throw new BadRequestException('Percakapan tidak valid');
+    }
+    return this.intake.openDrafts(phone, chat);
+  }
+
   @Post('text-events')
   @HttpCode(200)
   reply(@Headers('idempotency-key') key: string, @Body() body: { event?: unknown; action?: Parameters<Intake['reply']>[1] }) {
@@ -127,14 +157,65 @@ class OcrMediaController {
   @Get(':key')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  async get(@Headers('x-internal-service-token') token: string, @Param('key') key: string) {
+  async get(@Headers('x-internal-service-token') token: string, @Param('key') key: string,
+    @Headers('x-ocr-job') job?: string, @Headers('x-ocr-claim') claim?: string) {
     requireServiceToken(token, process.env.AI_SERVICE_INTERNAL_TOKEN);
     if (!/^[a-f0-9]{64}$/.test(key)) throw new NotFoundException();
-    const { rows: [asset] } = await this.db.query<{ mime_type: string; size_bytes: number; sha256: string }>('SELECT mime_type,size_bytes,sha256 FROM media_assets WHERE object_key=$1', [key]);
+    const lease = this.db.factoryIsolation;
+    if (lease && (!job || !claim || !/^[a-f0-9-]{36}$/i.test(job) || !/^[a-f0-9-]{36}$/i.test(claim)))
+      throw new NotFoundException();
+    let reference: string[] = [];
+    if (lease) {
+      try { reference=[requireUuid(job!),requireUuid(claim!)]; }
+      catch { throw new NotFoundException(); }
+    }
+    const { rows: [asset] } = await asService('media',()=>this.db.query<{
+      mime_type: string; size_bytes: number; sha256: string }>(lease ? `
+      SELECT m.mime_type,m.size_bytes,m.sha256 FROM document_jobs j
+      JOIN document_revisions r ON r.id=j.revision_id
+      JOIN source_documents d ON (d.id,d.current_revision_id)=(r.document_id,r.id)
+      JOIN document_submissions s ON (s.id,s.document_id)=(r.submission_id,d.id)
+      JOIN media_assets m ON (m.id,m.factory_id)=(s.media_asset_id,d.factory_id)
+      JOIN sobatnira.factories f ON f.id=d.factory_id AND f.is_active
+      JOIN sobatnira.tenants t ON t.id=f.tenant_id AND t.is_active
+      WHERE m.object_key=$1 AND j.id=$2 AND j.claim_token=$3
+        AND j.status='PROCESSING' AND j.lease_until>clock_timestamp()`
+        : 'SELECT mime_type,size_bytes,sha256 FROM media_assets WHERE object_key=$1', [key,...reference]));
     if (!asset) throw new NotFoundException();
     const result = await renderImageVariant(() => this.media.verifiedRead(key, asset),
       { sha256: asset.sha256, bytes: asset.size_bytes, mime: asset.mime_type }, 'original');
     return new StreamableFile(result.bytes, { type: result.mime });
+  }
+}
+
+@Public()
+@Controller('internal/v1/ocr/observations')
+class OcrObservationsController {
+  constructor(private readonly db: Database) {}
+
+  @Post('gemini')
+  @HttpCode(200)
+  async gemini(@Headers('x-internal-service-token') token: string,@Body() input:unknown) {
+    requireServiceToken(token,process.env.AI_SERVICE_INTERNAL_TOKEN);
+    if (process.env.AI_EXECUTION_LEDGER_ENABLED!=='true') throw new NotFoundException();
+    const b=object(input,['job','claim','document','revision','request','ordinal','phase','duration','error']);
+    const ids=[b.job,b.claim,b.document,b.revision,b.request].map(requireUuid);
+    const n=b.ordinal, phase=b.phase, duration=b.duration, error=b.error;
+    if (typeof n!=='number' || !Number.isInteger(n) || n<1 || n>3 ||
+        (phase!=='start' && phase!=='finish') ||
+        (phase==='start' && (duration!==null || error!==null)) ||
+        (phase==='finish' && (typeof duration!=='number' || !Number.isInteger(duration) || duration<0 || duration>60_000)) ||
+        (error!==null && (typeof error!=='string' || !['TIMEOUT','RATE_LIMITED','SERVICE_UNAVAILABLE',
+          'HTTP_REJECTED','NETWORK_ERROR','INVALID_RESPONSE'].includes(error))))
+      throw new BadRequestException('Observasi provider OCR tidak valid.');
+    const {rows:[ack]}=await asService('media',()=>this.db.query<{accepted:boolean}>(
+      'SELECT sobatnira.record_gemini_observation($1,$2,$3,$4,$5,$6,$7,$8,$9) AS accepted',
+      [...ids,n,phase,duration,error])).catch(error => {
+        if (error?.code==='23514') throw new ConflictException('ID observasi OCR telah digunakan dengan isi berbeda.');
+        throw error;
+      });
+    if (!ack?.accepted) throw new NotFoundException();
+    return ack;
   }
 }
 
@@ -242,8 +323,8 @@ class MobileReviewController {
 
 @Module({
   imports: [MillingModule],
-  controllers: [WhatsAppController, OcrMediaController, MobileReviewController, OperatorsController],
-  providers: [AdapterGuard, Database, DocumentProcessor, Intake, MediaStorage, Notices, Review, ReviewPush, TruckIntake,
+  controllers: [WhatsAppController, OcrMediaController, OcrObservationsController, MobileReviewController, OperatorsController],
+  providers: [AdapterGuard, Database, OcrWorkerDatabase, DocumentProcessor, Intake, MediaStorage, Notices, Review, ReviewPush, TruckIntake,
     ProductionMilling, StockReconciliation, Operators],
   exports: [MediaStorage, Review],
 })

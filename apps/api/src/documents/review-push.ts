@@ -6,10 +6,11 @@ import { AdaptivePoller } from './adaptive-poller';
 import { requireUuid } from './contracts';
 import { Database } from './database';
 import { ACTIVE_REVIEW_ACCESS_SQL } from './production-access';
+import { asService } from '../auth/factory-principal';
 
 const scope = 'https://www.googleapis.com/auth/firebase.messaging';
-type Delivery = { installation_id: string; user_id: string; task_id: string; claim_id: string; registration_id: string; attempts: number };
-type Outcome = 'SENT' | 'RETRY' | 'FAILED' | 'UNREGISTERED';
+type Delivery = { installation_id: string; user_id: string; task_id: string; claim_id: string; registration_id: string };
+type Outcome = 'RETRY' | 'FAILED' | 'UNREGISTERED' | 'UNKNOWN_DELIVERY' | { receipt: string };
 
 function pushProject() {
   const project = process.env.ANDROID_REVIEW_PUSH_PROJECT_ID;
@@ -65,57 +66,48 @@ export class ReviewPush implements OnModuleInit, OnModuleDestroy {
   }
 
   async revoke(user: string, input: unknown) {
-    await this.db.query('DELETE FROM review_push_installations WHERE installation_id=$1 AND user_id=$2', [requireInstallation(input), user]);
+    await this.db.query('SELECT review_push_revoke($1,$2)', [requireInstallation(input), user]);
     return { acknowledged: true };
   }
 
-  async processOne() {
+  processOne() { return asService('push',()=>this.processDelivery()); }
+
+  private async processDelivery() {
     const project = pushProject();
     if (!project) return false;
-    const { rows: [delivery] } = await this.db.query<Delivery>(`WITH candidate AS (
-      SELECT installation_id,user_id,task_id FROM review_push_deliveries
-      WHERE status IN ('QUEUED','SENDING') AND available_at<=now() ORDER BY available_at,task_id
-      LIMIT 1 FOR UPDATE SKIP LOCKED
-    ) UPDATE review_push_deliveries p SET status='SENDING',available_at=now()+interval '90 seconds',claim_id=$1
-      FROM candidate c WHERE (p.installation_id,p.user_id,p.task_id)=(c.installation_id,c.user_id,c.task_id)
-      RETURNING p.*`, [randomUUID()]);
+    const { rows: [delivery] } = await this.db.query<Delivery>('SELECT * FROM review_push_claim($1)', [randomUUID()]);
     if (!delivery) return false;
-    const { installation_id, user_id, task_id, claim_id, registration_id, attempts } = delivery;
-    const args = [installation_id, user_id, task_id, claim_id];
-    const eligible = attempts < 3 && (await this.db.query(`UPDATE review_push_deliveries p SET attempts=attempts+1
-      FROM review_push_installations i,admin_review_notifications n,admin_review_tasks t,source_documents d,review_memberships a
-      WHERE (p.installation_id,p.user_id,p.task_id,p.claim_id)=($1,$2,$3,$4) AND p.expires_at>now()
-        AND (i.installation_id,i.user_id,i.registration_id)=(p.installation_id,p.user_id,p.registration_id)
-        AND i.refreshed_at>now()-interval '30 days' AND (n.task_id,n.user_id)=(p.task_id,p.user_id) AND n.read_at IS NULL
-        AND t.id=p.task_id AND t.status='PENDING_VALIDATION' AND d.id=t.document_id AND d.current_revision_id=t.revision_id
-        AND i.factory_id=d.factory_id AND a.factory_id=d.factory_id AND a.user_id=p.user_id AND a.active AND a.role='ADMIN'
-        AND ${ACTIVE_REVIEW_ACCESS_SQL}`, args)).rowCount;
-    const outcome = eligible ? await this.send(project, delivery) : 'SKIPPED';
-    if (outcome === 'UNREGISTERED') {
-      await this.db.query('DELETE FROM review_push_installations WHERE installation_id=$1 AND registration_id=$2', [installation_id, registration_id]);
-      return true;
-    }
-    const state = outcome === 'RETRY' ? (attempts < 2 ? 'QUEUED' : 'FAILED') : outcome;
-    await this.db.query(`UPDATE review_push_deliveries SET status=$5,claim_id=NULL,available_at=now()+$6*interval '1 second'
-      WHERE (installation_id,user_id,task_id,claim_id)=($1,$2,$3,$4)`, [...args, state, 30 * 2 ** attempts]);
+    const { installation_id, user_id, task_id, claim_id, registration_id } = delivery;
+    const args = [installation_id, user_id, task_id, registration_id, claim_id];
+    const { rows: [marker] } = await this.db.query<{ eligible: boolean }>(
+      'SELECT review_push_begin($1,$2,$3,$4,$5) AS eligible',args);
+    const outcome = marker.eligible ? await this.send(project, delivery) : 'SKIPPED';
+    const receipt = typeof outcome === 'object' ? outcome.receipt : null;
+    await this.db.query('SELECT review_push_finish($1,$2,$3,$4,$5,$6,$7)',
+      [...args, typeof outcome === 'object' ? 'SENT' : outcome, receipt]);
     return true;
   }
 
   async send(project: string, delivery: Delivery): Promise<Outcome> {
+    const client = await this.google.getClient().catch(() => undefined);
+    if (!client) return 'RETRY';
     try {
-      const client = await this.google.getClient();
-      const response = await client.request<{ error?: { details?: Array<{ errorCode?: string }> } }>({
+      const response = await client.request<{ name?: string; error?: { details?: Array<{ errorCode?: string }> } }>({
         url: `https://fcm.googleapis.com/v1/projects/${project}/messages:send`,
         method: 'POST', timeout: 8_000, retry: false, maxRedirects: 0, validateStatus: () => true,
         data: { message: { fid: delivery.installation_id, data: { screen: 'review' },
           notification: { title: 'SobatNira', body: 'Ada pekerjaan baru untuk ditinjau.' },
           android: { ttl: '900s', priority: 'HIGH', notification: { tag: 'sobatnira-review', visibility: 'PRIVATE' } } } },
       });
-      if (response.status >= 200 && response.status < 300) return 'SENT';
+      if (response.status >= 200 && response.status < 300) {
+        const name = response.data?.name;
+        return typeof name === 'string' && name.trim() && name.length<=255 ? {receipt:name} : 'UNKNOWN_DELIVERY';
+      }
       if (response.data?.error?.details?.some((detail) => detail.errorCode === 'UNREGISTERED')) return 'UNREGISTERED';
-      return response.status === 429 || response.status >= 500 ? 'RETRY' : 'FAILED';
+      if (response.status === 429) return 'RETRY';
+      return response.status === 408 || response.status >= 500 ? 'UNKNOWN_DELIVERY' : 'FAILED';
     } catch {
-      return 'RETRY';
+      return 'UNKNOWN_DELIVERY';
     }
   }
 }

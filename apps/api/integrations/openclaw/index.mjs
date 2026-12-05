@@ -2,7 +2,8 @@ import { open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
 import { createOperatorAgent } from './operator-agent.mjs';
 import { createOwnerNarrator, createOwnerSelector, ownerReply } from './owner-agent.mjs';
-import { answerExample, operatorHelp, operatorInstructions, reference, summary, terminal } from './operator-copy.mjs';
+import { answerKind, answerValue, confirmed, draftList, editedText, editPath, operatorHelp, operatorInstructions,
+  receipt, summary, terminal, validated } from './operator-copy.mjs';
 
 const uuid = '[a-f0-9-]{36}';
 const command = new RegExp(`^(STATUS|KONFIRMASI|KOREKSI|JAWAB)\\s+(${uuid})\\s+(${uuid})(?:\\s+(.+))?$`, 'i');
@@ -32,33 +33,60 @@ async function attachment(root, path) {
 }
 
 export function createBridge({ apiUrl, token, mediaDir, request = fetch, classifyIntent,
-  ownerAgent = false, selectOwnerView, narrateOwnerResult, observe = () => {} }) {
+  ownerAgent = false, selectOwnerView, narrateOwnerResult, executionTelemetry = false, observe = () => {} }) {
   const call = async (endpoint, options = {}, messageId) => {
     const headers = { ...options.headers, 'X-Internal-Service-Token': token };
     if (messageId) headers['Idempotency-Key'] = `baileys:${messageId}`;
     const result = await request(new URL(`/internal/v1/whatsapp/${endpoint}`, apiUrl), {
-      ...options, headers, signal: AbortSignal.timeout(14_000), redirect: 'error',
+      ...options, headers, signal: options.signal ?? AbortSignal.timeout(14_000), redirect: 'error',
     });
     if (!result.ok) {
       const reason = (await result.json().catch(() => null))?.message;
       const response = endpoint === 'owner-agent' && result.status === 403 ?
         'Akses belum tersedia. Sambungkan sesi owner dari pabrik yang berwenang.' :
         endpoint === 'owner-agent' && result.status === 404 ? 'Referensi tidak ditemukan dalam pabrik aktif.' :
-        result.status === 403 ? 'Nomor operator belum aktif.' :
-        result.status === 429 ? 'Terlalu banyak kiriman. Tunggu sebentar dan coba lagi.' :
-        reason === 'DOCUMENT_REFERENCE_REQUIRED' || reason === 'DOCUMENT_REFERENCE_CONFLICT' ? 'Untuk lanjutan, balas ringkasan nota sebelumnya dengan foto. Untuk nota baru, kirim terpisah dengan caption BARU.' :
-        reason === 'OCR_RETRY_UNAVAILABLE' ? 'Foto ini sudah diproses atau belum bisa dicoba ulang. Ketik STATUS untuk melihat hasil terbaru.' :
-        reason === 'OPERATOR_DOCUMENT_TYPE_UNAVAILABLE' ? 'Pilihan jenis nota sudah ditutup. Ketik STATUS untuk melihat langkah berikutnya.' :
-        reason === 'OPERATOR_CLARIFICATION_REQUIRED' ? 'Masih ada data yang perlu diperiksa. Balas ringkasan nota dengan STATUS untuk melihat pertanyaan yang aktif.' :
-        reason === 'OPERATOR_DOCUMENT_BLOCKED' ? 'Draf perlu diperiksa sebelum dikonfirmasi. Balas ringkasan nota dengan STATUS untuk melihat langkah berikutnya.' :
+        result.status === 403 ? '🚫 Nomor ini belum terdaftar sebagai operator. Minta admin pabrik mendaftarkan nomor Anda.' :
+        result.status === 429 ? '⏳ Terlalu banyak pesan dalam 1 menit. Tunggu sebentar lalu coba lagi.' :
+        reason === 'DOCUMENT_REFERENCE_REQUIRED' || reason === 'DOCUMENT_REFERENCE_CONFLICT' ?
+          '🤔 Foto ini belum bisa dipastikan masuk ke nota mana.\n• Nota baru: kirim ulang foto dengan caption *BARU*\n• Lanjutan: balas ringkasan nota sebelumnya dengan foto ini' :
+        reason === 'OCR_RETRY_UNAVAILABLE' ? 'Foto ini sudah diproses. Ketik *STATUS* untuk melihat hasil terbaru.' :
+        reason === 'OPERATOR_DOCUMENT_TYPE_UNAVAILABLE' ? 'Pilihan jenis nota sudah ditutup. Ketik *STATUS* untuk langkah berikutnya.' :
+        reason === 'OPERATOR_CLARIFICATION_REQUIRED' ? '❓ Masih ada data yang perlu dilengkapi sebelum *KIRIM*. Ketik *STATUS* untuk melihat pertanyaannya.' :
+        reason === 'OPERATOR_DOCUMENT_BLOCKED' ? '⚠️ Nota ini perlu diperiksa dulu sebelum dikirim. Ketik *STATUS* untuk langkah berikutnya.' :
+        reason === 'MARK_NEW_UNAVAILABLE' ? 'Foto ini tidak sedang menunggu pilihan nota baru. Ketik *STATUS* untuk langkah berikutnya.' :
         reason === 'OPERATOR_ANSWER_INVALID' || reason === 'Field atau nilai koreksi tidak valid' ?
-          'Nilainya belum sesuai. Balas ringkasan nota dengan STATUS untuk melihat contoh jawaban.' :
-        result.status === 409 ? 'Pilihan atau revisi berubah. Ketik STATUS atau balas ringkasan terbaru.' :
-        result.status < 500 ? 'Metadata, foto, atau perintah tidak dapat diterima. Periksa kembali.' : 'SobatNira sementara tidak tersedia. Coba lagi.';
+          '⚠️ Nilainya belum sesuai format. Ketik *STATUS* untuk melihat contoh.' :
+        result.status === 409 ? '🔄 Nota ini baru saja berubah. Ketik *STATUS* untuk ringkasan terbaru.' :
+        result.status < 500 ? '⚠️ Pesan belum bisa diproses. Periksa lagi lalu coba ulang.' :
+          '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.';
       throw new BridgeError(response, result.status);
     }
     return result.json();
   };
+
+  async function persistAcknowledgement(endpoint, payload) {
+    const body = JSON.stringify(payload);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await call(endpoint, {method:'POST',signal:AbortSignal.timeout(1500),
+          headers:{'Content-Type':'application/json'},body});
+      } catch (error) {
+        if (attempt === 2 || (error instanceof BridgeError && error.status < 500)) throw error;
+      }
+    }
+  }
+
+  async function claimNotice(endpoint) {
+    const protocol = await call('notices/protocol', { cache: 'no-store' });
+    if (protocol?.version !== 2) throw new BridgeError('Protokol pengiriman belum kompatibel.', 503);
+    const { notice } = await call(endpoint, {
+      method: 'POST', headers: { 'X-SobatNira-Dispatch-Protocol': '2' },
+    });
+    if (notice && notice.dispatch_v2 !== true) throw new BridgeError('Protokol klaim pengiriman tidak cocok.', 503);
+    return notice;
+  }
+  const providerObserver = context => executionTelemetry ? details =>
+    persistAcknowledgement('owner-agent/provider-observation', {...context,...details}) : undefined;
 
   const status = (phone, document, revision) => call(`documents/${document}/revisions/${revision}`, { headers: { 'X-Operator-Phone': phone } });
   const contextFor = (phone, chat, quote, action = false) => call(
@@ -69,7 +97,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     throw error;
   });
 
-  async function showStatus(phone, chat, document, revisionId, page) {
+  async function showStatus(phone, chat, document, revisionId) {
     const revision = await status(phone, document, revisionId);
     let retryQueued = false;
     if (revision.notice_retry_available && !['PENDING_VALIDATION','VALIDATED'].includes(revision.workflow_status)) {
@@ -79,30 +107,65 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
       }).catch(() => null);
       retryQueued = result?.queued === true;
     }
-    return summary(revision, page, { fromStatus: true, retryQueued });
+    return summary(revision, { retryQueued });
   }
 
-  async function help(phone, chat, quote, content) {
-    if (!quote || !classifyIntent) return operatorHelp;
+  // A short command applies to the quoted summary, else to the only matching open draft in this chat.
+  async function draftFor(phone, chat, quote, verb, keep) {
+    const quoted = quote && await contextFor(phone, chat, quote, true);
+    if (quoted) return { found: quoted };
+    const { items } = await call('open-drafts', { headers: { 'X-Operator-Phone': phone, 'X-Chat-Id': chat } });
+    const drafts = items.filter(keep);
+    if (drafts.length === 1) return { found: drafts[0] };
+    if (drafts.length) return { text: draftList(drafts, verb) };
+    return { text: {
+      BARU: 'Tidak ada foto yang menunggu pilihan nota baru. Ketik *STATUS* untuk melihat nota Anda.',
+      JAWAB: 'Tidak ada pertanyaan yang menunggu jawaban. Ketik *STATUS* untuk melihat nota Anda.',
+      'FOTO ULANG': 'Balas *foto nota* yang ingin diganti dengan foto baru + caption *FOTO ULANG*.',
+    }[verb] ?? '📭 Belum ada nota yang siap dikirim. Kirim foto nota dulu, atau ketik *STATUS*.' };
+  }
+  const ready = item => item.summary_sent && !item.needs_choice;
+
+  async function textAction(event, action) {
+    return call('text-events', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: { ...event, message_type: 'TEXT' }, action }) }, event.provider_message_id);
+  }
+
+  async function answerQuestion(phone, chat, metadata, found, value) {
+    const active = await status(phone, found.document_id, found.revision_id);
+    const question = active.pending_question;
+    if (!question || active.id !== found.revision_id) return 'Tidak ada pertanyaan yang menunggu jawaban. Ketik *STATUS* untuk ringkasan terbaru.';
+    if (found.question_id !== question.id) {
+      return '🔄 Pertanyaan ini sudah berganti. Ketik *STATUS* untuk melihat pertanyaan yang aktif.';
+    }
+    const parsed = answerValue(question.field_path, value);
+    if (parsed.error) return parsed.error;
+    await textAction(metadata, { action: 'ANSWER', document_id: found.document_id, revision_id: found.revision_id,
+      question_id: question.id, value: parsed.value });
+    return editedText(active.extraction, question.field_path, parsed.value);
+  }
+
+  async function help(phone, chat, quote, content, plainHelp) {
+    if (!quote || !classifyIntent) return plainHelp(operatorHelp);
     const target = await contextFor(phone, chat, quote);
-    if (!target) return operatorHelp;
+    if (!target) return plainHelp(operatorHelp);
     const { document_id: document, revision_id: id } = target;
     const revision = await status(phone, document, id);
     if (!terminal.has(revision.processing_status)) return summary(revision);
-    const intent = await classifyIntent(content);
+    const intent = await classifyIntent(content,providerObserver({kind:'operator',phone,chat,document,revision:revision.id}));
     switch (intent) {
       case 'SHOW_DRAFT':
       case 'EXPLAIN_ISSUE':
-        return summary(revision, 1, { fromStatus: true });
+        return summary(revision);
       case 'GUIDE_CORRECTION':
-        return revision.pending_question ? summary(revision, 1, { fromStatus: true }) :
-          'Jika ada data yang perlu dikoreksi, beri tahu admin sebelum validasi. Ketik STATUS untuk memeriksa draf.';
+        return revision.pending_question ? summary(revision) :
+          '✏️ Ada yang salah? Ketik misalnya *UBAH 2 HASIL 26* atau *UBAH BERAT 1250*.';
       case 'GUIDE_CONFIRMATION':
-        if (revision.can_confirm) return 'Ketik STATUS untuk memeriksa draf. Jika datanya sesuai, balas ringkasan otomatis dengan KONFIRMASI.';
-        return summary(revision, 1, { fromStatus: true });
+        if (revision.can_confirm) return '✅ Cocokkan ringkasan dengan nota. Jika sudah sesuai, ketik *KIRIM*.';
+        return summary(revision);
       case 'RETAKE_PHOTO':
-        return revision.photo_retake_allowed ? 'Balas ringkasan otomatis dengan satu foto baru dan caption FOTO ULANG.' :
-          'Foto ulang tidak tersedia untuk revisi ini. Periksa status draf.';
+        return revision.photo_retake_allowed ? '📷 Balas foto nota ini dengan foto baru + caption *FOTO ULANG*.' :
+          'Foto ulang tidak tersedia untuk nota ini. Ketik *STATUS* untuk langkah berikutnya.';
       default:
         return operatorHelp;
     }
@@ -115,27 +178,38 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     const chatId = event.conversationId ?? context.conversationId;
     const timestamp = typeof event.timestamp === 'number' ? new Date(event.timestamp < 1e12 ? event.timestamp * 1_000 : event.timestamp) : null;
     if (!phone || !messageId || typeof chatId !== 'string' || !timestamp || !Number.isFinite(timestamp.valueOf())) {
-      return { text: 'Identitas atau metadata pengirim WhatsApp belum tersedia.' };
+      return { text: '⚠️ Nomor pengirim belum terbaca. Coba kirim ulang pesannya.' };
     }
     const content = (event.body ?? event.content ?? '').trim();
     const metadata = { provider: 'BAILEYS', provider_message_id: messageId, chat_id: chatId,
       sender_phone_e164: phone, provider_timestamp: timestamp.toISOString(),
       quoted_message_id: event.replyToId ?? context.replyToId ?? null, caption: content || null };
-    if (event.mediaStagingPending) return { text: 'Foto belum dapat diunduh. Coba kirim ulang.' };
+    if (event.mediaStagingPending) return { text: '⚠️ Foto belum terunduh. Coba kirim ulang fotonya.' };
+    const plainHelp = async text => {
+      if (executionTelemetry && asPhone(chatId) === phone) {
+        await call('owner-agent/help-observation', {
+          method: 'POST', signal: AbortSignal.timeout(1000), headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({phone,message:messageId,duration:Math.round(performance.now()-started)}),
+        }).catch(() => null);
+      }
+      return text;
+    };
 
     try {
       if (event.media?.length) {
         const [media] = event.media;
         if (event.media.length !== 1 || !media.path || !['image/jpeg', 'image/png'].includes(media.contentType)) {
-          return { text: 'Kirim tepat satu foto JPEG atau PNG.' };
+          return { text: '📸 Kirim *satu foto* per pesan (JPG atau PNG). Untuk beberapa nota, kirim satu per satu.' };
         }
         let bytes;
         try { bytes = await attachment(mediaDir, media.path); }
-        catch { return { text: 'Foto tidak dapat dibuka. Kirim ulang satu foto yang valid.' }; }
+        catch { return { text: '⚠️ Foto tidak bisa dibuka. Kirim ulang fotonya.' }; }
         if (/^FOTO ULANG$/i.test(content)) {
           const quote = metadata.quoted_message_id;
-          const target = quote && await contextFor(phone, chatId, quote, true);
-          if (!target) return { text: 'Balas ringkasan otomatis nota yang ingin difoto ulang dengan foto baru dan caption FOTO ULANG.' };
+          const quoted = quote && await contextFor(phone, chatId, quote);
+          const choice = quoted ? { found: quoted } : await draftFor(phone, chatId, null, 'FOTO ULANG', ready);
+          if (!choice.found) return { text: choice.text.replace('dengan *FOTO ULANG*', 'dengan foto baru + caption *FOTO ULANG*') };
+          const target = choice.found;
           metadata.caption = `FOTO ULANG ${target.document_id} ${target.revision_id}`;
         }
         const form = new FormData();
@@ -145,10 +219,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         const acceptedAt = performance.now();
         observe({ event: 'whatsapp_photo_accepted', revisionId: accepted.revision_id,
           duplicate: accepted.duplicate, elapsedMs: Math.round(acceptedAt - started) });
-        const label = reference(accepted.document_id);
-        return { text: accepted.duplicate
-          ? `Foto ini sudah tercatat ${label}. Balas foto yang Anda kirim dengan *STATUS* untuk melihat nota ini.`
-          : `Foto diterima. Sedang membaca nota… ${label}\nSaya akan kirim hasilnya di chat ini. Ketik *STATUS* untuk cek progres.`,
+        return { text: receipt(accepted),
         photoReceipt: { revisionId: accepted.revision_id, duplicate: accepted.duplicate,
           adapterStarted: started, eventTimestamp: timestamp.valueOf(), acceptedAt,
           commitConfirmedAtMs: accepted.commit_confirmed_at_ms } };
@@ -166,57 +237,89 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
           await execute({ action: 'disconnect' });
           return { text: 'Sesi owner diputus.' };
         }
-        return { text: await ownerReply(input ?? '', execute, selectOwnerView, timestamp.valueOf(), narrateOwnerResult) };
+        const observer=providerObserver({kind:'owner',phone,chat:chatId});
+        return { text:await ownerReply(input??'',execute,
+          selectOwnerView && (value=>selectOwnerView(value,observer)),timestamp.valueOf(),
+          narrateOwnerResult && (value=>narrateOwnerResult(value,observer))) };
       }
       const quote = metadata.quoted_message_id;
-      const shortStatus = /^STATUS(?:\s+(\d+))?$/i.exec(content);
+      const words = content.replace(/\s+/g, ' ');
+      const shortStatus = /^STATUS(?:\s+\d+)?$/i.exec(words);
       if (shortStatus) {
-        const target = await contextFor(phone, chatId, quote);
-        if (!target) return { text: quote ? 'Ringkasan ini sudah berubah atau tidak ditemukan. Ketik STATUS sebagai pesan baru.' :
-          'Belum ada nota di chat ini. Kirim satu foto untuk mulai.' };
-        return { text: await showStatus(phone, chatId, target.document_id, target.revision_id, Number(shortStatus[1] ?? 1)) };
+        if (quote) {
+          const target = await contextFor(phone, chatId, quote);
+          if (target) return { text: await showStatus(phone, chatId, target.document_id, target.revision_id) };
+        }
+        const { items } = await call('open-drafts', { headers: { 'X-Operator-Phone': phone, 'X-Chat-Id': chatId } });
+        if (items.length === 1) return { text: await showStatus(phone, chatId, items[0].document_id, items[0].revision_id) };
+        if (items.length) return { text: draftList(items, 'STATUS') };
+        const latest = await contextFor(phone, chatId, null);
+        if (!latest) return { text: '📭 Belum ada nota di chat ini. Kirim *1 foto nota* untuk mulai.' };
+        return { text: await showStatus(phone, chatId, latest.document_id, latest.revision_id) };
       }
-      if (/^(BANTUAN|HELP|MENU)$/i.test(content)) return { text: operatorInstructions };
-      if (/^(OK[EY]?|SIAP|TERIMA KASIH|MAKASIH)[.!]*$/i.test(content)) {
-        return { text: 'Siap. Ketik STATUS kapan saja untuk melihat nota terakhir.' };
+      if (/^(BANTUAN|HELP|MENU|CARA|PANDUAN)$/i.test(words)) return { text: await plainHelp(operatorInstructions) };
+      if (/^(OK[EY]?|SIAP|BAIK|TERIMA KASIH|MAKASIH|THANKS?)[.!]*$/i.test(words)) {
+        return { text: '👍 Siap. Ketik *STATUS* kapan saja untuk melihat nota Anda.' };
+      }
+      if (/^(KIRIM|KONFIRMASI)$/i.test(words)) {
+        const choice = await draftFor(phone, chatId, quote, 'KIRIM', ready);
+        if (!choice.found) return { text: choice.text };
+        const { document_id, revision_id } = choice.found;
+        await textAction(metadata, { action: 'CONFIRM', document_id, revision_id });
+        return { text: confirmed(await status(phone, document_id, revision_id)) };
+      }
+      if (/^BARU$/i.test(words)) {
+        const choice = await draftFor(phone, chatId, quote, 'BARU', item => item.needs_choice);
+        if (!choice.found) return { text: choice.text };
+        await textAction(metadata, { action: 'MARK_NEW', document_id: choice.found.document_id, revision_id: choice.found.revision_id });
+        return { text: '🆕 Dicatat sebagai *nota baru*. Ringkasannya saya kirim sebentar lagi.' };
+      }
+      const edit = /^UBAH(?:\s+(.+))?$/i.exec(words);
+      if (edit) {
+        const choice = await draftFor(phone, chatId, quote, 'UBAH', ready);
+        if (!choice.found) return { text: choice.text };
+        const { document_id, revision_id } = choice.found;
+        const active = await status(phone, document_id, revision_id);
+        const target = editPath(active.extraction, edit[1] ?? '');
+        if (target.error) return { text: target.error };
+        const parsed = answerValue(target.path, target.value);
+        if (parsed.error) return { text: parsed.error };
+        await textAction(metadata, { action: 'CORRECT', document_id, revision_id: active.id, field_path: target.path, value: parsed.value });
+        return { text: editedText(active.extraction, target.path, parsed.value) };
+      }
+      const reply = /^JAWAB\s+(.+)$/i.exec(words);
+      // A bare number, date or time answers the only open question that asked for one.
+      const bare = !reply && /^(?:\d+(?:[.,]\d+)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}[:.]\d{2})$/.test(words);
+      if (reply || bare || /^JAWAB$/i.test(words)) {
+        if (!reply && !bare) return { text: 'Ketik *JAWAB* lalu isinya, misalnya *JAWAB Kebun Makmur*.' };
+        const choice = await draftFor(phone, chatId, quote, 'JAWAB', item => item.summary_sent && item.question_id);
+        if (!choice.found) return { text: bare ? `${choice.text}\n\n${operatorHelp}` : choice.text };
+        const found = choice.found;
+        if (bare) {
+          const active = await status(phone, found.document_id, found.revision_id);
+          if (!active.pending_question || answerKind(active.pending_question.field_path) === 'text') {
+            return { text: 'Untuk pertanyaan ini, ketik *JAWAB* lalu isinya. Ketik *STATUS* untuk melihat pertanyaannya.' };
+          }
+        }
+        return { text: await answerQuestion(phone, chatId, metadata, choice.found, reply ? reply[1] : words) };
       }
       let parsed = command.exec(content);
-      const shortAction = !parsed && /^(KONFIRMASI|JAWAB|COBA LAGI|JENIS)(?:\s+(.+))?$/i.exec(content);
+      const shortAction = !parsed && /^(COBA LAGI|JENIS)(?:\s+(.+))?$/i.exec(words);
       if (shortAction) {
         const [, verb, value] = shortAction;
         const target = quote && await contextFor(phone, chatId, quote, true);
-        if (!target) return { text: 'Balas ringkasan otomatis yang terbaru agar perintah diterapkan pada nota yang tepat.' };
+        if (!target) return { text: `Balas *pesan ringkasan* nota tersebut dengan *${verb.toUpperCase()}*.` };
         let tail;
-        if (verb.toUpperCase() === 'JAWAB') {
-          const active = await status(phone, target.document_id, target.revision_id);
-          if (!value || !active.pending_question || active.id !== target.revision_id) {
-            return { text: 'Periksa pertanyaan pada ringkasan terbaru. Balas dengan JAWAB diikuti nilainya.' };
-          }
-          if (target.question_id !== active.pending_question.id) {
-            return { text: 'Pesan ini tidak memuat pertanyaan yang aktif. Balas pesan ini dengan STATUS untuk meminta ringkasan terbaru.' };
-          }
-          const path = active.pending_question.field_path;
-          const input = value.trim();
-          const numeric = /(?:^|\.)(?:net_weight_kg|isi_kg|hasil_kg|brix)$/.test(path);
-          if (numeric && (!/^\d+(?:,\d+|\.\d{1,2})?$/.test(input) ||
-              /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(input))) {
-            return { text: `Tulis angka tanpa pemisah ribuan. Contoh JAWAB ${answerExample(path)}. Untuk desimal, gunakan koma.` };
-          }
-          const normalized = numeric ? Number(input.replace(',', '.')) : input;
-          if (numeric && (!Number.isFinite(normalized) || (path === 'header.net_weight_kg' && normalized <= 0))) {
-            return { text: `Periksa kembali nilainya pada nota. Contoh JAWAB ${answerExample(path)}.` };
-          }
-          tail = `${active.pending_question.id} ${JSON.stringify(normalized)}`;
-        } else if (verb.toUpperCase() === 'JENIS') {
+        if (verb.toUpperCase() === 'JENIS') {
           const type = value?.trim().toUpperCase();
           tail = type === 'TRUK' ? 'TRUCK_ARRIVAL_NOTE' : type === 'PRODUKSI' ? 'PRODUCTION_NOTE' : null;
-          if (!tail) return { text: 'Balas ringkasan dengan JENIS TRUK atau JENIS PRODUKSI sesuai foto.' };
-        } else if (value) return { text: `Balas ringkasan hanya dengan ${verb.toUpperCase()}.` };
+          if (!tail) return { text: 'Balas ringkasan dengan *JENIS TRUK* atau *JENIS PRODUKSI* sesuai foto.' };
+        } else if (value) return { text: `Balas ringkasan hanya dengan *${verb.toUpperCase()}*.` };
         parsed = [null, verb, target.document_id, target.revision_id, tail];
       }
-      if (!parsed) return { text: await help(phone, chatId, quote, content) };
+      if (!parsed) return { text: await help(phone, chatId, quote, content, plainHelp) };
       const [, verb, document, revision, tail] = parsed;
-      if (verb.toUpperCase() === 'STATUS') return { text: await showStatus(phone, chatId, document, revision, Number(tail ?? 1)) };
+      if (verb.toUpperCase() === 'STATUS') return { text: await showStatus(phone, chatId, document, revision) };
       const action = { action: verb.toUpperCase() === 'COBA LAGI' ? 'RETRY_OCR' : 'CONFIRM',
         document_id: document.toLowerCase(), revision_id: revision.toLowerCase() };
       if (verb.toUpperCase() === 'JENIS') Object.assign(action, { action: 'SELECT_DOCUMENT_TYPE', value: tail });
@@ -232,23 +335,21 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         try { Object.assign(action, { action: 'ANSWER', question_id: reply[1].toLowerCase(), value: JSON.parse(reply[2]) }); }
         catch { return { text: 'Gunakan angka JSON atau apit nilai teks dengan tanda kutip.' }; }
       }
-      const result = await call('text-events', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: { ...metadata, message_type: 'TEXT' }, action }) }, messageId);
+      const result = await textAction(metadata, action);
       if (['RETRY_OCR', 'SELECT_DOCUMENT_TYPE'].includes(action.action)) {
-        return { text: 'Foto asli masuk antrean pembacaan ulang. Saya akan mengirim ringkasannya di sini.' };
+        return { text: '🔁 Foto asli dibaca ulang. Ringkasannya saya kirim di chat ini.' };
       }
-      return { text: action.action === 'CONFIRM' ? 'Draf dikonfirmasi dan masuk antrean admin.' :
-        shortAction ? 'Jawaban tersimpan. Saya akan mengirim ringkasan terbaru.' :
-          summary(await status(phone, document, result.revision_id), 1, { fromStatus: true }) };
+      return { text: action.action === 'CONFIRM' ? '📨 *Terkirim ke admin.* Saya kabari di sini setelah disahkan.' :
+        summary(await status(phone, document, result.revision_id)) };
     } catch (error) {
       if (event.media?.length && (!(error instanceof BridgeError) || error.status >= 500)) {
-        return { text: 'Saya belum bisa memastikan foto masuk. Balas foto itu dengan STATUS untuk memeriksa kiriman.' };
+        return { text: '⚠️ Saya belum bisa memastikan foto ini masuk. Tunggu sebentar lalu ketik *STATUS*.' };
       }
-      return { text: error instanceof BridgeError ? error.message : 'SobatNira sementara tidak tersedia. Coba lagi.' };
+      return { text: error instanceof BridgeError ? error.message : '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.' };
     }
   }
   async function deliverNotice(send) {
-    const { notice } = await call('notices/claim', { method: 'POST' });
+    const notice = await claimNotice('notices/claim');
     if (!notice) return false;
     const started = performance.now();
     let outcome = 'RETRY';
@@ -260,21 +361,31 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
       const revision = await status(notice.phone_e164, notice.document_id, notice.revision_id);
       createdAt = Date.parse(revision.created_at);
       photoRecordedAt = Date.parse(revision.photo_recorded_at);
-      if (revision.id !== notice.revision_id || ['PENDING_VALIDATION','VALIDATED'].includes(revision.workflow_status) ||
+      const approval = notice.kind === 'ADMIN_VALIDATED';
+      if (approval ? revision.workflow_status !== 'VALIDATED' :
+        revision.id !== notice.revision_id || ['PENDING_VALIDATION','VALIDATED'].includes(revision.workflow_status) ||
           (notice.kind === 'OCR_RESULT' && (revision.operator_status === 'CONFIRMED' ||
             revision.workflow_status === 'RETURNED_FOR_CORRECTION'))) {
         outcome = 'CANCELLED';
       } else {
-        const text = summary(revision);
-        receipt = await send({ to: notice.phone_e164, text, replyToId: notice.reply_to_id });
-        questionId = revision.pending_question?.id;
-        outcome = 'SENT';
+        const text = approval ? validated(revision) : summary(revision);
+        const gate = await call(`notices/${notice.id}/begin`, {method:'POST',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({claim_token:notice.claim_token})});
+        if (!gate.ready) return true;
+        outcome = 'UNKNOWN_DELIVERY';
+        const value = await send({ to: notice.phone_e164, text, replyToId: notice.reply_to_id });
+        if (typeof value === 'string' && value.trim() && value.length <= 255) {
+          receipt = value;
+          questionId = approval ? undefined : revision.pending_question?.id;
+          outcome = 'SENT';
+        }
       }
     } catch (error) {
-      if (error instanceof BridgeError && error.status === 404) outcome = 'CANCELLED';
+      if (outcome === 'RETRY' && error instanceof BridgeError && error.status === 404) outcome = 'CANCELLED';
     }
-    await call(`notices/${notice.id}/result`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ claim_token: notice.claim_token, outcome, provider_message_id: receipt, question_id: questionId }) });
+    const result = await persistAcknowledgement(`notices/${notice.id}/result`,
+      {claim_token:notice.claim_token,outcome,provider_message_id:receipt,question_id:questionId});
+    if (!result.acknowledged) return true;
     observe({ event: 'whatsapp_notice_delivery', revisionId: notice.revision_id,
       kind: notice.kind, outcome, elapsedMs: Math.round(performance.now() - started),
       ...(outcome === 'SENT' && Number.isFinite(createdAt) ? { revisionToProviderAckMs: Math.max(0, Date.now() - createdAt) } : {}),
@@ -283,15 +394,17 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     return true;
   }
   async function deliverReportNotice(send) {
-    const { notice } = await call('owner-agent/notices/claim', { method: 'POST' });
+    const notice = await claimNotice('owner-agent/notices/claim');
     if (!notice) return false;
+    const gate = await call('owner-agent/notices/begin',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({reportId:notice.reportId,claim:notice.claim})});
+    if (!gate.ready) return true;
     let receipt = null;
     try {
       const value = await send({ to: notice.to, text: notice.text, replyToId: notice.replyToId });
-      if (typeof value === 'string' && value.length && value.length <= 255) receipt = value;
-    } catch { /* The persisted delivery lease and retry budget control recovery. */ }
-    await call('owner-agent/notices/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reportId: notice.reportId, claim: notice.claim, receipt }) });
+      if (typeof value === 'string' && value.trim() && value.length <= 255) receipt = value;
+    } catch { /* A dispatch without a confirmed receipt remains visible for reconciliation. */ }
+    await persistAcknowledgement('owner-agent/notices/complete',{reportId:notice.reportId,claim:notice.claim,receipt});
     return true;
   }
   return { handle, status, deliverNotice, deliverReportNotice };
@@ -342,6 +455,7 @@ export default {
     }
     const observe = (event) => api.logger.info?.(JSON.stringify(event));
     const bridge = createBridge({ apiUrl, token, mediaDir, classifyIntent, ownerAgent, selectOwnerView,
+      executionTelemetry:process.env.AI_EXECUTION_LEDGER_ENABLED==='true',
       narrateOwnerResult, observe });
     let timer;
     let inFlight;

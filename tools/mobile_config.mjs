@@ -32,11 +32,16 @@ try {
   const port = (env.API_PORT || '3000').trim();
   if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new ConfigurationError('Periksa API_PORT di .env.');
   const browserHost = ['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
+  const productionApi = env.SOBATNIRA_PRODUCTION_API?.trim();
+  if (productionApi && !['legacy', 'current'].includes(productionApi)) {
+    throw new ConfigurationError('SOBATNIRA_PRODUCTION_API harus legacy atau current.');
+  }
   const config = {
     SOBATNIRA_MODE: 'connected',
     API_BASE_URL: origin(env.API_BASE_URL?.trim() || `http://${browserHost}:${port}`, 'API_BASE_URL/API_HOST'),
     SUPABASE_URL: origin(env.SUPABASE_URL?.trim(), 'SUPABASE_URL'),
     SUPABASE_PUBLISHABLE_KEY: key,
+    ...(productionApi && { SOBATNIRA_PRODUCTION_API: productionApi }),
   };
   const directory = resolve(root, '.tmp/mobile');
   mkdirSync(directory, { recursive: true });

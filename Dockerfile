@@ -14,6 +14,8 @@ COPY --from=build /app/apps/api/node_modules ./node_modules
 COPY --from=build /app/apps/api/dist ./dist
 COPY apps/api/migrations ./migrations
 COPY apps/api/assets ./assets
+# The owner assistant shares the OpenRouter classifier and WIB period parser with the WhatsApp agent.
+COPY apps/api/integrations/openclaw/owner-agent.mjs apps/api/integrations/openclaw/operator-agent.mjs ./integrations/openclaw/
 COPY docs/ai/schemas /app/docs/ai/schemas
 USER node
 EXPOSE 3000

@@ -18,6 +18,8 @@
     "test": "npm run build && node --test test/*.test.cjs",
     "check:connections": "npm run build && node dist/connections/check-connections.js",
     "db:migrate": "npm run build && node dist/database/migrate.js",
+    "db:preflight": "npm run build --silent && node dist/database/preflight.js",
+    "db:security-preflight": "npm run build --silent && node dist/database/security-preflight.js",
     "db:seed:demo": "npm run build && node scripts/seed-demo.mjs",
     "test:access-db": "npm run build && node --test test/integration/access-database.test.cjs",
     "test:production-db": "npm run build && node --test test/integration/production-database.test.cjs",
