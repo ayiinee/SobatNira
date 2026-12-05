@@ -393,6 +393,7 @@ void main() {
       };
       final opened = <String>[];
       final caneLotIds = <String?>[];
+      final sugarLotIds = <String, String?>{};
       var stockReads = 0;
       var listReads = 0;
       final reportLotIds = <String?>[];
@@ -431,6 +432,16 @@ void main() {
             final lotId = request.url.queryParameters['lotId'];
             caneLotIds.add(lotId);
             return _json({'quantityKg': lotId == 'first' ? '0' : '24.5'});
+          }
+          if (path.startsWith('$root/production/sugar')) {
+            sugarLotIds[path] = request.url.queryParameters['lotId'];
+            return path.endsWith('/history')
+                ? _json({'items': [], 'hasMore': false})
+                : _json({
+                    'active': true,
+                    'limitation': 'Pengeluaran selain rework belum dicatat.',
+                    'sources': [],
+                  });
           }
           if (path == '$root/lots/first' || path == '$root/lots/second') {
             opened.add(path);
@@ -548,6 +559,7 @@ void main() {
       expect(headingIcon(Icons.badge_outlined), findsNothing);
       expect(headingIcon(Icons.calendar_month_outlined), findsNothing);
       expect(find.text('Buka Pekerjaan'), findsNothing);
+      expect(find.text('Foto, bukti, dan revisi di Pekerjaan'), findsOneWidget);
       final editLot = find.text('Edit kloter');
       await tester.scrollUntilVisible(editLot, 140);
       expect(editLot.hitTestable(), findsOneWidget);
@@ -572,6 +584,23 @@ void main() {
       expect(find.text('Detail batch'), findsOneWidget);
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
+      await tap(find.byTooltip('Kembali'));
+      final sugarStock = find.text('Stok gula kloter');
+      await tester.scrollUntilVisible(
+        sugarStock,
+        140,
+        scrollable: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tap(sugarStock);
+      expect(find.text('Kloter OCR-SAMA'), findsOneWidget);
+      expect(sugarLotIds, {
+        '$root/production/sugar': 'first',
+        '$root/production/sugar/history': 'first',
+      });
       await tap(find.byTooltip('Kembali'));
       await tap(find.byTooltip('Kembali'));
 

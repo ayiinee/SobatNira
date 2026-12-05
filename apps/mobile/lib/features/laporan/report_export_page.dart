@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/adaptive_value.dart';
 import '../../widgets/available_action.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/kloter_cane_overlay.dart';
@@ -106,8 +107,9 @@ class _ReportOverview extends StatelessWidget {
                               spacing: NiraSpace.xs,
                               children: [
                                 Text(report.totalLabel, style: value),
-                                Text(
+                                NiraValue(
                                   ready ? report.totalDisplay : '—',
+                                  label: report.totalLabel,
                                   style: niraText(
                                     NiraType.hero,
                                     color: niraYellow,
@@ -389,9 +391,13 @@ class _ProfitReportLot extends StatelessWidget {
                   spacing: NiraSpace.xs,
                   children: [
                     Text('Margin kloter', style: label),
-                    Text(
+                    NiraValue(
                       row.value,
-                      textAlign: inline ? TextAlign.right : TextAlign.left,
+                      label: 'Margin kloter',
+                      abbreviate: false,
+                      alignment: inline
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
                       style: row.value.startsWith('-')
                           ? heading.copyWith(color: const Color(0xFFFFDBB3))
                           : heading,

@@ -15,6 +15,7 @@ import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import 'package:sobatnira/widgets/adaptive_value.dart';
 
 class _TestPrinting extends MethodChannelPrinting {
   Completer<void> completed = Completer<void>();
@@ -353,6 +354,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(field.hitTestable(), findsOneWidget);
     }
+    await tester.tap(find.text('-Rp1.250.000.000.000'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.widgetWithText(SelectableText, '-Rp1.250.000.000.000'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Tutup'));
+    await tester.pumpAndSettle();
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     tester.state<ScrollableState>(_reportScroll()).position.jumpTo(0);
@@ -498,7 +508,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Tutup pemilihan periode'));
     await tester.pumpAndSettle();
-    expect(find.text('Rp6.290.000'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is NiraValue && widget.value == 'Rp6.290.000',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Pilih periode laporan'));
     await tester.pumpAndSettle();

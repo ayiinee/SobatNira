@@ -232,7 +232,7 @@ class _NiraHomeState extends State<NiraHome> {
           analytics: _analytics,
           reports: _live?.reports,
           onOpenDetail: _openReportDetail,
-          onOpenStock: _live == null
+          onOpenStock: _live == null || _live.api.usesLegacyProduction
               ? null
               : () => _navigator.push<void>(
                   MaterialPageRoute(
@@ -641,6 +641,17 @@ class _LotDetailState extends State<_LotDetail> {
         kloter: _lot,
         demo: widget.demo,
         onNavigate: widget.onNavigate,
+        onOpenPekerjaan: widget.onOpenPekerjaan,
+        onOpenSugarStock: snapshot.hasError || _api.usesLegacyProduction
+            ? null
+            : () => _open(
+                SugarStockPage(
+                  api: _api,
+                  scope: _scope,
+                  synthetic: _synthetic,
+                  lot: (id: _id, code: _lot.code),
+                ),
+              ),
         approvedPhoto: (revision) =>
             _api.approvedPhoto(_scope, revision, variant: 'preview'),
         approvedPhotoOriginal: (revision) =>

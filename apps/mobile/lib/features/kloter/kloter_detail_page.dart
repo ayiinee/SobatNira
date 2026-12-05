@@ -16,6 +16,8 @@ class KloterDetailPage extends StatelessWidget {
     required this.kloter,
     required this.demo,
     required this.onNavigate,
+    this.onOpenPekerjaan,
+    this.onOpenSugarStock,
     this.loadStock,
     this.caneStock,
     this.production,
@@ -32,6 +34,8 @@ class KloterDetailPage extends StatelessWidget {
   final DemoKloter kloter;
   final DemoProduction demo;
   final ValueChanged<NiraTab> onNavigate;
+  final VoidCallback? onOpenPekerjaan;
+  final VoidCallback? onOpenSugarStock;
   final Future<Map<String, dynamic>> Function()? loadStock;
   final Widget? caneStock;
   final Widget? production;
@@ -50,6 +54,7 @@ class KloterDetailPage extends StatelessWidget {
           demo: demo,
           kloter: kloter,
           onNavigate: onNavigate,
+          onOpenPekerjaan: onOpenPekerjaan,
           approvedPhoto: approvedPhoto,
           approvedPhotoOriginal: approvedPhotoOriginal,
           loadStock: loadStock,
@@ -192,6 +197,10 @@ class KloterDetailPage extends StatelessWidget {
                     ],
                   ),
             ),
+            if (onOpenSugarStock case final openStock?) ...[
+              const SizedBox(height: NiraSpace.lg),
+              DocumentLink('Stok gula kloter', openStock),
+            ],
           ],
         ),
       );
