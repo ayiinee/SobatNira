@@ -100,6 +100,85 @@ void main() {
     }
     await inter.load();
   });
+  for (final (width, scale) in [(475.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('framed lot summary at width $width and scale $scale', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: niraPageInset(context),
+                ),
+                child: KloterSummaryCard(
+                  metrics: const [
+                    (Icons.grass_outlined, 'Tebu bersih', '1.250 kg'),
+                    (Icons.speed_outlined, 'Brix tebu', '12,5 °Bx'),
+                    (Icons.water_drop_outlined, 'Nira dihasilkan', '90 L'),
+                  ],
+                  onOpenProcess: () => opened++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final cane = tester.getTopRight(find.text('1.250 kg'));
+      final brix = tester.getTopRight(find.text('12,5 °Bx'));
+      final juice = tester.getTopRight(find.text('90 L'));
+      expect(cane.dy, lessThan(brix.dy));
+      expect(brix.dy, lessThan(juice.dy));
+      expect(cane.dx, brix.dx);
+      expect(brix.dx, juice.dx);
+      for (final icon in [
+        Icons.grass_outlined,
+        Icons.speed_outlined,
+        Icons.water_drop_outlined,
+      ]) {
+        final item = find.byIcon(icon);
+        expect(tester.widget<Icon>(item).color, Colors.white);
+        final background = tester.widget<DecoratedBox>(
+          find.ancestor(
+            of: item,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+            ),
+          ),
+        );
+        final decoration = background.decoration as BoxDecoration;
+        expect(decoration.color, niraGreen);
+        expect(decoration.shape, BoxShape.circle);
+      }
+      final action = find.widgetWithText(
+        FilledButton,
+        'Buka data tebu dan penggilingan',
+      );
+      expect(
+        tester.widget<FilledButton>(action).style?.backgroundColor?.resolve({}),
+        niraGreen,
+      );
+      await tester.tap(action);
+      expect(opened, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('batch cards show an action and open from the whole card', (
     tester,
   ) async {
@@ -132,12 +211,10 @@ void main() {
       lessThanOrEqualTo(tester.getRect(find.text('Nira batch')).top),
     );
     expect(find.text('Tervalidasi'), findsOneWidget);
-    final action = find.text('Buka detail batch');
-    expect(action, findsOneWidget);
-    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Buka detail batch')), findsOneWidget);
     await tester.tap(find.text('83,5 L'));
     expect(opens, 1);
-    await tester.tap(action);
+    await tester.tap(find.text('Batch 1'));
     expect(opens, 2);
   });
 
@@ -289,7 +366,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('83,500125 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
-      expect(find.text('Muat ulang batch'), findsNothing);
+      expect(find.text('Coba lagi memuat batch'), findsNothing);
       expect(find.byTooltip('Buka koreksi batch'), findsNothing);
       expect(find.text('Validasi'), findsNothing);
       expect(find.text('Asal hasil dan riwayat rework'), findsNothing);
@@ -417,7 +494,7 @@ void main() {
       ]);
       expect(find.text('Tervalidasi'), findsOneWidget);
       final validatedHeight = tester
-          .getSize(find.widgetWithText(OutlinedButton, 'Buka koreksi batch'))
+          .getSize(find.byTooltip('Buka koreksi batch'))
           .height;
       expect(find.text('BATCH-UJI berhasil divalidasi'), findsOneWidget);
       await tester.tap(find.byTooltip('Buka koreksi batch'));
@@ -539,7 +616,6 @@ void main() {
               kloter: lot,
               demo: demo,
               onNavigate: (_) {},
-              onOpenPekerjaan: () {},
             ),
           ),
         ),

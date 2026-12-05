@@ -32,3 +32,30 @@ class CaneMotif {
     return path;
   }
 }
+
+/// Decorative sugarcane motif used in the Beranda and kloter banners.
+class CanePatternPainter extends CustomPainter {
+  const CanePatternPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = Paint()
+      ..color = const Color(0x08D6E9DB)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    final leaf = Paint()..color = const Color(0x08D6E9DB);
+    for (var row = 0; row * 29 < size.height + 29; row++) {
+      for (var col = 0; col * 28 < size.width + 28; col++) {
+        canvas.save();
+        canvas.translate(col * 28 + (row.isOdd ? 14 : 0), row * 29.0);
+        canvas.rotate(.35);
+        canvas.drawPath(CaneMotif.stems, outline);
+        canvas.drawPath(CaneMotif.leaves, leaf);
+        canvas.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CanePatternPainter oldDelegate) => false;
+}

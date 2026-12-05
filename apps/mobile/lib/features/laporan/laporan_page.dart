@@ -21,12 +21,14 @@ class LaporanPage extends StatefulWidget {
   const LaporanPage({
     required this.analytics,
     required this.onOpenDetail,
+    this.onOpenStock,
     this.reports,
     super.key,
   });
 
   final DemoAnalytics analytics;
   final ValueChanged<ReportDetailKind> onOpenDetail;
+  final VoidCallback? onOpenStock;
   final ConnectedReports? reports;
 
   @override
@@ -111,6 +113,7 @@ class _LaporanPageState extends State<LaporanPage> {
               const Text(
                 'Buka Rekap untuk menghapus filter batch atau grade dan melihat margin.',
               ),
+            if (production) ..._stockActions(),
           ],
         );
       }
@@ -141,6 +144,7 @@ class _LaporanPageState extends State<LaporanPage> {
           boxes: true,
         ),
       ),
+      ..._stockActions(),
       const SizedBox(height: NiraSpace.md),
       _chartCard(),
       const SizedBox(height: NiraSpace.md),
@@ -195,6 +199,32 @@ class _LaporanPageState extends State<LaporanPage> {
       onPressed: _dateFilter,
     );
   }
+
+  List<Widget> _stockActions() => [
+    if (widget.onOpenStock case final open?) ...[
+      const SizedBox(height: NiraSpace.sm),
+      OutlinedButton.icon(
+        onPressed: open,
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+          backgroundColor: niraGreen.withValues(alpha: .045),
+          side: const BorderSide(color: niraLine),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(niraRadius),
+          ),
+        ),
+        icon: const Icon(Icons.inventory_2_outlined, size: 20),
+        label: const Row(
+          children: [
+            Expanded(child: Text('Stok pabrik')),
+            Icon(Icons.chevron_right, size: 20),
+          ],
+        ),
+      ),
+    ],
+  ];
 
   Widget _chartCard({bool margin = false}) => margin
       ? MarginChart(

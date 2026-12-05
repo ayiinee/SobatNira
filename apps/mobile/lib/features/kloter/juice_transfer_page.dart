@@ -138,7 +138,7 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
         setState(() {
           _error = switch (error) {
             ReviewApiError(status: 409) =>
-              'Transfer ditolak. Muat ulang saldo dan periksa status kedua kloter sebelum mencoba lagi.',
+              'Transfer ditolak. Periksa saldo terbaru dan status kedua kloter sebelum mencoba lagi.',
             ReviewApiError(status: 400) =>
               'Periksa tujuan dan volume transfer.',
             ReviewApiError(status: 401) =>
@@ -189,13 +189,6 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
               if (!_working) widget.onNavigate!(tab);
             },
       title: const Text('Transfer nira'),
-      actions: [
-        IconButton(
-          tooltip: 'Muat ulang saldo',
-          onPressed: _working ? null : _reload,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),

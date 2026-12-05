@@ -4,7 +4,8 @@ String? takeAdminInvitation() {
   final current = Uri.base;
   if (current.queryParameters['acceptInvite'] != '1') return null;
   final clean = current.replace(query: '', fragment: '');
-  web.window.history.replaceState(null, '', clean.path);
+  final history = web.window.history;
+  history.replaceState(history.state, '', clean.path);
   try {
     final params = Uri.splitQueryString(current.fragment);
     final token = params['access_token'];

@@ -253,7 +253,7 @@ class _IntakeLotDialogState extends State<IntakeLotDialog> {
                 ),
                 TextButton(
                   onPressed: () => _loadPage(),
-                  child: const Text('Muat ulang'),
+                  child: const Text('Coba lagi'),
                 ),
               ],
             );

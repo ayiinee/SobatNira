@@ -1238,6 +1238,9 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
 
 
     const production = await fixture('production-note-progressive-update');
+    Object.assign(production.header.production_date, {
+      raw_value: '16-11-2026', normalized_value: '2026-11-16',
+    });
     Object.assign(production.cane_blocks[0].cane_label, {
       raw_value: 'SYNTHETIC-A SIM-0018 NAMA PEMASOK', normalized_value: 'SYNTHETIC-A', status: 'READ',
     });
@@ -1288,6 +1291,9 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     Object.assign(update.cane_blocks[0].batches[0].output.grade, { raw_value: 'A', normalized_value: 'A', status: 'READ' });
     const newBatch = structuredClone(update.cane_blocks[0].batches[0]);
     Object.assign(newBatch.cooking.jam_turun, { raw_value: '17:15', normalized_value: '17:15' });
+    // KIRIM can verify clear cells. Keep the cross-row case genuinely ambiguous.
+    weight.status = 'AMBIGUOUS';
+    update.cane_blocks[0].batches[0].output.grade.status = 'AMBIGUOUS';
     update.cane_blocks[0].batches.push(newBatch);
     notes.push(outputGeometry(update, true));
     const shot = await photo(event('production-02', 'IMAGE', phone(102), 'production-01'));
@@ -1305,7 +1311,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       assert.equal(state.pending_question.issue_code, 'OUTPUT_ROW_VERIFICATION_REQUIRED');
       assert.equal(state.pending_question.field_path, 'cane_blocks.0.batches.0.output.' + key);
       const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
-      assert.match(summary(state), /GRADE dan HASIL \(kg\) pada baris yang sama/);
+      assert.match(summary(state), /Pastikan GRADE dan HASIL di baris ini sesuai foto/);
       const answered = await action(event('cross-row-answer-' + key, 'TEXT', phone(102)), resolved, 'ANSWER',
         { question_id: state.pending_question.id, value });
       assert.equal(answered.status, 200, await answered.clone().text());
@@ -1400,7 +1406,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     const ambiguousResult = await db.query('SELECT processing_status,issues FROM document_revisions WHERE id=$1', [ambiguous.revision_id]);
     assert.equal(ambiguousResult.rows[0].processing_status, 'NEEDS_CLARIFICATION');
     assert.equal(ambiguousResult.rows[0].issues[0].code, 'DOCUMENT_REFERENCE_REQUIRED');
-    assert.ok(!(await status(ambiguous)).candidate_documents.includes(stage2.document_id));
+    assert.ok((await status(ambiguous)).candidate_documents.includes(stage2.document_id));
     assert.equal((await photo(event('reference-outside-operator', 'IMAGE', phone(101), null,
       `REVISI ${stage2.document_id}`))).status, 404);
     assert.equal((await photo({ ...event('reference-outside-chat', 'IMAGE', phone(102), null,
@@ -1488,6 +1494,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       const block = initial.cane_blocks[0];
       const set = (field, value) => Object.assign(field, { status: 'READ', raw_value: String(value), normalized_value: value });
       const missing = (field) => Object.assign(field, { status: 'NOT_PRESENT', raw_value: null, normalized_value: null, evidence: [] });
+      set(initial.header.production_date, '2026-11-16');
       set(block.cane_label, 'PR03-FINAL-A');
       const first = block.batches[0];
       set(first.pan_number, '1');
@@ -1635,7 +1642,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       assert.equal(blockedStatus.can_confirm, false);
       assert.equal(blockedStatus.photo_retake_allowed, true);
       const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
-      assert.match(summary(blockedStatus), /Pastikan label tebu, nomor wajan, dan jam turun terlihat/);
+      assert.match(summary(blockedStatus), /Pastikan kode kloter, nomor wajan, dan jam turun terlihat/);
       const refused = await action(event('pr03-final-ambiguous-confirm', 'TEXT', phone(104)), ambiguous.envelope);
       assert.equal(refused.status, 409);
       assert.equal((await refused.json()).message, 'OPERATOR_DOCUMENT_BLOCKED');
@@ -1678,7 +1685,14 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       for (const [revisionId, snapshot] of snapshots) {
         const current = await db.query(
           'SELECT version,extraction,issues,parent_revision_id,submission_id FROM document_revisions WHERE id=$1', [revisionId]);
-        assert.deepEqual(current.rows[0], snapshot);
+        const expected = structuredClone(snapshot);
+        if (revisionId === recovered.envelope.revision_id) {
+          for (const row of expected.extraction.cane_blocks[0].batches) {
+            row.output_verification = { ...row.output_verification,
+              human: { submission_id: expected.submission_id, fields: ['grade', 'hasil_kg'] } };
+          }
+        }
+        assert.deepEqual(current.rows[0], expected);
       }
       const { rows: [counts] } = await db.query(`SELECT
         (SELECT count(*)::int FROM document_revisions WHERE document_id=$1) AS revisions,

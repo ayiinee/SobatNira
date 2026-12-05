@@ -19,7 +19,11 @@ void main() {
           MaterialApp(
             theme: niraTheme(),
             home: Scaffold(
-              body: BerandaPage(kloter: lots, onOpenKloter: (_) {}),
+              body: BerandaPage(
+                kloter: lots,
+                onOpenKloter: (_) {},
+                onQuickAction: (_) {},
+              ),
             ),
           ),
         );
@@ -78,6 +82,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Belum ada kloter di pabrik ini.'), findsOneWidget);
+    expect(find.text('Laba'), findsNothing);
     await tester.pumpWidget(
       MaterialApp(
         theme: niraTheme(),

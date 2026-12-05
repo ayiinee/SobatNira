@@ -10,6 +10,72 @@ import 'package:sobatnira/features/pekerjaan/pekerjaan_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 
 void main() {
+  testWidgets(
+    'review conflict loads the latest revision without another write',
+    (tester) async {
+      var reads = 0;
+      var writes = 0;
+      final api = ReviewApi(
+        'synthetic-token',
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/read')) return http.Response('{}', 200);
+          if (path.endsWith('/return')) {
+            writes++;
+            return http.Response('{}', 409);
+          }
+          if (path.endsWith('/assets/photo')) return http.Response('', 404);
+          expect(path, endsWith('/review-tasks/task-demo'));
+          reads++;
+          return http.Response(
+            jsonEncode({
+              'id': 'task-demo',
+              'document_id': 'document-demo',
+              'revision_id': 'revision-$reads',
+              'version': reads,
+              'document_type': 'TRUCK_ARRIVAL_NOTE',
+              'media_asset_id': 'photo',
+              'status': 'PENDING_VALIDATION',
+              'role': 'ADMIN',
+              'actions': ['RETURN'],
+              'issues': [],
+              'extraction': {},
+              'revisions': [],
+              'operator_confirmation': {
+                'version': reads,
+                'confirmed_by': 'Operator Demo',
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: ReviewDetailPage(api: api, taskId: 'task-demo'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.refresh), findsNothing);
+      final returnButton = find.widgetWithText(OutlinedButton, 'Kembalikan');
+      await tester.scrollUntilVisible(returnButton, 160);
+      await tester.ensureVisible(returnButton);
+      await tester.pumpAndSettle();
+      await tester.tap(returnButton);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Periksa nota sintetis');
+      await tester.tap(find.widgetWithText(FilledButton, 'Kembalikan'));
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(writes, 1);
+      final latest = find.text('Dikonfirmasi Operator Demo pada revisi 2');
+      await tester.scrollUntilVisible(latest, -160);
+      expect(latest, findsOneWidget);
+    },
+  );
+
   test('filter antrean tetap berlaku saat API lama mengabaikannya', () async {
     final requests = <Map<String, String>>[];
     final tasks = [
@@ -272,6 +338,7 @@ void main() {
     var validated = false;
     var notificationRead = false;
     var listed = 0;
+    final filters = <Map<String, String>>[];
     final task = {
       'id': 'task-demo',
       'document_id': 'document-demo',
@@ -281,6 +348,7 @@ void main() {
       'sender_name': 'Operator Demo',
       'issue_count': 0,
       'media_asset_id': 'photo-demo',
+      'received_at': DateTime.now().toUtc().toIso8601String(),
     };
     final api = ReviewApi(
       'synthetic-token',
@@ -300,6 +368,7 @@ void main() {
         }
         if (endpoint == 'review-tasks') {
           listed++;
+          filters.add(request.url.queryParameters);
           return http.Response(
             jsonEncode({
               'items': validated ? [] : [task],
@@ -414,6 +483,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Menunggu validasi'), findsOneWidget);
     expect(find.text('1 laporan baru'), findsOneWidget);
+    await tester.tap(find.text('Filter nota'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter tanggal penerimaan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih periode'), findsOneWidget);
+    await tester.tap(find.text('Hari ini'));
+    await tester.pumpAndSettle();
+    expect(listed, 1);
+    await tester.tap(find.text('Terapkan periode'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    expect(
+      DateTime.parse(filters.last['received_from']!),
+      DateTime(now.year, now.month, now.day).toUtc(),
+    );
+    expect(
+      DateTime.parse(filters.last['received_before']!),
+      DateTime(now.year, now.month, now.day + 1).toUtc(),
+    );
+    await tester.tap(find.text('Filter nota aktif'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Nota Kedatangan Truk'));
     await tester.pumpAndSettle();
     expect(
@@ -446,7 +536,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('1 laporan baru'), findsNothing);
-    expect(listed, 2);
+    expect(listed, 3);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

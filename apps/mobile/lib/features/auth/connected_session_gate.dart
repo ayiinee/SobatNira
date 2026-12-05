@@ -43,10 +43,12 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
   ReviewApi? _api;
   List<FactoryScope>? _factories;
   FactoryScope? _scope;
-  bool _showLogin = false;
-  bool _signingIn = false;
   bool _checkingAccess = false;
-  String? _loginMessage;
+  final _loginFeedback = ValueNotifier<({bool busy, String? message})>((
+    busy: false,
+    message: null,
+  ));
+  ModalBottomSheetRoute<void>? _loginRoute;
   String? _invitationToken;
 
   @override
@@ -57,19 +59,59 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
 
   @override
   void dispose() {
+    _loginFeedback.dispose();
     _api?.close();
     super.dispose();
   }
 
-  Future<void> _signIn(String email, String password) async {
-    if (_signingIn || _api != null) return;
-    setState(() {
-      _signingIn = true;
-      _loginMessage = null;
+  void _openLogin({String? message}) {
+    if (!mounted ||
+        _api != null ||
+        _loginRoute != null ||
+        _invitationToken != null ||
+        widget.invalidConfiguration.isNotEmpty) {
+      return;
+    }
+    final navigator = Navigator.of(context);
+    _loginFeedback.value = (busy: false, message: message);
+    final route = ModalBottomSheetRoute<void>(
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      modalBarrierColor: const Color(0x75101F16),
+      barrierLabel: 'Batalkan masuk',
+      builder: (context) => ValueListenableBuilder(
+        valueListenable: _loginFeedback,
+        builder: (context, feedback, _) => LoginFormSheet(
+          busy: feedback.busy,
+          message: feedback.message,
+          onSubmit: _signIn,
+          onBack: () => navigator.maybePop(),
+        ),
+      ),
+    );
+    _loginRoute = route;
+    unawaited(
+      navigator.push(route).then((_) {
+        if (identical(_loginRoute, route)) _loginRoute = null;
+      }),
+    );
+  }
+
+  void _openLoginAfterBuild({String? message}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openLogin(message: message);
     });
+  }
+
+  Future<void> _signIn(String email, String password) async {
+    final route = _loginRoute;
+    if (route == null || _loginFeedback.value.busy || _api != null) return;
+    _loginFeedback.value = (busy: true, message: null);
     try {
       final api = await widget.signIn(email, password);
-      if (!mounted) {
+      if (!mounted || !identical(_loginRoute, route) || !route.isActive) {
         api.close();
         return;
       }
@@ -77,11 +119,13 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
         if (mounted && identical(_api, api)) _endSession(expired: true);
       });
       _api = api;
+      route.navigator?.removeRoute(route);
       unawaited(_checkAccess(api));
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _loginMessage = switch (error) {
+      if (mounted && identical(_loginRoute, route)) {
+        _loginFeedback.value = (
+          busy: false,
+          message: switch (error) {
             ReviewApiError(status: 429) =>
               'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.',
             ReviewApiError(authCode: 'invalid_credentials') =>
@@ -93,11 +137,15 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
             ReviewApiError(status: >= 500) || TimeoutException() =>
               'Belum bisa masuk. Periksa koneksi dan coba lagi.',
             _ => 'Belum bisa masuk. Coba lagi atau hubungi pengelola pabrik.',
-          };
-        });
+          },
+        );
       }
     } finally {
-      if (mounted) setState(() => _signingIn = false);
+      if (mounted &&
+          identical(_loginRoute, route) &&
+          _loginFeedback.value.busy) {
+        _loginFeedback.value = (busy: false, message: null);
+      }
     }
   }
 
@@ -130,9 +178,10 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
       _factories = null;
       _scope = null;
       _checkingAccess = false;
-      _showLogin = true;
-      _loginMessage = expired ? 'Sesi berakhir. Masuk kembali.' : null;
     });
+    _openLoginAfterBuild(
+      message: expired ? 'Sesi berakhir. Masuk kembali.' : null,
+    );
   }
 
   @override
@@ -157,27 +206,15 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
       if (_invitationToken case final token?) {
         return AdminInvitationPage(
           token: token,
-          onDone: () => setState(() {
-            _invitationToken = null;
-            _showLogin = true;
-            _loginMessage =
-                'Kata sandi tersimpan. Masuk dengan akun admin Anda.';
-          }),
+          onDone: () {
+            setState(() => _invitationToken = null);
+            _openLoginAfterBuild(
+              message: 'Kata sandi tersimpan. Masuk dengan akun admin Anda.',
+            );
+          },
         );
       }
-      return _showLogin
-          ? LoginFormPage(
-              busy: _signingIn,
-              message: _loginMessage,
-              onSubmit: _signIn,
-              onBack: () => setState(() {
-                _showLogin = false;
-                _loginMessage = null;
-              }),
-            )
-          : LoginWelcomePage(
-              onContinue: () => setState(() => _showLogin = true),
-            );
+      return LoginWelcomePage(onContinue: _openLogin);
     }
     return NiraLoading(
       busy: _checkingAccess,

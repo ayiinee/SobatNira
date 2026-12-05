@@ -124,7 +124,8 @@ class ReviewApiError implements Exception {
   String get message => switch (status) {
     401 => 'Sesi masuk telah berakhir.',
     403 || 404 => 'Data tidak tersedia untuk akun ini.',
-    409 => 'Periksa konflik atau muat ulang revisi sebelum melanjutkan.',
+    409 =>
+      'Data terkait mungkin sudah berubah. Periksa data terbaru sebelum melanjutkan.',
     400 => 'Periksa nilai yang dimasukkan.',
     _ => 'Layanan SobatNira belum dapat dihubungi.',
   };
@@ -639,12 +640,16 @@ class ReviewApi {
     }
   }
 
-  Future<Json> sugarStock(FactoryScope scope, {bool synthetic = false}) async {
+  Future<Json> sugarStock(
+    FactoryScope scope, {
+    bool synthetic = false,
+    String? lotId,
+  }) async {
     if (_missingSugarRoute case final error?) throw error;
     try {
       return await getProduction(
         [...scope.basePath, 'production', 'sugar'],
-        query: {'synthetic': '$synthetic'},
+        query: {'synthetic': '$synthetic', 'lotId': ?lotId},
       );
     } on ReviewApiError catch (error) {
       if (error.missingRoute) _missingSugarRoute = error;
@@ -918,6 +923,15 @@ class ReviewApi {
         [...scope._lots, id, 'juice', 'availability'],
         query: {if (synthetic) 'synthetic': 'true'},
       );
+
+  Future<Json> caneStock(
+    FactoryScope scope,
+    String id, {
+    bool synthetic = false,
+  }) => _productionGet(
+    [...scope._base, 'stock', 'sugarcane'],
+    query: {'lotId': id, if (synthetic) 'synthetic': 'true'},
+  );
 
   Future<Json> catalog(
     FactoryScope scope,

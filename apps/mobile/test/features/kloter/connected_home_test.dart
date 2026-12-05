@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/connected_production.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
+import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/laporan_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
@@ -289,7 +290,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'admin@example.invalid');
       await tester.enterText(fields.at(1), 'sobatnira-demo');
-      final submit = find.widgetWithText(FilledButton, 'Masuk');
+      final submit = loginSheetButton('Masuk');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -331,8 +332,7 @@ void main() {
       await tester.ensureVisible(recap);
       await tester.tap(recap);
       await tester.pumpAndSettle();
-      expect(find.text('Cetak laporan'), findsOneWidget);
-      expect(find.text('Simpan PDF'), findsOneWidget);
+      expect(find.text('Ekspor laporan'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
       final expenses = find.text('Biaya Ops');
@@ -392,6 +392,8 @@ void main() {
         'netWeightGrams': '875000',
       };
       final opened = <String>[];
+      final caneLotIds = <String?>[];
+      final sugarLotIds = <String, String?>{};
       var stockReads = 0;
       var listReads = 0;
       final reportLotIds = <String?>[];
@@ -425,6 +427,21 @@ void main() {
               'reservedMl': '0',
               'availableMl': '1000',
             });
+          }
+          if (path == '$root/stock/sugarcane') {
+            final lotId = request.url.queryParameters['lotId'];
+            caneLotIds.add(lotId);
+            return _json({'quantityKg': lotId == 'first' ? '0' : '24.5'});
+          }
+          if (path.startsWith('$root/production/sugar')) {
+            sugarLotIds[path] = request.url.queryParameters['lotId'];
+            return path.endsWith('/history')
+                ? _json({'items': [], 'hasMore': false})
+                : _json({
+                    'active': true,
+                    'limitation': 'Pengeluaran selain rework belum dicatat.',
+                    'sources': [],
+                  });
           }
           if (path == '$root/lots/first' || path == '$root/lots/second') {
             opened.add(path);
@@ -485,7 +502,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'admin@example.invalid');
       await tester.enterText(fields.at(1), 'sobatnira-demo');
-      final submit = find.widgetWithText(FilledButton, 'Masuk');
+      final submit = loginSheetButton('Masuk');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -505,8 +522,27 @@ void main() {
       );
       await tap(find.text('Pemasok first'));
       expect(find.text('1.250,01 kg'), findsOneWidget);
+      expect(find.text('OCR-SAMA'), findsOneWidget);
+      expect(find.text('Pemasok first'), findsOneWidget);
       expect(find.text('ID kloter'), findsOneWidget);
       expect(find.text('Tanggal penerimaan'), findsOneWidget);
+      Finder headingIcon(IconData icon) => find.descendant(
+        of: find.byType(KloterHeading),
+        matching: find.byIcon(icon),
+      );
+      expect(headingIcon(Icons.badge_outlined), findsOneWidget);
+      expect(headingIcon(Icons.calendar_month_outlined), findsOneWidget);
+      expect(find.text('Ringkasan kloter'), findsOneWidget);
+      final caneStock = find.text('Stok tebu tersisa');
+      expect(
+        tester.getCenter(caneStock).dy,
+        lessThan(tester.getCenter(find.text('Ringkasan kloter')).dy),
+      );
+      expect(find.text('0 kg'), findsOneWidget);
+      await tap(caneStock);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Lihat detail'), findsNothing);
+      expect(find.text('Coba lagi'), findsNothing);
       expect(find.text('19,5 °Bx'), findsOneWidget);
       expect(find.text('90 L'), findsOneWidget);
       for (final extra in [
@@ -520,11 +556,16 @@ void main() {
       }
       expect(stockReads, 0);
       await tap(find.text('Buka data tebu dan penggilingan'));
+      expect(headingIcon(Icons.badge_outlined), findsNothing);
+      expect(headingIcon(Icons.calendar_month_outlined), findsNothing);
+      expect(find.text('Buka Pekerjaan'), findsNothing);
+      expect(find.text('Foto, bukti, dan revisi di Pekerjaan'), findsOneWidget);
       final editLot = find.text('Edit kloter');
       await tester.scrollUntilVisible(editLot, 140);
       expect(editLot.hitTestable(), findsOneWidget);
       expect(stockReads, 0);
       await tap(find.text('Penggilingan'));
+      expect(find.text('Buka Pekerjaan'), findsNothing);
       expect(find.text('Stok fisik nira'), findsOneWidget);
       final transfer = find.text('Transfer nira');
       await tester.scrollUntilVisible(transfer, 120);
@@ -544,15 +585,51 @@ void main() {
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
       await tap(find.byTooltip('Kembali'));
+      final sugarStock = find.text('Stok gula kloter');
+      await tester.scrollUntilVisible(
+        sugarStock,
+        140,
+        scrollable: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tap(sugarStock);
+      expect(find.text('Kloter OCR-SAMA'), findsOneWidget);
+      expect(sugarLotIds, {
+        '$root/production/sugar': 'first',
+        '$root/production/sugar/history': 'first',
+      });
+      await tap(find.byTooltip('Kembali'));
       await tap(find.byTooltip('Kembali'));
 
       await tap(find.text('Pemasok second'));
       expect(find.text('875 kg'), findsOneWidget);
-      final emptyBatch = find.text('Belum ada batch');
-      await tester.scrollUntilVisible(emptyBatch, 160);
+      expect(find.text('24,5 kg'), findsOneWidget);
+      final emptyBatch = find.text('Belum ada catatan pemasakan');
+      await tester.scrollUntilVisible(
+        emptyBatch,
+        160,
+        scrollable: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      await Scrollable.ensureVisible(tester.element(emptyBatch), alignment: .5);
+      await tester.pumpAndSettle();
       expect(emptyBatch.hitTestable(), findsOneWidget);
+      final emptyBadge = find.text('0 batch');
+      expect(emptyBadge, findsOneWidget);
+      expect(
+        tester.getCenter(emptyBadge).dx,
+        greaterThan(tester.getCenter(find.text('Batch kloter')).dx),
+      );
+      expect(find.text('Semua ditinjau'), findsNothing);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
+      expect(caneLotIds.toSet(), {'first', 'second'});
       // Beranda and the independently filtered Kloter tab each fetch one page.
       expect(listReads, 2);
       expect(reportLotIds, [null]);

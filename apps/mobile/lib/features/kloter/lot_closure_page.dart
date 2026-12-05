@@ -134,7 +134,7 @@ class _LotClosurePageState extends State<LotClosurePage> {
                   ? 'Penutupan atau alasan sudah berubah. Periksa status terbaru sebelum membuka kembali.'
                   : 'Kloter belum dapat ditutup. Periksa pengesahan penggilingan, saldo nira, reservasi, dan kesiapan batch.',
             ReviewApiError(status: 503) =>
-              'Pemeriksaan penutupan belum tersedia. Muat ulang setelah layanan kembali tersedia.',
+              'Pemeriksaan penutupan belum tersedia. Coba lagi setelah layanan kembali tersedia.',
             ReviewApiError() => error.message,
             _ =>
               'Hasil permintaan belum terkonfirmasi. Periksa status dan riwayat terbaru sebelum mencoba lagi.',
@@ -169,13 +169,6 @@ class _LotClosurePageState extends State<LotClosurePage> {
               if (!_working) widget.onNavigate!(tab);
             },
       title: const Text('Penutupan dan riwayat'),
-      actions: [
-        IconButton(
-          tooltip: 'Muat ulang penutupan',
-          onPressed: _working ? null : _reload,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),

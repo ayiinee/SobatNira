@@ -331,6 +331,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     const SizedBox(height: NiraSpace.sm),
     EditableFields(
       showEquals: true,
+      showLocked: true,
       fields: detailFields(
         batchSummaryLabels,
         _data?.summary ?? _batch.review.fields,
@@ -394,16 +395,10 @@ class _BatchDetailPageState extends State<BatchDetailPage>
 
   List<Widget> _cooking() => [
     const DetailSectionTitle('Data pemasakan'),
-    if (_official || _reviewed) ...[
-      const SizedBox(height: NiraSpace.xs),
-      Text(
-        'Data baca-saja',
-        style: niraText(NiraType.caption, color: niraLeaf),
-      ),
-    ],
     const SizedBox(height: NiraSpace.sm),
     EditableFields(
       showEquals: true,
+      showLocked: true,
       fields: detailFields(
         batchCookingLabels,
         _data?.cooking ?? _batch.cooking,

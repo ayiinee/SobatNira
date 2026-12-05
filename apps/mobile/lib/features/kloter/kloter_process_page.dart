@@ -114,7 +114,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         tab: NiraTab.kloter,
         onNavigate: widget.onNavigate,
         bottomAction: connected
-            ? NiraButton('Buka Pekerjaan', widget.onOpenPekerjaan)
+            ? null
             : NiraButton(
                 review.verified
                     ? (intake
