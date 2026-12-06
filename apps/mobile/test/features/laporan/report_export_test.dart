@@ -415,7 +415,7 @@ void main() {
             juice: '40 L',
             lime: null,
             physical: '25 kg',
-            grade: 'A · 25 kg',
+            grade: 'A · 25Kg',
             time: '16 November 2026',
             verified: true,
           ),
@@ -441,11 +441,18 @@ void main() {
               period: 'Semua tanggal',
               rows: const [],
               recap: recap,
+              totalDisplayOverride: '12.345.678.901.234Kg',
             ),
           ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    const fullTotal = '12.345.678.901.234 kg';
+    await tester.tap(find.byTooltip(fullTotal));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SelectableText, fullTotal), findsOneWidget);
+    await tester.tap(find.text('Tutup'));
     await tester.pumpAndSettle();
     final open = find.byWidgetPredicate(
       (widget) =>
@@ -458,7 +465,7 @@ void main() {
     expect(find.text('SMOKE-UJI'), findsNothing);
     await tester.tap(open);
     await tester.pumpAndSettle();
-    for (final label in ['SMOKE-UJI', 'Tervalidasi', 'A · 25 kg']) {
+    for (final label in ['SMOKE-UJI', 'Tervalidasi', 'A · 25\u00a0kg']) {
       final field = find.text(label);
       await tester.scrollUntilVisible(field, 120, scrollable: _reportScroll());
       await Scrollable.ensureVisible(tester.element(field), alignment: .5);

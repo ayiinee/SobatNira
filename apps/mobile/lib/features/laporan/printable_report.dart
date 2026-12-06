@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show DateTimeRange;
+
 import '../kloter/demo_production.dart';
 import 'demo_analytics.dart';
 import '../kloter/kloter_date_filter.dart';
@@ -12,6 +14,7 @@ class PrintableReport {
     required this.factory,
     required this.period,
     required List<AnalyticsRow> rows,
+    this.dateRange,
     ProductionRecap? recap,
     this.synthetic = true,
     this.totalDisplayOverride,
@@ -43,6 +46,7 @@ class PrintableReport {
       period: range == null
           ? 'Semua tanggal'
           : '${formatDate(range.start)} - ${formatDate(range.end)}',
+      dateRange: range,
       rows: rows,
       recap: kind == PrintableReportKind.production
           ? ProductionRecap.fromRows(
@@ -80,6 +84,7 @@ class PrintableReport {
     period: filter == null
         ? 'Semua tanggal'
         : '${formatDate(filter.range.start)} - ${formatDate(filter.range.end)}',
+    dateRange: filter?.range,
     rows: const [],
     recap: kind == PrintableReportKind.production
         ? ProductionRecap.fromApprovedLots(
@@ -94,6 +99,7 @@ class PrintableReport {
   final PrintableReportKind kind;
   final String factory;
   final String period;
+  final DateTimeRange? dateRange;
   final List<AnalyticsRow> rows;
   final ProductionRecap? recap;
   final bool synthetic;

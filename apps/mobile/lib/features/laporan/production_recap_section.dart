@@ -1,9 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/adaptive_value.dart';
 import '../kloter/demo_production.dart' show formatDate;
 import 'production_recap.dart';
 import 'report_paginated_list.dart';
+
+String? recapCoverage(int recorded, int total) =>
+    recorded < total ? 'Tercatat pada $recorded dari $total kloter.' : null;
+
+final _quantityUnit = RegExp(r'(\d)[ \u00a0]*(kg|Kg|L|ml|mL)(?=, |$)');
+
+String recapQuantity(String value, {String space = ' '}) =>
+    value.replaceAllMapped(_quantityUnit, (match) {
+      final unit = match[2] == 'Kg' ? 'kg' : match[2];
+      return '${match[1]}$space$unit';
+    });
 
 class ProductionRecapSummary extends StatelessWidget {
   const ProductionRecapSummary({
@@ -17,26 +29,15 @@ class ProductionRecapSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lots = recap.kloter.length;
-    final sugarCount = recap.sugarCount;
-    final marginCount = recap.marginCount;
-    final coverage = <String>[
-      if (sugarCount < lots &&
-          recap.kloter.every(
-            (lot) =>
-                (readRecapNumber(lot.sugar) != null) == (lot.margin != null),
-          ))
-        'Gula final dan margin tercatat pada $sugarCount dari $lots kloter.'
-      else ...[
-        if (sugarCount < lots)
-          'Gula final tercatat pada $sugarCount dari $lots kloter.',
-        if (marginCount < lots)
-          'Margin tercatat pada $marginCount dari $lots kloter.',
-      ],
-    ];
     return _RecapCard(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final margin = _RecapField('Margin tercatat', recap.marginTotal);
+          final margin = _RecapField(
+            'Margin tercatat',
+            recap.marginTotal,
+            caption: recapCoverage(recap.marginCount, lots),
+            abbreviate: true,
+          );
           final counts = [
             ('Jumlah kloter', '$lots'),
             ('Jumlah batch', '${recap.batchCount}'),
@@ -64,13 +65,11 @@ class ProductionRecapSummary extends StatelessWidget {
                 const Divider(height: 1, color: niraLine),
                 _RecapFields(counts),
               ],
-              if (coverage.isNotEmpty)
-                const Divider(height: 1, color: niraLine),
-              for (final message in [
-                ...coverage,
-                if (provisional) 'Margin kloter terbuka masih sementara.',
-              ])
-                Text(message, style: niraText(NiraType.body, color: niraLeaf)),
+              if (provisional)
+                Text(
+                  'Margin kloter terbuka masih sementara.',
+                  style: niraText(NiraType.body, color: niraLeaf),
+                ),
             ],
           );
         },
@@ -184,9 +183,9 @@ class _KloterRecap extends StatelessWidget {
             const SizedBox(height: NiraSpace.xs),
             const _RecapHeading('Data produksi kloter', size: NiraType.section),
             _RecapFields([
-              ('Tebu diterima', lot.cane),
-              ('Nira dihasilkan', lot.juice),
-              ('Gula final', lot.sugar),
+              ('Tebu diterima', recapQuantity(lot.cane ?? '')),
+              ('Nira dihasilkan', recapQuantity(lot.juice ?? '')),
+              ('Gula final', recapQuantity(lot.sugar)),
               ('Rendemen', lot.rendemen),
               ('Margin kloter', lot.margin),
               ('Jenis tebu', lot.caneType),
@@ -252,9 +251,9 @@ class _BatchRecap extends StatelessWidget {
         ),
         const Divider(height: 1, color: niraLine),
         _RecapFields([
-          ('Hasil timbang', batch.physical),
-          ('Grade dan berat', batch.grade),
-          ('Nira yang dimasak', batch.juice),
+          ('Hasil timbang', recapQuantity(batch.physical ?? '')),
+          ('Grade dan berat', recapQuantity(batch.grade, space: '\u00a0')),
+          ('Nira yang dimasak', recapQuantity(batch.juice ?? '')),
           ('Waktu batch', batch.time),
           if (_hasRecapValue(batch.brix)) ('Brix tebu acuan', batch.brix),
           if (_hasRecapValue(batch.lime)) ('Takaran gamping', batch.lime),
@@ -299,14 +298,25 @@ class _RecapFields extends StatelessWidget {
 }
 
 class _RecapField extends StatelessWidget {
-  const _RecapField(this.label, this.value);
+  const _RecapField(
+    this.label,
+    this.value, {
+    this.caption,
+    this.abbreviate = false,
+  });
   final String label;
   final String? value;
+  final String? caption;
+  final bool abbreviate;
 
   @override
   Widget build(BuildContext context) {
-    final text = value?.trim();
+    final text = value?.trim() ?? '';
     final missing = !_hasRecapValue(text);
+    final style = niraText(
+      missing ? NiraType.body : NiraType.section,
+      weight: missing ? FontWeight.w400 : FontWeight.w600,
+    );
     return Semantics(
       container: true,
       child: Column(
@@ -314,13 +324,12 @@ class _RecapField extends StatelessWidget {
         spacing: NiraSpace.xs,
         children: [
           Text(label, style: niraText(NiraType.body, color: niraLeaf)),
-          Text(
-            missing ? 'Belum tersedia' : text!,
-            style: niraText(
-              missing ? NiraType.body : NiraType.section,
-              weight: missing ? FontWeight.w400 : FontWeight.w600,
-            ),
-          ),
+          if (isDisplayNumber(text))
+            NiraValue(text, style: style, label: label, abbreviate: abbreviate)
+          else
+            Text(missing ? 'Belum tersedia' : text, style: style),
+          if (caption case final caption?)
+            Text(caption, style: niraText(NiraType.caption, color: niraLeaf)),
         ],
       ),
     );

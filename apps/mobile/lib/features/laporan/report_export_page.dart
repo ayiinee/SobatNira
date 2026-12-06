@@ -60,6 +60,18 @@ class _ReportOverview extends StatelessWidget {
   final bool ready;
   final VoidCallback? onSettings;
 
+  String get _periodLabel {
+    final range = report.dateRange;
+    if (range == null || report.isProfit) return report.period;
+    final start = range.start;
+    final end = range.end;
+    if (DateUtils.isSameDay(start, end)) return formatDate(end);
+    if (DateUtils.isSameMonth(start, end)) {
+      return '${start.day}–${formatDate(end)}';
+    }
+    return '${formatDate(start)} – ${formatDate(end)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final label = niraText(NiraType.body, color: Colors.white);
@@ -73,6 +85,12 @@ class _ReportOverview extends StatelessWidget {
         (report.provisional && report.isProfit
             ? 'Margin kloter terbuka masih sementara.'
             : null);
+    final recap = report.recap;
+    final sugarCoverage = recap == null
+        ? null
+        : recapCoverage(recap.sugarCount, recap.kloter.length);
+    final total = ready ? report.totalDisplay : '—';
+    final periodLabel = _periodLabel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -108,7 +126,9 @@ class _ReportOverview extends StatelessWidget {
                               children: [
                                 Text(report.totalLabel, style: value),
                                 NiraValue(
-                                  ready ? report.totalDisplay : '—',
+                                  report.isProfit
+                                      ? total
+                                      : recapQuantity(total),
                                   label: report.totalLabel,
                                   style: niraText(
                                     NiraType.hero,
@@ -116,6 +136,14 @@ class _ReportOverview extends StatelessWidget {
                                     weight: FontWeight.w700,
                                   ),
                                 ),
+                                if (ready && sugarCoverage != null)
+                                  Text(
+                                    sugarCoverage,
+                                    style: niraText(
+                                      NiraType.caption,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 if (ready && note != null)
                                   Text(note, style: label),
                               ],
@@ -156,21 +184,29 @@ class _ReportOverview extends StatelessWidget {
                     padding: const EdgeInsets.all(NiraSpace.md),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        Widget fact(IconData icon, String title, String text) =>
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                        Widget fact(
+                          IconData icon,
+                          String title,
+                          String text, {
+                          String? semanticsLabel,
+                        }) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: NiraSpace.xs,
+                          children: [
+                            Row(
                               spacing: NiraSpace.xs,
                               children: [
-                                Row(
-                                  spacing: NiraSpace.xs,
-                                  children: [
-                                    Icon(icon, size: 16, color: Colors.white),
-                                    Flexible(child: Text(title, style: label)),
-                                  ],
-                                ),
-                                Text(text, style: value),
+                                Icon(icon, size: 16, color: Colors.white),
+                                Flexible(child: Text(title, style: label)),
                               ],
-                            );
+                            ),
+                            Text(
+                              text,
+                              style: value,
+                              semanticsLabel: semanticsLabel,
+                            ),
+                          ],
+                        );
                         final factory = fact(
                           Icons.factory_outlined,
                           'Nama pabrik',
@@ -179,11 +215,23 @@ class _ReportOverview extends StatelessWidget {
                         final period = fact(
                           Icons.calendar_month_outlined,
                           'Periode laporan',
-                          report.period,
+                          periodLabel,
+                          semanticsLabel: report.period,
                         );
-                        final inline =
-                            constraints.maxWidth >=
-                            224 * MediaQuery.textScalerOf(context).scale(1);
+                        final scaler = MediaQuery.textScalerOf(context);
+                        var inline =
+                            constraints.maxWidth >= 224 * scaler.scale(1);
+                        if (inline && !report.isProfit) {
+                          final painter = TextPainter(
+                            text: TextSpan(text: periodLabel, style: value),
+                            textDirection: Directionality.of(context),
+                            textScaler: scaler,
+                          )..layout();
+                          inline =
+                              painter.width <=
+                              (constraints.maxWidth - NiraSpace.md) / 2;
+                          painter.dispose();
+                        }
                         if (inline) {
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.start,

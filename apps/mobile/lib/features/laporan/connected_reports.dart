@@ -276,6 +276,7 @@ class ConnectedReports extends ChangeNotifier {
     kind: kind,
     factory: scope.factoryName,
     period: period,
+    dateRange: filter?.range,
     synthetic: synthetic,
     connected: true,
     provisional: provisional,
