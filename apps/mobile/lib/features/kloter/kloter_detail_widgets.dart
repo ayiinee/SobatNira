@@ -151,7 +151,10 @@ class KloterHeading extends StatelessWidget {
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.all(NiraSpace.lg),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: NiraSpace.lg,
+                          vertical: NiraSpace.md,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: NiraSpace.xs,
@@ -321,7 +324,10 @@ class _KloterCaneStockBannerState extends State<KloterCaneStockBanner> {
             borderRadius: BorderRadius.circular(niraRadius),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(NiraSpace.sm),
+            padding: const EdgeInsets.symmetric(
+              horizontal: NiraSpace.sm,
+              vertical: NiraSpace.xs,
+            ),
             child: OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,
               overflowAlignment: OverflowBarAlignment.start,

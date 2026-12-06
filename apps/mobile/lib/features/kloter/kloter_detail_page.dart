@@ -487,8 +487,8 @@ class KloterBatchTile extends StatelessWidget {
                           ReviewStatusLabel(pending: pending),
                       ],
                     ),
-                    _info('Nira batch', batchJuice, foreground),
-                    _info('Hasil fisik', weight, foreground),
+                    _info('Nira batch', batchJuice, foreground, surface),
+                    _info('Hasil fisik', weight, foreground, surface),
                   ],
                 ),
               ),
@@ -499,7 +499,7 @@ class KloterBatchTile extends StatelessWidget {
     );
   }
 
-  Widget _info(String label, String value, Color color) {
+  Widget _info(String label, String value, Color color, Color surface) {
     final style = niraText(NiraType.body, color: color);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -513,7 +513,10 @@ class KloterBatchTile extends StatelessWidget {
         final amount = NiraValue(
           value,
           label: label,
-          style: style.copyWith(fontWeight: FontWeight.w700),
+          style: style.copyWith(
+            fontWeight: FontWeight.w700,
+            backgroundColor: surface,
+          ),
           revealOnTap: false,
           alignment: stacked ? Alignment.centerLeft : Alignment.centerRight,
         );
