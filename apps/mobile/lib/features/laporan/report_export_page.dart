@@ -703,12 +703,7 @@ class _ReportExportPageState extends State<ReportExportPage> {
                       ConnectedReportStatus(reports: reports),
                     ?widget.statusMessage,
                     if (report.recap case final recap? when dataReady) ...[
-                      const SizedBox(height: NiraSpace.md),
-                      ProductionRecapSummary(
-                        recap: recap,
-                        provisional: report.provisional,
-                      ),
-                      const SizedBox(height: NiraSpace.md),
+                      const SizedBox(height: NiraSpace.lg),
                       ProductionRecapSection(
                         key: ValueKey((
                           report.period,

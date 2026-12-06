@@ -383,7 +383,10 @@ class KloterSummaryCard extends StatelessWidget {
               child: Text(
                 value,
                 textAlign: TextAlign.end,
-                style: metricValueStyle(value, _summaryValueStyle),
+                style: metricValueStyle(
+                  value,
+                  _summaryValueStyle.copyWith(fontSize: NiraType.body),
+                ),
               ),
             ),
           ],

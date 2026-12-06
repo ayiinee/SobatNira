@@ -16,6 +16,7 @@ import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
+import 'package:sobatnira/widgets/review_status_label.dart';
 
 class _TestPrinting extends MethodChannelPrinting {
   Completer<void> completed = Completer<void>();
@@ -190,6 +191,7 @@ void main() {
           expect(find.text('Margin kloter'), findsWidgets);
         } else {
           expect(find.text('Produksi per kloter'), findsOneWidget);
+          expect(find.text('Ringkasan produksi'), findsNothing);
         }
         expect(find.text(row), findsOneWidget);
         if (label == 'Laba') {
@@ -465,6 +467,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(field.hitTestable(), findsOneWidget);
     }
+    expect(
+      find.widgetWithText(ReviewStatusLabel, 'Tervalidasi'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

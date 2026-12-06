@@ -568,8 +568,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      expect(find.text('Jumlah kloter'), findsOneWidget);
-      expect(find.text('Jumlah batch'), findsOneWidget);
+      expect(find.text('Ringkasan produksi'), findsNothing);
+      expect(find.text('Produksi per kloter'), findsOneWidget);
       final export = find.text('Ekspor laporan');
       await tester.scrollUntilVisible(
         export,
