@@ -82,7 +82,10 @@ function noteSpecs(lot) {
     name: lot.code + '-kedatangan', type: 'truck', date: lot.date, supplier: lot.supplier,
     vehicle: lot.vehicle, brix: lot.brix, weight: lot.caneKg, cane_type: lot.caneType, operator: 'Operator Pabrik',
   }, {
-    name: lot.code + '-produksi', type: 'production', date: lot.date, shift: 'Pagi', chef: 'Tim Produksi',
+    // Chef and shift vary so the owner insight workspace has real groups to compare.
+    name: lot.code + '-produksi', type: 'production', date: lot.date,
+    shift: lot.date.endsWith('0') || lot.date.endsWith('5') ? 'Siang' : 'Pagi',
+    chef: ['Indra', 'Yudi', 'Eko'][[...lot.code].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3],
     label: lot.supplier, rows: lot.batches.map(batch => ({
       wok: batch.wok, brix: String(lot.brix), isi: batch.contentsKg, lime: batch.lime,
       time: batch.time, grade: batch.grade, hasil: batch.weight,

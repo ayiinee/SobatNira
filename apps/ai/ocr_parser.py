@@ -2,9 +2,9 @@ from dataclasses import dataclass
 from bisect import bisect_right
 from datetime import date
 from itertools import takewhile
-from math import isfinite
+from math import atan, cos, degrees, isfinite, sin
 import re
-from statistics import median
+from statistics import fmean, median
 
 
 @dataclass(frozen=True)
@@ -12,6 +12,7 @@ class Token:
     text: str
     confidence: float | None
     bbox: tuple[float, float, float, float]
+    origin: tuple[float, float, float, float] | None = None  # source box when bbox is deskewed
 
     @property
     def center(self):
@@ -19,12 +20,13 @@ class Token:
         return x + width / 2, y + height / 2
 
     def evidence(self, asset_id):
-        return {"asset_id": asset_id, "coordinate_space": "ORIGINAL_IMAGE_NORMALIZED", "bbox": list(self.bbox)}
+        return {"asset_id": asset_id, "coordinate_space": "ORIGINAL_IMAGE_NORMALIZED", "bbox": list(self.origin or self.bbox)}
 
 
 TRUCK = {
     "TANGGAL": "arrival_date", "PENGIRIM": "supplier_name", "NO KENDARAAN": "vehicle_number",
     "BRIX": "brix", "BERAT BERSIH": "net_weight_kg", "JENIS TEBU": "cane_type", "OPERATOR": "receiving_operator",
+    "KODE KLOTER": "kloter_code", "JAM MASUK": "arrival_time",
 }
 PRODUCTION = {"TGL": "production_date", "SIF": "shift", "CHEF": "chef"}
 COLUMNS = {
@@ -34,7 +36,7 @@ COLUMNS = {
 WEIGHTS = {"net_weight_kg", "isi_kg", "hasil_kg"}
 COOKING_HEADERS = {"pan_number", "isi_kg", "gamping"}
 SUPPLIER_MIN_CONFIDENCE = 0.90
-SUPPLIER_INLINE = re.compile(r"^PENGIRIM\s+(.+)$", re.I)
+TILT_DEGREES = (2, 30)
 HEADER_WORDS = "|".join(re.escape(name) for name in sorted(COLUMNS, key=len, reverse=True))
 HEADER_PATTERN = re.compile(HEADER_WORDS, re.I)
 MERGED_HEADERS = re.compile(rf"(?:{HEADER_WORDS})(?:[\s|/,:;-]*(?:{HEADER_WORDS}))+", re.I)
@@ -69,7 +71,9 @@ def normalized(key, text):
             return date(int(match[3]), int(match[2]), int(match[1])).isoformat() if match else None
         except ValueError:
             return None
-    if key == "jam_turun":
+    if key == "kloter_code":
+        return " ".join(value.upper().split()) or None
+    if key in {"jam_turun", "arrival_time"}:
         match = re.fullmatch(r"([01]?\d|2[0-3])[:.]([0-5]\d)", value)
         return f"{int(match[1]):02}:{match[2]}" if match else None
     return value
@@ -106,23 +110,46 @@ def rows(tokens):
     return [sorted(row, key=lambda item: item.center[0]) for row in grouped]
 
 
+def label_key(text, mapping):
+    """Return (key, inline value) for "LABEL: value", "LABEL value" or a bare "LABEL"."""
+    name, delimiter, inline = text.partition(":")
+    if delimiter and (key := mapping.get(label(name))):
+        return key, inline.strip()
+    if key := mapping.get(label(text)):
+        return key, ""
+    words = text.split()
+    for size in range(len(words) - 1, 0, -1):
+        if key := mapping.get(label(" ".join(words[:size]))):
+            return key, " ".join(words[size:])
+    return None, ""
+
+
+def exact_label(text, mapping):
+    name, delimiter, _ = text.partition(":")
+    return mapping.get(label(name if delimiter else text))
+
+
 def key_values(lines, mapping, asset):
     found = {}
     for row in lines:
+        taken = set()
         for index, token in enumerate(row):
-            name, delimiter, inline = token.text.partition(":")
-            key = mapping.get(label(name))
-            if not delimiter and key is None and "PENGIRIM" in mapping:
-                if match := SUPPLIER_INLINE.fullmatch(token.text.strip()):
-                    key, delimiter, inline = "supplier_name", " ", match[1]
+            if index in taken:
+                continue
+            key, inline = label_key(token.text, mapping)
             if not key:
                 continue
-            values = [Token(inline.strip(), token.confidence, token.bbox)] if delimiter and inline.strip() else []
-            following = takewhile(lambda item: not mapping.get(label(item.text.split(":", 1)[0])), row[index + 1:])
+            values = [Token(inline, token.confidence, token.bbox, token.origin)] if inline else []
+            # A supplier name may start with a label word ("Brix Jaya"); only an exact label ends it.
+            stop = exact_label if key == "supplier_name" else (lambda text, names: label_key(text, names)[0])
+            following = list(takewhile(lambda item: not stop(item[1].text, mapping),
+                                       enumerate(row[index + 1:], index + 1)))
             if key == "supplier_name":
-                values.extend(following)
-            elif not values and (value := next(following, None)) is not None:
-                values.append(value)
+                chosen = following
+            else:
+                chosen = following[:1] if not values else []
+            taken.update(position for position, _ in chosen)
+            values.extend(item for _, item in chosen)
             entry = field(key, values, asset, missing="ILLEGIBLE")
             if key in found:
                 prior = found[key]
@@ -188,6 +215,8 @@ def table(lines, columns, asset, image):
     blocks = []
     active = None
     for line in lines:
+        if label(line[0].text).startswith("CATATAN"):
+            break  # The footer is free text, not a cane block.
         cells = [[] for _ in columns]
         for token in line:
             cells[sum(token.center[0] >= border for border in borders)].append(token)
@@ -212,6 +241,9 @@ def table(lines, columns, asset, image):
             "cooking": {key: values[key] for key in ("isi_kg", "gamping", "jam_turun")},
             "output": {key: values[key] for key in ("grade", "hasil_kg")}, "unmapped_cells": unmapped,
         })
+    blocks = [block for block in blocks if block["batches"]]
+    for index, block in enumerate(blocks, 1):
+        block["block_reference"] = f"BLOCK-{index}"
     return blocks, unknown
 
 
@@ -302,7 +334,44 @@ def production_grid(tokens, asset, shared, image):
             "cane_blocks": blocks, "unmapped_columns": unknown}
 
 
+def deskewed(tokens, image):
+    """Rotate token centres so a tilted production header row becomes horizontal; evidence keeps source boxes."""
+    heads = [token for token in tokens if label(token.text) in COLUMNS]
+    if len({label(token.text) for token in heads}) < 4:
+        return None
+    aspect = image.height / image.width if image is not None else 1
+    xs = [token.center[0] for token in heads]
+    ys = [token.center[1] * aspect for token in heads]
+    mean_x, mean_y = fmean(xs), fmean(ys)
+    spread = sum((x - mean_x) ** 2 for x in xs)
+    if spread <= 0:
+        return None
+    angle = atan(sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / spread)
+    if not TILT_DEGREES[0] <= abs(degrees(angle)) <= TILT_DEGREES[1]:
+        return None
+    c, s = cos(angle), sin(angle)
+
+    def turn(token):
+        x, y = token.center[0], token.center[1] * aspect
+        cx, cy = x * c + y * s, (y * c - x * s) / aspect
+        _, _, width, height = token.bbox
+        # An upright word inside a tilted box is about as tall as the box minus the tilt of its width.
+        height = max(height - width * abs(s) / aspect, height / 2)
+        return Token(token.text, token.confidence, (cx - width / 2, cy - height / 2, width, height), token.bbox)
+
+    return [turn(token) for token in tokens]
+
+
 def extract(tokens, asset, schema_version, template_version, image=None, document_type_hint=None):
+    if (turned := deskewed(tokens, image)) is not None:
+        # Blank-cell checks crop the raster at token positions, so they stay off for rotated coordinates.
+        note = read(turned, asset, schema_version, template_version, None, document_type_hint)
+        if note is not None:
+            return note
+    return read(tokens, asset, schema_version, template_version, image, document_type_hint)
+
+
+def read(tokens, asset, schema_version, template_version, image=None, document_type_hint=None):
     lines = rows(tokens)
     shared = {"schema_version": schema_version, "template_version": template_version, "issues": []}
     if grid := production_grid(tokens, asset, shared, image):

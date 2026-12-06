@@ -20,6 +20,7 @@ import '../pekerjaan/android_review_push.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/demo_lot_fixture.dart';
 import '../kloter/kloter_detail_page.dart';
+import '../kloter/kloter_detail_widgets.dart' show KloterCaneStockBanner;
 import '../kloter/kloter_list_page.dart';
 import '../laporan/demo_analytics.dart';
 import '../laporan/laporan_page.dart';
@@ -646,6 +647,16 @@ class _LotDetailState extends State<_LotDetail> {
         demo: widget.demo,
         onNavigate: widget.onNavigate,
         onOpenPekerjaan: widget.onOpenPekerjaan,
+        onOpenSugarStock: snapshot.hasError || _api.usesLegacyProduction
+            ? null
+            : () => _open(
+                SugarStockPage(
+                  api: _api,
+                  scope: _scope,
+                  synthetic: _synthetic,
+                  lot: (id: _id, code: _lot.code),
+                ),
+              ),
         approvedPhoto: (revision) =>
             _api.approvedPhoto(_scope, revision, variant: 'preview'),
         approvedPhotoOriginal: (revision) =>
@@ -706,17 +717,26 @@ class _LotDetailState extends State<_LotDetail> {
           reportLink: _production,
         ),
         loadStock: () => _api.juice(_scope, _id, synthetic: _synthetic),
+        caneStock: KloterCaneStockBanner(
+          key: ValueKey((
+            _scope.tenantId,
+            _scope.factoryId,
+            _id,
+            _synthetic,
+            _request,
+          )),
+          loadStock: () async {
+            final stock = await _api.caneStock(
+              _scope,
+              _id,
+              synthetic: _synthetic,
+            );
+            return stock['quantityKg'] as String?;
+          },
+        ),
         statusMessage: snapshot.hasError
             ? _LoadFailed(snapshot.error!, _reload)
             : null,
-        stock: SugarStockCard(
-          key: ValueKey((_scope.tenantId, _scope.factoryId, _id, _synthetic)),
-          api: _api,
-          scope: _scope,
-          synthetic: _synthetic,
-          lot: (id: _id, code: _lot.code),
-          refreshKey: _request,
-        ),
       );
     },
   );

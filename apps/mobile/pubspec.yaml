@@ -27,6 +27,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sobatnira/agents/
+    - assets/sobatnira/agents/pose/
     - assets/sobatnira/art/
     - assets/sobatnira/icons/
     - assets/sobatnira/fonts/OFL.txt

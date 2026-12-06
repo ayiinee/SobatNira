@@ -132,7 +132,7 @@ Future<void> _openApp(
   final fields = find.byType(TextFormField);
   await tester.enterText(fields.at(0), 'pemilik@example.invalid');
   await tester.enterText(fields.at(1), 'sandi-demo');
-  await _tap(tester, find.widgetWithText(FilledButton, 'Masuk'));
+  await _tap(tester, loginSheetButton('Masuk'));
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -170,6 +170,8 @@ void main() {
       expect(_menu(name), findsNothing, reason: name);
     }
 
+    expect(_menu('Shift kerja'), findsNothing);
+    expect(_menu('Bahan tambahan (BTP)'), findsNothing);
     for (final (menu, content) in [
       ('Identitas pabrik', 'Tenant Uji'),
       ('Fasilitas Produksi', 'Daftar wajan'),

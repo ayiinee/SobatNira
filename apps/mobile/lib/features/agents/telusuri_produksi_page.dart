@@ -8,6 +8,7 @@ import '../kloter/juice_volume.dart';
 import '../laporan/connected_reports.dart';
 import '../pekerjaan/review_api.dart';
 import 'agents_backend.dart';
+import 'agents_look.dart';
 import 'agents_widgets.dart';
 import 'tanya_panel.dart';
 
@@ -17,12 +18,16 @@ class TelusuriProduksiPage extends StatefulWidget {
     required this.backend,
     required this.onNavigate,
     this.onOpenBatch,
+    this.initialSearch,
     super.key,
   });
 
   final AgentsBackend backend;
   final ValueChanged<NiraTab> onNavigate;
   final void Function(String batchId, String? code)? onOpenBatch;
+
+  /// A kloter code to look up on open, e.g. from a finding.
+  final String? initialSearch;
 
   @override
   State<TelusuriProduksiPage> createState() => _TelusuriProduksiPageState();
@@ -50,7 +55,11 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
   @override
   void initState() {
     super.initState();
-    _results = _find('');
+    if (widget.initialSearch case final code? when code.isNotEmpty) {
+      _batchMode = false;
+      _search.text = code;
+    }
+    _results = _find(_search.text.trim());
   }
 
   @override
@@ -231,11 +240,23 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
             onChanged: _searchChanged,
             decoration: InputDecoration(
               hintText: _batchMode ? 'Cari kode batch' : 'Cari kode kloter',
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
               isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: agentHairline),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: agentHairline),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: niraGreen, width: 1.5),
+              ),
             ),
           ),
-          const SizedBox(height: NiraSpace.md),
+          const SizedBox(height: NiraSpace.lg),
           AnimatedSwitcher(
             duration: agentMotion(context, 240),
             child: selected ? _selection() : _resultList(),
@@ -282,38 +303,52 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
               : 'Tidak ada $item dengan kode itu.',
         );
       }
-      return Column(
-        children: [
-          for (final row in rows)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: agentSage,
-                child: Icon(
-                  _batchMode
-                      ? Icons.local_fire_department_outlined
-                      : Icons.agriculture_outlined,
-                  color: niraGreen,
+      return AgentPanel(
+        padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
+        child: Column(
+          children: [
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0) const Divider(height: 1, color: agentHairline),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: agentWash,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    _batchMode
+                        ? Icons.local_fire_department_outlined
+                        : Icons.agriculture_outlined,
+                    color: niraGreen,
+                    size: 20,
+                  ),
                 ),
+                title: Text(
+                  _batchMode
+                      ? '${row['code']}'
+                      : '${row['displayCode'] ?? 'Kloter tanpa kode'}',
+                  style: niraText(NiraType.body, weight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  _batchMode
+                      ? '${_date(row['occurred_at'])}, ${reportNumber(row['physical_weight_kg'])} kg'
+                      : '${row['supplierName'] ?? 'Pemasok'}, diterima ${_date(row['receivedAt'])}',
+                  style: niraText(NiraType.caption, color: niraLeaf),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: agentMutedText,
+                ),
+                onTap: () => _batchMode
+                    ? _selectBatch(row['id'] as String)
+                    : _selectLot(row['id'] as String),
               ),
-              title: Text(
-                _batchMode
-                    ? '${row['code']}'
-                    : '${row['displayCode'] ?? 'Kloter tanpa kode'}',
-                style: niraText(NiraType.body, weight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                _batchMode
-                    ? '${_date(row['occurred_at'])}, ${reportNumber(row['physical_weight_kg'])} kg'
-                    : '${row['supplierName'] ?? 'Pemasok'}, diterima ${_date(row['receivedAt'])}',
-                style: niraText(NiraType.caption, color: niraLeaf),
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _batchMode
-                  ? _selectBatch(row['id'] as String)
-                  : _selectLot(row['id'] as String),
-            ),
-        ],
+            ],
+          ],
+        ),
       );
     },
   );
@@ -337,36 +372,67 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     final title = batch
         ? 'Batch ${_trace?['code'] ?? ''}'
         : 'Kloter ${_lot?['code'] ?? 'tanpa kode'}';
+    final stages = batch ? _batchStages() : _lotStages();
+    final recorded = stages.whereType<_Stage>().where((s) => s.recorded).length;
     return Column(
       key: ValueKey('trail-$_batchId-$_lotId'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: niraText(NiraType.title, weight: FontWeight.w700),
+        AgentPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(batch ? 'Batch' : 'Kloter', style: agentLabel()),
+              const SizedBox(height: 2),
+              Text(
+                title.replaceFirst(RegExp(r'^(Batch|Kloter) '), ''),
+                style: agentFigure(NiraType.metric, weight: FontWeight.w600),
               ),
-            ),
-            TextButton(
-              onPressed: () => setState(() => _batchId = _lotId = null),
-              child: const Text('Ganti'),
-            ),
-          ],
-        ),
-        if (batch && widget.onOpenBatch != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () =>
-                  widget.onOpenBatch!(_batchId!, _trace?['code'] as String?),
-              icon: const Icon(Icons.open_in_new_rounded, size: 18),
-              label: const Text('Buka detail resmi batch'),
-            ),
+              const SizedBox(height: 4),
+              Text(
+                '$recorded dari ${stages.length} tahap sudah tercatat',
+                style: agentLabel(),
+              ),
+              const SizedBox(height: NiraSpace.md),
+              Wrap(
+                spacing: NiraSpace.sm,
+                runSpacing: NiraSpace.sm,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _batchId = _lotId = null),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      side: const BorderSide(color: agentHairline),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                    label: Text(batch ? 'Ganti batch' : 'Ganti kloter'),
+                  ),
+                  if (batch && widget.onOpenBatch != null)
+                    OutlinedButton.icon(
+                      onPressed: () => widget.onOpenBatch!(
+                        _batchId!,
+                        _trace?['code'] as String?,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        side: const BorderSide(color: agentHairline),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('Detail resmi'),
+                    ),
+                ],
+              ),
+            ],
           ),
-        const SizedBox(height: NiraSpace.sm),
-        ...(batch ? _batchStages() : _lotStages()),
+        ),
+        const SizedBox(height: NiraSpace.lg),
+        ...stages,
       ],
     );
   }
@@ -455,19 +521,52 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${reportNumber(_trace?['physicalWeightKg'] ?? _trace?['grossWeightKg'])} kg gula',
-                    style: niraText(NiraType.metric, weight: FontWeight.w700),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        reportNumber(
+                          _trace?['physicalWeightKg'] ??
+                              _trace?['grossWeightKg'],
+                        ),
+                        style: agentFigure(32),
+                      ),
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text('kg gula', style: agentLabel()),
+                      ),
+                    ],
                   ),
-                  for (final g in grades)
-                    Text(
-                      'Grade ${g['code']}: ${reportNumber(g['weightKg'])} kg',
-                      style: niraText(NiraType.body),
-                    ),
-                  const SizedBox(height: NiraSpace.xs),
+                  const SizedBox(height: NiraSpace.sm),
+                  Wrap(
+                    spacing: NiraSpace.sm,
+                    runSpacing: NiraSpace.sm,
+                    children: [
+                      for (final g in grades)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: agentWash,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Grade ${g['code']} · ${reportNumber(g['weightKg'])} kg',
+                            style: agentFigure(
+                              NiraType.caption,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: NiraSpace.sm),
                   Text(
-                    'Kg gula dihitung dari HASIL timbang; liter di atas menunjukkan asal nira, bukan bagian kg tiap kloter.',
-                    style: niraText(NiraType.caption, color: niraLeaf),
+                    'Kg gula dihitung dari HASIL timbang. Liter di atas menunjukkan asal nira, bukan bagian kg tiap kloter.',
+                    style: agentLabel(),
                   ),
                 ],
               ),
@@ -597,8 +696,7 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     ];
   }
 
-  Widget _missing(String text) =>
-      Text(text, style: niraText(NiraType.body, color: niraLeaf));
+  Widget _missing(String text) => Text(text, style: agentLabel());
 }
 
 /// One step of the vertical trail; opens in place.
@@ -638,34 +736,40 @@ class _Stage extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: recorded ? niraGreen : Colors.white,
                   border: Border.all(
-                    color: recorded ? niraGreen : niraMuted,
+                    color: recorded ? niraGreen : agentHairline,
                     width: 1.5,
                   ),
                 ),
-                child: Text(
-                  '$number',
-                  style: niraText(
-                    NiraType.caption,
-                    weight: FontWeight.w700,
-                    color: recorded ? Colors.white : niraLeaf,
-                  ),
-                ),
+                child: recorded
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      )
+                    : Text(
+                        '$number',
+                        style: niraText(
+                          NiraType.caption,
+                          weight: FontWeight.w600,
+                          color: agentMutedText,
+                        ),
+                      ),
               ),
               if (!last)
                 Expanded(
                   child: AnimatedContainer(
                     duration: agentMotion(context, 300),
                     width: emphasis ? 3 : 1.5,
-                    color: emphasis ? niraGold : niraLine,
+                    color: emphasis ? niraGold : agentHairline,
                   ),
                 ),
             ],
           ),
         ),
-        const SizedBox(width: NiraSpace.sm),
+        const SizedBox(width: NiraSpace.md),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: NiraSpace.md),
+            padding: const EdgeInsets.only(bottom: NiraSpace.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -681,21 +785,19 @@ class _Stage extends StatelessWidget {
                             title,
                             style: niraText(
                               NiraType.section,
-                              weight: FontWeight.w700,
+                              weight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        if (!recorded)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Text(
-                              'Belum tercatat',
-                              style: niraText(
-                                NiraType.caption,
-                                color: niraOchre,
-                              ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Text(
+                            recorded ? 'Tercatat' : 'Belum tercatat',
+                            style: agentLabel(
+                              color: recorded ? agentGood : agentMutedText,
                             ),
                           ),
+                        ),
                         AnimatedRotation(
                           turns: open ? .5 : 0,
                           duration: agentMotion(context, 220),
@@ -714,8 +816,11 @@ class _Stage extends StatelessWidget {
                   alignment: Alignment.topCenter,
                   child: open
                       ? Padding(
-                          padding: const EdgeInsets.only(top: NiraSpace.xs),
-                          child: child,
+                          padding: const EdgeInsets.only(top: NiraSpace.sm),
+                          child: AgentPanel(
+                            padding: const EdgeInsets.all(14),
+                            child: child,
+                          ),
                         )
                       : const SizedBox(width: double.infinity),
                 ),
@@ -770,14 +875,14 @@ class _Bars extends StatelessWidget {
                             style: niraText(
                               NiraType.body,
                               weight: id == selected
-                                  ? FontWeight.w700
+                                  ? FontWeight.w600
                                   : FontWeight.w500,
                             ),
                           ),
                         ),
                         Text(
                           text,
-                          style: niraText(
+                          style: agentFigure(
                             NiraType.body,
                             weight: FontWeight.w600,
                           ),
@@ -789,10 +894,10 @@ class _Bars extends StatelessWidget {
                       builder: (context, constraints) => Stack(
                         children: [
                           Container(
-                            height: 12,
+                            height: 8,
                             decoration: BoxDecoration(
-                              color: niraLine.withValues(alpha: .5),
-                              borderRadius: BorderRadius.circular(6),
+                              color: agentWash,
+                              borderRadius: BorderRadius.circular(4),
                             ),
                           ),
                           TweenAnimationBuilder<double>(
@@ -805,13 +910,15 @@ class _Bars extends StatelessWidget {
                             builder: (context, fraction, _) =>
                                 AnimatedContainer(
                                   duration: agentMotion(context, 240),
-                                  height: 12,
+                                  height: 8,
                                   width: constraints.maxWidth * fraction,
                                   decoration: BoxDecoration(
-                                    color: selected == null || id == selected
-                                        ? niraGreen
-                                        : niraGreen.withValues(alpha: .25),
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: id == selected
+                                        ? niraGold
+                                        : niraGreen.withValues(
+                                            alpha: selected == null ? .6 : .2,
+                                          ),
+                                    borderRadius: BorderRadius.circular(4),
                                   ),
                                 ),
                           ),
@@ -824,7 +931,7 @@ class _Bars extends StatelessWidget {
             ),
           ),
         const SizedBox(height: NiraSpace.xs),
-        Text(caption, style: niraText(NiraType.caption, color: niraLeaf)),
+        Text(caption, style: agentLabel()),
       ],
     );
   }

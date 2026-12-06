@@ -116,3 +116,46 @@ test('the shared OpenRouter classifier only maps to an intent of the page', asyn
     Object.assign(process.env, saved);
   }
 });
+
+test('insight questions become one metric by one dimension and answers carry a drawable chart', async () => {
+  const { routeInsight, answerInsight, INSIGHT_INTENTS } = require('../dist/production/assistant-insight');
+  A.equal(routeInsight('Pemasok mana rendemen paling tinggi?'), 'RENDEMEN__SUPPLIER');
+  A.equal(routeInsight('apakah jeda giling menurunkan rendemen'), 'RENDEMEN__WAIT');
+  A.equal(routeInsight('berapa lama tebu menunggu per pemasok'), 'WAIT__SUPPLIER');
+  A.equal(routeInsight('chef mana paling bagus'), 'TOP_GRADE__CHEF');
+  A.equal(routeInsight('rendemen per wajan'), 'TOP_GRADE__WOK');
+  A.equal(routeInsight('tren margin harian'), 'MARGIN__DAY');
+  A.equal(routeInsight('kenapa margin turun'), 'WHY_CHANGE');
+  A.equal(routeInsight('cuaca besok'), 'UNKNOWN');
+  A.ok(INSIGHT_INTENTS.every(intent => typeof intent === 'string') && INSIGHT_INTENTS.includes('SUGAR__SHIFT'));
+  const group = (key, label, rendemen, lots) => ({ key, label, lots, batches: lots * 3, rendemen, evidence: [key] });
+  const report = { period: { label: '23 Nov – 30 Nov' }, data_status: 'complete',
+    kpis: { current: { lots: 5, rendemen: 6.4, topGradeShare: 40, waitHours: 5 }, previous: { lots: 4 } },
+    briefing: ['5 kloter.'], coverage: { chef: 60, shift: 100 },
+    findings: [{ id: 'rendemen_change', title: 'Rendemen turun 0,6 poin', detail: 'A.', impactRupiah: 900000, tone: 'attention',
+      evidence: [], action: { type: 'pola', dimension: 'supplier', metric: 'rendemen' } },
+    { id: 'supplier_gap:s', title: 'Tebu Slamet menghasilkan gula lebih sedikit', detail: 'B.', impactRupiah: 500000,
+      tone: 'attention', evidence: [], action: { type: 'pola', dimension: 'supplier', metric: 'rendemen' } }],
+    breakdowns: { supplier: [group('a', 'Sugeng', 7.1, 3), group('b', 'Slamet', 5.8, 2), group('none', 'Tanpa data', 1, 1)],
+      chef: [{ key: 'budi', label: 'Budi', lots: 2, batches: 6, topGradeShare: 55, evidence: [] }] },
+    trend: [{ day: '2026-11-24', rendemen: 6.1, marginRupiah: 1, sugarKg: 1 }, { day: '2026-11-25', rendemen: 6.8, marginRupiah: 2, sugarKg: 2 }] };
+  const bars = answerInsight('RENDEMEN__SUPPLIER', report);
+  A.deepEqual(bars.chart.points.map(p => p.label), ['Sugeng', 'Slamet']);
+  A.equal(bars.chart.average, 6.4);
+  A.match(bars.lines[0], /^Tertinggi: Sugeng, 7,10% \(3 kloter\)\. Terendah: Slamet, 5,80% \(2 kloter\)\.$/);
+  A.deepEqual(bars.actions[0], { type: 'open_pola', args: { dimension: 'supplier', metric: 'rendemen' }, label: 'Buka di Pola' });
+  A.match(answerInsight('TOP_GRADE__CHEF', report).limits.join(' '), /60% batch yang mencatat chef/);
+  const why = answerInsight('WHY_CHANGE', report);
+  A.match(why.lines[0], /^Rendemen turun 0,6 poin\. A\.$/);
+  A.match(why.lines[2], /Slamet/);
+  A.equal(answerInsight('BRIEFING', report).chart.kind, 'line');
+  A.ok(answerInsight('RENDEMEN__SUPPLIER', { ...report, kpis: { current: { lots: 0 } } }).noData);
+
+  const insights = { report: async (_access, query) => { A.equal(query.from, period.from); return report; } };
+  const ask = new OwnerAssistant({ query: async () => { throw new Error('capabilities are not used'); } }, insights);
+  const reply = await ask.ask(owner, { page: 'insight', question: 'pemasok mana rendemennya tertinggi', context: { period } });
+  A.equal(reply.intent, 'RENDEMEN__SUPPLIER');
+  A.equal(reply.routed, 'rules');
+  A.equal(reply.chart.kind, 'bars');
+  A.ok(reply.suggestions.some(s => s.preset === 'briefing'));
+});

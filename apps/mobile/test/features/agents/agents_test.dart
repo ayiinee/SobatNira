@@ -6,7 +6,13 @@ import 'package:sobatnira/features/agents/analisis_produksi_page.dart';
 import 'package:sobatnira/features/agents/laporan_agents_page.dart';
 import 'package:sobatnira/features/agents/nota_detail_page.dart';
 import 'package:sobatnira/features/agents/pantau_nota_page.dart';
+import 'package:sobatnira/features/agents/agents_widgets.dart';
+import 'package:sobatnira/features/agents/pola_page.dart';
+import 'package:sobatnira/features/agents/agents_charts.dart';
+import 'package:sobatnira/features/agents/simulasi_page.dart';
+import 'package:sobatnira/features/agents/tanya_ai_page.dart';
 import 'package:sobatnira/features/agents/telusuri_produksi_page.dart';
+import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 
@@ -72,6 +78,8 @@ Json _note(int i) => {
 
 void main() {
   testWidgets('demo owner gets the Agents tab and its hub', (tester) async {
+    // Asset reads are real I/O; load the offline dataset outside the fake clock once.
+    await tester.runAsync(DemoAgentsBackend.demoInsights);
     await tester.binding.setSurfaceSize(const Size(430, 932));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const SobatNiraApp(connected: false));
@@ -80,15 +88,160 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AgentsPage), findsOneWidget);
     expect(find.bySemanticsLabel('Notifikasi pekerjaan'), findsNothing);
+    // Analisis Pintar: every tool is a card.
+    expect(find.text('Analisis Pintar'), findsOneWidget);
+    final tools = find.byType(Scrollable).first;
     for (final title in [
-      'Pantau Nota',
+      'Pola dan Penyebab',
+      'Simulasi',
+      'Target',
       'Telusuri Produksi',
-      'Analisis Produksi',
+      'Pantau Nota',
+      'Analisis Grade',
       'Laporan',
     ]) {
-      expect(find.text(title, skipOffstage: false), findsWidgets);
+      await tester.scrollUntilVisible(find.text(title), 200, scrollable: tools);
+      expect(find.text(title), findsOneWidget);
     }
+    // Swiping left opens Insight Data, whose badge counts findings that need attention.
+    await tester.fling(find.byType(TabBarView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('Rantai rendemen'), findsOneWidget);
+    expect(find.textContaining('kloter,'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'temuan perlu perhatian')),
+      findsOneWidget,
+    );
+    final insight = find.byType(Scrollable).at(1);
+    await tester.scrollUntilVisible(
+      find.text('Temuan'),
+      200,
+      scrollable: insight,
+    );
+    expect(find.text('Rendemen di bawah target'), findsOneWidget);
+    // Tanya AI is a conversation.
+    await tester.tap(find.text('Tanya AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ringkas kondisi pabrik'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tanya AI keeps the conversation and draws the answer chart', (
+    tester,
+  ) async {
+    await tester.runAsync(DemoAgentsBackend.demoInsights);
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final opened = <Json>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: Scaffold(
+          body: TanyaAiTab(
+            backend: DemoAgentsBackend(latency: Duration.zero),
+            period: AgentPeriod.lastDays(30),
+            onPeriod: (_) {},
+            onAction: (action) {
+              opened.add(action);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pemasok mana yang rendemennya paling tinggi?'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Pemasok mana yang rendemennya paling tinggi?'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Tertinggi:'), findsOneWidget);
+    expect(find.byType(RankBars), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Buka di Pola'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Buka di Pola'));
+    expect(opened.single['type'], 'open_pola');
+    // Follow-up suggestions leave out what was already asked.
+    expect(find.text('Ringkas kondisi pabrik'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner moves from a pattern to a simulation and a saved target', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(DemoAgentsBackend.demoInsights);
+    final backend = DemoAgentsBackend(latency: Duration.zero);
+    final period = AgentPeriod.lastDays(30);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: PolaPage(
+          backend: backend,
+          onNavigate: (_) {},
+          period: period,
+          initialDimension: 'supplier',
+          initialMetric: 'rendemen',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rendemen per pemasok'), findsOneWidget);
+    expect(find.textContaining('Rata-rata pabrik'), findsOneWidget);
+    expect(find.textContaining('Selisih'), findsOneWidget);
+    await tester.ensureVisible(find.text('Chef'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chef'));
+    await tester.pumpAndSettle();
+    expect(find.text('Grade teratas per chef'), findsOneWidget);
+    expect(find.text('Eko'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: SimulasiPage(
+          backend: backend,
+          onNavigate: (_) {},
+          period: period,
+          focus: 'rendemen',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sama dengan sekarang'), findsOneWidget);
+    final slider = find.byType(Slider).first;
+    await tester.drag(slider, const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('dibanding sekarang'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Jadikan target'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Jadikan target'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('target disimpan dari simulasi'),
+      findsOneWidget,
+    );
+    expect(
+      (await backend.targets()).map((t) => t['metric']),
+      contains('rendemen'),
+    );
+  });
+
+  testWidgets('the offline dataset carries findings and every breakdown', (
+    tester,
+  ) async {
+    final data = await tester.runAsync(DemoAgentsBackend.demoInsights);
+    final report = data!['report'] as Json;
+    expect(report['findings'], isNotEmpty);
+    expect((report['breakdowns'] as Json).keys, contains('chef'));
   });
 
   test('evidence box is kept only for the shown photo in normalized space', () {

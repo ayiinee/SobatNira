@@ -446,7 +446,7 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
               const Positioned.fill(
                 child: IgnorePointer(
                   child: RepaintBoundary(
-                    child: CustomPaint(painter: _CanePatternPainter()),
+                    child: CustomPaint(painter: CanePatternPainter()),
                   ),
                 ),
               ),
@@ -549,33 +549,6 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
       ],
     ),
   );
-}
-
-// Decorative sugarcane motif; independent of data and layout measurements.
-class _CanePatternPainter extends CustomPainter {
-  const _CanePatternPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final outline = Paint()
-      ..color = const Color(0x08D6E9DB)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    final leaf = Paint()..color = const Color(0x08D6E9DB);
-    for (var row = 0; row * 29 < size.height + 29; row++) {
-      for (var col = 0; col * 28 < size.width + 28; col++) {
-        canvas.save();
-        canvas.translate(col * 28 + (row.isOdd ? 14 : 0), row * 29.0);
-        canvas.rotate(.35);
-        canvas.drawPath(CaneMotif.stems, outline);
-        canvas.drawPath(CaneMotif.leaves, leaf);
-        canvas.restore();
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _CanePatternPainter oldDelegate) => false;
 }
 
 class _BerandaGeometryPainter extends CustomPainter {

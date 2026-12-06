@@ -892,6 +892,7 @@ class NiraButton extends StatelessWidget {
     this.shadow = true,
     this.visualDensity,
     this.minimumHeight = 48,
+    this.trailingIcon,
   });
 
   final String label;
@@ -899,6 +900,7 @@ class NiraButton extends StatelessWidget {
   final bool shadow;
   final VisualDensity? visualDensity;
   final double minimumHeight;
+  final IconData? trailingIcon;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -923,7 +925,15 @@ class NiraButton extends StatelessWidget {
         shadowColor: Colors.black54,
         textStyle: niraText(NiraType.body, weight: FontWeight.w600),
       ).copyWith(overlayColor: niraGreenOverlay),
-      child: Text(label, textAlign: TextAlign.center),
+      child: trailingIcon == null
+          ? Text(label, textAlign: TextAlign.center)
+          : Row(
+              spacing: NiraSpace.sm,
+              children: [
+                Expanded(child: Text(label, textAlign: TextAlign.center)),
+                Icon(trailingIcon, size: 20),
+              ],
+            ),
     ),
   );
 }

@@ -1,7 +1,10 @@
-import 'dart:typed_data';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 
 import '../pekerjaan/review_api.dart';
 import 'agents_demo.dart';
+import 'agents_widgets.dart';
 
 /// Everything the owner Agents pages read. Connected mode calls NestJS, which re-checks the
 /// owner role and factory scope on every request; demo mode serves synthetic fixtures with
@@ -24,6 +27,11 @@ abstract class AgentsBackend {
   Future<Json> requestExport(DateTime from, DateTime before, String requestId);
   Future<Json> exportStatus(String id);
   Future<Uint8List> exportFile(String id, ReportFileFormat format);
+
+  /// Briefing, findings, breakdowns, trend and simulation inputs for one period (owner only).
+  Future<Json> insights(AgentPeriod period);
+  Future<List<Json>> targets();
+  Future<List<Json>> saveTargets(List<Json> targets);
 }
 
 class ConnectedAgentsBackend implements AgentsBackend {
@@ -92,6 +100,35 @@ class ConnectedAgentsBackend implements AgentsBackend {
   @override
   Future<Uint8List> exportFile(String id, ReportFileFormat format) =>
       api.reportExportFile(scope, id, format);
+  @override
+  Future<Json> insights(AgentPeriod period) => api.getProduction(
+    [...scope.basePath, 'production', 'insights'],
+    query: {
+      'from': period.from.toUtc().toIso8601String(),
+      'before': period.before.toUtc().toIso8601String(),
+      'synthetic': '$synthetic',
+    },
+  );
+  @override
+  Future<List<Json>> targets() async {
+    final reply = await api.getProduction([
+      ...scope.basePath,
+      'production',
+      'insights',
+      'targets',
+    ]);
+    return (reply['targets'] as List).cast<Json>();
+  }
+
+  @override
+  Future<List<Json>> saveTargets(List<Json> targets) async {
+    final reply = await api.writeProduction(
+      [...scope.basePath, 'production', 'insights', 'targets'],
+      {'targets': targets},
+      expectedStatus: 200,
+    );
+    return (reply['targets'] as List).cast<Json>();
+  }
 }
 
 /// Offline presentation mode with synthetic data; never touches a backend.
@@ -113,8 +150,13 @@ class DemoAgentsBackend implements AgentsBackend {
   Future<Json> capability(String operation, Json arguments) =>
       Future.delayed(latency, () => demoCapability(operation, arguments));
   @override
-  Future<Json> ask(Json body) =>
-      Future.delayed(latency * 2, () => demoAssistant(body));
+  Future<Json> ask(Json body) async {
+    final answers = body['page'] == 'insight'
+        ? (await demoInsights())['answers'] as Json
+        : null;
+    return Future.delayed(latency * 2, () => demoAssistant(body, answers));
+  }
+
   @override
   Future<Json> reviewDetail(String taskId) =>
       Future.delayed(latency, () => demoReviewDetail(taskId));
@@ -154,4 +196,45 @@ class DemoAgentsBackend implements AgentsBackend {
   @override
   Future<Uint8List> exportFile(String id, ReportFileFormat format) =>
       throw UnsupportedError('Unduhan tersedia setelah masuk ke akun pabrik.');
+
+  static Json? _asset;
+
+  /// The offline insight dataset, built by `apps/api/scripts/insights-demo.cjs` with the server code.
+  /// The decoded value is cached, not the future, so no pending load is shared between zones.
+  static Future<Json> demoInsights() async => _asset ??=
+      jsonDecode(
+            await rootBundle.loadString(
+              'assets/sobatnira/agents/insights-demo.json',
+              cache: false,
+            ),
+          )
+          as Json;
+
+  List<Json>? _targets;
+
+  @override
+  Future<Json> insights(AgentPeriod period) async {
+    final data = await Future.delayed(latency, demoInsights);
+    final report = Json.from(data['report'] as Json);
+    if (_targets case final targets?) {
+      report['targets'] = demoTargetStatus(report, targets);
+    }
+    return report;
+  }
+
+  @override
+  Future<List<Json>> targets() async =>
+      _targets ??
+      [
+        for (final t
+            in ((await demoInsights())['report']['targets'] as List)
+                .cast<Json>())
+          {'metric': t['metric'], 'value': t['value']},
+      ];
+
+  @override
+  Future<List<Json>> saveTargets(List<Json> targets) async => _targets = [
+    for (final t in targets)
+      if (t['value'] != null) t,
+  ];
 }

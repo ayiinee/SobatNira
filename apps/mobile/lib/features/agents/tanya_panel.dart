@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../pekerjaan/review_api.dart';
 import 'agents_backend.dart';
+import 'agents_charts.dart';
+import 'agents_look.dart';
 import 'agents_widgets.dart';
 
 /// "Tanya SobatNira": one assistant shared by the four Agents pages.
@@ -23,7 +25,7 @@ class TanyaPanel extends StatefulWidget {
 
   final AgentsBackend backend;
 
-  /// One of `nota`, `trace`, `analysis`, `report`.
+  /// One of `nota`, `trace`, `analysis`, `report`, `insight`.
   final String page;
   final Json Function() requestContext;
 
@@ -61,6 +63,12 @@ class _TanyaPanelState extends State<TanyaPanel> {
       ('explain_units', 'Apa beda liter nira dan kg gula?'),
     ],
     'report': [('meeting_summary', 'Ringkas untuk rapat')],
+    'insight': [
+      ('briefing', 'Ringkas kondisi pabrik'),
+      ('top_finding', 'Apa yang paling perlu diperhatikan?'),
+      ('best_supplier', 'Pemasok mana yang rendemennya paling tinggi?'),
+      ('wait_effect', 'Apakah tebu yang menunggu lama merugikan?'),
+    ],
   };
 
   @override
@@ -127,9 +135,8 @@ class _TanyaPanelState extends State<TanyaPanel> {
     padding: const EdgeInsets.all(NiraSpace.lg),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(niraRadius * 1.5),
-      border: Border.all(color: niraGreen, width: 1.2),
-      boxShadow: const [niraShadow],
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: agentHairline),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,9 +151,18 @@ class _TanyaPanelState extends State<TanyaPanel> {
             ),
             const SizedBox(width: NiraSpace.sm),
             Expanded(
-              child: Text(
-                'Tanya SobatNira',
-                style: niraText(NiraType.section, weight: FontWeight.w700),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tanya SobatNira',
+                    style: niraText(NiraType.section, weight: FontWeight.w600),
+                  ),
+                  Text(
+                    'Angka dihitung dari catatan resmi pabrik',
+                    style: agentLabel(),
+                  ),
+                ],
               ),
             ),
           ],
@@ -157,13 +173,9 @@ class _TanyaPanelState extends State<TanyaPanel> {
           runSpacing: NiraSpace.sm,
           children: [
             for (final (preset, label) in _suggestions)
-              ActionChip(
-                label: Text(label),
-                labelStyle: niraText(NiraType.caption, weight: FontWeight.w600),
-                backgroundColor: agentSage,
-                side: BorderSide.none,
-                shape: const StadiumBorder(),
-                onPressed: _loading
+              AgentSuggestion(
+                label: label,
+                onTap: _loading
                     ? null
                     : () => _ask(preset: preset, shown: label),
               ),
@@ -176,7 +188,9 @@ class _TanyaPanelState extends State<TanyaPanel> {
           textInputAction: TextInputAction.send,
           onSubmitted: (_) => _submit(),
           decoration: InputDecoration(
-            hintText: 'Tanyakan tentang data di halaman ini',
+            hintText: widget.page == 'insight'
+                ? 'Contoh: chef mana yang paling banyak grade A?'
+                : 'Tanyakan tentang data di halaman ini',
             counterText: '',
             isDense: true,
             suffixIcon: IconButton(
@@ -292,6 +306,10 @@ class _TanyaPanelState extends State<TanyaPanel> {
               style: niraText(NiraType.body, height: 1.5),
             ),
           ),
+          if (reply['chart'] case final Json chart) ...[
+            const SizedBox(height: NiraSpace.md),
+            AgentAnswerChart(chart),
+          ],
           if (buttons.isNotEmpty) ...[
             const SizedBox(height: NiraSpace.md),
             Wrap(
@@ -315,4 +333,77 @@ class _TanyaPanelState extends State<TanyaPanel> {
       ),
     );
   }
+}
+
+/// The chart the server attached to an answer, drawn with the workspace charts.
+class AgentAnswerChart extends StatelessWidget {
+  const AgentAnswerChart(this.chart, {super.key});
+
+  final Json chart;
+
+  String _format(double value) => switch (chart['unit']) {
+    'Rp' || 'Rp/kg tebu' => agentRupiah(value),
+    'kg' => '${agentNumber(value)} kg',
+    'jam' => '${agentNumber(value, 1)} jam',
+    _ => agentPercent(value, chart['metric'] == 'rendemen' ? 2 : 1),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final points = (chart['points'] as List? ?? const []).cast<Json>();
+    final average = agentNum(chart['average']);
+    if (chart['kind'] == 'line') {
+      return TrendLine(
+        points: [
+          for (final p in points)
+            (label: '${p['label']}', value: agentNum(p['value']) ?? 0),
+        ],
+        format: _format,
+        average: average,
+        height: 140,
+      );
+    }
+    return RankBars(
+      points: [
+        for (final p in points)
+          (
+            key: '${p['key']}',
+            label: '${p['label']}',
+            value: agentNum(p['value']) ?? 0,
+            text: _format(agentNum(p['value']) ?? 0),
+            thin: false,
+          ),
+      ],
+      average: average,
+      averageText: average == null
+          ? null
+          : 'Rata-rata pabrik ${_format(average)}',
+      lowerIsBetter: chart['unit'] == 'jam',
+    );
+  }
+}
+
+/// A ready question; long questions wrap instead of being cut.
+class AgentSuggestion extends StatelessWidget {
+  const AgentSuggestion({required this.label, required this.onTap, super.key});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: agentWash,
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(
+          label,
+          style: niraText(NiraType.caption, weight: FontWeight.w500),
+        ),
+      ),
+    ),
+  );
 }

@@ -124,7 +124,8 @@ class ReviewApiError implements Exception {
   String get message => switch (status) {
     401 => 'Layanan ini belum dapat memverifikasi sesi masuk.',
     403 || 404 => 'Data tidak tersedia untuk akun ini.',
-    409 => 'Periksa konflik atau muat ulang revisi sebelum melanjutkan.',
+    409 =>
+      'Data terkait mungkin sudah berubah. Periksa data terbaru sebelum melanjutkan.',
     400 => 'Periksa nilai yang dimasukkan.',
     _ => 'Layanan SobatNira belum dapat dihubungi.',
   };
@@ -668,15 +669,6 @@ class ReviewApi {
     }
   }
 
-  Future<Json> caneStock(
-    FactoryScope scope,
-    String lotId, {
-    bool synthetic = false,
-  }) => _productionGet(
-    [...scope._base, 'stock', 'sugarcane'],
-    query: {'lotId': lotId, if (synthetic) 'synthetic': 'true'},
-  );
-
   Json? pendingInventory(FactoryScope scope) =>
       _pendingInventory[_transferKey(scope, 'sugar')];
 
@@ -943,6 +935,15 @@ class ReviewApi {
         [...scope._lots, id, 'juice', 'availability'],
         query: {if (synthetic) 'synthetic': 'true'},
       );
+
+  Future<Json> caneStock(
+    FactoryScope scope,
+    String id, {
+    bool synthetic = false,
+  }) => _productionGet(
+    [...scope._base, 'stock', 'sugarcane'],
+    query: {'lotId': id, if (synthetic) 'synthetic': 'true'},
+  );
 
   Future<Json> catalog(
     FactoryScope scope,

@@ -166,7 +166,10 @@ void main() {
       find.widgetWithText(ListTile, '16 November 2026 – 16 November 2026'),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Semua tanggal'), findsNothing);
     await tester.tap(find.text('Bulan ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terapkan periode'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Buat ekspor'));
     await tester.pump();

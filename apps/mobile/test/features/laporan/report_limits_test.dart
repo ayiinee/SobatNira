@@ -32,6 +32,53 @@ Json summary() => {
   },
 };
 void main() {
+  testWidgets('server export requires a period before creating the job', (
+    tester,
+  ) async {
+    final inputs = <Json>[];
+    final api = ReviewApi(
+      'token',
+      client: MockClient((request) async {
+        expect(request.url.path, endsWith('/report-exports'));
+        inputs.add(jsonDecode(request.body) as Json);
+        return response({'id': 'job', 'status': 'QUEUED'}, 202);
+      }),
+    );
+    final reports = ConnectedReports(api, scope);
+    addTearDown(reports.dispose);
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AsyncReportExport(reports: reports)),
+      ),
+    );
+    final open = find.text('Ekspor laporan di server');
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Semua tanggal'), findsNothing);
+    final apply = find.widgetWithText(FilledButton, 'Terapkan periode');
+    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    await tester.tap(find.byTooltip('Tutup pemilihan periode'));
+    await tester.pumpAndSettle();
+    expect(inputs, isEmpty);
+
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final today = reports.filterToday;
+    await tester.tap(find.text('Hari ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(
+      DateTime.parse(inputs.single['from'] as String),
+      DateTime(today.year, today.month, today.day).toUtc(),
+    );
+    expect(
+      DateTime.parse(inputs.single['before'] as String),
+      DateTime(today.year, today.month, today.day + 1).toUtc(),
+    );
+  });
+
   testWidgets(
     'home keeps global totals after a large report fails and cached report navigation retries once',
     (tester) async {

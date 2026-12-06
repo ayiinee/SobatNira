@@ -290,7 +290,7 @@ class _StatusTrio extends StatelessWidget {
               received == null
                   ? 'Nota tanpa waktu masuk'
                   : 'Masuk ${formatDateTime(received)}',
-              style: niraText(NiraType.section, weight: FontWeight.w700),
+              style: niraText(NiraType.section, weight: FontWeight.w600),
             ),
             const SizedBox(height: NiraSpace.sm),
             for (final (label, value) in rows)

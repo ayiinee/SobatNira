@@ -259,7 +259,7 @@ export function setCorrectedValue(field: Field | undefined, path: string, value:
     valid = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
   }
-  if (name === 'jam_turun') valid = typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (name === 'jam_turun' || name === 'arrival_time') valid = typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
   if (!field || !valid) throw new BadRequestException('Field atau nilai koreksi tidak valid');
   field.normalized_value = value as string | number;
   field.status = 'READ';

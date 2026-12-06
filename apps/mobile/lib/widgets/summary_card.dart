@@ -19,6 +19,8 @@ class NiraSummaryCard extends StatelessWidget {
     this.watermarkIcon,
     this.compactValue = false,
     this.labelHeight,
+    this.revealValueOnTap = true,
+    this.trailing,
     super.key,
   });
 
@@ -29,6 +31,8 @@ class NiraSummaryCard extends StatelessWidget {
   final IconData? watermarkIcon;
   final bool compactValue;
   final double? labelHeight;
+  final bool revealValueOnTap;
+  final Widget? trailing;
 
   NiraSummaryCard withLabelHeight(double height) => NiraSummaryCard(
     label,
@@ -38,6 +42,8 @@ class NiraSummaryCard extends StatelessWidget {
     watermarkIcon: watermarkIcon,
     compactValue: compactValue,
     labelHeight: height,
+    revealValueOnTap: revealValueOnTap,
+    trailing: trailing,
     key: key,
   );
 
@@ -83,47 +89,74 @@ class NiraSummaryCard extends StatelessWidget {
                     ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            NiraSpace.lg,
-            NiraSpace.lg,
-            NiraSpace.md,
-            NiraSpace.lg,
-          ),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  height: labelHeight,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.left,
-                    style: niraText(
-                      NiraType.caption,
-                      color: Colors.white,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: NiraSpace.xs),
-                NiraValue(
-                  value,
-                  label: label,
-                  style: niraText(
-                    compactValue ? NiraType.title : NiraType.metric,
-                    color: niraYellow,
-                    weight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        _content(context),
       ],
     ),
   );
+
+  Widget _content(BuildContext context) {
+    final metrics = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: labelHeight,
+          child: Text(
+            label,
+            textAlign: TextAlign.left,
+            style: niraText(
+              NiraType.caption,
+              color: Colors.white,
+              weight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: NiraSpace.xs),
+        NiraValue(
+          value,
+          label: label,
+          revealOnTap: revealValueOnTap,
+          style: niraText(
+            compactValue ? NiraType.title : NiraType.metric,
+            color: niraYellow,
+            weight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+
+    Widget content = metrics;
+    if (trailing case final action?) {
+      content = LayoutBuilder(
+        builder: (context, constraints) {
+          final minWidth =
+              MediaQuery.textScalerOf(context).scale(NiraType.caption) * 15;
+          if (constraints.maxWidth < minWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: NiraSpace.sm,
+              children: [metrics, action],
+            );
+          }
+          return Row(
+            spacing: NiraSpace.sm,
+            children: [
+              Expanded(child: metrics),
+              action,
+            ],
+          );
+        },
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NiraSpace.lg,
+        NiraSpace.lg,
+        NiraSpace.md,
+        NiraSpace.lg,
+      ),
+      child: SizedBox(width: double.infinity, child: content),
+    );
+  }
 }
 
 class _BoxOverlayPainter extends CustomPainter {

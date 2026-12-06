@@ -5,7 +5,7 @@ import { requireUuid } from './contracts';
 import { Database } from './database';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from './production-access';
 
-export async function enqueueNotice(db: PoolClient, revisionId: string, kind: 'OCR_RESULT' | 'ADMIN_RETURNED') {
+export async function enqueueNotice(db: PoolClient, revisionId: string, kind: 'OCR_RESULT' | 'ADMIN_RETURNED' | 'ADMIN_VALIDATED') {
   await db.query(`INSERT INTO whatsapp_notices (revision_id,kind) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [revisionId, kind]);
 }
 

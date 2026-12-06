@@ -54,6 +54,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
       context,
       _filter,
       today: widget.reports.filterToday,
+      allowAllDates: false,
     );
     if (!mounted || result == null) return;
     setState(() {

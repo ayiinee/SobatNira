@@ -97,8 +97,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Data tebu dan penggilingan'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Buka data tebu dan penggilingan'),
+      findsOneWidget,
+    );
     final lastBatch = find.text('Batch ${lot.batches.last.number}');
+    await tester.scrollUntilVisible(
+      lastBatch,
+      160,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
     await tester.ensureVisible(lastBatch);
     await tester.pumpAndSettle();
     expect(
