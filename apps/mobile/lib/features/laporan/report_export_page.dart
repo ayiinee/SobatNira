@@ -219,8 +219,10 @@ class _ReportOverview extends StatelessWidget {
                           semanticsLabel: report.period,
                         );
                         final scaler = MediaQuery.textScalerOf(context);
+                        final minInlineWidth = report.isProfit ? 224 : 300;
                         var inline =
-                            constraints.maxWidth >= 224 * scaler.scale(1);
+                            constraints.maxWidth >=
+                            minInlineWidth * scaler.scale(1);
                         if (inline && !report.isProfit) {
                           final painter = TextPainter(
                             text: TextSpan(text: periodLabel, style: value),

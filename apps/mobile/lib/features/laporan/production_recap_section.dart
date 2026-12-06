@@ -35,7 +35,9 @@ class ProductionRecapSummary extends StatelessWidget {
           final margin = _RecapField(
             'Margin tercatat',
             recap.marginTotal,
-            caption: recapCoverage(recap.marginCount, lots),
+            caption: recap.marginInScope
+                ? recapCoverage(recap.marginCount, lots)
+                : null,
             abbreviate: true,
           );
           final counts = [

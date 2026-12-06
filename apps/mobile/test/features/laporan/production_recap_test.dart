@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
@@ -8,19 +7,12 @@ import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/production_recap.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import '../../support/inter_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
-    final inter = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      inter.addFont(
-        rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'),
-      );
-    }
-    await inter.load();
-  });
+  setUpAll(loadInterTestFont);
 
   testWidgets('recap shows coverage next to the corresponding totals', (
     tester,
@@ -112,6 +104,7 @@ void main() {
             ),
           );
           for (final (start, end, label) in [
+            (DateTime(2026, 5), DateTime(2026, 5, 2), '1–2 Mei 2026'),
             (
               DateTime(2026, 10, 16),
               DateTime(2026, 10, 20),

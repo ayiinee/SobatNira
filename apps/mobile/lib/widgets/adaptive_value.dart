@@ -167,33 +167,34 @@ class NiraValue extends StatelessWidget {
         );
         if (!changed) return child;
         if (!revealOnTap) return Tooltip(message: value, child: child);
+
+        void openFullValue() {
+          showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(label ?? 'Nilai lengkap'),
+              content: SingleChildScrollView(
+                child: SelectableText(value, style: niraText(NiraType.section)),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Tutup'),
+                ),
+              ],
+            ),
+          );
+        }
+
         return Semantics(
+          container: true,
           label: '${label == null ? '' : '$label: '}$value',
           button: true,
+          onTap: openFullValue,
           excludeSemantics: true,
           child: Tooltip(
             message: value,
-            child: InkWell(
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text(label ?? 'Nilai lengkap'),
-                  content: SingleChildScrollView(
-                    child: SelectableText(
-                      value,
-                      style: niraText(NiraType.section),
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Tutup'),
-                    ),
-                  ],
-                ),
-              ),
-              child: child,
-            ),
+            child: InkWell(onTap: openFullValue, child: child),
           ),
         );
       },

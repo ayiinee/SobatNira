@@ -391,6 +391,7 @@ void main() {
   testWidgets('production recap can open batch details at 200% text', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     await tester.binding.setSurfaceSize(const Size(320, 610));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final analytics = DemoAnalytics();
@@ -450,11 +451,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     const fullTotal = '12.345.678.901.234 kg';
-    await tester.tap(find.byTooltip(fullTotal));
+    tester.semantics.tap(
+      find.semantics.byLabel('Total gula final: $fullTotal'),
+    );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(SelectableText, fullTotal), findsOneWidget);
     await tester.tap(find.text('Tutup'));
     await tester.pumpAndSettle();
+    semantics.dispose();
     final open = find.byWidgetPredicate(
       (widget) =>
           widget is Semantics &&

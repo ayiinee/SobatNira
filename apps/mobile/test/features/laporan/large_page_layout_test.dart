@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/batch_detail_page.dart';
@@ -15,16 +14,11 @@ import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import '../../support/inter_font.dart';
 import '../../support/large_report_fixture.dart';
 
 void main() {
-  setUpAll(() async {
-    final font = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      font.addFont(rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'));
-    }
-    await font.load();
-  });
+  setUpAll(loadInterTestFont);
   for (final width in [320.0, 430.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('large API data across pages at $width and text $scale', (

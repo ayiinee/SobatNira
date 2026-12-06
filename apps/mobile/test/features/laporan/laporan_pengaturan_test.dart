@@ -1,22 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/pengaturan/pengaturan_page.dart';
 import 'package:sobatnira/features/pengaturan/settings_demo.dart';
 import 'package:sobatnira/main.dart';
+import '../../support/inter_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
-    final inter = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      inter.addFont(
-        rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'),
-      );
-    }
-    await inter.load();
-  });
+  setUpAll(loadInterTestFont);
 
   Future<void> openDemo(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(393, 853));
