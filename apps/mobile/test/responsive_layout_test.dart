@@ -81,16 +81,15 @@ void main() {
 
       await tester.tap(find.byTooltip('Filter tanggal'));
       await tester.pumpAndSettle();
-      final range = find.text('Rentang tanggal');
-      await tester.ensureVisible(range);
-      await tester.tap(range);
-      await tester.pumpAndSettle();
-      final latestDay = find.text('20');
+      final latestDay = find.bySemanticsLabel('20 Oktober 2026');
       await tester.ensureVisible(latestDay);
       expect(latestDay.hitTestable(), findsOneWidget);
       await tester.tap(latestDay);
       await tester.pumpAndSettle();
-      final apply = find.text('Terapkan');
+      await tester.ensureVisible(latestDay);
+      await tester.tap(latestDay);
+      await tester.pumpAndSettle();
+      final apply = find.text('Terapkan periode');
       await tester.ensureVisible(apply);
       await tester.tap(apply);
       await tester.pumpAndSettle();

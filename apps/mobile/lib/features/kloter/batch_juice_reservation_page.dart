@@ -102,13 +102,6 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
     title: const Text('Reservasi nira'),
-    actions: [
-      IconButton(
-        onPressed: _busy ? null : () => setState(() => _data = _load()),
-        icon: const Icon(Icons.refresh),
-        tooltip: 'Muat ulang saldo',
-      ),
-    ],
     body: FutureBuilder<List<Json>>(
       future: _data,
       builder: (context, snapshot) {

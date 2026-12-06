@@ -20,7 +20,9 @@ Future<void> filterConnectedReport(
     reports.filter,
     today: reports.filterToday,
   );
-  if (result != null) await reports.setFilter(result.selection);
+  if (context.mounted && result != null) {
+    await reports.setFilter(result.selection);
+  }
 }
 
 Future<void> selectConnectedReportDimensions(
@@ -415,8 +417,9 @@ class _AsyncReportExportState extends State<AsyncReportExport> {
             context,
             reports.filter,
             today: reports.filterToday,
+            allowAllDates: false,
           );
-          if (chosen?.selection == null) return;
+          if (!mounted || chosen?.selection == null) return;
           final range = chosen!.selection!.range;
           _input = {
             'from': range.start.toUtc().toIso8601String(),

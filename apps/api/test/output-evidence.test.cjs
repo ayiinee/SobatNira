@@ -110,3 +110,21 @@ test('F/L retain candidate grades and require explicit human confirmation of bot
   assert.deepEqual(corrected.cane_blocks[0].batches[0].output.grade.alternatives, grade.alternatives);
   assert.deepEqual(corrected.cane_blocks[0].batches[0].output.grade.evidence, grade.evidence);
 });
+
+test('one KIRIM verifies clear GRADE and HASIL while a competing reading stays a question', () => {
+  const { operatorChecks } = require('../dist/documents/operator-readiness');
+  const { confirmReadOutput, withOutputIssues } = require('../dist/documents/output-evidence');
+  const f = fixture();
+  const submission = photo.submission_id;
+  f.second.output.grade.alternatives = [{ value: 'BP', source: 'GEMINI_REREAD', confidence: null }];
+  const root = 'cane_blocks.0.batches.';
+  const outputQuestions = () => [...operatorChecks(f.note, withOutputIssues(f.note, [], submission)).questions.keys()]
+    .filter(path => path.includes('.output.'));
+  // Without photo geometry every cell needs a human, but only the disputed one is asked one by one.
+  assert.deepEqual(outputQuestions(), [root + '1.output.grade']);
+  assert.deepEqual(confirmReadOutput(f.note, submission),
+    [root + '0.output.grade', root + '0.output.hasil_kg', root + '1.output.hasil_kg']);
+  assert.deepEqual(outputIssues(f.note, submission).map(i => i.field_path), [root + '1.output.grade']);
+  // A KIRIM on another photo of the same note does not carry over.
+  assert.equal(outputIssues(f.note, randomUUID()).length, 4);
+});

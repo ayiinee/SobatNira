@@ -49,13 +49,6 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
     onNavigate: widget.onNavigate,
     tab: NiraTab.pengaturan,
     title: const Text('Riwayat operator'),
-    actions: [
-      IconButton(
-        tooltip: 'Muat ulang riwayat',
-        onPressed: () => _load(_offset),
-        icon: const Icon(Icons.refresh),
-      ),
-    ],
     body: SafeArea(
       child: NiraPagedFutureBuilder<Json>(
         future: _page,

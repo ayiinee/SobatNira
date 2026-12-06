@@ -94,9 +94,11 @@ void main() {
 
     await tap(tester, calendar);
     await tap(tester, find.text('Hari ini'));
+    await tap(tester, find.text('Terapkan periode'));
     expect(find.text('Data tidak ditemukan'), findsOneWidget);
     await tap(tester, calendar);
-    await tap(tester, find.text('Reset'));
+    await tap(tester, find.text('Semua tanggal'));
+    await tap(tester, find.text('Terapkan periode'));
     expect(find.text('Sugeng'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Jenis grafik'));

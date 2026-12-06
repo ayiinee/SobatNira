@@ -1,3 +1,5 @@
+import { answerInsight, INSIGHT_INTENTS, INSIGHT_PRESETS, routeInsight } from './assistant-insight';
+import { Insights } from './insights';
 import { BadRequestException, Body, Controller, Header, HttpCode, Injectable, Logger, Post } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -18,12 +20,13 @@ import { object, text, timestamp, uuid } from './production.dto';
  * what the app shows.
  */
 
-export type Page = 'nota' | 'trace' | 'analysis' | 'report';
+export type Page = 'nota' | 'trace' | 'analysis' | 'report' | 'insight';
 const INTENTS: Record<Page, string[]> = {
   analysis: ['WHAT_CHANGED', 'GRADE_CHANGE', 'SUMMARY', 'GRADES', 'UNKNOWN'],
   nota: ['HELD_REASONS', 'WHY_HELD', 'UNKNOWN'],
   trace: ['CONTRIBUTORS', 'EXPLAIN_UNITS', 'UNKNOWN'],
   report: ['MEETING_SUMMARY', 'UNKNOWN'],
+  insight: INSIGHT_INTENTS,
 };
 const PRESETS: Record<string, [Page, string, string]> = {
   what_changed: ['analysis', 'WHAT_CHANGED', 'Apa yang berubah?'],
@@ -33,6 +36,8 @@ const PRESETS: Record<string, [Page, string, string]> = {
   biggest_contributor: ['trace', 'CONTRIBUTORS', 'Kloter mana yang paling banyak menyumbang nira?'],
   explain_units: ['trace', 'EXPLAIN_UNITS', 'Apa beda liter nira dan kg gula?'],
   meeting_summary: ['report', 'MEETING_SUMMARY', 'Ringkas untuk rapat'],
+  ...Object.fromEntries(Object.entries(INSIGHT_PRESETS).map(([key, [intent, label]]) =>
+    [key, ['insight', intent, label] as [Page, string, string]])),
 };
 const suggestions = (page: Page) => Object.entries(PRESETS).filter(([, [p]]) => p === page)
   .map(([preset, [, , label]]) => ({ preset, label }));
@@ -102,6 +107,7 @@ export function gradeChanges(first: Grade[], second: Grade[]) {
 
 // Deterministic router. Returns an intent of the page or UNKNOWN.
 export function route(page: Page, question: string) {
+  if (page === 'insight') return routeInsight(question);
   const q = question.toLowerCase();
   const has = (pattern: RegExp) => pattern.test(q);
   if (page === 'analysis') {
@@ -139,7 +145,7 @@ export class OwnerAssistant {
   private readonly logger = new Logger(OwnerAssistant.name);
   private plugin?: Promise<{ interval: (value: string, now: number) => Period | undefined; agents: Partial<Record<Page, any>> }>;
 
-  constructor(private readonly capabilities: Capabilities) {}
+  constructor(private readonly capabilities: Capabilities, private readonly insights: Insights) {}
 
   // The OpenRouter classifier and WIB period parser are shared with the WhatsApp owner agent.
   private load() {
@@ -214,6 +220,13 @@ export class OwnerAssistant {
         actions: [], suggestions: suggestions(page), sources: [], limitations: [], data_status: 'no_data', applied };
     }
 
+    if (page === 'insight') {
+      const report = await this.insights.report(access, { from: period.from, before: period.before, synthetic: String(synthetic) });
+      const reply = answerInsight(intent, report as any);
+      return { request_id, status: 'ok', intent, routed, answer: reply.lines.join('\n'),
+        ...(reply.chart ? { chart: reply.chart } : {}), actions: reply.actions, suggestions: suggestions(page),
+        sources: [], limitations: reply.limits, data_status: report.data_status, applied };
+    }
     const run = (operation: string, args: Record<string, unknown>) =>
       this.capabilities.query(access, { operation, arguments: args, correlation_id: request_id }) as Promise<Envelope>;
     const reply = await this.answer(intent, { period, compare, selection, synthetic, run });

@@ -114,7 +114,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         tab: NiraTab.kloter,
         onNavigate: widget.onNavigate,
         bottomAction: connected
-            ? NiraButton('Buka Pekerjaan', widget.onOpenPekerjaan)
+            ? null
             : NiraButton(
                 review.verified
                     ? (intake
@@ -135,7 +135,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           section: _selected,
           padding: EdgeInsets.fromLTRB(
             inset,
-            NiraSpace.lg,
+            connected ? NiraSpace.md : NiraSpace.lg,
             inset,
             NiraSpace.sm,
           ),
@@ -143,7 +143,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
               MediaQuery.textScalerOf(context).scale(NiraType.body) > 20,
           header: [
             const DetailTitle('Detail kloter'),
-            KloterHeading(kloter),
+            KloterHeading(kloter, compact: true),
             const SizedBox(height: 12),
             NiraTabs(
               labels: const ['Tebu masuk', 'Penggilingan'],
@@ -156,7 +156,11 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             ),
           ],
           children: [
-            if (connected)
+            if (connected) ...[
+              DetailSectionTitle(
+                intake ? 'Foto nota kedatangan' : 'Foto nota produksi',
+              ),
+              const SizedBox(height: NiraSpace.sm),
               ApprovedDocumentPreview(
                 batch: !intake,
                 photo: _photo(intake),
@@ -173,23 +177,13 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                         'Foto, bukti, dan revisi di Pekerjaan',
                         widget.onOpenPekerjaan!,
                       ),
-              )
-            else
+              ),
+            ] else
               const DocumentPreview(batch: false),
-            const SizedBox(height: NiraSpace.xl),
-            const DetailSectionTitle('Ringkasan proses'),
-            const SizedBox(height: NiraSpace.sm),
-            DetailMetrics([
+            SizedBox(height: connected ? NiraSpace.md : NiraSpace.xl),
+            KloterDetailSummary('Ringkasan proses', [
               if (intake) ...[
-                (
-                  'Tebu bersih',
-                  kloter.record != null && kloter.netWeightKg == null
-                      ? '—'
-                      : kloter.weight.replaceFirst(
-                          RegExp(r'\s*kg$', caseSensitive: false),
-                          ' kg',
-                        ),
-                ),
+                ('Tebu bersih', kloterDetailWeight(kloter)),
                 ('Brix tebu', formatQuantity(kloter.brix, '°Bx')),
               ] else if (connected)
                 ('Nira dihasilkan', formatQuantity(kloter.juiceLiters, 'L'))

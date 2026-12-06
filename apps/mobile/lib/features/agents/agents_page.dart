@@ -3,13 +3,21 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../pekerjaan/review_api.dart';
 import 'agents_backend.dart';
+import 'agents_insight_tab.dart';
+import 'agents_look.dart';
+import 'agents_tools_tab.dart';
 import 'agents_widgets.dart';
 import 'analisis_produksi_page.dart';
 import 'laporan_agents_page.dart';
 import 'pantau_nota_page.dart';
+import 'pola_page.dart';
+import 'simulasi_page.dart';
+import 'tanya_ai_page.dart';
+import 'target_page.dart';
 import 'telusuri_produksi_page.dart';
 
-/// Owner landing page of the Agents tab: a header, an optional attention card and four agents.
+/// The owner's Agents tab: a fixed header and three swipeable sections — the analysis tools,
+/// the period's insight, and a conversation with SobatNira.
 class AgentsPage extends StatefulWidget {
   const AgentsPage({
     required this.backend,
@@ -17,6 +25,7 @@ class AgentsPage extends StatefulWidget {
     this.onOpenNotifications,
     this.onOpenReview,
     this.onOpenBatch,
+    this.initialSection = 0,
     super.key,
   });
 
@@ -26,102 +35,201 @@ class AgentsPage extends StatefulWidget {
   final ValueChanged<String>? onOpenReview;
   final void Function(String batchId, String? code)? onOpenBatch;
 
+  /// 0 Analisis Pintar, 1 Insight Data, 2 Tanya AI.
+  final int initialSection;
+
   @override
   State<AgentsPage> createState() => _AgentsPageState();
 }
 
 class _AgentsPageState extends State<AgentsPage>
     with SingleTickerProviderStateMixin {
-  // One entrance sequence per app session; returning to the tab should not replay it.
-  static bool _introduced = false;
-  late final _intro = AnimationController(
+  late final _tabs = TabController(
+    length: 3,
     vsync: this,
-    duration: const Duration(milliseconds: 900),
-    value: _introduced ? 1 : 0,
+    initialIndex: widget.initialSection,
   );
-  AgentPeriod _period = AgentPeriod.lastDays(7);
+  AgentPeriod _period = AgentPeriod.lastDays(30);
+  late Future<Json> _report = _load();
+  Json? _reportData;
   Json? _attention;
 
   @override
   void initState() {
     super.initState();
     _loadAttention();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _introduced) return;
-      _introduced = true;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _intro.value = 1;
-      } else {
-        _intro.forward();
-      }
-    });
   }
 
   @override
   void dispose() {
-    _intro.dispose();
+    _tabs.dispose();
     super.dispose();
   }
 
-  // The tab stays alive, so the count is reloaded after every agent page closes, on a fresh window.
+  Future<Json> _load() {
+    final future = widget.backend.insights(_period);
+    future.then((data) {
+      if (mounted) setState(() => _reportData = data);
+    }, onError: (_) {});
+    return future;
+  }
+
   Future<void> _loadAttention() async {
-    final period = AgentPeriod.lastDays(7);
     try {
       final reply = await widget.backend.capability('get_document_attention', {
-        ...period.json,
+        ...AgentPeriod.lastDays(7).json,
         'status': 'HELD',
       });
-      if (mounted) {
-        setState(() {
-          _period = period;
-          _attention = reply;
-        });
-      }
+      if (mounted) setState(() => _attention = reply);
     } catch (_) {
-      // The card is optional: without a provable count the page shows only the agents.
+      // The count is optional; without it the tool card shows no badge.
     }
   }
 
-  void _open(Widget page) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => page))
-      .then((_) => _loadAttention());
+  void _setPeriod(AgentPeriod period) => setState(() {
+    _period = period;
+    _report = _load();
+  });
 
-  PantauNotaPage _nota({String? issueCode}) => PantauNotaPage(
+  Future<void> _open(Widget page) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => page))
+      .then((_) {
+        if (!mounted) return;
+        _loadAttention();
+        setState(() => _report = _load());
+      });
+
+  PantauNotaPage _nota() => PantauNotaPage(
     backend: widget.backend,
     onNavigate: widget.onNavigate,
     onOpenReview: widget.onOpenReview,
-    initialPeriod: _period,
+    initialPeriod: AgentPeriod.lastDays(7),
     initialStatus: 'HELD',
-    initialIssueCode: issueCode,
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final inset = niraPageInset(context);
-    final agents = [
+  Widget _trace({String? search}) => TelusuriProduksiPage(
+    backend: widget.backend,
+    onNavigate: widget.onNavigate,
+    onOpenBatch: widget.onOpenBatch,
+    initialSearch: search,
+  );
+
+  Widget _pola(String dimension, String metric) => PolaPage(
+    backend: widget.backend,
+    onNavigate: widget.onNavigate,
+    period: _period,
+    initialDimension: dimension,
+    initialMetric: metric,
+    onTraceLot: (lot) => _open(_trace(search: lot['code'] as String?)),
+  );
+
+  SimulasiPage _simulasi([String? focus]) => SimulasiPage(
+    backend: widget.backend,
+    onNavigate: widget.onNavigate,
+    period: _period,
+    focus: focus,
+  );
+
+  TargetPage _targets() => TargetPage(
+    backend: widget.backend,
+    onNavigate: widget.onNavigate,
+    period: _period,
+  );
+
+  void _runFinding(Json finding, Json report) {
+    final action = finding['action'] as Json? ?? const {};
+    switch (action['type']) {
+      case 'pola':
+        _open(_pola(action['dimension'] as String, action['metric'] as String));
+      case 'lot':
+        final lot = (report['lots'] as List).cast<Json>().where(
+          (l) => l['id'] == action['lotId'],
+        );
+        _open(_trace(search: lot.firstOrNull?['code'] as String?));
+      case 'target':
+        _open(_targets());
+      default:
+        _open(_nota());
+    }
+  }
+
+  static String? _simulationFocus(String? kind) => switch (kind) {
+    'supplier_gap' => 'supplier',
+    'top_grade_shift' || 'batch_gap' => 'grade',
+    'rendemen_change' ||
+    'brix_threshold' ||
+    'wait_effect' ||
+    'target_missed' => 'rendemen',
+    _ => null,
+  };
+
+  bool _tanyaAction(Json action) {
+    final args = action['args'] as Json? ?? const {};
+    switch (action['type']) {
+      case 'open_pola':
+        _open(_pola(args['dimension'] as String, args['metric'] as String));
+      case 'open_lot':
+        _open(_trace());
+      case 'open_target':
+        _open(_targets());
+      case 'open_nota':
+        _open(_nota());
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  List<AgentTool> get _tools {
+    final held = _attention?['result']?['matching'] as int? ?? 0;
+    return [
       (
-        AgentMascot.nota,
-        'Pantau Nota',
-        'Lihat nota masuk dan yang perlu ditinjau',
-        () => _open(_nota()),
+        mascot: AgentMascot.thinking,
+        title: 'Pola dan Penyebab',
+        subtitle: 'Bandingkan pemasok, brix, jeda giling, wajan, dan chef',
+        action: 'Cari polanya',
+        badge: null,
+        onTap: () => _open(_pola('supplier', 'rendemen')),
       ),
       (
-        AgentMascot.trace,
-        'Telusuri Produksi',
-        'Lacak asal tebu hingga tiap batchnya',
-        () => _open(
-          TelusuriProduksiPage(
-            backend: widget.backend,
-            onNavigate: widget.onNavigate,
-            onOpenBatch: widget.onOpenBatch,
-          ),
-        ),
+        mascot: AgentMascot.sprout,
+        title: 'Simulasi',
+        subtitle: 'Hitung dampak keputusan sebelum dijalankan',
+        action: 'Coba simulasi',
+        badge: null,
+        onTap: () => _open(_simulasi()),
       ),
       (
-        AgentMascot.analysis,
-        'Analisis Produksi',
-        'Bandingkan hasil dan distribusi tebu',
-        () => _open(
+        mascot: AgentMascot.thumbsUp,
+        title: 'Target',
+        subtitle: 'Tetapkan dan pantau rendemen serta grade',
+        action: 'Atur target',
+        badge: null,
+        onTap: () => _open(_targets()),
+      ),
+      (
+        mascot: AgentMascot.trace,
+        title: 'Telusuri Produksi',
+        subtitle: 'Lacak asal tebu hingga tiap batchnya',
+        action: 'Telusuri',
+        badge: null,
+        onTap: () => _open(_trace()),
+      ),
+      (
+        mascot: AgentMascot.nota,
+        title: 'Pantau Nota',
+        subtitle: 'Lihat nota masuk dan yang perlu ditinjau',
+        action: 'Lihat nota',
+        badge: held > 0 ? '$held' : null,
+        onTap: () => _open(_nota()),
+      ),
+      (
+        mascot: AgentMascot.analysis,
+        title: 'Analisis Grade',
+        subtitle: 'Bandingkan hasil gula per grade antar periode',
+        action: 'Bandingkan grade',
+        badge: null,
+        onTap: () => _open(
           AnalisisProduksiPage(
             backend: widget.backend,
             onNavigate: widget.onNavigate,
@@ -136,10 +244,12 @@ class _AgentsPageState extends State<AgentsPage>
         ),
       ),
       (
-        AgentMascot.report,
-        'Laporan',
-        'Buat rekap, PDF, dan XLSX',
-        () => _open(
+        mascot: AgentMascot.report,
+        title: 'Laporan',
+        subtitle: 'Buat rekap, PDF, dan XLSX',
+        action: 'Buat laporan',
+        badge: null,
+        onTap: () => _open(
           LaporanAgentsPage(
             backend: widget.backend,
             onNavigate: widget.onNavigate,
@@ -147,92 +257,123 @@ class _AgentsPageState extends State<AgentsPage>
         ),
       ),
     ];
-    final held = _attention?['result']?['matching'] as int? ?? 0;
-    return ListView(
-      key: const PageStorageKey('agents-hub'),
-      padding: EdgeInsets.fromLTRB(inset, 0, inset, NiraSpace.xl),
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = niraPageInset(context);
+    final attention = agentAttentionCount(_reportData);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Staggered(
-          animation: _intro,
-          index: 0,
+        Padding(
+          padding: EdgeInsets.fromLTRB(inset, NiraSpace.sm, inset, 0),
           child: _Header(
             factory: widget.backend.factoryName,
             owner: widget.backend.ownerName,
             onBell: widget.onOpenNotifications,
           ),
         ),
-        AnimatedSize(
-          duration: agentMotion(context, 320),
-          curve: Curves.easeOutCubic,
-          child: held > 0
-              ? Padding(
-                  padding: const EdgeInsets.only(top: NiraSpace.lg),
-                  child: _AttentionCard(
-                    count: held,
-                    reasons: (_attention!['result']['byReason'] as List)
-                        .cast<Json>(),
-                    period: _period,
-                    onOpen: () => _open(_nota()),
-                  ),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-        for (final (i, (mascot, title, subtitle, onTap)) in agents.indexed)
-          Padding(
-            padding: const EdgeInsets.only(top: 22),
-            child: _Staggered(
-              animation: _intro,
-              index: i + 1,
-              child: _AgentBanner(
-                mascot: mascot,
-                title: title,
-                subtitle: subtitle,
-                green: i.isOdd,
-                onTap: onTap,
+        const SizedBox(height: NiraSpace.md),
+        _SectionTabs(controller: _tabs, attention: attention),
+        Expanded(
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              ToolsTab(tools: _tools),
+              InsightTab(
+                period: _period,
+                report: _report,
+                onPeriod: _setPeriod,
+                onRetry: () => setState(() => _report = _load()),
+                onFinding: _runFinding,
+                onSimulate: (finding) => _open(
+                  _simulasi(_simulationFocus(finding['kind'] as String?)),
+                ),
+                onTraceLot: (lot) =>
+                    _open(_trace(search: lot['code'] as String?)),
+                onTargets: () => _open(_targets()),
               ),
-            ),
+              TanyaAiTab(
+                backend: widget.backend,
+                period: _period,
+                onPeriod: _setPeriod,
+                onAction: _tanyaAction,
+              ),
+            ],
           ),
+        ),
       ],
     );
   }
 }
 
-/// Fades and lifts one item of the entrance sequence in order.
-class _Staggered extends StatelessWidget {
-  const _Staggered({
-    required this.animation,
-    required this.index,
-    required this.child,
-  });
+class _SectionTabs extends StatelessWidget {
+  const _SectionTabs({required this.controller, required this.attention});
 
-  final Animation<double> animation;
-  final int index;
-  final Widget child;
+  final TabController controller;
+  final int attention;
 
   @override
   Widget build(BuildContext context) {
-    final start = (index * .12).clamp(0.0, .6);
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Interval(
-        start,
-        (start + .45).clamp(0.0, 1.0),
-        curve: Curves.easeOutCubic,
+    final label = niraText(NiraType.body, weight: FontWeight.w600);
+    return TabBar(
+      controller: controller,
+      labelColor: niraGreen,
+      unselectedLabelColor: agentMutedText,
+      labelStyle: label,
+      unselectedLabelStyle: label.copyWith(fontWeight: FontWeight.w500),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      indicatorColor: niraGreen,
+      indicatorWeight: 3,
+      indicatorSize: TabBarIndicatorSize.label,
+      dividerColor: agentHairline,
+      overlayColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.pressed)
+            ? niraGreen.withValues(alpha: .08)
+            : Colors.transparent,
       ),
-    );
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, .08),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
-      ),
+      tabs: [
+        const Tab(text: 'Analisis Pintar'),
+        Tab(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Flexible(
+                child: Text('Insight Data', overflow: TextOverflow.ellipsis),
+              ),
+              if (attention > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 20),
+                  height: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: niraGold,
+                    borderRadius: BorderRadius.all(Radius.circular(10)),
+                  ),
+                  child: Semantics(
+                    label: '$attention temuan perlu perhatian',
+                    child: Text(
+                      '$attention',
+                      style: agentLabel(
+                        color: niraGreen,
+                      ).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const Tab(text: 'Tanya AI'),
+      ],
     );
   }
 }
 
+/// The factory and owner on the Agents green, with the work notifications.
 class _Header extends StatelessWidget {
   const _Header({required this.factory, required this.owner, this.onBell});
 
@@ -241,17 +382,10 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+    padding: const EdgeInsets.all(8),
     decoration: BoxDecoration(
       color: niraGreen,
-      borderRadius: BorderRadius.circular(40),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x33174B35),
-          blurRadius: 10,
-          offset: Offset(0, 4),
-        ),
-      ],
+      borderRadius: BorderRadius.circular(36),
     ),
     child: Row(
       children: [
@@ -264,8 +398,8 @@ class _Header extends StatelessWidget {
           child: ClipOval(
             child: Image.asset(
               'assets/sobatnira/art/profil-demo.png',
-              width: 46,
-              height: 46,
+              width: 44,
+              height: 44,
               fit: BoxFit.cover,
               excludeFromSemantics: true,
             ),
@@ -280,14 +414,17 @@ class _Header extends StatelessWidget {
                 factory,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: niraText(NiraType.body, color: Colors.white),
+                style: niraText(
+                  NiraType.caption,
+                  color: const Color(0xE6FFFFFF),
+                ),
               ),
               Text(
                 owner,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: niraText(
-                  NiraType.title,
+                  NiraType.section,
                   color: Colors.white,
                   weight: FontWeight.w600,
                 ),
@@ -295,7 +432,7 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        if (onBell case final open?)
+        if (onBell case final openNotifications?)
           Semantics(
             button: true,
             label: 'Notifikasi pekerjaan',
@@ -304,10 +441,10 @@ class _Header extends StatelessWidget {
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: open,
+                onTap: openNotifications,
                 child: const SizedBox.square(
-                  dimension: 50,
-                  child: Center(child: NiraIcon('bell', 24, color: niraGreen)),
+                  dimension: 44,
+                  child: Center(child: NiraIcon('bell', 20, color: niraGreen)),
                 ),
               ),
             ),
@@ -315,202 +452,4 @@ class _Header extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _AttentionCard extends StatelessWidget {
-  const _AttentionCard({
-    required this.count,
-    required this.reasons,
-    required this.period,
-    required this.onOpen,
-  });
-
-  final int count;
-  final List<Json> reasons;
-  final AgentPeriod period;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: agentGoldWash,
-    borderRadius: BorderRadius.circular(niraRadius),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(niraRadius),
-      onTap: onOpen,
-      child: Container(
-        padding: const EdgeInsets.all(NiraSpace.lg),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(niraRadius),
-          border: const Border(left: BorderSide(color: niraGold, width: 5)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Perlu perhatian',
-              style: niraText(
-                NiraType.caption,
-                color: niraOchre,
-                weight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: NiraSpace.xs),
-            Text(
-              '$count nota belum disahkan pada ${period.label.toLowerCase()}',
-              style: niraText(NiraType.section, weight: FontWeight.w700),
-            ),
-            if (reasons.isNotEmpty) ...[
-              const SizedBox(height: NiraSpace.xs),
-              Text(
-                [
-                  for (final r in reasons.take(2))
-                    '${agentReasonLabel(r['code'] as String)} (${r['count']})',
-                ].join(', '),
-                style: niraText(NiraType.caption, color: niraLeaf),
-              ),
-            ],
-            const SizedBox(height: NiraSpace.md),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton(
-                onPressed: onOpen,
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                child: Text('Lihat $count nota'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// One agent: the whole card is the target. White cards carry the mascot on the left,
-/// green cards on the right, alternating down the page.
-class _AgentBanner extends StatefulWidget {
-  const _AgentBanner({
-    required this.mascot,
-    required this.title,
-    required this.subtitle,
-    required this.green,
-    required this.onTap,
-  });
-
-  final AgentMascot mascot;
-  final String title, subtitle;
-  final bool green;
-  final VoidCallback onTap;
-
-  @override
-  State<_AgentBanner> createState() => _AgentBannerState();
-}
-
-class _AgentBannerState extends State<_AgentBanner> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final green = widget.green;
-    final foreground = green ? Colors.white : niraGreen;
-    final mascot = AnimatedSlide(
-      offset: _pressed ? const Offset(0, -.05) : Offset.zero,
-      duration: agentMotion(context, 160),
-      curve: Curves.easeOutCubic,
-      child: Image.asset(
-        widget.mascot.path,
-        width: 118,
-        height: 118,
-        excludeFromSemantics: true,
-      ),
-    );
-    final copy = Expanded(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          green ? NiraSpace.lg : NiraSpace.sm,
-          18,
-          green ? NiraSpace.sm : NiraSpace.lg,
-          18,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.title,
-              style: niraText(
-                NiraType.metric,
-                color: foreground,
-                weight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              widget.subtitle,
-              style: niraText(NiraType.caption, color: foreground),
-            ),
-            const SizedBox(height: NiraSpace.md),
-            ExcludeSemantics(
-              child: Container(
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: green ? Colors.white : niraGreen,
-                  borderRadius: BorderRadius.circular(niraRadius),
-                ),
-                child: Text(
-                  'Klik untuk Telusuri',
-                  style: niraText(
-                    NiraType.body,
-                    color: green ? niraGreen : Colors.white,
-                    weight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Semantics(
-      button: true,
-      label: '${widget.title}. ${widget.subtitle}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _pressed ? .98 : 1,
-          duration: agentMotion(context, 160),
-          curve: Curves.easeOutCubic,
-          child: Container(
-            decoration: BoxDecoration(
-              color: green ? niraGreen : Colors.white,
-              borderRadius: BorderRadius.circular(niraRadius),
-              border: green ? null : Border.all(color: niraGreen, width: 1.6),
-              boxShadow: const [niraShadow],
-            ),
-            child: Row(
-              children: green
-                  ? [
-                      copy,
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: mascot,
-                      ),
-                    ]
-                  : [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: mascot,
-                      ),
-                      copy,
-                    ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

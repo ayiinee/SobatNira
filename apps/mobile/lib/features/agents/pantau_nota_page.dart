@@ -321,7 +321,7 @@ class _Count extends StatelessWidget {
         child: Text(
           count == null ? '–' : '$count',
           key: ValueKey(count),
-          style: niraText(NiraType.hero, weight: FontWeight.w700),
+          style: niraText(NiraType.hero, weight: FontWeight.w600),
         ),
       ),
       const SizedBox(width: NiraSpace.sm),

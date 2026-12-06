@@ -16,7 +16,7 @@ import '../laporan/connected_reports.dart';
 
 String _errorText(Object? error) => error is ReviewApiError
     ? (error.status == 404 ? error.message : error.detail ?? error.message)
-    : 'Hasil belum terkonfirmasi. Muat ulang atau coba permintaan yang sama.';
+    : 'Hasil belum terkonfirmasi. Buka kembali detail atau coba permintaan yang sama.';
 
 class OfficialLotBatches extends StatefulWidget {
   const OfficialLotBatches({
@@ -129,11 +129,21 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
     future: _result,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const NiraLoading(label: 'Memuat data batch…');
+        return const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: NiraSpace.sm,
+          children: [
+            KloterBatchHeading(),
+            NiraLoading(label: 'Memuat data batch…'),
+          ],
+        );
       }
       if (snapshot.hasError) {
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: NiraSpace.sm,
           children: [
+            const KloterBatchHeading(),
             Text(_errorText(snapshot.error)),
             TextButton(
               onPressed: _reload,
@@ -146,43 +156,39 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
       bool needsReview(Json batch) =>
           batch['status'] == 'draft' || batch['hasCorrection'] == true;
       final pendingCount = batches.where(needsReview).length;
+      final paginated = _offset > 0 || batches.length == 20;
+      final emptyKloter = batches.isEmpty && _offset == 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: NiraSpace.md,
         children: [
-          if (batches.isEmpty)
+          KloterBatchHeading(
+            empty: emptyKloter,
+            pendingCount: batches.isEmpty ? null : pendingCount,
+            paginated: paginated,
+          ),
+          if (emptyKloter)
+            const KloterBatchEmpty()
+          else if (batches.isEmpty)
             Text(
-              'Belum ada batch',
+              'Belum ada batch di halaman ini.',
               style: niraText(NiraType.body, color: niraLeaf),
             ),
-          if (batches.isNotEmpty)
-            Text(
-              pendingCount > 0
-                  ? '$pendingCount batch perlu ditinjau'
-                  : 'Semua batch telah ditinjau',
-              style: niraText(NiraType.body, color: niraLeaf),
-            ),
-          const SizedBox(height: NiraSpace.md),
-          if (widget.canCreate) ...[
-            DocumentLink('Tambah batch', _create),
-            const SizedBox(height: NiraSpace.md),
-          ],
+          if (widget.canCreate) DocumentLink('Tambah batch', _create),
           for (final batch in batches)
-            Padding(
-              padding: const EdgeInsets.only(bottom: NiraSpace.md),
-              child: KloterBatchTile(
-                title: batch['code'] as String,
-                pending: needsReview(batch) || batch['status'] == 'cancelled',
-                cancelled: batch['status'] == 'cancelled',
-                juice:
-                    '${reportNumber(millilitersToLiters(batch['quantity_ml'] as String))} L',
-                physicalWeight:
-                    '${reportNumber(batch['physical_weight_kg'])} kg',
-                onTap: () => _open(batch),
-              ),
+            KloterBatchTile(
+              title: batch['code'] as String,
+              pending: needsReview(batch) || batch['status'] == 'cancelled',
+              cancelled: batch['status'] == 'cancelled',
+              juice:
+                  '${reportNumber(millilitersToLiters(batch['quantity_ml'] as String))} L',
+              physicalWeight: '${reportNumber(batch['physical_weight_kg'])} kg',
+              onTap: () => _open(batch),
             ),
-          if (_offset > 0 || batches.length == 20)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          if (paginated)
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: NiraSpace.sm,
               children: [
                 TextButton(
                   onPressed: _offset == 0
@@ -781,7 +787,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
                   Text(_errorText(snapshot.error)),
                   TextButton(
                     onPressed: _reload,
-                    child: const Text('Muat ulang batch'),
+                    child: const Text('Coba lagi memuat batch'),
                   ),
                 ],
               )

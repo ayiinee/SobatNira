@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { randomUUID } from 'node:crypto';
 import { SCHEMA_VERSION, DocumentType, Envelope, Issue, Note, readEnvelope } from './contracts';
 import { OcrWorkerDatabase } from './database';
-import { audit, operatorTypeHint, Revision } from './intake';
+import { audit, operatorTypeHint, Revision, sameKloterDrafts } from './intake';
 import { initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
 import { attachIntakeCandidates } from './lot-candidates';
 import { openClarifications } from './clarifications';
@@ -155,11 +155,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
           issues.push(...merged.issues);
         } else {
           if (!work.explicit_new) {
-            const { rowCount: candidates } = await db.query(`SELECT 1 FROM source_documents d
-              JOIN document_revisions r ON r.id=d.current_revision_id
-              WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE'
-              AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED') LIMIT 1`,
-            [work.factory_id, work.document_id]);
+            const candidates = (await sameKloterDrafts(db, work.factory_id, work.document_id, extraction)).length;
             if (candidates) issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
               message: 'Tentukan apakah foto ini dokumen baru atau revisi dari dokumen yang sudah ada.' });
           }

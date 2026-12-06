@@ -257,7 +257,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
           children: [
             Text(
               widget.backend.factoryName,
-              style: niraText(NiraType.section, weight: FontWeight.w700),
+              style: niraText(NiraType.section, weight: FontWeight.w600),
             ),
             Text(
               _period.dates,
@@ -277,7 +277,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
                     ),
                     Text(
                       value,
-                      style: niraText(NiraType.body, weight: FontWeight.w700),
+                      style: niraText(NiraType.body, weight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -306,15 +306,15 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
       padding: const EdgeInsets.all(NiraSpace.lg),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(niraRadius * 1.5),
-        border: Border.all(color: niraGreen, width: 1.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0x1A174B35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             'Ringkasan untuk rapat',
-            style: niraText(NiraType.section, weight: FontWeight.w700),
+            style: niraText(NiraType.section, weight: FontWeight.w600),
           ),
           const SizedBox(height: NiraSpace.xs),
           Text(
@@ -391,8 +391,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
       padding: const EdgeInsets.all(NiraSpace.lg),
       decoration: BoxDecoration(
         color: niraGreen,
-        borderRadius: BorderRadius.circular(niraRadius),
-        boxShadow: const [niraShadow],
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -410,7 +409,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
                     style: niraText(
                       NiraType.section,
                       color: Colors.white,
-                      weight: FontWeight.w700,
+                      weight: FontWeight.w600,
                     ),
                   ),
                 ),

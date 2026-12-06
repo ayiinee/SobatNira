@@ -56,14 +56,22 @@ Duration agentMotion(BuildContext context, int milliseconds) =>
     : Duration(milliseconds: milliseconds);
 
 enum AgentMascot {
-  nota('pantau-nota'),
-  trace('telusuri-produksi'),
-  analysis('analisis-produksi'),
-  report('laporan');
+  nota('pantau-nota.png'),
+  trace('telusuri-produksi.png'),
+  analysis('analisis-produksi.png'),
+  report('laporan.png'),
+  thinking('pose/berpikir.webp'),
+  presenting('pose/presentasi.webp'),
+  thumbsUp('pose/jempol.webp'),
+  laptop('pose/laptop.webp'),
+  waving('pose/melambai.webp'),
+  sprout('pose/tunas.webp'),
+  smiling('pose/tersenyum.webp'),
+  cheerful('pose/ceria.webp');
 
   const AgentMascot(this.asset);
   final String asset;
-  String get path => 'assets/sobatnira/agents/$asset.png';
+  String get path => 'assets/sobatnira/agents/$asset';
 }
 
 /// A detail page of the Agents tab: the Agents tab stays active and a small mascot marks the page.
@@ -355,7 +363,16 @@ class AgentState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: NiraSpace.lg),
       child: Column(
         children: [
-          Icon(icon, color: color, size: 32),
+          if (_kind == _Kind.empty)
+            Image.asset(
+              AgentMascot.smiling.path,
+              width: 72,
+              height: 80,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            )
+          else
+            Icon(icon, color: color, size: 32),
           const SizedBox(height: NiraSpace.sm),
           Text(
             message,

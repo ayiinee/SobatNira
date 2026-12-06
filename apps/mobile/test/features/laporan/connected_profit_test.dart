@@ -79,7 +79,7 @@ void main() {
         find.byType(TextFormField).last,
         'fixture-password',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.tap(loginSheetButton('Masuk'));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Laporan'));
       await tester.pumpAndSettle();

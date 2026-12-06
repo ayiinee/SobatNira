@@ -10,6 +10,8 @@ class NiraPageHeader extends StatelessWidget {
     this.actionsWidth,
     this.onBack,
     this.backEnabled = true,
+    this.leadingIcon = Icons.arrow_back_rounded,
+    this.leadingTooltip = 'Kembali',
     super.key,
   });
 
@@ -19,58 +21,66 @@ class NiraPageHeader extends StatelessWidget {
   final double? actionsWidth;
   final VoidCallback? onBack;
   final bool backEnabled;
+  final IconData leadingIcon;
+  final String leadingTooltip;
 
   @override
   Widget build(BuildContext context) {
     final gutter = inset ?? niraPageInset(context);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: gutter),
+      padding: EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final trailingWidth = (actionsWidth ?? 48.0 * actions.length).clamp(
+          final sides = (actionsWidth ?? 48.0 * actions.length).clamp(
             48.0,
             constraints.maxWidth < 144 ? 48.0 : constraints.maxWidth / 3,
           );
           return Row(
             children: [
-              SizedBox.square(
-                dimension: 48,
-                child: IconButton(
-                  tooltip: 'Kembali',
-                  onPressed: backEnabled
-                      ? onBack ?? () => Navigator.maybePop(context)
-                      : null,
-                  style: IconButton.styleFrom(
-                    foregroundColor: niraGreen,
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: EdgeInsets.zero,
+              SizedBox(
+                width: sides,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: IconButton.outlined(
+                      tooltip: leadingTooltip,
+                      onPressed: backEnabled
+                          ? onBack ?? () => Navigator.maybePop(context)
+                          : null,
+                      style: IconButton.styleFrom(
+                        foregroundColor: niraGreen,
+                        side: const BorderSide(color: niraLine),
+                        backgroundColor: Colors.white,
+                      ),
+                      icon: Icon(leadingIcon),
+                    ),
                   ),
-                  icon: const Icon(Icons.chevron_left, size: 23),
                 ),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
+                  padding: const EdgeInsets.symmetric(horizontal: NiraSpace.xs),
                   child: Semantics(
                     container: true,
                     header: true,
                     child: DefaultTextStyle(
-                      style: niraText(NiraType.title, weight: FontWeight.w700),
+                      textAlign: TextAlign.center,
+                      style: niraText(NiraType.metric, weight: FontWeight.w700),
                       child: title,
                     ),
                   ),
                 ),
               ),
-              if (actions.isNotEmpty)
-                SizedBox(
-                  width: trailingWidth,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      for (final action in actions) Flexible(child: action),
-                    ],
-                  ),
+              SizedBox(
+                width: sides,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    for (final action in actions) Flexible(child: action),
+                  ],
                 ),
+              ),
             ],
           );
         },

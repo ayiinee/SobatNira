@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,26 +11,284 @@ class LoginWelcomePage extends StatelessWidget {
   final VoidCallback onContinue;
 
   @override
-  Widget build(BuildContext context) => _LoginScaffold(
-    children: [
-      const _LoginLogo(width: 290),
-      const SizedBox(height: NiraSpace.xl),
-      Semantics(
-        header: true,
-        child: Text(
-          'SobatNira',
-          textAlign: TextAlign.center,
-          style: niraText(NiraType.title, weight: FontWeight.w700),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: niraPaper,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+    child: Scaffold(
+      backgroundColor: niraPaper,
+      resizeToAvoidBottomInset: false,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: LayoutBuilder(builder: _buildContent),
         ),
       ),
-      const SizedBox(height: NiraSpace.xl),
-      NiraButton('Masuk', onContinue, shadow: false),
-    ],
+    ),
+  );
+
+  Widget _buildContent(BuildContext context, BoxConstraints viewport) {
+    final compact = viewport.maxHeight < 450;
+    // The elliptical edge removes 12 logical pixels of height on average.
+    final greenHeight = viewport.maxHeight * .45 + 12;
+    final artWidth = math.min(
+      viewport.maxWidth * .88,
+      math.min(viewport.maxHeight * (compact ? .45 : .61), 356.0),
+    );
+    final artHeight = artWidth * 3 / 4;
+    final logoTop =
+        MediaQuery.paddingOf(context).top +
+        (viewport.maxHeight * .052).clamp(12.0, 44.0);
+    final artTop = math.max(
+      logoTop + (compact ? 48 : 58),
+      greenHeight - artHeight * (compact ? .64 : .5) - 12,
+    );
+    final artworkSectionHeight = artTop + artHeight;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, content) => SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: artworkSectionHeight,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: greenHeight,
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: _WelcomeGreenField(
+                                shadeHeight: logoTop + 64,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: logoTop,
+                          left: 0,
+                          right: 0,
+                          child: const SizedBox(
+                            height: 48,
+                            child: _LoginLogo(width: 122),
+                          ),
+                        ),
+                        Positioned(
+                          top: artTop,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: Image.asset(
+                              'assets/sobatnira/art/welcome-catat-panen.webp',
+                              width: artWidth,
+                              height: artHeight,
+                              fit: BoxFit.contain,
+                              semanticLabel:
+                                  'Dua petugas menata dan mencatat tebu',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(
+                        0.0,
+                        content.maxHeight - artworkSectionHeight,
+                      ),
+                    ),
+                    child: _WelcomeIntro(compact: compact),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _WelcomeEntry(onContinue: onContinue),
+      ],
+    );
+  }
+}
+
+class _WelcomeIntro extends StatelessWidget {
+  const _WelcomeIntro({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      NiraSpace.xl,
+      NiraSpace.xs,
+      NiraSpace.xl,
+      NiraSpace.md,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'SobatNira',
+            textAlign: TextAlign.center,
+            style: niraText(
+              compact ? NiraType.metric : NiraType.hero,
+              weight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ),
+        const SizedBox(height: NiraSpace.sm),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: compact ? 360 : 275),
+          child: Text(
+            'Pantau kloter, stok, dan hasil produksi tebu.',
+            textAlign: TextAlign.center,
+            style: niraText(NiraType.body, color: niraLeaf, height: 1.5),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
-class LoginFormPage extends StatefulWidget {
-  const LoginFormPage({
+class _WelcomeEntry extends StatelessWidget {
+  const _WelcomeEntry({required this.onContinue});
+
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: niraPaper,
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(
+        NiraSpace.xl,
+        NiraSpace.md,
+        NiraSpace.xl,
+        NiraSpace.xl,
+      ),
+      child: FilledButton(
+        onPressed: onContinue,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          visualDensity: VisualDensity.standard,
+          backgroundColor: niraGreen,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: NiraSpace.lg,
+            vertical: NiraSpace.sm,
+          ),
+          textStyle: niraText(NiraType.section, weight: FontWeight.w700),
+        ),
+        child: const Text('Masuk', textAlign: TextAlign.center),
+      ),
+    ),
+  );
+}
+
+class _WelcomeGreenField extends CustomPainter {
+  const _WelcomeGreenField({required this.shadeHeight});
+
+  final double shadeHeight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final curve = Radius.elliptical(size.width / 2, 56);
+    final field = RRect.fromRectAndCorners(
+      bounds,
+      bottomLeft: curve,
+      bottomRight: curve,
+    );
+    canvas.save();
+    canvas.clipRRect(field);
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF102E24), niraGreen, niraGreenHover],
+          stops: [0, .61, 1],
+        ).createShader(bounds),
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(.7, .15),
+          radius: .85,
+          colors: [Color(0x55478367), Color(0x00478367)],
+        ).createShader(bounds),
+    );
+
+    final contours = Paint()
+      ..color = const Color(0x17D9E6B8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (var index = 0; index < 6; index++) {
+      final shift = index * 19.0;
+      canvas.drawPath(
+        Path()
+          ..moveTo(size.width * .28 + shift, -5)
+          ..quadraticBezierTo(
+            size.width * .42 + shift,
+            size.height * .45,
+            size.width + 5,
+            size.height * .68 - shift,
+          ),
+        contours,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(-6, size.height * .41 + shift)
+          ..quadraticBezierTo(
+            size.width * .36,
+            size.height * .60 + shift,
+            size.width * .73,
+            size.height + shift,
+          ),
+        contours,
+      );
+    }
+
+    final shade = Rect.fromLTWH(0, 0, size.width, shadeHeight);
+    canvas.drawRect(
+      shade,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x66000000), Color(0x3D000000), Colors.transparent],
+          stops: [0, .45, 1],
+        ).createShader(shade),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeGreenField oldDelegate) =>
+      shadeHeight != oldDelegate.shadeHeight;
+}
+
+class LoginFormSheet extends StatefulWidget {
+  const LoginFormSheet({
     required this.onSubmit,
     required this.onBack,
     this.busy = false,
@@ -42,10 +302,10 @@ class LoginFormPage extends StatefulWidget {
   final String? message;
 
   @override
-  State<LoginFormPage> createState() => _LoginFormPageState();
+  State<LoginFormSheet> createState() => _LoginFormSheetState();
 }
 
-class _LoginFormPageState extends State<LoginFormPage> {
+class _LoginFormSheetState extends State<LoginFormSheet> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -91,89 +351,122 @@ class _LoginFormPageState extends State<LoginFormPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !widget.busy) widget.onBack();
-    },
-    child: _LoginScaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: widget.busy ? null : widget.onBack,
-          tooltip: 'Kembali',
-          icon: const BackButtonIcon(),
-        ),
-      ),
-      children: [
-        const _LoginLogo(width: 200),
-        const SizedBox(height: NiraSpace.xl),
-        Semantics(
-          header: true,
-          child: Text(
-            'Masuk ke SobatNira',
-            style: niraText(NiraType.title, weight: FontWeight.w700),
+    canPop: !widget.busy,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Material(
+        color: niraPaper,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(
+            NiraSpace.xl,
+            NiraSpace.sm,
+            NiraSpace.xl,
+            NiraSpace.xl,
           ),
-        ),
-        const SizedBox(height: NiraSpace.xl),
-        AutofillGroup(
-          onDisposeAction: AutofillContextAction.cancel,
-          child: Form(
-            key: _form,
-            autovalidateMode: _submitted
-                ? AutovalidateMode.onUserInteraction
-                : AutovalidateMode.disabled,
+          child: SingleChildScrollView(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  controller: _email,
-                  focusNode: _emailFocus,
-                  readOnly: widget.busy,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.username],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-                  validator: _emailError,
-                  errorBuilder: _fieldError,
-                  decoration: _decoration('Email'),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: widget.busy ? null : widget.onBack,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(48, 48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    child: const Text('Batalkan'),
+                  ),
                 ),
+                Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text(
+                    'Masuk ke SobatNira',
+                    textAlign: TextAlign.center,
+                    style: niraText(NiraType.metric, weight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: NiraSpace.xl),
+                _credentials(),
+                if (widget.message case final String message) ...[
+                  const SizedBox(height: NiraSpace.md),
+                  Semantics(liveRegion: true, child: Text(message)),
+                ],
                 const SizedBox(height: NiraSpace.lg),
-                TextFormField(
-                  controller: _password,
-                  focusNode: _passwordFocus,
-                  readOnly: widget.busy,
-                  obscureText: !_passwordVisible,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.password],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onFieldSubmitted: (_) => _submit(),
-                  validator: (value) =>
-                      (value ?? '').isEmpty ? 'Masukkan kata sandi.' : null,
-                  errorBuilder: _fieldError,
-                  decoration: _decoration(
-                    'Kata sandi',
-                  ).copyWith(suffixIcon: _passwordToggle()),
+                Semantics(
+                  liveRegion: widget.busy,
+                  child: NiraButton(
+                    widget.busy ? 'Memeriksa akun…' : 'Masuk',
+                    widget.busy ? null : _submit,
+                    shadow: false,
+                    visualDensity: VisualDensity.standard,
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        if (widget.message case final String message) ...[
-          const SizedBox(height: NiraSpace.md),
-          Semantics(liveRegion: true, child: Text(message)),
-        ],
-        const SizedBox(height: NiraSpace.xl),
-        Semantics(
-          liveRegion: widget.busy,
-          child: NiraButton(
-            widget.busy ? 'Memeriksa akun…' : 'Masuk',
-            widget.busy ? null : _submit,
-            shadow: false,
+      ),
+    ),
+  );
+
+  Widget _credentials() => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: Form(
+      key: _form,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            label: 'Email',
+            child: TextFormField(
+              controller: _email,
+              focusNode: _emailFocus,
+              readOnly: widget.busy,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username],
+              autocorrect: false,
+              enableSuggestions: false,
+              onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+              validator: _emailError,
+              errorBuilder: _fieldError,
+              decoration: _decoration('Email', Icons.mail_outline_rounded),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: NiraSpace.lg),
+          Semantics(
+            label: 'Kata sandi',
+            child: TextFormField(
+              controller: _password,
+              focusNode: _passwordFocus,
+              readOnly: widget.busy,
+              obscureText: !_passwordVisible,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.password],
+              autocorrect: false,
+              enableSuggestions: false,
+              onFieldSubmitted: (_) => _submit(),
+              validator: (value) =>
+                  (value ?? '').isEmpty ? 'Masukkan kata sandi.' : null,
+              errorBuilder: _fieldError,
+              decoration: _decoration(
+                'Kata sandi',
+                Icons.lock_outline_rounded,
+              ).copyWith(suffixIcon: _passwordToggle()),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -185,6 +478,7 @@ class _LoginFormPageState extends State<LoginFormPage> {
       message: label,
       excludeFromSemantics: true,
       child: IconButton(
+        visualDensity: VisualDensity.standard,
         onPressed: widget.busy
             ? null
             : () => setState(() => _passwordVisible = !_passwordVisible),
@@ -198,14 +492,11 @@ class _LoginFormPageState extends State<LoginFormPage> {
     );
   }
 
-  InputDecoration _decoration(String label) => InputDecoration(
-    labelText: label,
-    floatingLabelBehavior: FloatingLabelBehavior.always,
-    floatingLabelStyle: niraText(NiraType.section, color: niraLeaf),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(niraRadius),
-      borderSide: const BorderSide(color: niraLeaf),
+  InputDecoration _decoration(String hint, IconData icon) => InputDecoration(
+    hint: ExcludeSemantics(
+      child: Text(hint, style: niraText(NiraType.section, color: niraLeaf)),
     ),
+    prefixIcon: Icon(icon, color: niraLeaf),
   );
 
   Widget _fieldError(BuildContext context, String message) => Semantics(
@@ -215,50 +506,6 @@ class _LoginFormPageState extends State<LoginFormPage> {
       style: niraText(
         NiraType.caption,
         color: Theme.of(context).colorScheme.error,
-      ),
-    ),
-  );
-}
-
-class _LoginScaffold extends StatelessWidget {
-  const _LoginScaffold({required this.children, this.appBar});
-
-  final PreferredSizeWidget? appBar;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-    child: Scaffold(
-      appBar: appBar,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: niraPageInset(context),
-                      vertical: NiraSpace.xl,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     ),
   );

@@ -91,6 +91,13 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
     }
   }
 
+  void _loadLatest() {
+    _asset = null;
+    _photoCaption = null;
+    _evidence = [];
+    _task = _load();
+  }
+
   Future<void> _change(Json task, String action, Json values) async {
     final signature = jsonEncode([task['revision_id'], action, values]);
     if (_retrySignature != signature) {
@@ -111,23 +118,24 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         if (action == 'reconcile') {
           _taskId = outcome['task_id'] as String;
         }
-        _asset = null;
-        _photoCaption = null;
-        _evidence = [];
-        _task = _load();
+        _loadLatest();
       });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Perubahan tersimpan.')));
     } catch (error) {
       if (!mounted) return;
+      if (error is ReviewApiError && error.status == 409) {
+        setState(_loadLatest);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error is ReviewApiError
-                ? error.message
-                : 'Perubahan belum dapat dipastikan. Coba lagi.',
-          ),
+          content: Text(switch (error) {
+            ReviewApiError(status: 409) =>
+              'Data nota berubah. Periksa revisi terbaru sebelum melanjutkan.',
+            ReviewApiError() => error.message,
+            _ => 'Perubahan belum dapat dipastikan. Coba lagi.',
+          }),
         ),
       );
     } finally {
@@ -212,16 +220,60 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
 
   Future<void> _validate(Json task) async {
     final values = <String, dynamic>{'decision': 'VALIDATED'};
+    // Kloter whose written code matches the note, from the API's kloter_links.
+    final links = (task['kloter_links'] as List? ?? []).cast<Json>();
+    Json? linkedLot(Object? block, bool Function(Json lot) usable) {
+      for (final link in links) {
+        final lot = link['lot'];
+        if (link['block'] == block &&
+            link['status'] == 'MATCHED' &&
+            lot is Json &&
+            usable(lot)) {
+          return lot;
+        }
+      }
+      return null;
+    }
+
+    String? read(Json? field) =>
+        field?['status'] == 'READ' ? '${field?['normalized_value']}' : null;
+    final extraction = task['extraction'] as Json?;
+    final header = (extraction?['header'] as Json?) ?? const {};
     if (task['document_type'] == 'TRUCK_ARRIVAL_NOTE') {
+      final day = read(header['arrival_date'] as Json?);
+      final time = read(header['arrival_time'] as Json?) ?? '07:00';
+      final arrived = day == null ? null : DateTime.tryParse('${day}T$time');
+      FactoryScope? scope;
+      try {
+        scope = (await widget.api.factories())
+            .where((item) => item.factoryId == task['factory_id'])
+            .firstOrNull;
+      } on Object {
+        scope = null;
+      }
+      if (!mounted) return;
       final selected = await showDialog<Json>(
         context: context,
-        builder: (context) => IntakeLotDialog(api: widget.api, taskId: _taskId),
+        builder: (context) => IntakeLotDialog(
+          api: widget.api,
+          taskId: _taskId,
+          suggestion: linkedLot(
+            null,
+            (lot) => lot['intake_document_id'] == null,
+          ),
+          noteCode: read(header['kloter_code'] as Json?),
+          scope: scope,
+          newLot: {
+            'displayCode': read(header['kloter_code'] as Json?),
+            'supplierName': read(header['supplier_name'] as Json?),
+            if (arrived != null) 'receivedAt': arrived.toIso8601String(),
+          },
+        ),
       );
       if (!mounted || selected == null) return;
       values['lot_id'] = selected['id'];
       values['supplier_id'] = selected['supplierId'];
     } else if (task['document_type'] == 'PRODUCTION_NOTE') {
-      final extraction = task['extraction'] as Json?;
       final blocks = (extraction?['cane_blocks'] as List? ?? []).cast<Json>();
       final labels = [
         for (final block in blocks)
@@ -247,7 +299,11 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
           .toSet();
       final mappings = <Json>[];
       final selectedLots = <String>{};
-      for (final label in labels.where((label) => !booked.contains(label))) {
+      final produced = DateTime.tryParse(
+        read(header['production_date'] as Json?) ?? '',
+      );
+      for (final (index, label) in labels.indexed) {
+        if (booked.contains(label)) continue;
         final mapping = await showDialog<Json>(
           context: context,
           builder: (context) => IntakeLotDialog(
@@ -255,6 +311,13 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
             taskId: _taskId,
             millingLabel: label,
             excludedLots: selectedLots,
+            noteCode: label,
+            millingDay: produced,
+            // A suggested lot must already have its receipt and no milling yet.
+            suggestion: linkedLot(
+              index,
+              (lot) => lot['net_weight_kg'] != null && lot['milled'] != true,
+            ),
           ),
         );
         if (!mounted || mapping == null) return;
@@ -286,20 +349,6 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
           },
     tab: NiraTab.pengaturan,
     title: const Text('Detail nota'),
-    actions: [
-      IconButton(
-        tooltip: 'Muat ulang',
-        onPressed: _saving
-            ? null
-            : () => setState(() {
-                _asset = null;
-                _photoCaption = null;
-                _evidence = [];
-                _task = _load();
-              }),
-        icon: const Icon(Icons.refresh),
-      ),
-    ],
     body: FutureBuilder<Json>(
       future: _task,
       builder: (context, snapshot) {
@@ -321,7 +370,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
                     textAlign: TextAlign.center,
                   ),
                   TextButton(
-                    onPressed: () => setState(() => _task = _load()),
+                    onPressed: () => setState(_loadLatest),
                     child: const Text('Coba lagi'),
                   ),
                 ],

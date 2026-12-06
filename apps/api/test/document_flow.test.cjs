@@ -169,18 +169,20 @@ test('progressive merge preserves evidence and distinct runs with reused wajan',
   const review = summary({ extraction: note, processing_status: 'NEEDS_CLARIFICATION', can_confirm: false,
     pending_question: { field_path: 'cane_blocks.0.batches.1.output.hasil_kg', candidates: [25, 26] },
     changed_fields: ['cane_blocks.0.batches.0.output.hasil_kg'] });
-  assert.match(review, /Blok SYNTHETIC-A · Baris 2 · Wajan .* · Berat hasil/);
-  assert.match(review, /Perubahan pada revisi ini/);
-  assert.ok(review.indexOf('*JAWAB*') < review.indexOf('Perubahan pada revisi ini'));
-  assert.match(review, /Belum dicatat/);
-  assert.doesNotMatch(review, /KONFIRMASI/);
-  assert.match(summary({ processing_status: 'QUEUED' }), /menunggu giliran baca/);
+  assert.match(review, /Baris 2 · Wajan .* — Berat hasil/);
+  assert.match(review, /Berubah dari foto sebelumnya/);
+  assert.ok(review.indexOf('Berubah dari foto sebelumnya') < review.indexOf('Perlu dilengkapi'));
+  assert.match(review, /Ketik nilainya saja, misalnya \*25\*/);
+  assert.doesNotMatch(review, /KIRIM/);
+  assert.match(summary({ processing_status: 'QUEUED' }), /menunggu giliran dibaca/);
   assert.match(summary({ processing_status: 'PROCESSING' }), /sedang dibaca/);
   const lengthy = structuredClone(note);
   lengthy.cane_blocks[0].batches = Array(7).fill(first);
-  const ready = { extraction: lengthy, processing_status: 'EXTRACTED', can_confirm: true };
-  assert.match(summary(ready), /STATUS 2/);
-  assert.match(summary(ready, 2, { fromStatus: true }), /ringkasan otomatis nota ini dengan \*KONFIRMASI\*/);
+  // KIRIM verifies the whole note, so every row is in the same message.
+  const ready = summary({ extraction: lengthy, processing_status: 'EXTRACTED', can_confirm: true });
+  assert.match(ready, /7\. Wajan/);
+  assert.match(ready, /Total:\* 7 masakan · \*175 kg\*/);
+  assert.match(ready, /Ketik \*KIRIM\*/);
   incoming.cane_blocks[0].batches.push(structuredClone(repeatedPan));
   assert.equal(mergeProduction(original, incoming).issues[0].code, 'ROW_MATCH_REQUIRED');
 });
@@ -425,9 +427,9 @@ test('OpenClaw bridge rejects multiple attachments and formats revision-bound co
       return Response.json({ operator_status: 'CONFIRMED' });
     } });
   const metadata = { senderId: phone(101), conversationId: 'SYNTHETIC', messageId: 'provider-msg', timestamp: 1794799800000 };
-  assert.match((await bridge.handle({ ...metadata, media: [{}, {}] }, {})).text, /tepat satu/);
+  assert.match((await bridge.handle({ ...metadata, media: [{}, {}] }, {})).text, /satu foto/);
   assert.equal(calls, 0);
-  assert.match((await bridge.handle({ ...metadata, body: `KONFIRMASI ${ids.join(' ')}` }, {})).text, /masuk antrean/);
+  assert.match((await bridge.handle({ ...metadata, body: `KONFIRMASI ${ids.join(' ')}` }, {})).text, /Terkirim ke admin/);
   assert.equal(calls, 1);
 });
 
@@ -446,9 +448,9 @@ test('OpenClaw requires a quoted active summary to choose the OCR document type'
     } });
   const message = { senderId: phone(101), conversationId: 'SYNTHETIC', messageId: 'type-choice',
     timestamp: 1794799800000, body: 'JENIS TRUK' };
-  assert.match((await bridge.handle(message, {})).text, /Balas ringkasan otomatis/);
+  assert.match((await bridge.handle(message, {})).text, /Balas \*pesan ringkasan\*/);
   assert.match((await bridge.handle({ ...message, replyToId: 'type-summary', body: 'JENIS LAIN' }, {})).text, /JENIS PRODUKSI/);
-  assert.match((await bridge.handle({ ...message, replyToId: 'type-summary' }, {})).text, /antrean pembacaan ulang/);
+  assert.match((await bridge.handle({ ...message, replyToId: 'type-summary' }, {})).text, /dibaca ulang/);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].event.quoted_message_id, 'type-summary');
   assert.deepEqual(requests[0].action, { document_id, revision_id, action: 'SELECT_DOCUMENT_TYPE', value: 'TRUCK_ARRIVAL_NOTE' });
@@ -500,7 +502,7 @@ test('OpenClaw reply dispatch uses the WhatsApp context and owns only the config
   assert.equal(await dispatch({ ...target, originatingAccountId: 'other' }, context), undefined);
   assert.equal((await dispatch({ ...target, originatingAccountId: 'work', originatingChatType: 'group' }, context)).queuedFinal, false);
   assert.equal((await dispatch({ ...target, originatingAccountId: 'work' }, context)).queuedFinal, true);
-  assert.match(sent[0], /masuk antrean/);
+  assert.match(sent[0], /Terkirim ke admin/);
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(hooks.get('before_agent_run')({ channelId: 'whatsapp', accountId: 'work' }, {}).outcome, 'block');
   assert.equal(hooks.get('before_agent_run')({ channelId: 'whatsapp', accountId: 'other' }, {}), undefined);
@@ -509,40 +511,124 @@ test('OpenClaw reply dispatch uses the WhatsApp context and owns only the config
   assert.equal(hooks.get('reply_payload_sending')(failure, { accountId: 'other' }), undefined);
 });
 
-test('short WhatsApp commands keep status readable and bind writes to a quoted revision', async () => {
+test('short WhatsApp commands work without a quote when one draft is open', async () => {
   const { createBridge } = await import('../integrations/openclaw/index.mjs');
-  const [document_id, revision_id, question_id] = Array.from({ length: 3 }, () => randomUUID());
+  const [document_id, revision_id, question_id, other] = Array.from({ length: 4 }, () => randomUUID());
   const calls = [];
+  let drafts = [];
   const bridge = createBridge({ apiUrl: 'http://127.0.0.1', token: 'fixture', mediaDir: tmpdir(),
     request(url, options) {
       calls.push([url, options]);
+      if (url.pathname.endsWith('open-drafts')) return Response.json({ items: drafts });
       if (url.pathname.endsWith('latest-context') || url.pathname.endsWith('quoted-context')) {
         return Response.json({ document_id, revision_id, ...(url.searchParams.get('action') === 'true' && {
           question_id: options.headers['X-Quoted-Message-Id'] === 'old-receipt' ? null : question_id,
         }) });
       }
       if (url.pathname.endsWith('text-events')) return Response.json({ revision_id });
-      return Response.json({ id: revision_id, version: 2, processing_status: 'NEEDS_CLARIFICATION', operator_status: 'PENDING',
-        pending_question: { id: question_id, field_path: 'header.net_weight_kg', candidates: [1250, 1280] },
-        extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: { net_weight_kg: { normalized_value: 5050, status: 'READ', unit: 'kg' } } } });
+      return Response.json({ id: revision_id, document_id, version: 2, processing_status: 'NEEDS_CLARIFICATION',
+        operator_status: 'PENDING', question_count: 2,
+        pending_question: { id: question_id, field_path: 'header.net_weight_kg', issue_code: 'OCR_VISION_DISAGREE', candidates: [1250, 1280] },
+        kloter_links: [{ block: null, code: 'K-243', status: 'UNMATCHED' }],
+        extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: {
+          net_weight_kg: { normalized_value: 5050, status: 'READ', unit: 'kg' },
+          arrival_date: { normalized_value: '2026-11-16', status: 'READ', unit: null },
+          kloter_code: { normalized_value: 'K-243', status: 'READ', unit: null } } } });
     } });
   const event = { senderId: phone(101), conversationId: 'SYNTHETIC', messageId: 'synthetic-short', timestamp: Date.now() };
-  const draft = await bridge.handle({ ...event, body: 'STATUS' }, {});
-  assert.match(draft.text, /Berat bersih — 5\.050 kg/);
-  assert.doesNotMatch(draft.text, /KONFIRMASI/);
-  assert.doesNotMatch(draft.text, new RegExp(document_id));
+  const say = async (body, extra = {}) => (await bridge.handle({ ...event, body, ...extra }, {})).text;
+  const lastAction = () => JSON.parse(calls.findLast(([url]) => url.pathname.endsWith('text-events'))[1].body).action;
+
+  assert.match(await say('STATUS'), /Belum ada nota|NOTA KEDATANGAN TRUK/);
+  drafts = [{ document_id, revision_id, document_type: 'TRUCK_ARRIVAL_NOTE', summary_sent: true, question_id, needs_choice: false }];
+  const draft = await say('STATUS');
+  assert.match(draft, /Berat bersih: \*5\.050 kg\*/);
+  assert.match(draft, /🆕 Kloter \*K-243\* belum terdaftar/);
+  assert.match(draft, /Perlu dilengkapi \(1\/2\)/);
+  assert.match(draft, /Kemungkinan: \*1\.250\* atau \*1\.280\*/);
+  assert.doesNotMatch(draft, /Ketik \*KIRIM\*/);
+  assert.doesNotMatch(draft, new RegExp(document_id));
   assert.equal(calls[0][1].headers['X-Chat-Id'], 'SYNTHETIC');
-  assert.match((await bridge.handle({ ...event, body: 'KONFIRMASI' }, {})).text, /Balas ringkasan/);
-  assert.equal(calls.length, 2);
-  assert.match((await bridge.handle({ ...event, body: 'KONFIRMASI', replyToId: 'receipt' }, {})).text, /antrean admin/);
-  assert.equal(calls[2][0].searchParams.get('action'), 'true');
-  assert.deepEqual(JSON.parse(calls[3][1].body).action, { action: 'CONFIRM', document_id, revision_id });
-  assert.match((await bridge.handle({ ...event, body: 'JAWAB 1.250', replyToId: 'receipt' }, {})).text, /tanpa pemisah ribuan/);
-  assert.match((await bridge.handle({ ...event, body: 'JAWAB 5050', replyToId: 'old-receipt' }, {})).text, /tidak memuat pertanyaan/);
-  assert.match((await bridge.handle({ ...event, body: 'JAWAB 5050', replyToId: 'receipt' }, {})).text, /Jawaban tersimpan/);
-  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).action, { action: 'ANSWER', document_id, revision_id, question_id, value: 5050 });
-  assert.match((await bridge.handle({ ...event, body: 'COBA LAGI', replyToId: 'receipt' }, {})).text, /pembacaan ulang/);
-  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).action, { action: 'RETRY_OCR', document_id, revision_id });
+
+  // A bare number answers the single open question.
+  assert.match(await say('1.250'), /tanpa titik ribuan/);
+  assert.match(await say('5050'), /Tersimpan: \*Berat bersih\* → \*5\.050\*/);
+  assert.deepEqual(lastAction(), { action: 'ANSWER', document_id, revision_id, question_id, value: 5050 });
+  assert.match(await say('JAWAB 5050', { replyToId: 'old-receipt' }), /sudah berganti/);
+
+  assert.match(await say('UBAH BERAT 5100'), /Tersimpan/);
+  assert.deepEqual(lastAction(), { action: 'CORRECT', document_id, revision_id, field_path: 'header.net_weight_kg', value: 5100 });
+  assert.match(await say('UBAH KLOTER k-247'), /Kode kloter\* → \*K-247\*/);
+  assert.match(await say('UBAH 2 HASIL 26'), /UBAH BERAT 1250/);
+  assert.match(await say('UBAH TANGGAL 31-02-2026'), /Tulis tanggal seperti/);
+
+  assert.match(await say('KIRIM'), /Terkirim ke admin\*\nNota truk #[0-9A-F]{8} · kloter \*K-243\* · 5\.050 kg/);
+  assert.deepEqual(lastAction(), { action: 'CONFIRM', document_id, revision_id });
+  drafts.push({ document_id: other, revision_id: other, document_type: 'PRODUCTION_NOTE', summary_sent: true,
+    question_id: null, needs_choice: false });
+  const sent = calls.length;
+  assert.match(await say('KIRIM'), /Ada 2 nota yang belum selesai[\s\S]*Balas \*ringkasan nota\* yang dimaksud dengan \*KIRIM\*/);
+  assert.equal(calls.length, sent + 1);
+  assert.match(await say('KIRIM', { replyToId: 'receipt' }), /Terkirim ke admin/);
+  assert.equal(calls.at(-3)[0].searchParams.get('action'), 'true');
+  assert.match(await say('BARU'), /Tidak ada foto yang menunggu pilihan nota baru/);
+  drafts[1].needs_choice = true;
+  assert.match(await say('BARU'), /nota baru/);
+  assert.deepEqual(lastAction(), { action: 'MARK_NEW', document_id: other, revision_id: other });
+  assert.match(await say('COBA LAGI', { replyToId: 'receipt' }), /dibaca ulang/);
+  assert.deepEqual(lastAction(), { action: 'RETRY_OCR', document_id, revision_id });
+});
+
+test('production summaries link kloter codes, edits address global rows, and approvals reach the operator', async () => {
+  const { summary, editPath, answerValue, validated } = await import('../integrations/openclaw/operator-copy.mjs');
+  const { createBridge } = await import('../integrations/openclaw/index.mjs');
+  const field = (value, extra = {}) => ({ raw_value: String(value), normalized_value: value, status: 'READ', source: 'PADDLE_OCR',
+    unit: null, confidence: 1, evidence: [], ...extra });
+  const row = (pan, time, grade, kg, confidence = 1) => ({ pan_number: field(String(pan), { confidence }), brix: field(16),
+    cooking: { isi_kg: field(110, { unit: 'kg' }), gamping: field('2'), jam_turun: field(time) },
+    output: { grade: field(grade), hasil_kg: field(kg, { unit: 'kg' }) } });
+  const note = { document_type: 'PRODUCTION_NOTE', header: { production_date: field('2026-11-17'), shift: field('A'), chef: field('Indra') },
+    cane_blocks: [{ cane_label: field('K-247'), batches: [row(1, '12:15', 'AP', 29), row(2, '13:19', 'AP', 25, .8)] },
+      { cane_label: field('K-248'), batches: [row(3, '14:23', 'BP', 26)] }] };
+  const text = summary({ document_id: randomUUID(), version: 1, processing_status: 'EXTRACTED', can_confirm: true, extraction: note,
+    kloter_links: [
+      { block: 0, code: 'K-247', status: 'MATCHED', days: 0, lot: { supplier: 'Kebun Sidorukun', received_at: '2026-11-17T00:25:00Z', net_weight_kg: '1265' } },
+      { block: 1, code: 'K-248', status: 'PENDING', date_conflict: true, truck: { arrival_date: '2026-11-18', supplier: 'Kebun Rejo', net_weight_kg: 900 } }] });
+  assert.match(text, /📅 \*17 Nov 2026\* · Sif \*A\* · Chef \*Indra\*/);
+  assert.match(text, /✅ Cocok dengan nota truk: Kebun Sidorukun · 17 Nov 2026 · 1\.265 kg/);
+  assert.match(text, /🕓 Nota truk \*K-248\* sudah ada \(Kebun Rejo · 18 Nov 2026 · 900 kg\), tetapi belum disahkan admin/);
+  assert.match(text, /Tanggal produksi lebih awal/);
+  assert.match(text, /2\. Wajan 2 ⚠️ · turun 13:19 → \*AP · 25 kg\*/);
+  assert.match(text, /3\. Wajan 3 · turun 14:23 → \*BP · 26 kg\*/);
+  assert.match(text, /Total:\* 3 masakan · \*80 kg\*/);
+  assert.match(text, /tulisan kurang jelas/);
+  assert.deepEqual(editPath(note, '3 HASIL 27'), { path: 'cane_blocks.1.batches.0.output.hasil_kg', value: '27' });
+  assert.deepEqual(editPath(note, 'TANGGAL 18-11-2026'), { path: 'header.production_date', value: '18-11-2026' });
+  assert.match(editPath(note, 'KLOTER K-250').error, /2 kloter/);
+  assert.match(editPath(note, '9 HASIL 1').error, /punya 3 baris/);
+  assert.deepEqual(answerValue('header.production_date', '18-11-2026'), { value: '2026-11-18' });
+  assert.deepEqual(answerValue('cane_blocks.0.batches.0.cooking.jam_turun', '9.05'), { value: '09:05' });
+  assert.deepEqual(answerValue('cane_blocks.0.batches.0.output.grade', 'ap'), { value: 'AP' });
+  assert.match(validated({ document_id: randomUUID(), booked_lots: ['K-247'] }), /disahkan admin\*\nTercatat di kloter \*K-247\*/);
+
+  const notice = { id: randomUUID(), revision_id: randomUUID(), document_id: randomUUID(), claim_token: randomUUID(),
+    kind: 'ADMIN_VALIDATED', phone_e164: phone(101), reply_to_id: 'photo', dispatch_v2: true };
+  const results = [];
+  const bridge = createBridge({ apiUrl: 'http://127.0.0.1', token: 'fixture', mediaDir: tmpdir(),
+    request(url, options) {
+      if (url.pathname.endsWith('notices/protocol')) return Response.json({ version: 2 });
+      if (url.pathname.endsWith('notices/claim')) return Response.json({ notice });
+      if (url.pathname.endsWith('/begin')) return Response.json({ ready: true });
+      if (url.pathname.endsWith('/result')) { results.push(JSON.parse(options.body)); return Response.json({ acknowledged: true }); }
+      return Response.json({ id: notice.revision_id, document_id: notice.document_id, workflow_status: 'VALIDATED',
+        processing_status: 'EXTRACTED', operator_status: 'CONFIRMED', booked_lots: ['K-247'], pending_question: null });
+    } });
+  const messages = [];
+  await bridge.deliverNotice(async message => { messages.push(message); return 'provider-receipt'; });
+  assert.match(messages[0].text, /🎉 \*Nota #[0-9A-F]{8} disahkan admin\*\nTercatat di kloter \*K-247\*/);
+  assert.equal(messages[0].replyToId, 'photo');
+  assert.equal(results[0].outcome, 'SENT');
+  assert.equal(results[0].question_id, undefined);
 });
 
 test('WhatsApp acknowledges a recorded photo without waiting for OCR', async (t) => {
@@ -569,7 +655,7 @@ test('WhatsApp acknowledges a recorded photo without waiting for OCR', async (t)
   assert.equal(replied, false);
   accepted.resolve(Response.json({ accepted: true, document_id, revision_id, processing_status: 'QUEUED' }, { status: 202 }));
   const reply = await handle;
-  assert.match(reply.text, /Foto diterima\. Sedang membaca nota/);
+  assert.match(reply.text, /📸 \*Foto diterima\* #[0-9A-F]{8}\n⏳ Sedang dibaca, sekitar 1 menit/);
   assert.ok(reply.text.includes(document_id.slice(0, 8).toUpperCase()));
   assert.deepEqual(calls, ['/internal/v1/whatsapp/inbound']);
 });
@@ -613,7 +699,7 @@ test('OpenRouter gives read-only guidance on verified quotes and uses bounded fa
   await bridge.handle({ ...metadata, body: 'Cara konfirmasi?' }, {});
   assert.equal(reads, 0);
   const answer = await bridge.handle({ ...metadata, replyToId: 'provider-photo', body: `Cara konfirmasi ${document} synthetic@example.invalid?` }, {});
-  assert.match(answer.text, /balas ringkasan otomatis dengan KONFIRMASI/);
+  assert.match(answer.text, /ketik \*KIRIM\*/);
   assert.doesNotMatch(answer.text, new RegExp(document));
   assert.equal(reads, 2);
   assert.deepEqual(requests.map((item) => item.model), ['demo/primary-v1:free', 'demo/fallback-v1:free']);
@@ -1152,6 +1238,9 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
 
 
     const production = await fixture('production-note-progressive-update');
+    Object.assign(production.header.production_date, {
+      raw_value: '16-11-2026', normalized_value: '2026-11-16',
+    });
     Object.assign(production.cane_blocks[0].cane_label, {
       raw_value: 'SYNTHETIC-A SIM-0018 NAMA PEMASOK', normalized_value: 'SYNTHETIC-A', status: 'READ',
     });
@@ -1202,6 +1291,9 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     Object.assign(update.cane_blocks[0].batches[0].output.grade, { raw_value: 'A', normalized_value: 'A', status: 'READ' });
     const newBatch = structuredClone(update.cane_blocks[0].batches[0]);
     Object.assign(newBatch.cooking.jam_turun, { raw_value: '17:15', normalized_value: '17:15' });
+    // KIRIM can verify clear cells. Keep the cross-row case genuinely ambiguous.
+    weight.status = 'AMBIGUOUS';
+    update.cane_blocks[0].batches[0].output.grade.status = 'AMBIGUOUS';
     update.cane_blocks[0].batches.push(newBatch);
     notes.push(outputGeometry(update, true));
     const shot = await photo(event('production-02', 'IMAGE', phone(102), 'production-01'));
@@ -1219,7 +1311,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       assert.equal(state.pending_question.issue_code, 'OUTPUT_ROW_VERIFICATION_REQUIRED');
       assert.equal(state.pending_question.field_path, 'cane_blocks.0.batches.0.output.' + key);
       const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
-      assert.match(summary(state), /GRADE dan HASIL \(kg\) pada baris yang sama/);
+      assert.match(summary(state), /Pastikan GRADE dan HASIL di baris ini sesuai foto/);
       const answered = await action(event('cross-row-answer-' + key, 'TEXT', phone(102)), resolved, 'ANSWER',
         { question_id: state.pending_question.id, value });
       assert.equal(answered.status, 200, await answered.clone().text());
@@ -1314,7 +1406,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     const ambiguousResult = await db.query('SELECT processing_status,issues FROM document_revisions WHERE id=$1', [ambiguous.revision_id]);
     assert.equal(ambiguousResult.rows[0].processing_status, 'NEEDS_CLARIFICATION');
     assert.equal(ambiguousResult.rows[0].issues[0].code, 'DOCUMENT_REFERENCE_REQUIRED');
-    assert.ok(!(await status(ambiguous)).candidate_documents.includes(stage2.document_id));
+    assert.ok((await status(ambiguous)).candidate_documents.includes(stage2.document_id));
     assert.equal((await photo(event('reference-outside-operator', 'IMAGE', phone(101), null,
       `REVISI ${stage2.document_id}`))).status, 404);
     assert.equal((await photo({ ...event('reference-outside-chat', 'IMAGE', phone(102), null,
@@ -1402,6 +1494,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       const block = initial.cane_blocks[0];
       const set = (field, value) => Object.assign(field, { status: 'READ', raw_value: String(value), normalized_value: value });
       const missing = (field) => Object.assign(field, { status: 'NOT_PRESENT', raw_value: null, normalized_value: null, evidence: [] });
+      set(initial.header.production_date, '2026-11-16');
       set(block.cane_label, 'PR03-FINAL-A');
       const first = block.batches[0];
       set(first.pan_number, '1');
@@ -1549,7 +1642,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       assert.equal(blockedStatus.can_confirm, false);
       assert.equal(blockedStatus.photo_retake_allowed, true);
       const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
-      assert.match(summary(blockedStatus), /Pastikan label tebu, nomor wajan, dan jam turun terlihat/);
+      assert.match(summary(blockedStatus), /Pastikan kode kloter, nomor wajan, dan jam turun terlihat/);
       const refused = await action(event('pr03-final-ambiguous-confirm', 'TEXT', phone(104)), ambiguous.envelope);
       assert.equal(refused.status, 409);
       assert.equal((await refused.json()).message, 'OPERATOR_DOCUMENT_BLOCKED');
@@ -1592,7 +1685,14 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       for (const [revisionId, snapshot] of snapshots) {
         const current = await db.query(
           'SELECT version,extraction,issues,parent_revision_id,submission_id FROM document_revisions WHERE id=$1', [revisionId]);
-        assert.deepEqual(current.rows[0], snapshot);
+        const expected = structuredClone(snapshot);
+        if (revisionId === recovered.envelope.revision_id) {
+          for (const row of expected.extraction.cane_blocks[0].batches) {
+            row.output_verification = { ...row.output_verification,
+              human: { submission_id: expected.submission_id, fields: ['grade', 'hasil_kg'] } };
+          }
+        }
+        assert.deepEqual(current.rows[0], expected);
       }
       const { rows: [counts] } = await db.query(`SELECT
         (SELECT count(*)::int FROM document_revisions WHERE document_id=$1) AS revisions,
