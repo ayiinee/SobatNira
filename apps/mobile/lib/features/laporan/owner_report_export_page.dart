@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -84,6 +85,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
       'Ekspor laporan belum tersedia. Coba lagi nanti.',
     ReviewApiError(status: 409) =>
       'Ekspor belum dapat diproses. Cek statusnya kembali.',
+    ReviewApiError(status: 410) => 'Ekspor sudah kedaluwarsa.',
     ReviewApiError(status: 400) => 'Periksa periode atau ID ekspor.',
     ReviewApiError(status: 401 || 403 || 404) => error.message,
     _ => fallback,
@@ -150,7 +152,13 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
     if (id is! String ||
         !_uuid.hasMatch(id) ||
         (expectedId != null && id.toLowerCase() != expectedId.toLowerCase()) ||
-        !const {'QUEUED', 'PROCESSING', 'READY', 'FAILED'}.contains(status)) {
+        !const {
+          'QUEUED',
+          'PROCESSING',
+          'READY',
+          'FAILED',
+          'EXPIRED',
+        }.contains(status)) {
       throw const FormatException('Status ekspor tidak lengkap.');
     }
     _job = job;
@@ -189,7 +197,16 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
   Future<void> _download(ReportFileFormat format) async {
     final id = _job!['id'] as String;
     await _run(() async {
-      final bytes = await _api.reportExportFile(_scope, id, format);
+      final Uint8List bytes;
+      try {
+        bytes = await _api.reportExportFile(_scope, id, format);
+      } on ReviewApiError catch (error) {
+        if (mounted && error.status == 410) {
+          _job = {..._job!, 'status': 'EXPIRED'};
+          return;
+        }
+        rethrow;
+      }
       if (!mounted) return;
       final saved = await saveReportFile(
         bytes,
@@ -208,6 +225,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
     final busy = _busy || _polling;
     final status = _job?['status'];
     final formats = _job?['formats'];
+    final expiry = DateTime.tryParse(_job?['expiresAt']?.toString() ?? '');
     final secondaryAction = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(
@@ -252,7 +270,13 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
                 ),
               FilledButton(
                 onPressed: busy || range == null ? null : _request,
-                child: Text(_requestId == null ? 'Buat ekspor' : 'Coba lagi'),
+                child: Text(
+                  _requestId != null
+                      ? 'Coba lagi'
+                      : status == 'EXPIRED'
+                      ? 'Buat laporan baru'
+                      : 'Buat ekspor',
+                ),
               ),
             ],
           ),
@@ -313,12 +337,15 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
                 'QUEUED' => 'Dalam antrean',
                 'PROCESSING' => 'Sedang diproses',
                 'READY' => 'File siap diunduh',
+                'EXPIRED' => 'Ekspor sudah kedaluwarsa',
                 _ => 'Ekspor gagal. Buat ekspor baru untuk mencoba lagi.',
               },
               children: [
                 SelectableText('ID ekspor ${job['id']}'),
                 if (job['synthetic'] == true)
                   const Text('Laporan data sintetis'),
+                if (status == 'READY' && expiry != null)
+                  Text('Berlaku hingga ${formatDate(expiry.toLocal())}'),
                 if (status == 'READY' && formats is List)
                   for (final format in ReportFileFormat.values)
                     if (formats.contains(format.name))

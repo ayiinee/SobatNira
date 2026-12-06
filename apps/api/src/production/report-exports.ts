@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header,
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, Header,
   Headers, HttpCode, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Post, ServiceUnavailableException,
   StreamableFile } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
@@ -15,11 +15,13 @@ import { found, object, scopeValues, timestamp, uuid } from './production.dto';
 import { formats, renderReport, reportMime, ReportFormat, ReportSnapshot, UnsupportedReportCharacter, verifyReport } from './report-formats';
 import { ReportTarget, sealReportTarget } from './report-delivery';
 import { asService } from '../auth/factory-principal';
+import { isReportExpired, reportExpiry } from '../storage/retention-policy';
 
 type Artifact = { key: string; sha256: string };
 type Job = { id: string; tenant_id: string; factory_id: string; requested_by: string; input_hash: string;
   snapshot: ReportSnapshot; status: 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED'; created_at: Date;
-  finished_at: Date | null; claim_token: string; attempts: number; artifacts: Record<ReportFormat, Artifact> | null };
+  finished_at: Date | null; retention_started_at?: Date | null; content_purged_at?: Date | null;
+  claim_token: string; attempts: number; artifacts: Record<ReportFormat, Artifact> | null };
 const digest = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const lookup = (format: unknown): ReportFormat => {
   if (format !== 'pdf' && format !== 'xlsx') throw new BadRequestException('Format laporan tidak dikenal.');
@@ -58,9 +60,10 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
   }
 
   private publicStatus(job: Job) {
-    return { id: job.id, status: job.status, createdAt: job.created_at, finishedAt: job.finished_at,
+    const expired = isReportExpired(job) || !!job.content_purged_at && job.status === 'READY';
+    return { id: job.id, status: expired ? 'EXPIRED' : job.status, createdAt: job.created_at, finishedAt: job.finished_at,
       from: job.snapshot.from, before: job.snapshot.before, synthetic: job.snapshot.synthetic,
-      ...(job.status === 'READY' ? { formats } : {}) };
+      expiresAt: reportExpiry(job), ...(job.status === 'READY' && !expired ? { formats } : {}) };
   }
 
   private async forActor(access: FactoryAccess, field: 'id' | 'idempotency_key', value: string) {
@@ -108,19 +111,30 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
   async snapshot(access: FactoryAccess, id: string) {
     this.authorize(access);
     const job = found(await this.forActor(access, 'id', id));
+    this.requireAvailableContent(job);
     return { ...this.publicStatus(job), snapshot: job.snapshot };
   }
 
   async download(access: FactoryAccess, id: string, format: ReportFormat) {
     this.authorize(access);
     const job = found(await this.forActor(access, 'id', id));
+    this.requireAvailableContent(job);
     const artifact = job.artifacts?.[format];
     if (job.status !== 'READY' || !artifact) throw new ConflictException('File laporan belum siap.');
     try {
       const data = await this.storage.read(artifact.key, 'reports');
       if (digest(data) !== artifact.sha256) throw new Error('Checksum berbeda.');
+      this.requireAvailableContent(job);
       return data;
-    } catch { throw new ServiceUnavailableException('File laporan belum dapat diverifikasi.'); }
+    } catch (error) {
+      if (error instanceof GoneException) throw error;
+      this.requireAvailableContent(job);
+      throw new ServiceUnavailableException('File laporan belum dapat diverifikasi.');
+    }
+  }
+
+  private requireAvailableContent(job: Job) {
+    if (job.content_purged_at || isReportExpired(job)) throw new GoneException('Ekspor laporan sudah kedaluwarsa.');
   }
 
   processOne() { return asService('export',()=>this.processExport()); }

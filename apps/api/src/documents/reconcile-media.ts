@@ -28,8 +28,8 @@ async function scanMedia(db:Database,media:MediaStorage,remove:boolean) {
 
 if (require.main === module) {
   const db = new Database(), media = new MediaStorage();
-  if (process.argv.slice(2).some(a => a !== '--delete')) throw new Error('Gunakan tanpa argumen untuk laporan, --delete untuk cleanup.');
-  reconcileMedia(db, media, process.argv.includes('--delete')).then(r => console.log(JSON.stringify(r)))
+  if (process.argv.length !== 2) throw new Error('Gunakan tanpa argumen untuk laporan. Penghapusan memakai worker retensi pilot.');
+  reconcileMedia(db, media).then(r => console.log(JSON.stringify(r)))
     .catch(() => { console.error('Rekonsiliasi gagal; periksa database dan storage.'); process.exitCode = 1; })
     .finally(async () => { await db.onModuleDestroy(); media.onModuleDestroy(); });
 }

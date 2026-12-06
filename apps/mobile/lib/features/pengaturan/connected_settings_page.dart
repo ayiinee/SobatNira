@@ -27,6 +27,7 @@ class ConnectedSettingsPage extends StatefulWidget {
 class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
   late Future<List<Widget>> _content = _load();
   bool _saving = false;
+  final List<String> _archiveCursors = [];
 
   Future<void> _save(
     Future<Json> Function() action,
@@ -154,10 +155,210 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     );
   }
 
+  Future<void> _holdRetention() async {
+    if (_saving) return;
+    final values = await showSettingsEditor(
+      context,
+      title: 'Tahan pemusnahan',
+      saveLabel: 'Aktifkan penahanan',
+      fields: const [
+        SettingsField('Rujukan perkara'),
+        SettingsField(
+          'Cakupan',
+          initial: 'Pabrik ini',
+          options: ['Pabrik ini', 'Seluruh perusahaan'],
+        ),
+        SettingsField('ID dokumen', optional: true),
+      ],
+      confirmation: (data) => data['Cakupan'] == 'Seluruh perusahaan'
+          ? 'Tahan pemusnahan untuk seluruh perusahaan?'
+          : data['ID dokumen']!.trim().isEmpty
+          ? 'Tahan pemusnahan untuk seluruh pabrik ini?'
+          : 'Tahan pemusnahan untuk dokumen ini dan bukti terkait?',
+    );
+    if (!mounted || values == null) return;
+    final documentId = values['ID dokumen']!.trim();
+    await _save(
+      () => widget.api.writeProduction(
+        [...widget.scope.basePath, 'retention', 'holds'],
+        {
+          'caseReference': values['Rujukan perkara']!.trim(),
+          if (values['Cakupan'] == 'Seluruh perusahaan') 'scope': 'tenant',
+          if (documentId.isNotEmpty) 'documentId': documentId,
+        },
+      ),
+      (_) => 'Penahanan diaktifkan.',
+    );
+  }
+
+  Future<void> _releaseRetention(Json hold) async {
+    if (_saving) return;
+    final confirmed = await confirmSettingsChange(
+      context,
+      'Lepas penahanan ini? Data akan kembali mengikuti jadwal retensi.',
+    );
+    if (!confirmed || !mounted) return;
+    await _save(
+      () => widget.api.writeProduction([
+        ...widget.scope.basePath,
+        'retention',
+        'holds',
+        hold['id'] as String,
+        'release',
+      ], {}),
+      (_) => 'Penahanan dilepas.',
+    );
+  }
+
+  Future<void> _showArchive(String lotId) async {
+    final detail = widget.api.getProduction([
+      ...widget.scope.basePath,
+      'retention',
+      'archives',
+      lotId,
+    ]);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Arsip kloter'),
+        scrollable: true,
+        content: FutureBuilder<Json>(
+          future: detail,
+          builder: (_, snapshot) {
+            if (snapshot.hasError) {
+              return const Text('Detail arsip gagal dimuat.');
+            }
+            final archive = snapshot.data;
+            if (archive == null) return const CircularProgressIndicator();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: NiraSpace.sm,
+              children: [
+                SelectableText(archive['displayCode'] as String? ?? lotId),
+                for (final (key, label) in const [
+                  ('intakeDocumentIds', 'Nota penerimaan'),
+                  ('millingDocumentIds', 'Nota penggilingan'),
+                  ('batchIds', 'Batch sah'),
+                ])
+                  if (archive[key] case final List ids when ids.isNotEmpty)
+                    SelectableText('$label\n${ids.join('\n')}'),
+              ],
+            );
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<List<Widget>> _load() async {
     final scope = widget.scope;
     final api = widget.api;
     switch (widget.entry.section) {
+      case SettingSection.retention:
+        final path = [...scope.basePath, 'retention'];
+        final responses = await Future.wait([
+          api.getProduction(path),
+          api.getProduction([...path, 'holds']),
+          api.getProduction(
+            [...path, 'archives'],
+            query: {
+              if (_archiveCursors.isNotEmpty)
+                'afterClosureId': _archiveCursors.last,
+            },
+          ),
+        ]);
+        final [data, result, archivePage] = responses;
+        final inventory = data['inventory'] as Json;
+        final schedule = data['reportSchedule'] as Json;
+        final holds = (result['holds'] as List).cast<Json>();
+        final archives = (archivePage['archives'] as List).cast<Json>();
+        return [
+          _group([
+            SettingsInfoRow(
+              icon: Icons.schedule_outlined,
+              title: 'Masa berlaku ekspor',
+              description:
+                  '${(schedule['expiresAfterHours'] as int) ~/ 24} hari',
+            ),
+            SettingsInfoRow(
+              icon: Icons.fact_check_outlined,
+              title: data['reportCleanupEnabled'] == true
+                  ? 'Pembersihan ekspor aktif'
+                  : 'Pembersihan ekspor dalam simulasi',
+              description:
+                  '${inventory['dueReports']} siap dibersihkan, '
+                  '${inventory['heldReports']} ditahan, '
+                  '${inventory['legacyReports']} ekspor lama perlu review',
+            ),
+          ]),
+          const SizedBox(height: NiraSpace.lg),
+          OutlinedButton(
+            onPressed: _holdRetention,
+            child: const Text('Tahan pemusnahan'),
+          ),
+          if (holds.isNotEmpty)
+            _group([
+              for (final hold in holds)
+                ListTile(
+                  title: Text(hold['caseReference'] as String),
+                  subtitle: Text(
+                    hold['scope'] == 'tenant'
+                        ? 'Seluruh perusahaan'
+                        : hold['documentId'] as String? ?? 'Seluruh pabrik',
+                  ),
+                  trailing: hold['canRelease'] == true
+                      ? TextButton(
+                          onPressed: () => _releaseRetention(hold),
+                          child: const Text('Lepas'),
+                        )
+                      : null,
+                ),
+            ]),
+          const SizedBox(height: NiraSpace.lg),
+          Text(
+            'Arsip produksi',
+            style: niraText(NiraType.section, weight: FontWeight.w700),
+          ),
+          if (archives.isEmpty) const Text('Belum ada arsip pada halaman ini.'),
+          if (archives.isNotEmpty)
+            _group([
+              for (final archive in archives)
+                ListTile(
+                  title: Text(
+                    (archive['displayCode'] ?? archive['lotId']) as String,
+                  ),
+                  subtitle: Text(
+                    archive['status'] == 'CLASSIFICATION_REQUIRED'
+                        ? 'Perlu klasifikasi retensi'
+                        : 'Tersedia untuk ditinjau',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showArchive(archive['lotId'] as String),
+                ),
+            ]),
+          if (_archiveCursors.isNotEmpty)
+            TextButton(
+              onPressed: () => setState(() {
+                _archiveCursors.removeLast();
+                _content = _load();
+              }),
+              child: const Text('Halaman sebelumnya'),
+            ),
+          if (archivePage['nextClosureId'] case final String next)
+            TextButton(
+              onPressed: () => setState(() {
+                _archiveCursors.add(next);
+                _content = _load();
+              }),
+              child: const Text('Arsip berikutnya'),
+            ),
+        ];
       case SettingSection.identity:
         final factory = await api.getProduction(scope.basePath);
         return [

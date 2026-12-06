@@ -139,6 +139,7 @@ enum SettingSection {
   operators,
   shifts,
   access,
+  retention,
   rules,
   grades,
   additives,
@@ -184,6 +185,12 @@ const factoryEntries = [
     SettingSection.access,
     'Hak akses & pengguna',
     'Tambah akun dan atur kewenangan',
+    'security',
+  ),
+  SettingEntry(
+    SettingSection.retention,
+    'Retensi data',
+    'Masa simpan ekspor dan penahanan arsip',
     'security',
   ),
 ];

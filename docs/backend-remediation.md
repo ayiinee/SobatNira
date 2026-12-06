@@ -75,12 +75,9 @@ owner; pemberian akses ekspor admin tidak membuka pairing percakapan owner.
 4. Jalankan `node scripts/check-production-weights.cjs` untuk laporan baca-saja data lama.
    Script mengikuti konfigurasi koneksi aplikasi dan tidak mengoreksi record.
 5. Jalankan `node dist/documents/reconcile-media.js` untuk laporan kandidat orphan.
-   `--delete` mengaktifkan penghapusan; gunakan hanya dengan database dan bucket/prefix
-   khusus pasangan deployment yang sama. Default tidak menghapus apa pun.
-   Objek harus berumur minimal 24 jam, tidak direferensikan, dan lolos pemeriksaan ulang
-   setelah memperoleh kunci yang sama dengan intake. Penghapusan gagal menghentikan run.
-   Manifest `media_uploads` juga melindungi objek, termasuk upload belum ditautkan.
-   Manifest lama memerlukan review terpisah; cleanup tidak menghapusnya otomatis.
+   Perintah ini hanya memeriksa kandidat berumur minimal 24 jam. Penghapusan lewat CLI
+   digantikan oleh worker dengan manifest dan waktu tunggu sesuai
+   [panduan retensi](storage-retention.md).
 6. Sertakan `apps/api/assets/fonts` dalam paket deployment. Dockerfile sudah menyalinnya.
 
 Schema baru mempertahankan kolom lama, tetapi aplikasi lama tidak memahami alokasi

@@ -107,6 +107,9 @@ class PengaturanPage extends StatelessWidget {
   Widget _row(SettingEntry entry, BuildContext context) {
     final callbacks = onConnectedEntry;
     if (callbacks == null) {
+      if (entry.section == SettingSection.retention) {
+        return const SizedBox.shrink();
+      }
       return _menuRow(
         entry.title,
         entry.subtitle,

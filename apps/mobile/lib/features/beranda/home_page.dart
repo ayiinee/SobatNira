@@ -85,6 +85,7 @@ class _NiraHomeState extends State<NiraHome> {
   final _pages = <NiraTab, Widget>{};
   late final _mastersAvailable = _settingsFeature(['production', 'masters']);
   late final _membershipsAvailable = _settingsFeature(['memberships']);
+  late final _retentionAvailable = _settingsFeature(['retention']);
   AndroidReviewPush? _push;
   bool _openingReview = false;
   bool _signingOut = false;
@@ -291,6 +292,7 @@ class _NiraHomeState extends State<NiraHome> {
                       SettingSection.operators ||
                       SettingSection.grades => true,
                       SettingSection.access ||
+                      SettingSection.retention ||
                       SettingSection.prices => _live.scope.role == 'owner',
                       _ => false,
                     })
@@ -303,6 +305,8 @@ class _NiraHomeState extends State<NiraHome> {
                   SettingSection.grades: _mastersAvailable,
                   if (_live.scope.role == 'owner')
                     SettingSection.access: _membershipsAvailable,
+                  if (_live.scope.role == 'owner')
+                    SettingSection.retention: _retentionAvailable,
                 },
           catalogLinks: _live == null
               ? const {}
