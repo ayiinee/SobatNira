@@ -98,6 +98,7 @@ void main() {
       );
       expect(filtered.rows.length, 3);
       expect(filtered.totalDisplay, 'Rp1.940.000');
+      expect(filtered.period, '20 Oktober 2026 - 20 Oktober 2026');
       expect(profit.rows.length, 10);
       expect(() => profit.rows.clear(), throwsUnsupportedError);
       analytics.setDateFilter(KloterDateFilter.preset(KloterPeriod.today));

@@ -275,7 +275,6 @@ class ConnectedReports extends ChangeNotifier {
   PrintableReport printable(PrintableReportKind kind) => PrintableReport(
     kind: kind,
     factory: scope.factoryName,
-    period: period,
     dateRange: filter?.range,
     synthetic: synthetic,
     connected: true,
