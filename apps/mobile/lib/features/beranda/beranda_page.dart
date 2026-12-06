@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
@@ -22,7 +24,7 @@ class BerandaPage extends StatefulWidget {
     this.profile,
     this.summary,
     this.profit,
-    this.period = 'Semua tanggal',
+    this.period,
     this.reportStatus,
     this.synthetic = false,
     this.statusMessage,
@@ -43,7 +45,7 @@ class BerandaPage extends StatefulWidget {
   final bool synthetic;
   final String? profit;
   final ConnectedLotPager? pager;
-  final String period;
+  final String? period;
 
   @override
   State<BerandaPage> createState() => _BerandaPageState();
@@ -401,7 +403,7 @@ class _ProductionSummary extends StatefulWidget {
     required this.connected,
   });
   final String? profit;
-  final String period;
+  final String? period;
   final bool connected;
   final ({String cane, String lots})? summary;
 
@@ -411,6 +413,28 @@ class _ProductionSummary extends StatefulWidget {
 
 class _ProductionSummaryState extends State<_ProductionSummary> {
   bool _showProfit = true;
+  Timer? _dateUpdate;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleDateUpdate();
+  }
+
+  void _scheduleDateUpdate() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _dateUpdate = Timer(tomorrow.difference(now), () {
+      setState(() {});
+      _scheduleDateUpdate();
+    });
+  }
+
+  @override
+  void dispose() {
+    _dateUpdate?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -453,9 +477,9 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   NiraSpace.lg,
-                  NiraSpace.sm + 3,
+                  NiraSpace.md + 3,
                   NiraSpace.md,
-                  NiraSpace.lg,
+                  NiraSpace.md,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -521,7 +545,8 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
                           const SizedBox(width: NiraSpace.sm),
                           Expanded(
                             child: Text(
-                              widget.period,
+                              widget.period ??
+                                  'Per ${formatDate(DateTime.now())}',
                               style: niraText(
                                 NiraType.caption,
                                 color: Colors.white,

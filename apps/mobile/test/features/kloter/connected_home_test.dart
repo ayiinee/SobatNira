@@ -559,12 +559,19 @@ void main() {
       }
       expect(stockReads, 0);
       await tap(find.text('Buka data tebu dan penggilingan'));
+      final detailTitle = find.text('Detail kloter').hitTestable();
+      expect(detailTitle, findsOneWidget);
+      expect(
+        tester.getCenter(detailTitle).dx,
+        closeTo(tester.getCenter(find.byType(Scaffold).last).dx, 0.5),
+      );
       expect(headingIcon(Icons.badge_outlined), findsNothing);
       expect(headingIcon(Icons.calendar_month_outlined), findsNothing);
       expect(find.text('Buka Pekerjaan'), findsNothing);
       expect(find.text('Foto, bukti, dan revisi di Pekerjaan'), findsOneWidget);
       final editLot = find.text('Edit kloter');
       await tester.scrollUntilVisible(editLot, 140);
+      await tester.pumpAndSettle();
       expect(editLot.hitTestable(), findsOneWidget);
       expect(stockReads, 0);
       await tap(find.text('Penggilingan'));
@@ -572,6 +579,7 @@ void main() {
       expect(find.text('Stok fisik nira'), findsOneWidget);
       final transfer = find.text('Transfer nira');
       await tester.scrollUntilVisible(transfer, 120);
+      await tester.pumpAndSettle();
       expect(transfer.hitTestable(), findsOneWidget);
       final closure = find.text('Penutupan dan riwayat');
       await tester.scrollUntilVisible(closure, 120);

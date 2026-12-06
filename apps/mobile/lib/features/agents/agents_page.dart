@@ -16,13 +16,12 @@ import 'tanya_ai_page.dart';
 import 'target_page.dart';
 import 'telusuri_produksi_page.dart';
 
-/// The owner's Agents tab: a fixed header and three swipeable sections — the analysis tools,
+/// The owner's Agents tab: three swipeable sections — the analysis tools,
 /// the period's insight, and a conversation with SobatNira.
 class AgentsPage extends StatefulWidget {
   const AgentsPage({
     required this.backend,
     required this.onNavigate,
-    this.onOpenNotifications,
     this.onOpenReview,
     this.onOpenBatch,
     this.initialSection = 0,
@@ -31,7 +30,6 @@ class AgentsPage extends StatefulWidget {
 
   final AgentsBackend backend;
   final ValueChanged<NiraTab> onNavigate;
-  final VoidCallback? onOpenNotifications;
   final ValueChanged<String>? onOpenReview;
   final void Function(String batchId, String? code)? onOpenBatch;
 
@@ -261,21 +259,23 @@ class _AgentsPageState extends State<AgentsPage>
 
   @override
   Widget build(BuildContext context) {
-    final inset = niraPageInset(context);
     final attention = agentAttentionCount(_reportData);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(inset, NiraSpace.sm, inset, 0),
-          child: _Header(
-            factory: widget.backend.factoryName,
-            owner: widget.backend.ownerName,
-            onBell: widget.onOpenNotifications,
+        ListenableBuilder(
+          listenable: _tabs,
+          builder: (context, _) => NiraTabs(
+            labels: const ['Analisis Pintar', 'Insight Data', 'Tanya AI'],
+            selected: _tabs.index,
+            height: 43,
+            inset: 20,
+            badgeIndex: attention > 0 ? 1 : null,
+            badgeCount: attention,
+            badgeDescription: 'temuan perlu perhatian',
+            onSelected: _tabs.animateTo,
           ),
         ),
-        const SizedBox(height: NiraSpace.md),
-        _SectionTabs(controller: _tabs, attention: attention),
         Expanded(
           child: TabBarView(
             controller: _tabs,
@@ -306,150 +306,4 @@ class _AgentsPageState extends State<AgentsPage>
       ],
     );
   }
-}
-
-class _SectionTabs extends StatelessWidget {
-  const _SectionTabs({required this.controller, required this.attention});
-
-  final TabController controller;
-  final int attention;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = niraText(NiraType.body, weight: FontWeight.w600);
-    return TabBar(
-      controller: controller,
-      labelColor: niraGreen,
-      unselectedLabelColor: agentMutedText,
-      labelStyle: label,
-      unselectedLabelStyle: label.copyWith(fontWeight: FontWeight.w500),
-      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-      indicatorColor: niraGreen,
-      indicatorWeight: 3,
-      indicatorSize: TabBarIndicatorSize.label,
-      dividerColor: agentHairline,
-      overlayColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.pressed)
-            ? niraGreen.withValues(alpha: .08)
-            : Colors.transparent,
-      ),
-      tabs: [
-        const Tab(text: 'Analisis Pintar'),
-        Tab(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Flexible(
-                child: Text('Insight Data', overflow: TextOverflow.ellipsis),
-              ),
-              if (attention > 0) ...[
-                const SizedBox(width: 6),
-                Container(
-                  constraints: const BoxConstraints(minWidth: 20),
-                  height: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: niraGold,
-                    borderRadius: BorderRadius.all(Radius.circular(10)),
-                  ),
-                  child: Semantics(
-                    label: '$attention temuan perlu perhatian',
-                    child: Text(
-                      '$attention',
-                      style: agentLabel(
-                        color: niraGreen,
-                      ).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const Tab(text: 'Tanya AI'),
-      ],
-    );
-  }
-}
-
-/// The factory and owner on the Agents green, with the work notifications.
-class _Header extends StatelessWidget {
-  const _Header({required this.factory, required this.owner, this.onBell});
-
-  final String factory, owner;
-  final VoidCallback? onBell;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(8),
-    decoration: BoxDecoration(
-      color: niraGreen,
-      borderRadius: BorderRadius.circular(36),
-    ),
-    child: Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(2),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-          ),
-          child: ClipOval(
-            child: Image.asset(
-              'assets/sobatnira/art/profil-demo.png',
-              width: 44,
-              height: 44,
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-            ),
-          ),
-        ),
-        const SizedBox(width: NiraSpace.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                factory,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: niraText(
-                  NiraType.caption,
-                  color: const Color(0xE6FFFFFF),
-                ),
-              ),
-              Text(
-                owner,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: niraText(
-                  NiraType.section,
-                  color: Colors.white,
-                  weight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (onBell case final openNotifications?)
-          Semantics(
-            button: true,
-            label: 'Notifikasi pekerjaan',
-            child: Material(
-              color: Colors.white,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: openNotifications,
-                child: const SizedBox.square(
-                  dimension: 44,
-                  child: Center(child: NiraIcon('bell', 20, color: niraGreen)),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
-import '../kloter/kloter_detail_widgets.dart';
+import '../../widgets/page_header.dart';
 import '../pekerjaan/review_api.dart';
 
 class SettingsPageFrame extends StatelessWidget {
@@ -28,12 +28,20 @@ class SettingsPageFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final heading = DetailTitle(title);
+    final fromHome = tab == NiraTab.beranda;
+    final pinHeading =
+        keepTitleVisible ||
+        (fromHome &&
+            MediaQuery.sizeOf(context).height >= 500 &&
+            MediaQuery.viewInsetsOf(context).bottom == 0 &&
+            MediaQuery.textScalerOf(context).scale(NiraPageHeader.titleSize) <
+                36);
+    final heading = NiraPageHeader(title: Text(title));
     final content = ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
       children: [
-        if (!keepTitleVisible) heading,
+        if (!pinHeading) heading,
         Padding(
           padding: EdgeInsets.symmetric(horizontal: niraPageInset(context)),
           child: Column(
@@ -63,14 +71,15 @@ class SettingsPageFrame extends StatelessWidget {
     );
     return NiraScaffold(
       tab: tab,
+      topGap: fromHome ? NiraSpace.xs : NiraSpace.md,
       hideNavigationWhileEditing: hideNavigationWhileEditing,
       onNavigate: onNavigate,
       bottomAction: bottomAction,
-      body: keepTitleVisible
+      body: pinHeading
           ? Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: NiraSpace.sm),
+                  padding: EdgeInsets.only(top: fromHome ? 0 : NiraSpace.sm),
                   child: heading,
                 ),
                 Expanded(child: content),

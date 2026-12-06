@@ -99,7 +99,7 @@ class KloterHeading extends StatelessWidget {
     final code = Text(
       kloter.code,
       style: niraText(
-        compact ? NiraType.title : NiraType.metric,
+        NiraType.title,
         color: niraYellow,
         weight: FontWeight.w700,
       ),
@@ -110,7 +110,7 @@ class KloterHeading extends StatelessWidget {
         ('Tanggal penerimaan', formatDate(kloter.date)),
       ],
       color: Colors.white,
-      valueSize: compact ? NiraType.body : NiraType.section,
+      valueSize: NiraType.body,
       icons: compact
           ? const []
           : const [Icons.badge_outlined, Icons.calendar_month_outlined],
@@ -150,7 +150,7 @@ class KloterHeading extends StatelessWidget {
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.all(NiraSpace.lg),
+                        padding: const EdgeInsets.all(NiraSpace.md),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: NiraSpace.xs,
@@ -175,8 +175,8 @@ class KloterHeading extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: NiraSpace.lg,
-                        vertical: NiraSpace.md,
+                        horizontal: NiraSpace.md,
+                        vertical: NiraSpace.sm,
                       ),
                       child: facts,
                     ),

@@ -313,11 +313,11 @@ class _RecapField extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: NiraSpace.xs,
         children: [
-          Text(label, style: niraText(NiraType.body, color: niraLeaf)),
+          Text(label, style: niraText(NiraType.caption, color: niraLeaf)),
           Text(
             missing ? 'Belum tersedia' : text!,
             style: niraText(
-              missing ? NiraType.body : NiraType.section,
+              NiraType.body,
               weight: missing ? FontWeight.w400 : FontWeight.w600,
             ),
           ),
@@ -362,7 +362,7 @@ class _RecapEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(message, style: niraText(NiraType.section));
+      Text(message, style: niraText(NiraType.body));
 }
 
 bool _hasRecapValue(String? value) {

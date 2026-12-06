@@ -27,7 +27,7 @@ class ReviewStatusLabel extends StatelessWidget {
         children: [
           ExcludeSemantics(
             child: Icon(
-              pending ? Icons.schedule_rounded : Icons.check_circle_rounded,
+              pending ? Icons.watch_later_rounded : Icons.check_circle_rounded,
               color: lightBadge ? niraGreen : Colors.white,
               size: 12,
             ),

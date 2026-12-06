@@ -516,6 +516,7 @@ class NiraTabs extends StatelessWidget {
     required this.onSelected,
     this.badgeIndex,
     this.badgeCount = 0,
+    this.badgeDescription = 'kloter',
     this.wideIndicator = false,
     this.height = 48,
     this.fontSize = NiraType.body,
@@ -528,6 +529,7 @@ class NiraTabs extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final int? badgeIndex;
   final int badgeCount;
+  final String badgeDescription;
   final bool wideIndicator;
   final double height;
   final double fontSize;
@@ -595,7 +597,9 @@ class NiraTabs extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      label: showBadge ? '${labels[index]}, $badgeCount kloter' : labels[index],
+      label: showBadge
+          ? '${labels[index]}, $badgeCount $badgeDescription'
+          : labels[index],
       onTap: () => onSelected(index),
       excludeSemantics: true,
       child: InkWell(

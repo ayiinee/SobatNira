@@ -62,9 +62,9 @@ class _ReportOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = niraText(NiraType.body, color: Colors.white);
+    final label = niraText(NiraType.caption, color: Colors.white);
     final value = niraText(
-      NiraType.section,
+      NiraType.body,
       color: Colors.white,
       weight: FontWeight.w700,
     );
@@ -106,12 +106,17 @@ class _ReportOverview extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               spacing: NiraSpace.xs,
                               children: [
-                                Text(report.totalLabel, style: value),
+                                Text(
+                                  report.totalLabel,
+                                  style: value.copyWith(
+                                    fontSize: NiraType.section,
+                                  ),
+                                ),
                                 NiraValue(
                                   ready ? report.totalDisplay : '—',
                                   label: report.totalLabel,
                                   style: niraText(
-                                    NiraType.hero,
+                                    NiraType.metric,
                                     color: niraYellow,
                                     weight: FontWeight.w700,
                                   ),
@@ -276,7 +281,7 @@ class _ProfitReportDetails extends StatelessWidget {
                   header: true,
                   child: Text(
                     'Margin per kloter',
-                    style: niraText(NiraType.title, weight: FontWeight.w700),
+                    style: niraText(NiraType.section, weight: FontWeight.w700),
                   ),
                 ),
                 DecoratedBox(
@@ -343,24 +348,47 @@ class _ProfitReportLot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = niraText(NiraType.body, color: Colors.white);
+    final label = niraText(NiraType.caption, color: Colors.white);
+    final detail = niraText(
+      NiraType.body,
+      color: Colors.white,
+      weight: FontWeight.w600,
+    );
     final heading = niraText(
-      NiraType.title,
+      NiraType.section,
       color: niraYellow,
       weight: FontWeight.w700,
     );
-    Widget fact(IconData icon, String title, String value) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    Widget fact(
+      IconData icon,
+      String title,
+      String value, {
+      bool alignRight = false,
+    }) => Column(
+      crossAxisAlignment: alignRight
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       spacing: NiraSpace.xs,
       children: [
         Row(
+          mainAxisSize: MainAxisSize.min,
           spacing: NiraSpace.xs,
           children: [
             Icon(icon, size: 16, color: Colors.white),
-            Flexible(child: Text(title, style: label)),
+            Flexible(
+              child: Text(
+                title,
+                style: label,
+                textAlign: alignRight ? TextAlign.right : TextAlign.left,
+              ),
+            ),
           ],
         ),
-        Text(value, style: label.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+          value,
+          style: detail,
+          textAlign: alignRight ? TextAlign.right : TextAlign.left,
+        ),
       ],
     );
 
@@ -388,7 +416,6 @@ class _ProfitReportLot extends StatelessWidget {
                   crossAxisAlignment: inline
                       ? CrossAxisAlignment.end
                       : CrossAxisAlignment.start,
-                  spacing: NiraSpace.xs,
                   children: [
                     Text('Margin kloter', style: label),
                     NiraValue(
@@ -413,6 +440,7 @@ class _ProfitReportLot extends StatelessWidget {
                   Icons.calendar_month_outlined,
                   'Tanggal penerimaan',
                   formatDate(row.occurredDate),
+                  alignRight: true,
                 );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -554,7 +582,10 @@ class _ReportExportPageState extends State<ReportExportPage> {
                   children: [
                     Text(
                       report.title,
-                      style: niraText(NiraType.title, weight: FontWeight.w700),
+                      style: niraText(
+                        NiraType.section,
+                        weight: FontWeight.w700,
+                      ),
                     ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -572,7 +603,7 @@ class _ReportExportPageState extends State<ReportExportPage> {
                           child: Text(
                             report.period,
                             semanticsLabel: 'Periode laporan: ${report.period}',
-                            style: niraText(NiraType.section, color: niraLeaf),
+                            style: niraText(NiraType.body, color: niraLeaf),
                           ),
                         ),
                       ],
@@ -666,32 +697,29 @@ class _ReportExportPageState extends State<ReportExportPage> {
           dataReady &&
           (report.recap?.kloter.isNotEmpty ?? report.rows.isNotEmpty);
       final scrollHeader =
-          MediaQuery.textScalerOf(context).scale(NiraType.metric) > 36;
+          MediaQuery.textScalerOf(context).scale(NiraPageHeader.titleSize) >=
+          36;
       final header = NiraPageHeader(title: Text(report.title));
       return NiraScaffold(
         tab: NiraTab.beranda,
+        topGap: NiraSpace.xs,
         floatingNavigation: true,
         onNavigate: widget.onNavigate,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!scrollHeader)
-              Material(
-                color: niraPaper,
-                elevation: 2,
-                shadowColor: niraGreen.withValues(alpha: .2),
-                child: header,
-              ),
+            if (!scrollHeader) header,
             Expanded(
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
                   niraPageInset(context),
-                  NiraSpace.md,
+                  NiraSpace.sm,
                   niraPageInset(context),
                   NiraSpace.lg,
                 ),
                 children: [
-                  if (scrollHeader) header,
+                  if (scrollHeader)
+                    NiraPageHeader(title: Text(report.title), inset: 0),
                   _ReportOverview(
                     report: report,
                     ready: dataReady,
@@ -746,50 +774,49 @@ class _ReportExportPageState extends State<ReportExportPage> {
                       ),
                     ],
                   ],
-                  if (widget.reports case final reports?) ...[
+                  if (widget.reports case final reports?
+                      when !report.isProfit) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
                         'Tampilkan data contoh',
-                        style: niraText(NiraType.section),
+                        style: niraText(NiraType.body),
                       ),
                       value: reports.synthetic,
                       onChanged: _busy
                           ? null
                           : (value) => reports.setSynthetic(value ?? false),
                     ),
-                    if (!report.isProfit) ...[
-                      NiraAvailableAction(
-                        available: reports.pagedReportsAvailable,
-                        child: TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => selectConnectedReportDimensions(
-                                  context,
-                                  reports,
-                                ),
-                          child: Text(
-                            reports.dimensions.isEmpty
-                                ? 'Filter data laporan'
-                                : 'Filter data laporan (${reports.dimensions.length})',
-                          ),
+                    NiraAvailableAction(
+                      available: reports.pagedReportsAvailable,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => selectConnectedReportDimensions(
+                                context,
+                                reports,
+                              ),
+                        child: Text(
+                          reports.dimensions.isEmpty
+                              ? 'Filter data laporan'
+                              : 'Filter data laporan (${reports.dimensions.length})',
                         ),
                       ),
-                      if (reports.api.reportExportsEnabled &&
-                          const {'admin', 'owner'}.contains(reports.scope.role))
-                        OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        OwnerReportExportPage(reports: reports),
-                                  ),
+                    ),
+                    if (reports.api.reportExportsEnabled &&
+                        const {'admin', 'owner'}.contains(reports.scope.role))
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      OwnerReportExportPage(reports: reports),
                                 ),
-                          icon: const Icon(Icons.file_download_outlined),
-                          label: const Text('Ekspor laporan di server'),
-                        ),
-                    ],
+                              ),
+                        icon: const Icon(Icons.file_download_outlined),
+                        label: const Text('Ekspor laporan di server'),
+                      ),
                   ],
                 ],
               ),

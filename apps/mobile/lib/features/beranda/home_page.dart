@@ -94,20 +94,10 @@ class _NiraHomeState extends State<NiraHome> {
   // The Agents tab is for owners; offline demo mode shows it with synthetic data.
   bool get _agents => widget.api == null || widget.scope?.role == 'owner';
 
-  /// "owner.demo@gmail.com" -> "Owner Demo"; the session carries no display name.
-  String get _ownerName {
-    final local = widget.api?.accountEmail?.split('@').first ?? '';
-    final words = local.split(RegExp(r'[._-]+')).where((w) => w.isNotEmpty);
-    return words.isEmpty
-        ? 'Pemilik'
-        : words.map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
-  }
-
   AgentsBackend _agentsBackend() => switch (_live) {
     final live? => ConnectedAgentsBackend(
       live.api,
       live.scope,
-      ownerName: _ownerName,
       synthetic: live.reports.synthetic,
     ),
     null => _agentsDemo,
@@ -198,13 +188,14 @@ class _NiraHomeState extends State<NiraHome> {
           onFactoryChanged: _live == null ? null : _selectFactory,
           profile: _live == null ? null : _role,
           summary: _summary(),
-          period:
-              _live?.reports.period ??
-              switch (_analytics.dateFilter?.range) {
-                final range? =>
-                  '${formatDate(range.start)} – ${formatDate(range.end)}',
-                null => 'Semua tanggal',
-              },
+          period: switch ((_live == null
+                  ? _analytics.dateFilter
+                  : _live.reports.filter)
+              ?.range) {
+            final range? =>
+              '${formatDate(range.start)} – ${formatDate(range.end)}',
+            null => null,
+          },
           profit:
               _live?.reports.summary.amount(
                 'productionMarginRupiah',
@@ -254,7 +245,6 @@ class _NiraHomeState extends State<NiraHome> {
           key: ValueKey('agents-${_live?.reports.synthetic}'),
           backend: _agentsBackend(),
           onNavigate: _navigate,
-          onOpenNotifications: _live == null ? null : _openPekerjaan,
           onOpenReview: _live == null
               ? null
               : (taskId) => _navigator.push<void>(
@@ -499,12 +489,7 @@ class _NiraHomeState extends State<NiraHome> {
         MaterialPageRoute<void>(
           builder: (_) {
             if (action != QuickActionKind.expenses) {
-              return BantuanPage(
-                onNavigate: _navigate,
-                loadProfile: _live == null
-                    ? null
-                    : () => _live.api.getProduction(_live.scope.basePath),
-              );
+              return BantuanPage(onNavigate: _navigate);
             }
             if (_live case final live?) {
               return ConnectedExpensesPage(
@@ -566,7 +551,10 @@ class _NiraHomeState extends State<NiraHome> {
       valueListenable: _tab,
       builder: (context, tab, _) => NiraScaffold(
         floatingNavigation: true,
-        topGap: tab == NiraTab.laporan ? 4 : 12,
+        topGap: switch (tab) {
+          NiraTab.laporan || NiraTab.agents => NiraSpace.xs,
+          _ => NiraSpace.md,
+        },
         tab: tab,
         onNavigate: _navigate,
         body: IndexedStack(

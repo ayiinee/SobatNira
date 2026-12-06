@@ -74,27 +74,14 @@ class KloterDetailPage extends StatelessWidget {
       final inset = niraPageInset(context);
       return NiraScaffold(
         tab: NiraTab.kloter,
+        topGap: NiraSpace.xs,
         onNavigate: onNavigate,
         body: KloterDetailBody(
           section: 0,
-          header: const [
-            DetailTitle('Detail kloter'),
-            SizedBox(
-              height: 6,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x1C0B231A), Color(0x000B231A)],
-                  ),
-                ),
-              ),
-            ),
-          ],
+          header: const [DetailTitle('Detail kloter')],
           padding: EdgeInsets.fromLTRB(
             inset,
-            NiraSpace.sm,
+            NiraSpace.xs,
             inset,
             NiraSpace.xl,
           ),
