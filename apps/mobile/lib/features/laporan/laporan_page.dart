@@ -159,27 +159,19 @@ class _LaporanPageState extends State<LaporanPage> {
         _reports?.amount('productionMarginRupiah', money: true) ??
             demoMoney(widget.analytics.marginTotal),
         cane: true,
-        compactValue: true,
       ),
-      if (_reports?.provisional == true)
-        Text(
-          'Margin sementara untuk kloter yang masih terbuka.',
-          style: niraText(NiraType.caption, color: niraLeaf),
-        ),
       const SizedBox(height: NiraSpace.sm),
       NiraSummaryPair(
         first: NiraSummaryCard(
           'Nilai produksi',
           _reports?.amount('productionValueRupiah', money: true) ??
               demoMoney(widget.analytics.valueTotal),
-          compactValue: true,
         ),
         second: NiraSummaryCard(
           'Total biaya',
           _reports?.amount('totalCostRupiah', money: true) ??
               demoMoney(widget.analytics.costTotal),
           boxes: true,
-          compactValue: true,
         ),
       ),
       const SizedBox(height: NiraSpace.md),

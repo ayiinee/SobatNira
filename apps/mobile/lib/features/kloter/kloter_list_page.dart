@@ -60,6 +60,7 @@ class _KloterListPageState extends State<KloterListPage> {
     _scroll.addListener(() {
       final pager = widget.pager;
       if (pager != null &&
+          pager.hasMoreDateItems &&
           pager.moreError == null &&
           _scroll.position.extentAfter < 200) {
         pager.loadMore();
@@ -213,7 +214,7 @@ class _KloterListPageState extends State<KloterListPage> {
     final status = _statuses[_activeTab];
     final groups = <DateTime, List<DemoKloter>>{};
     var pending = 0;
-    for (final item in pager?.items ?? widget.kloter) {
+    for (final item in pager?.datePageItems ?? widget.kloter) {
       final matchesSearch = _selectedId != null
           ? _keyFor(item) == _selectedId
           : term.isEmpty ||
@@ -234,9 +235,7 @@ class _KloterListPageState extends State<KloterListPage> {
     if (statusMessage == null) {
       _page = _page.clamp(0, pageCount > 0 ? pageCount - 1 : 0);
     }
-    final pageDates = pager == null
-        ? dates.skip(_page * _datesPerPage).take(_datesPerPage)
-        : dates;
+    final pageDates = dates.skip(_page * _datesPerPage).take(_datesPerPage);
     final inset = niraPageInset(context);
     final tabs = NiraTabs(
       labels: const ['Semua', 'Perlu Ditinjau', 'Tuntas'],
@@ -366,10 +365,12 @@ class _KloterListPageState extends State<KloterListPage> {
                                   groups[date]!,
                                   latest: date == pageDates.first,
                                 ),
-                              if (pager == null && pageCount > 1)
+                              if (pageCount > 1)
                                 NiraPagination(
                                   page: _page + 1,
-                                  pageCount: pageCount,
+                                  pageCount: pager?.hasMoreDateItems == true
+                                      ? null
+                                      : pageCount,
                                   onPrevious: _page > 0
                                       ? () => _showPage(_page - 1)
                                       : null,
@@ -378,7 +379,10 @@ class _KloterListPageState extends State<KloterListPage> {
                                       : null,
                                 ),
                             ],
-                            if (pager != null) LotPageFooter(pager),
+                            if (pager != null &&
+                                pager.hasMoreDateItems &&
+                                _page + 1 >= pageCount)
+                              LotPageFooter(pager),
                           ],
                         ),
                       ),

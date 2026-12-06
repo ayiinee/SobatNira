@@ -147,6 +147,21 @@ class _NiraHomeState extends State<NiraHome> {
   }
 
   String get _role => widget.scope?.role == 'owner' ? 'Pemilik' : 'Admin';
+
+  String get _profileName {
+    final accountName = widget.api?.accountEmail
+        ?.split('@')
+        .first
+        .toLowerCase()
+        .replaceAll(RegExp(r'[._+\s-]'), '');
+    if (widget.scope?.role == 'owner' &&
+        accountName != null &&
+        RegExp(r'^(?:bos|pak|putu)?alvin\d*$').hasMatch(accountName)) {
+      return 'Pak Alvin';
+    }
+    return _role;
+  }
+
   String _factoryLabel(FactoryScope factory) {
     final count = widget.factories
         .where((other) => other.factoryName == factory.factoryName)
@@ -186,7 +201,7 @@ class _NiraHomeState extends State<NiraHome> {
               factory.factoryId: _factoryLabel(factory),
           },
           onFactoryChanged: _live == null ? null : _selectFactory,
-          profile: _live == null ? null : _role,
+          profile: _live == null ? null : _profileName,
           summary: _summary(),
           period: switch ((_live == null
                   ? _analytics.dateFilter
@@ -275,7 +290,7 @@ class _NiraHomeState extends State<NiraHome> {
           onOpenPekerjaan: _live == null ? null : _openPekerjaan,
           connectedProfile: _live == null
               ? null
-              : '$_role · ${widget.scope!.factoryName}',
+              : '$_profileName · ${widget.scope!.factoryName}',
           onConnectedEntry: _live == null
               ? null
               : {

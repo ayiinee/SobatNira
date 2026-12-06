@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/connected_production.dart';
+import 'package:sobatnira/features/kloter/demo_production.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
@@ -49,6 +50,54 @@ http.Response _json(Object result) => http.Response(
 );
 
 void main() {
+  testWidgets('owner Alvin sees his name and the current date on Beranda', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = ReviewApi(
+      'fixture',
+      baseUrl: 'https://eloquent-analysis-production.up.railway.app',
+      client: MockClient((request) async {
+        return switch (request.url.path) {
+          '/auth/me' => _json({
+            'user': {'email': 'putu.alvin2405356@example.invalid'},
+            'access': [
+              {..._factory('A'), 'role': 'owner'},
+            ],
+          }),
+          final path when path.endsWith('/production-report') => _json({
+            'items': [],
+            'grades': [],
+            'totals': {'productionMarginRupiah': '0'},
+          }),
+          final path when path.endsWith('/lots') => _json({
+            'items': [],
+            'total': 0,
+          }),
+          _ => http.Response('{}', 404),
+        };
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(
+        connected: true,
+        configurationErrors: const [],
+        signIn: (_, _) async => api,
+      ),
+    );
+    await openDemoLogin(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'putu.alvin2405356@example.invalid');
+    await tester.enterText(fields.at(1), 'sobatnira-demo');
+    final submit = loginSheetButton('Masuk');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Pak Alvin'), findsOneWidget);
+    expect(find.text(formatDate(DateTime.now())), findsOneWidget);
+  });
+
   test('legacy API batch pages are filtered before lot pagination', () async {
     final rows = [
       for (var i = 0; i < 112; i++)
@@ -327,7 +376,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Margin sementara untuk kloter yang masih terbuka.'),
-        findsOneWidget,
+        findsNothing,
+      );
+      final marginAmounts = tester
+          .widgetList<NiraValue>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is NiraValue &&
+                  const {
+                    'Margin Produksi',
+                    'Nilai produksi',
+                    'Total biaya',
+                  }.contains(widget.label),
+            ),
+          )
+          .toList();
+      expect(marginAmounts, hasLength(3));
+      expect(
+        marginAmounts.map((amount) => amount.style.fontSize).toSet(),
+        hasLength(1),
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
@@ -362,7 +429,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Margin sementara untuk kloter yang masih terbuka.'),
-        findsOneWidget,
+        findsNothing,
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();

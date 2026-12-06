@@ -179,7 +179,7 @@ void main() {
         expect(tester.getCenter(find.text(title)).dx, closeTo(393 / 2, .5));
         expect(find.text('Nama pabrik'), findsOneWidget);
         expect(find.byTooltip('Pilih periode laporan'), findsOneWidget);
-        expect(find.text('Periode laporan'), findsOneWidget);
+        expect(find.text('Periode laporan'), findsNothing);
         await tester.scrollUntilVisible(
           find.text(row),
           120,

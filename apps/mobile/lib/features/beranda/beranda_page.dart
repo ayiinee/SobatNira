@@ -545,8 +545,7 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
                           const SizedBox(width: NiraSpace.sm),
                           Expanded(
                             child: Text(
-                              widget.period ??
-                                  'Per ${formatDate(DateTime.now())}',
+                              widget.period ?? formatDate(DateTime.now()),
                               style: niraText(
                                 NiraType.caption,
                                 color: Colors.white,

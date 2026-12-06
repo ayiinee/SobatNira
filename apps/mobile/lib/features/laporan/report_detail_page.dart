@@ -339,11 +339,6 @@ class ReportDetailPage extends StatelessWidget {
           ),
         ),
       ),
-      if (calculation != null && officialLot?['closed'] == false)
-        Text(
-          'Margin sementara untuk kloter yang masih terbuka.',
-          style: niraText(NiraType.caption, color: niraLeaf),
-        ),
       const SizedBox(height: NiraSpace.lg),
       const DetailSectionTitle('Kontribusi Batch'),
       const SizedBox(height: NiraSpace.sm),

@@ -27,6 +27,10 @@ Future<Uint8List> buildReportPdf(
   const green = PdfColor.fromInt(0xFF174B35);
   const line = PdfColor.fromInt(0xFFD8DEDB);
   const muted = PdfColor.fromInt(0xFF68736E);
+  final cane = await rootBundle.load('assets/sobatnira/art/hero-cane.png');
+  final caneMotif = pw.MemoryImage(
+    cane.buffer.asUint8List(cane.offsetInBytes, cane.lengthInBytes),
+  );
   final document = pw.Document(title: report.title, author: 'SobatNira');
   document.addPage(
     pw.MultiPage(
@@ -72,7 +76,7 @@ Future<Uint8List> buildReportPdf(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              '${report.synthetic ? 'Data sintetis' : 'Data disahkan'} · SobatNira${report.provisional ? ' · Margin sementara pada kloter terbuka' : ''}',
+              '${report.synthetic ? 'Data sintetis' : 'Data disahkan'} · SobatNira',
               style: const pw.TextStyle(fontSize: 9, color: muted),
             ),
             pw.Text(
@@ -83,30 +87,62 @@ Future<Uint8List> buildReportPdf(
         ),
       ),
       build: (context) => [
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.all(16),
-          decoration: pw.BoxDecoration(
-            color: green,
-            borderRadius: pw.BorderRadius.circular(8),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(
-                report.totalLabel,
-                style: const pw.TextStyle(color: PdfColors.white, fontSize: 11),
+        pw.ClipRRect(
+          horizontalRadius: 8,
+          verticalRadius: 8,
+          child: pw.Container(
+            width: double.infinity,
+            decoration: const pw.BoxDecoration(
+              gradient: pw.LinearGradient(
+                colors: [
+                  PdfColor.fromInt(0xFF0B231A),
+                  PdfColor.fromInt(0xFF205D42),
+                  green,
+                ],
+                stops: [0, .6, 1],
               ),
-              pw.SizedBox(height: 5),
-              pw.Text(
-                report.totalDisplay,
-                style: pw.TextStyle(
-                  color: const PdfColor.fromInt(0xFFFACA4D),
-                  fontSize: 24,
-                  fontWeight: pw.FontWeight.bold,
+            ),
+            child: pw.Stack(
+              children: [
+                pw.Positioned(
+                  right: 0,
+                  bottom: 0,
+                  top: 0,
+                  child: pw.Opacity(
+                    opacity: .24,
+                    child: pw.Image(
+                      caneMotif,
+                      width: 144,
+                      alignment: pw.Alignment.bottomRight,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                pw.Padding(
+                  padding: const pw.EdgeInsets.all(16),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        report.totalLabel,
+                        style: const pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                      pw.SizedBox(height: 5),
+                      pw.Text(
+                        report.totalDisplay,
+                        style: pw.TextStyle(
+                          color: const PdfColor.fromInt(0xFFFACA4D),
+                          fontSize: 24,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         pw.SizedBox(height: 18),
@@ -142,9 +178,11 @@ Future<Uint8List> buildReportPdf(
                     ),
                     child: pw.Text(
                       title,
-                      textAlign: index > 1
-                          ? pw.TextAlign.right
-                          : pw.TextAlign.left,
+                      textAlign: switch (index) {
+                        0 => pw.TextAlign.left,
+                        1 => pw.TextAlign.center,
+                        _ => pw.TextAlign.right,
+                      },
                       style: pw.TextStyle(
                         fontSize: 10,
                         color: green,
@@ -196,7 +234,7 @@ Future<Uint8List> buildReportPdf(
                         value,
                         textAlign: index > 0
                             ? pw.TextAlign.right
-                            : pw.TextAlign.left,
+                            : pw.TextAlign.center,
                         style: const pw.TextStyle(fontSize: 10, color: green),
                       ),
                     ),

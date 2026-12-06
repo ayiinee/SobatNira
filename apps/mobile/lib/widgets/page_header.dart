@@ -54,6 +54,15 @@ class NiraPageHeader extends StatelessWidget {
                       color: niraGreen,
                       alignment: AlignmentDirectional.centerStart,
                       padding: EdgeInsets.zero,
+                      style: ButtonStyle(
+                        overlayColor: WidgetStateProperty.resolveWith(
+                          (states) =>
+                              states.contains(WidgetState.hovered) ||
+                                  states.contains(WidgetState.pressed)
+                              ? Colors.transparent
+                              : null,
+                        ),
+                      ),
                       icon: Icon(leadingIcon, size: 23),
                     ),
                   ),

@@ -68,11 +68,7 @@ class _ReportOverview extends StatelessWidget {
       color: Colors.white,
       weight: FontWeight.w700,
     );
-    final note =
-        report.scopeNote ??
-        (report.provisional && report.isProfit
-            ? 'Margin kloter terbuka masih sementara.'
-            : null);
+    final note = report.scopeNote;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -159,52 +155,23 @@ class _ReportOverview extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(NiraSpace.md),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        Widget fact(IconData icon, String title, String text) =>
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: NiraSpace.xs,
-                              children: [
-                                Row(
-                                  spacing: NiraSpace.xs,
-                                  children: [
-                                    Icon(icon, size: 16, color: Colors.white),
-                                    Flexible(child: Text(title, style: label)),
-                                  ],
-                                ),
-                                Text(text, style: value),
-                              ],
-                            );
-                        final factory = fact(
-                          Icons.factory_outlined,
-                          'Nama pabrik',
-                          report.factory,
-                        );
-                        final period = fact(
-                          Icons.calendar_month_outlined,
-                          'Periode laporan',
-                          report.period,
-                        );
-                        final inline =
-                            constraints.maxWidth >=
-                            224 * MediaQuery.textScalerOf(context).scale(1);
-                        if (inline) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: NiraSpace.md,
-                            children: [
-                              Expanded(child: factory),
-                              Expanded(child: period),
-                            ],
-                          );
-                        }
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: NiraSpace.sm,
-                          children: [factory, period],
-                        );
-                      },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: NiraSpace.xs,
+                      children: [
+                        Row(
+                          spacing: NiraSpace.xs,
+                          children: [
+                            const Icon(
+                              Icons.factory_outlined,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            Flexible(child: Text('Nama pabrik', style: label)),
+                          ],
+                        ),
+                        Text(report.factory, style: label),
+                      ],
                     ),
                   ),
                 ),
@@ -259,84 +226,67 @@ class _ProfitReportDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final count = '${report.rows.length} kloter';
     final badge = ready ? count : (loading ? 'Memuat' : 'Belum tersedia');
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: niraPaper,
-        border: Border.all(color: niraGreen),
-        borderRadius: BorderRadius.circular(niraRadius),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(NiraSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: NiraSpace.md,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: NiraSpace.md,
+      children: [
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.end,
+          spacing: NiraSpace.sm,
+          overflowSpacing: NiraSpace.xs,
           children: [
-            OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              overflowAlignment: OverflowBarAlignment.end,
-              spacing: NiraSpace.sm,
-              overflowSpacing: NiraSpace.xs,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Margin per kloter',
-                    style: niraText(NiraType.section, weight: FontWeight.w700),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: niraGreen,
-                    borderRadius: BorderRadius.circular(niraRadius),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: NiraSpace.sm,
-                      vertical: NiraSpace.xs,
-                    ),
-                    child: Semantics(
-                      label: ready ? '$count dengan perhitungan margin' : badge,
-                      excludeSemantics: true,
-                      child: Text(
-                        badge,
-                        style: niraText(
-                          NiraType.caption,
-                          color: Colors.white,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+            Semantics(
+              header: true,
+              child: Text(
+                'Margin per kloter',
+                style: niraText(NiraType.section, weight: FontWeight.w700),
+              ),
             ),
-            if (!ready)
-              status ?? const Text('Rincian margin belum tersedia.')
-            else if (report.rows.isEmpty)
-              Text(
-                'Belum ada kloter dengan perhitungan margin pada periode ini.',
-                style: niraText(NiraType.body, color: niraGreen),
-              )
-            else
-              ReportPaginatedList<AnalyticsRow>(
-                items: report.rows,
-                resetToken: (
-                  report.kind,
-                  report.period,
-                  report.synthetic,
-                  query,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: niraGreen,
+                borderRadius: BorderRadius.circular(niraRadius),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: NiraSpace.sm,
+                  vertical: NiraSpace.xs,
                 ),
-                builder: (rows) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: NiraSpace.sm,
-                  children: [
-                    for (final row in rows) _ProfitReportLot(row: row),
-                  ],
+                child: Semantics(
+                  label: ready ? '$count dengan perhitungan margin' : badge,
+                  excludeSemantics: true,
+                  child: Text(
+                    badge,
+                    style: niraText(
+                      NiraType.caption,
+                      color: Colors.white,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
+            ),
           ],
         ),
-      ),
+        if (!ready)
+          status ?? const Text('Rincian margin belum tersedia.')
+        else if (report.rows.isEmpty)
+          Text(
+            'Belum ada kloter dengan perhitungan margin pada periode ini.',
+            style: niraText(NiraType.body, color: niraGreen),
+          )
+        else
+          ReportPaginatedList<AnalyticsRow>(
+            items: report.rows,
+            resetToken: (report.kind, report.period, report.synthetic, query),
+            builder: (rows) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: NiraSpace.sm,
+              children: [for (final row in rows) _ProfitReportLot(row: row)],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -349,11 +299,6 @@ class _ProfitReportLot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = niraText(NiraType.caption, color: Colors.white);
-    final detail = niraText(
-      NiraType.body,
-      color: Colors.white,
-      weight: FontWeight.w600,
-    );
     final heading = niraText(
       NiraType.section,
       color: niraYellow,
@@ -386,7 +331,7 @@ class _ProfitReportLot extends StatelessWidget {
         ),
         Text(
           value,
-          style: detail,
+          style: label,
           textAlign: alignRight ? TextAlign.right : TextAlign.left,
         ),
       ],
@@ -739,7 +684,7 @@ class _ReportExportPageState extends State<ReportExportPage> {
                     label: const Text('Ekspor laporan'),
                   ),
                   if (report.isProfit) ...[
-                    const SizedBox(height: NiraSpace.md),
+                    const SizedBox(height: NiraSpace.lg),
                     _ProfitReportDetails(
                       report: report,
                       query: widget.analytics.query,

@@ -10,6 +10,7 @@ import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/kloter/kloter_list_page.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
+import 'package:sobatnira/sobatnira_ui.dart';
 
 final scope = FactoryScope.fromJson({
   'tenantId': 'tenant',
@@ -32,6 +33,75 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 );
 
 void main() {
+  for (final legacy in [false, true]) {
+    testWidgets('connected date pagination with legacy=$legacy', (
+      tester,
+    ) async {
+      final rows = [
+        for (var day = 20; day >= 10; day--)
+          lot(
+            'KLOTER-$day',
+            date: DateTime(2026, 11, day, 10).toIso8601String(),
+          ),
+        if (legacy)
+          for (var index = 0; index < 30; index++)
+            lot(
+              'TAMBAHAN-$index',
+              date: DateTime(2026, 11, 19, 10).toIso8601String(),
+            ),
+      ];
+      final api = ReviewApi(
+        'fixture',
+        baseUrl: legacy
+            ? 'https://eloquent-analysis-production.up.railway.app'
+            : 'http://localhost:3000',
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/counts')) {
+            return json({
+              'total': rows.length,
+              'open': rows.length,
+              'closed': 0,
+            });
+          }
+          return json({
+            'items': rows,
+            if (legacy) 'total': rows.length else 'nextCursor': null,
+          });
+        }),
+      );
+      final pager = ConnectedLotPager(api, scope);
+      addTearDown(pager.dispose);
+      addTearDown(api.close);
+      await pager.refresh();
+      await tester.binding.setSurfaceSize(const Size(430, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: KloterListPage(
+              pager: pager,
+              kloter: const [],
+              onOpenKloter: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 dari 2'), findsOneWidget);
+      expect(find.text('10 November 2026'), findsNothing);
+      if (legacy) expect(find.text('31 kloter'), findsOneWidget);
+      await tester.ensureVisible(find.byType(NiraPagination));
+      await tester.tap(find.byTooltip('Berikutnya'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 dari 2'), findsOneWidget);
+      expect(find.text('KLOTER-10'), findsOneWidget);
+      expect(find.text('11 November 2026'), findsNothing);
+      await tester.tap(find.byTooltip('Sebelumnya'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 dari 2'), findsOneWidget);
+    });
+  }
+
   test('Railway lama memakai kontraknya sejak permintaan pertama', () async {
     final requests = <Uri>[];
     final api = ReviewApi(

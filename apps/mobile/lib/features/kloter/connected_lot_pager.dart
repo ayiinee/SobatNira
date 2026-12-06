@@ -35,6 +35,11 @@ class ConnectedLotPager extends ChangeNotifier {
   bool _disposed = false;
   bool get hasMore => nextCursor != null;
 
+  // Offset servers already returned all matching rows. The kloter screen
+  // groups them by date independently of the row limit used on Beranda.
+  List<DemoKloter> get datePageItems => _legacyRows ?? items;
+  bool get hasMoreDateItems => _legacyRows == null && hasMore;
+
   Future<void> _refreshLegacy(
     Map<String, String> base,
     String? status,
@@ -85,7 +90,7 @@ class ConnectedLotPager extends ChangeNotifier {
               (lot.status == KloterStatus.done ? 'closed' : 'open') == status,
         )
         .toList();
-    _legacyRows = visible;
+    _legacyRows = List.unmodifiable(visible);
     _showLegacyPages(pages);
     if (term.isNotEmpty && id == null) {
       final matches = visible.where((lot) => rank(lot) < 3).toList()
@@ -160,6 +165,7 @@ class ConnectedLotPager extends ChangeNotifier {
     if (reset) {
       _loadedPages = 1;
       items = const [];
+      _legacyRows = null;
       counts = null;
       nextCursor = null;
     }

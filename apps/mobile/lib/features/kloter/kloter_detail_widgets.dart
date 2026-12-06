@@ -16,12 +16,6 @@ import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
 const reviewedActionHeight = 48.0;
-const kloterPanelShadows = [
-  BoxShadow(color: Color(0x1A0B231A), blurRadius: 10, offset: Offset(0, 3)),
-];
-const kloterItemShadows = [
-  BoxShadow(color: Color(0x100B231A), blurRadius: 4, offset: Offset(0, 1)),
-];
 
 class KloterDetailBody extends StatelessWidget {
   const KloterDetailBody({
@@ -110,7 +104,7 @@ class KloterHeading extends StatelessWidget {
         ('Tanggal penerimaan', formatDate(kloter.date)),
       ],
       color: Colors.white,
-      valueSize: NiraType.body,
+      valueSize: NiraType.caption,
       icons: compact
           ? const []
           : const [Icons.badge_outlined, Icons.calendar_month_outlined],
@@ -124,7 +118,6 @@ class KloterHeading extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: niraSummaryGradient,
           borderRadius: BorderRadius.circular(niraRadius),
-          boxShadow: compact ? null : kloterItemShadows,
         ),
         child: compact
             ? Padding(
@@ -158,7 +151,7 @@ class KloterHeading extends StatelessWidget {
                             Text(
                               'ID kloter',
                               style: niraText(
-                                NiraType.body,
+                                NiraType.caption,
                                 color: Colors.white,
                               ),
                             ),
@@ -237,7 +230,7 @@ class KloterDetailFacts extends StatelessWidget {
                           child: Text(
                             label,
                             style: niraText(
-                              icons.isEmpty ? NiraType.body : 13,
+                              NiraType.caption,
                               color: color == niraGreen ? niraLeaf : color,
                             ),
                           ),
@@ -293,33 +286,27 @@ class _KloterCaneStockBannerState extends State<KloterCaneStockBanner> {
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
     future: _stock,
-    builder: (context, snapshot) => DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-        boxShadow: kloterItemShadows,
-      ),
-      child: NiraSummaryCard(
-        'Stok tebu tersisa',
-        _value(snapshot),
-        cane: true,
-        revealValueOnTap: false,
-        trailing:
-            snapshot.connectionState == ConnectionState.done &&
-                snapshot.hasError
-            ? OutlinedButton(
-                onPressed: _retry,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  backgroundColor: niraGreen,
-                  side: const BorderSide(color: Colors.white54),
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-                  textStyle: niraText(NiraType.body, weight: FontWeight.w600),
-                ),
-                child: const Text('Coba lagi'),
-              )
-            : null,
-      ),
+    builder: (context, snapshot) => NiraSummaryCard(
+      'Stok tebu tersisa',
+      _value(snapshot),
+      cane: true,
+      compactValue: true,
+      revealValueOnTap: false,
+      trailing:
+          snapshot.connectionState == ConnectionState.done && snapshot.hasError
+          ? OutlinedButton(
+              onPressed: _retry,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: niraGreen,
+                side: const BorderSide(color: Colors.white54),
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
+                textStyle: niraText(NiraType.body, weight: FontWeight.w600),
+              ),
+              child: const Text('Coba lagi'),
+            )
+          : null,
     ),
   );
 }
@@ -335,86 +322,71 @@ class KloterSummaryCard extends StatelessWidget {
   final VoidCallback onOpenProcess;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-      boxShadow: kloterPanelShadows,
-    ),
-    child: NiraOutline(
-      Padding(
-        padding: const EdgeInsets.all(NiraSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: NiraSpace.md,
-          children: [
-            Semantics(
-              container: true,
-              headingLevel: 2,
-              child: Text(
-                'Ringkasan kloter',
-                style: niraText(18, weight: FontWeight.w700),
-              ),
+  Widget build(BuildContext context) => NiraOutline(
+    Padding(
+      padding: const EdgeInsets.all(NiraSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: NiraSpace.md,
+        children: [
+          Semantics(
+            container: true,
+            headingLevel: 2,
+            child: Text(
+              'Ringkasan kloter',
+              style: niraText(NiraType.section, weight: FontWeight.w700),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: NiraSpace.xs + 2,
-              children: [
-                for (final (icon, label, amount) in metrics)
-                  _metricRow(icon, label, _detailValue(amount)),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, (icon, label, amount)) in metrics.indexed) ...[
+                if (index > 0) const Divider(height: 1, color: niraLine),
+                _metricRow(icon, label, _detailValue(amount)),
               ],
-            ),
-            NiraButton(
-              'Buka data tebu dan penggilingan',
-              onOpenProcess,
-              trailingIcon: Icons.arrow_forward_rounded,
-            ),
-          ],
-        ),
+            ],
+          ),
+          NiraButton(
+            'Buka data tebu dan penggilingan',
+            onOpenProcess,
+            shadow: false,
+            trailingIcon: Icons.arrow_forward_rounded,
+          ),
+        ],
       ),
     ),
   );
 
   Widget _metricRow(IconData icon, String label, String value) => Semantics(
     container: true,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7FAF8),
-        border: Border.all(color: niraLine),
-        borderRadius: BorderRadius.circular(niraRadius),
-        boxShadow: kloterItemShadows,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(NiraSpace.sm),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            spacing: NiraSpace.sm,
-            children: [
-              ExcludeSemantics(
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: niraGreen,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox.square(
-                    dimension: 30,
-                    child: Icon(icon, size: 16, color: Colors.white),
-                  ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          spacing: NiraSpace.sm,
+          children: [
+            ExcludeSemantics(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: niraGreen,
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox.square(
+                  dimension: 24,
+                  child: Icon(icon, size: 14, color: Colors.white),
                 ),
               ),
-              Expanded(child: Text(label, style: niraText(NiraType.body))),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
-                child: Text(
-                  value,
-                  textAlign: TextAlign.end,
-                  style: metricValueStyle(
-                    value,
-                    _summaryValueStyle.copyWith(fontSize: 18),
-                  ),
-                ),
+            ),
+            Expanded(child: Text(label, style: niraText(NiraType.body))),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: metricValueStyle(value, _summaryValueStyle),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),
@@ -435,19 +407,22 @@ class KloterDetailSummary extends StatelessWidget {
       Semantics(
         container: true,
         headingLevel: 2,
-        child: Text(title, style: niraText(18, weight: FontWeight.w700)),
+        child: Text(
+          title,
+          style: niraText(NiraType.section, weight: FontWeight.w700),
+        ),
       ),
       DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border.all(color: niraLine),
+          border: Border.all(color: niraGreen),
           borderRadius: BorderRadius.circular(niraRadius),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final valueSize = MediaQuery.textScalerOf(
               context,
-            ).scale(NiraType.title);
+            ).scale(NiraType.section);
             final statusWidth = widestMetricStatus(
               context,
               metrics.map((metric) => _detailValue(metric.$2)),
@@ -531,7 +506,7 @@ class KloterDetailSummary extends StatelessWidget {
 String _detailValue(String value) => value == '—' ? 'Belum tercatat' : value;
 
 final _summaryValueStyle = niraText(
-  NiraType.title,
+  NiraType.section,
   weight: FontWeight.w700,
 ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
@@ -836,7 +811,7 @@ class ApprovedDocumentPreview extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: const Color(0xFFF0F3EF),
-              border: Border.all(color: niraLine),
+              border: Border.all(color: batch ? niraLine : niraGreen),
               borderRadius: BorderRadius.circular(niraRadius),
             ),
             child: Padding(
