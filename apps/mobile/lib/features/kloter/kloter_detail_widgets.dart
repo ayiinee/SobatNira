@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/review_status_label.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/note_photo_preview.dart';
@@ -162,7 +163,23 @@ class KloterHeading extends StatelessWidget {
                                 color: Colors.white,
                               ),
                             ),
-                            code,
+                            SizedBox(
+                              width: double.infinity,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: NiraSpace.sm,
+                                runSpacing: NiraSpace.xs,
+                                children: [
+                                  code,
+                                  ReviewStatusLabel(
+                                    pending:
+                                        kloter.status == KloterStatus.review,
+                                    label: kloter.statusLabel,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -293,34 +310,65 @@ class _KloterCaneStockBannerState extends State<KloterCaneStockBanner> {
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
     future: _stock,
-    builder: (context, snapshot) => DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-        boxShadow: kloterItemShadows,
-      ),
-      child: NiraSummaryCard(
-        'Stok tebu tersisa',
-        _value(snapshot),
-        cane: true,
-        revealValueOnTap: false,
-        trailing:
-            snapshot.connectionState == ConnectionState.done &&
-                snapshot.hasError
-            ? OutlinedButton(
-                onPressed: _retry,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  backgroundColor: niraGreen,
-                  side: const BorderSide(color: Colors.white54),
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-                  textStyle: niraText(NiraType.body, weight: FontWeight.w600),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.waiting &&
+          !snapshot.hasError &&
+          snapshot.data == null) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: niraPaper,
+            border: Border.all(color: niraLine),
+            borderRadius: BorderRadius.circular(niraRadius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(NiraSpace.sm),
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.start,
+              spacing: NiraSpace.sm,
+              overflowSpacing: NiraSpace.xs,
+              children: [
+                Text('Stok tebu tersisa', style: niraText(NiraType.body)),
+                Text(
+                  _value(snapshot),
+                  style: niraText(NiraType.body, color: niraLeaf),
                 ),
-                child: const Text('Coba lagi'),
-              )
-            : null,
-      ),
-    ),
+              ],
+            ),
+          ),
+        );
+      }
+      return DecoratedBox(
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
+          boxShadow: kloterItemShadows,
+        ),
+        child: NiraSummaryCard(
+          'Stok tebu tersisa',
+          _value(snapshot),
+          cane: true,
+          revealValueOnTap: false,
+          trailing:
+              snapshot.connectionState == ConnectionState.done &&
+                  snapshot.hasError
+              ? OutlinedButton(
+                  onPressed: _retry,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: niraGreen,
+                    side: const BorderSide(color: Colors.white54),
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: NiraSpace.md,
+                    ),
+                    textStyle: niraText(NiraType.body, weight: FontWeight.w600),
+                  ),
+                  child: const Text('Coba lagi'),
+                )
+              : null,
+        ),
+      );
+    },
   );
 }
 

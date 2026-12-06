@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
-import '../../widgets/adaptive_value.dart';
 import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/review_status_label.dart';
 import 'batch_detail_page.dart';
@@ -487,8 +486,8 @@ class KloterBatchTile extends StatelessWidget {
                           ReviewStatusLabel(pending: pending),
                       ],
                     ),
-                    _info(context, 'Nira batch', batchJuice, foreground),
-                    _info(context, 'Hasil fisik', weight, foreground),
+                    _info('Nira batch', batchJuice, foreground),
+                    _info('Hasil fisik', weight, foreground),
                   ],
                 ),
               ),
@@ -499,25 +498,16 @@ class KloterBatchTile extends StatelessWidget {
     );
   }
 
-  Widget _info(BuildContext context, String label, String value, Color color) {
+  Widget _info(String label, String value, Color color) {
     final style = niraText(NiraType.body, color: color);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: NiraSpace.xs,
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.start,
+      spacing: NiraSpace.sm,
+      overflowSpacing: NiraSpace.xs,
       children: [
-        SizedBox(
-          width: MediaQuery.textScalerOf(context).scale(NiraType.body) * 5.2,
-          child: Text(label, style: style),
-        ),
-        Text('=', style: style),
-        Expanded(
-          child: NiraValue(
-            value,
-            label: label,
-            style: style,
-            revealOnTap: false,
-          ),
-        ),
+        Text(label, style: style),
+        Text(value, style: style.copyWith(fontWeight: FontWeight.w700)),
       ],
     );
   }

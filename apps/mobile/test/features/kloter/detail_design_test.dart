@@ -100,6 +100,53 @@ void main() {
     }
     await inter.load();
   });
+  testWidgets('lot detail keeps its status visible beside or below its ID', (
+    tester,
+  ) async {
+    final demo = DemoProduction();
+    addTearDown(demo.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    for (final (width, scale, lot, label) in [
+      (430.0, 1.0, demo.kloter[1], 'Perlu ditinjau'),
+      (320.0, 2.0, demo.kloter.first, 'Tervalidasi'),
+    ]) {
+      await tester.binding.setSurfaceSize(Size(width, 950));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: KloterDetailPage(kloter: lot, demo: demo, onNavigate: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final header = find.byType(KloterHeading);
+      final status = find.descendant(of: header, matching: find.text(label));
+      final badge = tester.getRect(status);
+      final code = tester.getRect(find.text(lot.code));
+      final supplier = tester.getRect(find.text('Pemasok'));
+      expect(badge.bottom, lessThan(supplier.top));
+      final stockLabel = tester.getRect(find.text('Stok tebu tersisa'));
+      final stockValue = tester.getRect(find.text('Belum tersedia'));
+      if (scale == 1) {
+        expect(badge.center.dy, closeTo(code.center.dy, 1));
+        expect(badge.left, greaterThan(code.right));
+        expect(stockLabel.center.dy, closeTo(stockValue.center.dy, 1));
+      } else {
+        expect(badge.top, greaterThanOrEqualTo(code.bottom));
+        expect(badge.right, lessThan(width));
+        expect(stockValue.top, greaterThanOrEqualTo(stockLabel.bottom));
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   for (final (width, scale) in [(475.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
     testWidgets('framed lot summary at width $width and scale $scale', (
       tester,
@@ -212,6 +259,10 @@ void main() {
     );
     expect(find.text('Tervalidasi'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Buka detail batch')), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('83,5 L')).dx,
+      tester.getTopRight(find.text('29,25 kg')).dx,
+    );
     await tester.tap(find.text('83,5 L'));
     expect(opens, 1);
     await tester.tap(find.text('Batch 1'));
