@@ -269,6 +269,55 @@ void main() {
     expect(opens, 2);
   });
 
+  testWidgets('batch metrics keep the same height with longer values', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    Future<void> showBatch(String weight) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 30),
+              child: KloterBatchTile(
+                title: 'Batch 1',
+                juice: '103 L',
+                physicalWeight: weight,
+                pending: true,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final tile = find.byType(KloterBatchTile);
+    await showBatch('29,25 kg');
+    final height = tester.getSize(tile).height;
+    final label = tester.getRect(find.text('Hasil fisik'));
+    expect(
+      tester.getTopLeft(find.text('29,25 kg')).dy,
+      greaterThan(label.bottom),
+    );
+
+    const longWeight = '1.234.567.890.123.456,125 kg';
+    await showBatch(longWeight);
+    expect(tester.getSize(tile).height, height);
+    expect(find.byTooltip(longWeight), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'official batch uses demo fields, photo space and exact API values',
     (tester) async {

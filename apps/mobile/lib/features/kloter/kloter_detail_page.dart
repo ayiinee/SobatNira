@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/adaptive_value.dart';
 import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/review_status_label.dart';
 import 'batch_detail_page.dart';
@@ -500,15 +501,38 @@ class KloterBatchTile extends StatelessWidget {
 
   Widget _info(String label, String value, Color color) {
     final style = niraText(NiraType.body, color: color);
-    return OverflowBar(
-      alignment: MainAxisAlignment.spaceBetween,
-      overflowAlignment: OverflowBarAlignment.start,
-      spacing: NiraSpace.sm,
-      overflowSpacing: NiraSpace.xs,
-      children: [
-        Text(label, style: style),
-        Text(value, style: style.copyWith(fontWeight: FontWeight.w700)),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaledSize = MediaQuery.textScalerOf(
+          context,
+        ).scale(NiraType.body);
+        final labelWidth = scaledSize * 5.2;
+        final stacked =
+            constraints.maxWidth < labelWidth + NiraSpace.sm + scaledSize * 4;
+        final name = Text(label, style: style);
+        final amount = NiraValue(
+          value,
+          label: label,
+          style: style.copyWith(fontWeight: FontWeight.w700),
+          revealOnTap: false,
+          alignment: stacked ? Alignment.centerLeft : Alignment.centerRight,
+        );
+
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: NiraSpace.xs,
+            children: [name, amount],
+          );
+        }
+        return Row(
+          spacing: NiraSpace.sm,
+          children: [
+            SizedBox(width: labelWidth, child: name),
+            Expanded(child: amount),
+          ],
+        );
+      },
     );
   }
 }
