@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/review_status_label.dart';
 import 'demo_production.dart';
 import 'demo_lot_fixture.dart';
 import 'detail_fields.dart';
@@ -280,8 +281,14 @@ class _BatchDetailPageState extends State<BatchDetailPage>
                   style: niraText(NiraType.section, weight: FontWeight.w700),
                 ),
               ),
-              const SizedBox(width: NiraSpace.sm),
-              if (!widget.officialCancelled) _ReviewBadge(reviewed: reviewed),
+              if (widget.officialCancelled || !_official || _data != null) ...[
+                const SizedBox(width: NiraSpace.sm),
+                Flexible(
+                  child: widget.officialCancelled
+                      ? const ReviewStatusLabel.neutral(label: 'Dibatalkan')
+                      : ReviewStatusLabel(pending: !reviewed, onPaper: true),
+                ),
+              ],
             ],
           ),
         ),
@@ -593,54 +600,6 @@ class _BatchValidationNotice extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ReviewBadge extends StatelessWidget {
-  const _ReviewBadge({required this.reviewed});
-
-  final bool reviewed;
-
-  @override
-  Widget build(BuildContext context) {
-    final foregroundColor = reviewed ? niraGreen : Colors.white;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        NiraSpace.sm,
-        NiraSpace.xs,
-        NiraSpace.sm,
-        NiraSpace.xs,
-      ),
-      constraints: const BoxConstraints(maxWidth: 153),
-      decoration: BoxDecoration(
-        color: reviewed ? const Color(0xFFE6EFE5) : const Color(0xFFDCB95B),
-        borderRadius: BorderRadius.circular(niraRadius),
-        border: Border.all(
-          color: reviewed ? niraLeaf : const Color(0xFFB79845),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            reviewed ? Icons.check_circle : Icons.error,
-            size: 14,
-            color: foregroundColor,
-          ),
-          const SizedBox(width: NiraSpace.xs),
-          Flexible(
-            child: Text(
-              reviewed ? 'Tervalidasi' : 'Perlu ditinjau',
-              style: niraText(
-                NiraType.body,
-                color: foregroundColor,
-                weight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

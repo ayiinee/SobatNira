@@ -28,6 +28,7 @@ class KloterDetailPage extends StatelessWidget {
     this.approvedPhoto,
     this.approvedPhotoOriginal,
     this.statusMessage,
+    this.canOpenProcess = true,
     super.key,
   });
 
@@ -46,6 +47,7 @@ class KloterDetailPage extends StatelessWidget {
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Widget? statusMessage;
+  final bool canOpenProcess;
 
   Future<void> _openProcess(BuildContext context) async {
     await Navigator.of(context).push(
@@ -111,7 +113,14 @@ class KloterDetailPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: NiraSpace.sm,
                 children: [
-                  KloterHeading(kloter, inset: 0),
+                  KloterHeading(
+                    kloter,
+                    inset: 0,
+                    statusBadge: ReviewStatusLabel(
+                      pending: kloter.status == KloterStatus.review,
+                      label: kloter.statusLabel,
+                    ),
+                  ),
                   caneStock ?? const KloterCaneStockBanner(),
                 ],
               ),
@@ -142,7 +151,9 @@ class KloterDetailPage extends StatelessWidget {
                     formatQuantity(kloter.juiceLiters, 'L'),
                   ),
               ],
-              onOpenProcess: () => _openProcess(context),
+              onOpenProcess: canOpenProcess
+                  ? () => _openProcess(context)
+                  : null,
             ),
             if (statusMessage case final status?) ...[
               const SizedBox(height: NiraSpace.lg),
@@ -211,12 +222,16 @@ class KloterDetailPage extends StatelessWidget {
 class KloterBatchHeading extends StatelessWidget {
   const KloterBatchHeading({
     this.pendingCount,
+    this.validatedCount = 0,
+    this.cancelledCount = 0,
     this.empty = false,
     this.paginated = false,
     super.key,
   });
 
   final int? pendingCount;
+  final int validatedCount;
+  final int cancelledCount;
   final bool empty;
   final bool paginated;
 
@@ -230,101 +245,50 @@ class KloterBatchHeading extends StatelessWidget {
         style: niraText(NiraType.section, weight: FontWeight.w700),
       ),
     );
-    final count = pendingCount;
-    if (empty) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        spacing: NiraSpace.sm,
-        children: [
-          Expanded(child: title),
-          Flexible(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xFFE5E8E4),
-                borderRadius: BorderRadius.circular(niraRadius),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NiraSpace.sm,
-                  vertical: NiraSpace.xs,
-                ),
-                child: Text(
-                  '0 batch',
-                  style: niraText(
-                    NiraType.caption,
-                    color: const Color(0xFF394C41),
-                    weight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    if (count == null) return title;
+    final badge = switch (pendingCount) {
+      _ when empty => const ReviewStatusLabel.neutral(label: '0 batch'),
+      null => null,
+      final int count when count > 0 => ReviewStatusLabel(
+        pending: true,
+        label: '$count batch perlu ditinjau',
+      ),
+      _ when cancelledCount > 0 => ReviewStatusLabel.neutral(
+        label: [
+          if (validatedCount > 0) '$validatedCount tervalidasi',
+          '$cancelledCount dibatalkan',
+        ].join(' · '),
+      ),
+      _ => ReviewStatusLabel(
+        pending: false,
+        onPaper: true,
+        label: paginated ? 'Selesai ditinjau' : 'Semua tervalidasi',
+      ),
+    };
+    if (badge == null) return title;
 
-    final complete = count == 0;
-    if (complete && !paginated) {
-      return OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
-        overflowAlignment: OverflowBarAlignment.end,
-        spacing: NiraSpace.sm,
-        overflowSpacing: NiraSpace.sm,
-        children: [
-          title,
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: NiraSpace.sm,
-              vertical: NiraSpace.xs,
-            ),
-            decoration: BoxDecoration(
-              color: niraGreen,
-              borderRadius: BorderRadius.circular(niraRadius),
-            ),
-            child: Row(
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: NiraSpace.sm,
+      overflowSpacing: NiraSpace.xs,
+      children: [
+        title,
+        if (paginated)
+          MergeSemantics(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
               spacing: NiraSpace.xs,
               children: [
-                const ExcludeSemantics(
-                  child: Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: Colors.white,
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    'Semua ditinjau',
-                    style: niraText(
-                      NiraType.caption,
-                      color: Colors.white,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
+                badge,
+                Text(
+                  'Di halaman ini',
+                  style: niraText(NiraType.caption, color: niraLeaf),
                 ),
               ],
             ),
-          ),
-        ],
-      );
-    }
-
-    final label = complete
-        ? 'Halaman ini ditinjau'
-        : '$count batch perlu ditinjau${paginated ? ' di halaman ini' : ''}';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: NiraSpace.xs,
-      children: [
-        title,
-        Text(
-          label,
-          style: niraText(
-            NiraType.body,
-            color: complete ? niraLeaf : const Color(0xFF885509),
-          ),
-        ),
+          )
+        else
+          badge,
       ],
     );
   }

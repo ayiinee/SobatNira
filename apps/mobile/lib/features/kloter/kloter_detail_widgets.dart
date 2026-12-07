@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
-import '../../widgets/review_status_label.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/note_photo_preview.dart';
@@ -31,6 +30,7 @@ class KloterDetailBody extends StatelessWidget {
     required this.padding,
     required this.children,
     this.scrollHeader = false,
+    this.keepContentMounted = false,
     super.key,
   });
 
@@ -39,19 +39,34 @@ class KloterDetailBody extends StatelessWidget {
   final EdgeInsets padding;
   final List<Widget> children;
   final bool scrollHeader;
+  final bool keepContentMounted;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final titleSize = MediaQuery.textScalerOf(context).scale(NiraType.title);
+      // Keep the destinations of in-page links mounted outside the viewport.
+      final content = keepContentMounted
+          ? [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            ]
+          : children;
       if (scrollHeader || constraints.maxHeight < 200 + titleSize * 3) {
         return CustomScrollView(
           key: ValueKey(section),
           slivers: [
-            SliverList.list(children: header),
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: header,
+              ),
+            ),
             SliverPadding(
               padding: padding,
-              sliver: SliverList.list(children: children),
+              sliver: SliverList.list(children: content),
             ),
           ],
         );
@@ -64,7 +79,7 @@ class KloterDetailBody extends StatelessWidget {
             child: ListView(
               key: ValueKey(section),
               padding: padding,
-              children: children,
+              children: content,
             ),
           ),
         ],
@@ -85,22 +100,21 @@ class DetailTitle extends StatelessWidget {
 }
 
 class KloterHeading extends StatelessWidget {
-  const KloterHeading(
-    this.kloter, {
-    this.inset,
-    this.compact = false,
-    super.key,
-  });
+  const KloterHeading(this.kloter, {this.inset, this.statusBadge, super.key});
   final DemoKloter kloter;
   final double? inset;
-  final bool compact;
+  final Widget? statusBadge;
 
   @override
   Widget build(BuildContext context) {
+    const innerPadding = EdgeInsets.symmetric(
+      horizontal: NiraSpace.lg,
+      vertical: NiraSpace.md,
+    );
     final code = Text(
       kloter.code,
       style: niraText(
-        compact ? NiraType.title : NiraType.metric,
+        NiraType.metric,
         color: niraYellow,
         weight: FontWeight.w700,
       ),
@@ -111,10 +125,8 @@ class KloterHeading extends StatelessWidget {
         ('Tanggal penerimaan', formatDate(kloter.date)),
       ],
       color: Colors.white,
-      valueSize: compact ? NiraType.body : NiraType.section,
-      icons: compact
-          ? const []
-          : const [Icons.badge_outlined, Icons.calendar_month_outlined],
+      labelSize: 13,
+      icons: const [Icons.badge_outlined, Icons.calendar_month_outlined],
     );
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -125,84 +137,56 @@ class KloterHeading extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: niraSummaryGradient,
           borderRadius: BorderRadius.circular(niraRadius),
-          boxShadow: compact ? null : kloterItemShadows,
+          boxShadow: kloterItemShadows,
         ),
-        child: compact
-            ? Padding(
-                padding: const EdgeInsets.all(NiraSpace.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: NiraSpace.sm,
-                  children: [code, facts],
-                ),
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Stack(
-                    children: [
-                      const Positioned.fill(
-                        child: IgnorePointer(
-                          child: RepaintBoundary(
-                            child: ClipRect(
-                              child: CustomPaint(painter: CanePatternPainter()),
-                            ),
-                          ),
-                        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: ClipRect(
+                        child: CustomPaint(painter: CanePatternPainter()),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: NiraSpace.lg,
-                          vertical: NiraSpace.md,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: NiraSpace.xs,
-                          children: [
-                            Text(
-                              'ID kloter',
-                              style: niraText(
-                                NiraType.body,
-                                color: Colors.white,
-                              ),
-                            ),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: NiraSpace.sm,
-                                runSpacing: NiraSpace.xs,
-                                children: [
-                                  code,
-                                  ReviewStatusLabel(
-                                    pending:
-                                        kloter.status == KloterStatus.review,
-                                    label: kloter.statusLabel,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: innerPadding,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: NiraSpace.xs,
+                    children: [
+                      Text(
+                        'ID kloter',
+                        style: niraText(NiraType.body, color: Colors.white),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: NiraSpace.sm,
+                          runSpacing: NiraSpace.xs,
+                          children: [code, ?statusBadge],
                         ),
                       ),
                     ],
                   ),
-                  DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Color(0x60051C17),
-                      border: Border(top: BorderSide(color: Colors.white24)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: NiraSpace.lg,
-                        vertical: NiraSpace.md,
-                      ),
-                      child: facts,
-                    ),
-                  ),
-                ],
+                ),
+              ],
+            ),
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Color(0x60051C17),
+                border: Border(top: BorderSide(color: Colors.white24)),
               ),
+              child: Padding(padding: innerPadding, child: facts),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -213,6 +197,7 @@ class KloterDetailFacts extends StatelessWidget {
     this.facts, {
     this.color = niraGreen,
     this.valueSize = NiraType.section,
+    this.labelSize = NiraType.body,
     this.icons = const [],
     super.key,
   });
@@ -220,6 +205,7 @@ class KloterDetailFacts extends StatelessWidget {
   final List<(String, String)> facts;
   final Color color;
   final double valueSize;
+  final double labelSize;
   final List<IconData> icons;
 
   @override
@@ -257,7 +243,7 @@ class KloterDetailFacts extends StatelessWidget {
                           child: Text(
                             label,
                             style: niraText(
-                              icons.isEmpty ? NiraType.body : 13,
+                              labelSize,
                               color: color == niraGreen ? niraLeaf : color,
                             ),
                           ),
@@ -386,7 +372,71 @@ class KloterSummaryCard extends StatelessWidget {
   });
 
   final List<(IconData, String, String)> metrics;
-  final VoidCallback onOpenProcess;
+  final VoidCallback? onOpenProcess;
+
+  @override
+  Widget build(BuildContext context) => _KloterInfoCard(
+    title: 'Ringkasan kloter',
+    children: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: NiraSpace.xs + 2,
+        children: [
+          for (final (icon, label, amount) in metrics)
+            _metricRow(icon, label, _detailValue(amount)),
+        ],
+      ),
+      NiraButton(
+        'Buka data tebu dan penggilingan',
+        onOpenProcess,
+        trailingIcon: Icons.arrow_forward_rounded,
+      ),
+    ],
+  );
+
+  Widget _metricRow(IconData icon, String label, String value) => Semantics(
+    container: true,
+    child: DecoratedBox(
+      decoration: _kloterInfoRowDecoration,
+      child: Padding(
+        padding: const EdgeInsets.all(NiraSpace.sm),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            spacing: NiraSpace.sm,
+            children: [
+              _KloterInfoIcon(icon),
+              Expanded(child: Text(label, style: niraText(NiraType.body))),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: Text(
+                  value,
+                  textAlign: TextAlign.end,
+                  style: metricValueStyle(
+                    value,
+                    _summaryValueStyle.copyWith(fontSize: 18),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+const _kloterInfoRowDecoration = BoxDecoration(
+  color: Color(0xFFF7FAF8),
+  border: Border.fromBorderSide(BorderSide(color: niraLine)),
+  borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
+  boxShadow: kloterItemShadows,
+);
+
+class _KloterInfoCard extends StatelessWidget {
+  const _KloterInfoCard({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -404,72 +454,28 @@ class KloterSummaryCard extends StatelessWidget {
             Semantics(
               container: true,
               headingLevel: 2,
-              child: Text(
-                'Ringkasan kloter',
-                style: niraText(18, weight: FontWeight.w700),
-              ),
+              child: Text(title, style: niraText(18, weight: FontWeight.w700)),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: NiraSpace.xs + 2,
-              children: [
-                for (final (icon, label, amount) in metrics)
-                  _metricRow(icon, label, _detailValue(amount)),
-              ],
-            ),
-            NiraButton(
-              'Buka data tebu dan penggilingan',
-              onOpenProcess,
-              trailingIcon: Icons.arrow_forward_rounded,
-            ),
+            ...children,
           ],
         ),
       ),
     ),
   );
+}
 
-  Widget _metricRow(IconData icon, String label, String value) => Semantics(
-    container: true,
+class _KloterInfoIcon extends StatelessWidget {
+  const _KloterInfoIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
     child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7FAF8),
-        border: Border.all(color: niraLine),
-        borderRadius: BorderRadius.circular(niraRadius),
-        boxShadow: kloterItemShadows,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(NiraSpace.sm),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            spacing: NiraSpace.sm,
-            children: [
-              ExcludeSemantics(
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: niraGreen,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox.square(
-                    dimension: 30,
-                    child: Icon(icon, size: 16, color: Colors.white),
-                  ),
-                ),
-              ),
-              Expanded(child: Text(label, style: niraText(NiraType.body))),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
-                child: Text(
-                  value,
-                  textAlign: TextAlign.end,
-                  style: metricValueStyle(
-                    value,
-                    _summaryValueStyle.copyWith(fontSize: 18),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      decoration: const BoxDecoration(color: niraGreen, shape: BoxShape.circle),
+      child: SizedBox.square(
+        dimension: 30,
+        child: Icon(icon, size: 16, color: Colors.white),
       ),
     ),
   );
@@ -764,10 +770,17 @@ class DetailSectionTitle extends StatelessWidget {
 }
 
 class DocumentLink extends StatelessWidget {
-  const DocumentLink(this.label, this.onTap, {this.semanticLabel, super.key});
+  const DocumentLink(
+    this.label,
+    this.onTap, {
+    this.semanticLabel,
+    this.icon = Icons.description_rounded,
+    super.key,
+  });
   final String label;
   final VoidCallback onTap;
   final String? semanticLabel;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -788,11 +801,7 @@ class DocumentLink extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.description_rounded,
-                  color: niraGreen,
-                  size: 32,
-                ),
+                Icon(icon, color: niraGreen, size: 32),
                 const SizedBox(width: NiraSpace.sm),
                 Expanded(
                   child: Text(
@@ -815,12 +824,16 @@ class DocumentPreview extends StatelessWidget {
     required this.batch,
     this.photo,
     this.loadOriginal,
+    this.errorFallback,
+    this.boxShadow,
     super.key,
   });
 
   final bool batch;
   final ImageProvider? photo;
   final Future<Uint8List?> Function()? loadOriginal;
+  final Widget? errorFallback;
+  final List<BoxShadow>? boxShadow;
 
   static String asset(bool batch) =>
       'assets/sobatnira/art/nota-${batch ? 'batch' : 'tebu'}.jpg';
@@ -840,21 +853,33 @@ class DocumentPreview extends StatelessWidget {
       open(context, batch: batch, photo: photo, loadOriginal: loadOriginal);
 
   @override
-  Widget build(BuildContext context) => NotePhotoPreview(
-    onOpen: () => _open(context),
-    thumbnail: InkWell(
-      excludeFromSemantics: true,
-      canRequestFocus: false,
-      onTap: () => _open(context),
-      child: Image(
-        image: photo ?? AssetImage(asset(batch)),
-        fit: BoxFit.cover,
-        alignment: batch ? Alignment.center : NotePhotoPreview.intakeAlignment,
-        semanticLabel: photo == null
-            ? 'Pratinjau nota sintetis'
-            : 'Pratinjau nota sah',
-      ),
-    ),
+  Widget build(BuildContext context) => Image(
+    image: photo ?? AssetImage(asset(batch)),
+    fit: BoxFit.cover,
+    alignment: batch ? Alignment.center : NotePhotoPreview.intakeAlignment,
+    semanticLabel: photo == null ? 'Pratinjau foto nota' : 'Pratinjau nota sah',
+    frameBuilder: (context, child, _, _) {
+      final preview = NotePhotoPreview(
+        onOpen: () => _open(context),
+        thumbnail: InkWell(
+          excludeFromSemantics: true,
+          canRequestFocus: false,
+          onTap: () => _open(context),
+          child: child,
+        ),
+      );
+      return boxShadow == null
+          ? preview
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(niraRadius),
+                boxShadow: boxShadow,
+              ),
+              child: preview,
+            );
+    },
+    errorBuilder: (_, _, _) =>
+        errorFallback ?? const Text('Foto belum dapat dimuat'),
   );
 }
 
@@ -864,16 +889,38 @@ class ApprovedDocumentPreview extends StatelessWidget {
     required this.batch,
     required this.fallback,
     this.loadOriginal,
+    this.compactFallback = false,
+    this.errorFallback,
+    this.boxShadow,
     super.key,
   });
 
   final Future<Uint8List?>? photo;
   final bool batch;
   final Widget fallback;
+  final bool compactFallback;
+  final Widget? errorFallback;
+  final List<BoxShadow>? boxShadow;
   final Future<Uint8List?> Function()? loadOriginal;
 
   Widget _frame(Widget child) =>
       AspectRatio(aspectRatio: NotePhotoPreview.aspectRatio, child: child);
+
+  Widget _placeholder(Widget content) {
+    final placeholder = DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F3EF),
+        border: Border.all(color: niraLine),
+        borderRadius: BorderRadius.circular(niraRadius),
+        boxShadow: boxShadow,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(NiraSpace.sm),
+        child: compactFallback ? content : Center(child: content),
+      ),
+    );
+    return compactFallback ? placeholder : _frame(placeholder);
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
@@ -886,24 +933,16 @@ class ApprovedDocumentPreview extends StatelessWidget {
       }
       final bytes = snapshot.data;
       if (bytes == null) {
-        return _frame(
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0F3EF),
-              border: Border.all(color: niraLine),
-              borderRadius: BorderRadius.circular(niraRadius),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(NiraSpace.sm),
-              child: Center(child: fallback),
-            ),
-          ),
+        return _placeholder(
+          snapshot.hasError ? errorFallback ?? fallback : fallback,
         );
       }
       return DocumentPreview(
         batch: batch,
         photo: MemoryImage(bytes),
         loadOriginal: loadOriginal,
+        errorFallback: _placeholder(errorFallback ?? fallback),
+        boxShadow: boxShadow,
       );
     },
   );
@@ -951,40 +990,45 @@ class _DocumentViewerState extends State<_DocumentViewer> {
           return const NiraLoading(label: 'Memuat foto asli…');
         }
         final bytes = snapshot.data;
-        if (bytes == null) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Foto asli belum dapat dimuat.'),
-                TextButton(
-                  onPressed: _retryOriginal,
-                  child: const Text('Coba lagi foto asli'),
-                ),
-              ],
-            ),
-          );
-        }
-        return _zoomImage(MemoryImage(bytes));
+        return bytes == null ? _unavailable() : _zoomImage(MemoryImage(bytes));
       },
     );
   }
 
-  Widget _zoomImage(ImageProvider image) => InteractiveViewer(
-    transformationController: _transform,
-    minScale: 1,
-    maxScale: 6,
-    trackpadScrollCausesScale: true,
-    child: Center(
-      child: Image(
-        image: image,
-        fit: BoxFit.contain,
-        semanticLabel: widget.photo == null
-            ? 'Contoh nota sintetis'
-            : _original == null
-            ? 'Foto nota sah'
-            : 'Foto asli nota sah',
+  Widget _unavailable() {
+    final message = _original == null
+        ? 'Foto belum dapat dimuat.'
+        : 'Foto asli belum dapat dimuat.';
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(container: true, liveRegion: true, child: Text(message)),
+          if (_original != null)
+            TextButton(
+              onPressed: _retryOriginal,
+              child: const Text('Coba lagi foto asli'),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget _zoomImage(ImageProvider image) => Image(
+    image: image,
+    fit: BoxFit.contain,
+    errorBuilder: (_, _, _) => _unavailable(),
+    semanticLabel: widget.photo == null
+        ? 'Foto nota'
+        : _original == null
+        ? 'Foto nota sah'
+        : 'Foto asli nota sah',
+    frameBuilder: (context, child, _, _) => InteractiveViewer(
+      transformationController: _transform,
+      minScale: 1,
+      maxScale: 6,
+      trackpadScrollCausesScale: true,
+      child: Center(child: child),
     ),
   );
 
@@ -1205,6 +1249,9 @@ class EditableFields extends StatelessWidget {
     this.canEdit,
     this.showEquals = false,
     this.showLocked = false,
+    this.stacked = false,
+    this.cardTitle,
+    this.fieldIcons = const {},
     super.key,
   });
 
@@ -1213,31 +1260,158 @@ class EditableFields extends StatelessWidget {
   final bool Function(DemoField)? canEdit;
   final bool showEquals;
   final bool showLocked;
+  final bool stacked;
+  final String? cardTitle;
+  final Map<String, IconData> fieldIcons;
 
   @override
-  Widget build(BuildContext context) => NiraOutline(
-    Padding(
-      padding: const EdgeInsets.all(NiraSpace.xs),
-      child: Column(
+  Widget build(BuildContext context) {
+    if (cardTitle case final title?) {
+      return _KloterInfoCard(
+        title: title,
         children: [
-          for (var index = 0; index < fields.length; index++) ...[
-            if (index > 0)
-              const Divider(
-                height: 1,
-                thickness: 1,
-                indent: 8,
-                endIndent: 8,
-                color: niraLine,
-              ),
-            _field(fields[index]),
-          ],
+          LayoutBuilder(
+            builder: (context, constraints) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: NiraSpace.xs + 2,
+              children: [
+                for (final field in fields)
+                  _cardField(field, stacked || constraints.maxWidth < 280),
+              ],
+            ),
+          ),
         ],
+      );
+    }
+
+    return NiraOutline(
+      Padding(
+        padding: const EdgeInsets.all(NiraSpace.xs),
+        child: Column(
+          children: [
+            for (var index = 0; index < fields.length; index++) ...[
+              if (index > 0)
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 8,
+                  endIndent: 8,
+                  color: niraLine,
+                ),
+              _field(fields[index]),
+            ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  bool _canEdit(DemoField field) =>
+      onEdit != null && (canEdit?.call(field) ?? true);
+
+  Widget _fieldValue(
+    DemoField field,
+    TextStyle style, {
+    required bool editable,
+    bool trailing = false,
+  }) => isDisplayNumber(field.display)
+      ? NiraValue(
+          field.display,
+          label: field.label,
+          abbreviate: false,
+          revealOnTap: !editable,
+          alignment: trailing ? Alignment.centerRight : Alignment.centerLeft,
+          style: style,
+        )
+      : Text(
+          field.display,
+          style: style,
+          textAlign: trailing ? TextAlign.end : TextAlign.start,
+        );
+
+  Widget _cardField(DemoField field, bool stackText) {
+    final editable = _canEdit(field);
+    final label = Text(field.label, style: niraText(NiraType.body));
+    final value = _fieldValue(
+      field,
+      niraText(NiraType.section, weight: FontWeight.w700),
+      editable: editable,
+      trailing: !stackText,
+    );
+    return Semantics(
+      container: true,
+      label: editable ? 'Edit ${field.label}' : null,
+      button: editable,
+      child: Ink(
+        decoration: _kloterInfoRowDecoration,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(niraRadius),
+          onTap: editable ? () => onEdit!(field) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.all(NiraSpace.sm),
+              child: Row(
+                spacing: NiraSpace.sm,
+                children: [
+                  if (fieldIcons[field.label] case final icon?)
+                    _KloterInfoIcon(icon),
+                  Expanded(
+                    child: stackText
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: NiraSpace.xs,
+                            children: [label, value],
+                          )
+                        : Row(
+                            spacing: NiraSpace.sm,
+                            children: [
+                              Expanded(flex: 2, child: label),
+                              Expanded(flex: 3, child: value),
+                            ],
+                          ),
+                  ),
+                  if (editable)
+                    const Icon(Icons.edit_rounded, size: 18, color: niraLeaf),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _field(DemoField field) {
-    final editable = onEdit != null && (canEdit?.call(field) ?? true);
+    final editable = _canEdit(field);
+    final label = Text(
+      field.label,
+      style: niraText(
+        NiraType.body,
+        weight: FontWeight.w500,
+        color: const Color(0xFF68736E),
+      ),
+    );
+    final value = _fieldValue(
+      field,
+      niraText(NiraType.body, weight: FontWeight.w600),
+      editable: editable,
+    );
+    final valueChildren = [
+      if (showEquals) ...[
+        Text('=', style: niraText(NiraType.body, color: niraMuted)),
+        const SizedBox(width: NiraSpace.sm),
+      ],
+      Expanded(child: value),
+      if (editable || showLocked) ...[
+        const SizedBox(width: NiraSpace.xs),
+        Icon(
+          editable ? Icons.edit_rounded : Icons.lock_outline_rounded,
+          color: editable ? niraLeaf : niraMuted,
+          size: 20,
+        ),
+      ],
+    ];
     return Semantics(
       label: editable
           ? 'Edit ${field.label}'
@@ -1254,55 +1428,25 @@ class EditableFields extends StatelessWidget {
               horizontal: NiraSpace.md,
               vertical: NiraSpace.xs,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 10,
-                  child: Text(
-                    field.label,
-                    style: niraText(
-                      NiraType.body,
-                      weight: FontWeight.w500,
-                      color: const Color(0xFF68736E),
+            child: stacked
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: NiraSpace.xs),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: NiraSpace.xs,
+                      children: [
+                        label,
+                        Row(children: valueChildren),
+                      ],
                     ),
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: label),
+                      const SizedBox(width: NiraSpace.sm),
+                      ...valueChildren,
+                    ],
                   ),
-                ),
-                const SizedBox(width: NiraSpace.sm),
-                if (showEquals) ...[
-                  Text('=', style: niraText(NiraType.body, color: niraMuted)),
-                  const SizedBox(width: NiraSpace.sm),
-                ],
-                Expanded(
-                  flex: 10,
-                  child: isDisplayNumber(field.display)
-                      ? NiraValue(
-                          field.display,
-                          label: field.label,
-                          abbreviate: false,
-                          revealOnTap: !editable,
-                          style: niraText(
-                            NiraType.body,
-                            weight: FontWeight.w600,
-                          ),
-                        )
-                      : Text(
-                          field.display,
-                          style: niraText(
-                            NiraType.body,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                ),
-                if (editable || showLocked) ...[
-                  const SizedBox(width: NiraSpace.xs),
-                  Icon(
-                    editable ? Icons.edit_rounded : Icons.lock_outline_rounded,
-                    color: editable ? niraLeaf : niraMuted,
-                    size: 20,
-                  ),
-                ],
-              ],
-            ),
           ),
         ),
       ),

@@ -15,7 +15,7 @@ class KloterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pending = kloter.status == KloterStatus.review;
-    const foreground = Colors.white;
+    final foreground = pending ? const Color(0xFF123A2C) : Colors.white;
     final titleColor = pending ? foreground : niraYellow;
     final status = kloter.statusLabel;
     return Semantics(
@@ -70,7 +70,6 @@ class KloterCard extends StatelessWidget {
                               ),
                               ReviewStatusLabel(
                                 pending: pending,
-                                onGoldSurface: pending,
                                 label: status,
                               ),
                             ],

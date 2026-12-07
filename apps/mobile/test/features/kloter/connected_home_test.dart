@@ -15,6 +15,7 @@ import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
+import 'package:sobatnira/widgets/review_status_label.dart';
 
 import '../../support/demo_login.dart';
 
@@ -386,6 +387,8 @@ void main() {
         'displayCode': 'OCR-SAMA',
         'brix': '19.5',
       };
+      final firstDetail = Completer<http.Response>();
+      final retriedDetail = Completer<http.Response>();
       final second = {
         ..._lot('second'),
         'displayCode': 'OCR-SAMA',
@@ -452,14 +455,28 @@ void main() {
             }),
             '$root/lots/counts' => _json({'total': 2, 'open': 2, 'closed': 0}),
             '$root/lots' => _json({
-              'items': [first, second],
+              'items': [
+                {...first, 'milling': null},
+                second,
+              ],
               'total': 2,
             }),
-            '$root/lots/first' => _json(first),
+            '$root/lots/first' =>
+              opened.length == 1 ? firstDetail.future : retriedDetail.future,
             '$root/lots/second' => _json(second),
             '$root/production/batches' => _json({
               'items': request.url.queryParameters['lotId'] == 'first'
-                  ? [batch]
+                  ? [
+                      batch,
+                      {
+                        ...batch,
+                        'id': 'batch-cancelled',
+                        'code': 'BATCH-BATAL',
+                        'status': 'cancelled',
+                        'quantity_ml': '44000',
+                        'physical_weight_kg': '16',
+                      },
+                    ]
                   : [],
             }),
             '$root/production/batches/batch-first' => _json(batch),
@@ -521,15 +538,36 @@ void main() {
         findsOneWidget,
       );
       await tap(find.text('Pemasok first'));
+      final openProcess = find.widgetWithText(
+        FilledButton,
+        'Buka data tebu dan penggilingan',
+      );
+      expect(find.text('Memuat data kloter…'), findsOneWidget);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
+      firstDetail.complete(http.Response('{}', 503));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
+      await tap(find.text('Coba lagi'));
+      expect(find.text('Coba lagi'), findsNothing);
+      expect(find.text('Memuat data kloter…'), findsOneWidget);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
+      retriedDetail.complete(_json(first));
+      await tester.pumpAndSettle();
+      expect(find.text('Memuat data kloter…'), findsNothing);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNotNull);
       expect(find.text('1.250,01 kg'), findsOneWidget);
       expect(find.text('OCR-SAMA'), findsOneWidget);
       expect(find.text('Pemasok first'), findsOneWidget);
       expect(find.text('ID kloter'), findsOneWidget);
       expect(find.text('Tanggal penerimaan'), findsOneWidget);
-      Finder headingIcon(IconData icon) => find.descendant(
-        of: find.byType(KloterHeading),
-        matching: find.byIcon(icon),
+      final heading = find.byType(KloterHeading);
+      final headingStatus = find.descendant(
+        of: heading,
+        matching: find.byType(ReviewStatusLabel),
       );
+      Finder headingIcon(IconData icon) =>
+          find.descendant(of: heading, matching: find.byIcon(icon));
+      expect(headingStatus, findsOneWidget);
       expect(headingIcon(Icons.badge_outlined), findsOneWidget);
       expect(headingIcon(Icons.calendar_month_outlined), findsOneWidget);
       expect(find.text('Ringkasan kloter'), findsOneWidget);
@@ -556,28 +594,43 @@ void main() {
       }
       expect(stockReads, 0);
       await tap(find.text('Buka data tebu dan penggilingan'));
-      expect(headingIcon(Icons.badge_outlined), findsNothing);
-      expect(headingIcon(Icons.calendar_month_outlined), findsNothing);
+      expect(headingStatus, findsOneWidget);
+      expect(
+        find.descendant(of: headingStatus, matching: find.text('Disahkan')),
+        findsOneWidget,
+      );
+      expect(headingIcon(Icons.badge_outlined), findsOneWidget);
+      expect(headingIcon(Icons.calendar_month_outlined), findsOneWidget);
       expect(find.text('Buka Pekerjaan'), findsNothing);
       expect(find.text('Foto, bukti, dan revisi di Pekerjaan'), findsOneWidget);
       final editLot = find.text('Edit kloter');
-      await tester.scrollUntilVisible(editLot, 140);
+      await tester.ensureVisible(editLot);
+      await tester.pumpAndSettle();
       expect(editLot.hitTestable(), findsOneWidget);
       expect(stockReads, 0);
       await tap(find.text('Penggilingan'));
+      expect(headingStatus, findsOneWidget);
+      expect(
+        find.descendant(of: headingStatus, matching: find.text('Disahkan')),
+        findsOneWidget,
+      );
       expect(find.text('Buka Pekerjaan'), findsNothing);
       expect(find.text('Stok fisik nira'), findsOneWidget);
+      await tap(find.text('Stok dan aksi'));
       final transfer = find.text('Transfer nira');
-      await tester.scrollUntilVisible(transfer, 120);
+      await tester.ensureVisible(transfer);
+      await tester.pumpAndSettle();
       expect(transfer.hitTestable(), findsOneWidget);
       final closure = find.text('Penutupan dan riwayat');
-      await tester.scrollUntilVisible(closure, 120);
+      await tester.ensureVisible(closure);
       await tester.pumpAndSettle();
       expect(closure.hitTestable(), findsOneWidget);
       expect(stockReads, 1);
       await tap(find.byTooltip('Kembali'));
       final batchEntry = find.text('BATCH-UJI-1');
       await tester.scrollUntilVisible(batchEntry, 160);
+      expect(find.text('1 tervalidasi · 1 dibatalkan'), findsOneWidget);
+      expect(find.text('Semua tervalidasi'), findsNothing);
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
       await tap(batchEntry);
@@ -626,7 +679,7 @@ void main() {
         tester.getCenter(emptyBadge).dx,
         greaterThan(tester.getCenter(find.text('Batch kloter')).dx),
       );
-      expect(find.text('Semua ditinjau'), findsNothing);
+      expect(find.text('Semua tervalidasi'), findsNothing);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
       expect(caneLotIds.toSet(), {'first', 'second'});

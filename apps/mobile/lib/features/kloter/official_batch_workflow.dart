@@ -55,12 +55,14 @@ class OfficialLotBatches extends StatefulWidget {
 }
 
 class _OfficialLotBatchesState extends State<OfficialLotBatches> {
+  static const _pageSize = 20;
   int _offset = 0;
   late Future<Json> _result = _load();
   Future<Json> _load() => widget.api.factoryBatches(
     widget.scope,
     widget.lotId,
     offset: _offset,
+    limit: _pageSize + 1,
     synthetic: widget.synthetic,
   );
 
@@ -152,19 +154,27 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           ],
         );
       }
-      final batches = (snapshot.requireData['items'] as List).cast<Json>();
+      final rows = (snapshot.requireData['items'] as List).cast<Json>();
+      final hasMore = rows.length > _pageSize;
+      final batches = rows.take(_pageSize).toList();
       bool needsReview(Json batch) =>
-          batch['status'] == 'draft' || batch['hasCorrection'] == true;
+          batch['status'] != 'cancelled' &&
+          (batch['status'] == 'draft' || batch['hasCorrection'] == true);
       final pendingCount = batches.where(needsReview).length;
-      final paginated = _offset > 0 || batches.length == 20;
+      final cancelledCount = batches
+          .where((batch) => batch['status'] == 'cancelled')
+          .length;
+      final paginated = _offset > 0 || hasMore;
       final emptyKloter = batches.isEmpty && _offset == 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: NiraSpace.md,
         children: [
           KloterBatchHeading(
-            empty: emptyKloter,
-            pendingCount: batches.isEmpty ? null : pendingCount,
+            empty: batches.isEmpty,
+            pendingCount: pendingCount,
+            validatedCount: batches.length - pendingCount - cancelledCount,
+            cancelledCount: cancelledCount,
             paginated: paginated,
           ),
           if (emptyKloter)
@@ -194,16 +204,16 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
                   onPressed: _offset == 0
                       ? null
                       : () {
-                          _offset -= 20;
+                          _offset -= _pageSize;
                           _reload();
                         },
                   child: const Text('Sebelumnya'),
                 ),
                 TextButton(
-                  onPressed: batches.length < 20
+                  onPressed: !hasMore
                       ? null
                       : () {
-                          _offset += 20;
+                          _offset += _pageSize;
                           _reload();
                         },
                   child: const Text('Berikutnya'),
@@ -731,7 +741,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         (_, false, _, _, _, _, _) => 'Rincian batch belum tersedia.',
         (_, _, 'owner', _, _, _, _) =>
           'Hanya admin yang dapat memvalidasi batch.',
-        (_, _, _, true, _, _, _) => 'Data contoh hanya dapat dilihat.',
+        (_, _, _, true, _, _, _) => 'Batch ini hanya dapat dilihat.',
         (_, _, _, _, true, _, _) =>
           'Buka kembali kloter sebelum memvalidasi batch.',
         (_, _, _, _, _, false, _) =>

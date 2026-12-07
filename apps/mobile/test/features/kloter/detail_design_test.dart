@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -100,6 +101,118 @@ void main() {
     }
     await inter.load();
   });
+  for (final total in [20, 21]) {
+    testWidgets('paginates $total batch records without an empty page', (
+      tester,
+    ) async {
+      final demo = DemoProduction.empty();
+      addTearDown(demo.dispose);
+      final api = ReviewApi(
+        'fixture',
+        client: MockClient((request) async {
+          final query = request.url.queryParameters;
+          expect(query['lotId'], 'lot');
+          final offset = int.parse(query['offset']!);
+          final limit = int.parse(query['limit']!);
+          return detailResponse({
+            'items': [
+              for (var i = 1; i <= total; i++)
+                {...detailBatchRecord(), 'code': 'BATCH-$i'},
+            ].skip(offset).take(limit).toList(),
+          });
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
+      );
+      await tester.pumpAndSettle();
+      final next = find.widgetWithText(TextButton, 'Berikutnya');
+      if (total == 20) {
+        await tester.scrollUntilVisible(find.text('Semua tervalidasi'), 180);
+        expect(find.text('Semua tervalidasi'), findsOneWidget);
+        expect(find.text('BATCH-20'), findsOneWidget);
+        expect(next, findsNothing);
+      } else {
+        await tester.scrollUntilVisible(next, 180);
+        await tester.pumpAndSettle();
+        expect(find.text('BATCH-20'), findsOneWidget);
+        expect(find.text('BATCH-21'), findsNothing);
+        await tester.tap(next);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('BATCH-21'), 180);
+        expect(find.text('BATCH-21'), findsOneWidget);
+        expect(find.text('BATCH-20'), findsNothing);
+        expect(tester.widget<TextButton>(next).onPressed, isNull);
+      }
+    });
+  }
+
+  testWidgets('batch header reflects fetched correction and cancellation', (
+    tester,
+  ) async {
+    final demo = DemoProduction.empty();
+    addTearDown(demo.dispose);
+    final pending = Completer<http.Response>();
+    final correction = {...detailBatchRecord(), 'hasCorrection': true};
+    final cancelled = {
+      ...detailBatchRecord(status: 'cancelled'),
+      'id': 'cancelled',
+      'code': 'BATCH-BATAL',
+    };
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        final resource = request.url.pathSegments.last;
+        return switch (resource) {
+          'batches' => detailResponse({
+            'items': [correction, cancelled],
+          }),
+          'batch' => pending.future,
+          'cancelled' => detailResponse(cancelled),
+          _ => http.Response('{}', 404),
+        };
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> open(String code) async {
+      final tile = find.text(code);
+      await tester.scrollUntilVisible(tile, 180);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    await open('BATCH-UJI');
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('Tervalidasi'), findsNothing);
+    pending.complete(
+      detailResponse({
+        ...correction,
+        'correction': {
+          'id': 'correction',
+          'version': 1,
+          'proposed_data': {'grades': correction['grades']},
+        },
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Perlu ditinjau'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+
+    await open('BATCH-BATAL');
+    await tester.pumpAndSettle();
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(find.text('Validasi'), findsNothing);
+  });
+
   testWidgets('lot detail keeps its status visible beside or below its ID', (
     tester,
   ) async {
@@ -706,74 +819,322 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final demo = DemoProduction.empty();
       addTearDown(demo.dispose);
-      final lot = connectedLot(detailLotRecord());
+      final lot = connectedLot({
+        ...detailLotRecord(),
+        'supplierName': 'Koperasi Tebu Makmur Nusantara Bersama',
+      });
       await tester.pumpWidget(
         MaterialApp(
           theme: niraTheme(),
-          home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
-            child: KloterProcessPage(
-              kloter: lot,
-              demo: demo,
-              onNavigate: (_) {},
-            ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
           ),
+          home: KloterProcessPage(kloter: lot, demo: demo, onNavigate: (_) {}),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.byType(EditableFields), 100);
+      final heading = find.byType(KloterHeading);
+      Finder identityText(String label) =>
+          find.descendant(of: heading, matching: find.text(label));
+      expect(identityText('ID kloter'), findsOneWidget);
       expect(
-        tester
-            .widget<EditableFields>(find.byType(EditableFields))
-            .fields
-            .map((field) => field.label),
-        intakeDetailLabels,
+        tester.widget<Text>(identityText(lot.code)).style?.color,
+        niraYellow,
+      );
+      final approvedBadge = identityText('Disahkan');
+      expect(approvedBadge.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(approvedBadge).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(identityText(lot.code)).dy),
+      );
+      expect(
+        tester.getTopLeft(identityText('Tanggal penerimaan')).dy,
+        greaterThan(tester.getBottomLeft(identityText(lot.supplier)).dy),
+      );
+      final intakeFields = find.byType(EditableFields);
+      await tester.scrollUntilVisible(intakeFields, 100);
+      Finder detail(Finder matching) =>
+          find.descendant(of: intakeFields, matching: matching);
+      expect(detail(find.text('Detail penerimaan')), findsOneWidget);
+      expect(detail(find.byIcon(Icons.edit_rounded)), findsNothing);
+      final fields = tester.widget<EditableFields>(intakeFields).fields;
+      expect(fields.map((field) => field.label), intakeDetailLabels);
+      final dateLabel = detail(find.text(fields.first.label));
+      final dateValue = detail(find.text(fields.first.display));
+      expect(
+        tester.getTopLeft(dateValue).dy,
+        greaterThan(tester.getTopLeft(dateLabel).dy),
       );
       expect(find.text('ID nota'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('incomplete batch keeps the validation footer disabled', (
+  testWidgets('keyboard shortcut focuses the photo heading after a jump', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(430, 950));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final demo = DemoProduction.empty();
     addTearDown(demo.dispose);
-    final batch = {
-      ...detailBatchRecord(status: 'draft'),
-      'costSaved': false,
-      'remainingMl': '83500.125',
-    };
-    final api = ReviewApi(
-      'fixture',
-      client: MockClient((request) async {
-        expect(request.method, 'GET');
-        if (request.url.path.endsWith('/production-report')) {
-          return detailResponse({'items': []});
-        }
-        return detailResponse(
-          request.url.path.endsWith('/batches')
-              ? {
-                  'items': [batch],
-                }
-              : batch,
-        );
-      }),
-    );
-    addTearDown(api.close);
     await tester.pumpWidget(
-      MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
+      MaterialApp(
+        theme: niraTheme(),
+        home: KloterProcessPage(
+          kloter: connectedLot(detailLotRecord()),
+          demo: demo,
+          onNavigate: (_) {},
+          onOpenPekerjaan: () {},
+        ),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BATCH-UJI'));
+    final shortcut = find.text('Status foto nota');
+    Focus.of(tester.element(shortcut)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    final button = tester.widget<NiraButton>(
-      find.widgetWithText(NiraButton, 'Validasi'),
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'Foto nota kedatangan',
     );
-    expect(button.onPressed, isNull);
-    expect(find.byType(BatchReviewActions), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
+    expect(find.text('Foto belum tersedia').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final pekerjaan = find.text('Foto, bukti, dan revisi di Pekerjaan');
+    expect(Focus.of(tester.element(pekerjaan)).hasPrimaryFocus, isTrue);
   });
+
+  testWidgets(
+    'failed preview can retry without replacing a missing document status',
+    (tester) async {
+      final demo = DemoProduction.empty();
+      addTearDown(demo.dispose);
+      var attempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: KloterProcessPage(
+            kloter: connectedLot({
+              ...detailLotRecord(),
+              'intake': {
+                'document': {'revisionId': 'revision-intake'},
+              },
+            }),
+            demo: demo,
+            onNavigate: (_) {},
+            approvedPhoto: (_) async {
+              if (++attempts == 1) throw StateError('fixture failure');
+              return null;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final shortcut = find.text('Status foto nota');
+      await tester.ensureVisible(shortcut);
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
+      final retry = find.text('Coba lagi foto nota');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text('Foto belum tersedia'), findsOneWidget);
+      expect(retry, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'process shortcuts reach stock and missing proof with large text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final demo = DemoProduction.empty();
+      addTearDown(demo.dispose);
+      final lot = connectedLot(detailLotRecord());
+      const stock = {
+        'onHandMl': '90000',
+        'reservedMl': '30000',
+        'availableMl': '60000',
+      };
+      final pendingStock = Completer<Json>();
+      var stockReads = 0;
+      var openedPekerjaan = 0;
+      var transferred = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: KloterProcessPage(
+            kloter: lot,
+            demo: demo,
+            onNavigate: (_) {},
+            onOpenPekerjaan: () => openedPekerjaan++,
+            onTransfer: () async {
+              transferred++;
+            },
+            loadStock: () async {
+              return ++stockReads == 1
+                  ? pendingStock.future
+                  : {...stock, 'reservedMl': '90000', 'availableMl': '0'};
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(stockReads, 0);
+      expect(find.text('Edit kloter'), findsNothing);
+      final photo = find.text('Foto belum tersedia');
+      final jobs = find.text('Foto, bukti, dan revisi di Pekerjaan');
+      final processScroll = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+
+      Future<void> tapVisible(String label) async {
+        final target = find.text(label);
+        await tester.scrollUntilVisible(
+          target,
+          label == 'Penggilingan' ? -150 : 150,
+          scrollable: processScroll,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tapVisible('Status foto nota');
+      expect(photo.hitTestable(), findsOneWidget);
+      expect(jobs.hitTestable(), findsOneWidget);
+      await tester.tap(jobs);
+      expect(openedPekerjaan, 1);
+      expect(find.byTooltip('Perbesar foto'), findsNothing);
+
+      await tapVisible('Penggilingan');
+      expect(stockReads, 1);
+      expect(
+        find.descendant(
+          of: find.byType(KloterHeading),
+          matching: find.text('Disahkan'),
+        ),
+        findsOneWidget,
+      );
+      final producedJuice = find.text('250 L');
+      await tester.scrollUntilVisible(
+        producedJuice,
+        150,
+        scrollable: processScroll,
+      );
+      await tester.pumpAndSettle();
+      expect(producedJuice.hitTestable(), findsOneWidget);
+      final millingFields = find.byType(EditableFields);
+      expect(
+        find.descendant(
+          of: millingFields,
+          matching: find.byIcon(Icons.layers_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<EditableFields>(millingFields).fields.map((f) => f.label),
+        millingDetailLabels,
+      );
+      await tapVisible('Status foto nota');
+      expect(jobs.hitTestable(), findsOneWidget);
+      pendingStock.complete(stock);
+      await tester.pumpAndSettle();
+      expect(jobs.hitTestable(), findsOneWidget);
+      expect(find.text('60 L'), findsNWidgets(2));
+      expect(find.text('Penutupan dan riwayat'), findsNothing);
+      final stockTitle = find.text('Stok nira');
+      expect(stockTitle.hitTestable(), findsNothing);
+      await tapVisible('Stok dan aksi');
+      expect(stockTitle.hitTestable(), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+      final availableStock = find.text('Nira tersedia').last;
+      final balanceTile = find
+          .ancestor(of: availableStock, matching: find.byType(DecoratedBox))
+          .first;
+      expect(
+        (tester.widget<DecoratedBox>(balanceTile).decoration as BoxDecoration)
+            .color,
+        niraGreen,
+      );
+      final transfer = find.text('Transfer nira');
+      await tester.ensureVisible(transfer);
+      await tester.pumpAndSettle();
+      expect(transfer.hitTestable(), findsOneWidget);
+      await tester.tap(transfer);
+      await tester.pumpAndSettle();
+      expect(transferred, 1);
+      expect(stockReads, 2);
+      expect(find.text('0 L'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final synthetic in [false, true]) {
+    testWidgets('batch validation stays disabled, synthetic $synthetic', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(430, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final demo = DemoProduction.empty();
+      addTearDown(demo.dispose);
+      final batch = {
+        ...detailBatchRecord(status: 'draft'),
+        'is_synthetic': synthetic,
+        'costSaved': synthetic,
+        'remainingMl': synthetic ? '0' : '83500.125',
+      };
+      final api = ReviewApi(
+        'fixture',
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          if (request.url.path.endsWith('/production-report')) {
+            return detailResponse({'items': []});
+          }
+          return detailResponse(
+            request.url.path.endsWith('/batches')
+                ? {
+                    'items': [batch],
+                  }
+                : batch,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BATCH-UJI'));
+      await tester.pumpAndSettle();
+      final button = tester.widget<NiraButton>(
+        find.widgetWithText(NiraButton, 'Validasi'),
+      );
+      expect(button.onPressed, isNull);
+      expect(find.byType(BatchReviewActions), findsOneWidget);
+      expect(
+        find.text(
+          synthetic
+              ? 'Batch ini hanya dapat dilihat.'
+              : 'Isi biaya kloter di Ringkasan sebelum validasi.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

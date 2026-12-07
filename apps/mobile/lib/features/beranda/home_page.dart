@@ -631,8 +631,9 @@ class _LotDetailState extends State<_LotDetail> {
   Widget build(BuildContext context) => FutureBuilder<Json>(
     future: _request,
     builder: (context, snapshot) {
-      if (snapshot.connectionState == ConnectionState.done &&
-          snapshot.hasData) {
+      final detailComplete = snapshot.connectionState == ConnectionState.done;
+      final detailReady = detailComplete && snapshot.hasData;
+      if (detailReady) {
         _lot = connectedLot(snapshot.requireData);
       }
       final canManage =
@@ -640,6 +641,7 @@ class _LotDetailState extends State<_LotDetail> {
       return KloterDetailPage(
         kloter: _lot,
         demo: widget.demo,
+        canOpenProcess: detailReady,
         onNavigate: widget.onNavigate,
         onOpenPekerjaan: widget.onOpenPekerjaan,
         onOpenSugarStock: snapshot.hasError || _api.usesLegacyProduction
@@ -729,7 +731,12 @@ class _LotDetailState extends State<_LotDetail> {
             return stock['quantityKg'] as String?;
           },
         ),
-        statusMessage: snapshot.hasError
+        statusMessage: !detailComplete
+            ? Semantics(
+                liveRegion: true,
+                child: const Text('Memuat data kloter…'),
+              )
+            : snapshot.hasError
             ? _LoadFailed(snapshot.error!, _reload)
             : null,
       );

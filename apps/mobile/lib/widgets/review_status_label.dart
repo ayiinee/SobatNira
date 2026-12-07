@@ -4,41 +4,52 @@ import '../sobatnira_ui.dart';
 
 class ReviewStatusLabel extends StatelessWidget {
   const ReviewStatusLabel({
-    required this.pending,
+    required bool this.pending,
     this.label,
-    this.onGoldSurface = false,
+    this.onPaper = false,
     super.key,
   });
-  final bool pending;
+
+  const ReviewStatusLabel.neutral({required String this.label, super.key})
+    : pending = null,
+      onPaper = false;
+
+  final bool? pending;
   final String? label;
-  final bool onGoldSurface;
+  final bool onPaper;
 
   @override
   Widget build(BuildContext context) {
-    final lightBadge = pending && !onGoldSurface;
+    final (background, foreground, icon) = switch (pending) {
+      null => (
+        const Color(0xFFE5E8E4),
+        const Color(0xFF394C41),
+        Icons.remove_circle_outline_rounded,
+      ),
+      true => (const Color(0xFFF1E5C8), niraGreen, Icons.schedule_rounded),
+      false => (
+        onPaper ? niraGreen : const Color(0x26000000),
+        Colors.white,
+        Icons.check_circle_rounded,
+      ),
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: lightBadge ? const Color(0xFFF1E5C8) : const Color(0x26000000),
+        color: background,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ExcludeSemantics(
-            child: Icon(
-              pending ? Icons.schedule_rounded : Icons.check_circle_rounded,
-              color: lightBadge ? niraGreen : Colors.white,
-              size: 12,
-            ),
-          ),
+          ExcludeSemantics(child: Icon(icon, color: foreground, size: 12)),
           const SizedBox(width: NiraSpace.xs),
           Flexible(
             child: Text(
-              label ?? (pending ? 'Perlu ditinjau' : 'Tervalidasi'),
+              label ?? (pending == true ? 'Perlu ditinjau' : 'Tervalidasi'),
               style: niraText(
                 NiraType.caption,
-                color: lightBadge ? niraGreen : Colors.white,
+                color: foreground,
                 weight: FontWeight.w600,
               ),
             ),

@@ -378,26 +378,109 @@ void main() {
       ),
     );
 
-    await openDemo(tester);
+    await openDemo(tester, size: const Size(430, 853));
     await tap(tester, find.text('MJT-260926-2A'));
+    expect(find.text('Data sintetis'), findsNothing);
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
+    expect(find.text('Data sintetis'), findsNothing);
+    expect(find.text('Foto contoh sintetis'), findsNothing);
+    final noteImage = find.descendant(
+      of: find.widgetWithText(TextButton, 'Lihat foto nota'),
+      matching: find.byType(Image),
+    );
+    expect(
+      tester.widget<Image>(noteImage).image,
+      AssetImage(DocumentPreview.asset(false)),
+    );
+    expect(find.byIcon(Icons.scale_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.speed_outlined), findsOneWidget);
     final intakeButton = reviewButtonRect('Verifikasi tebu masuk');
+    final intakeFields = find.byType(EditableFields);
+    Finder intakeText(String label) =>
+        find.descendant(of: intakeFields, matching: find.text(label));
+    expect(intakeText('Detail penerimaan'), findsOneWidget);
+    final sender = intakeText('Pengirim');
+    await tester.ensureVisible(sender);
+    await tester.pumpAndSettle();
+    await tap(tester, sender.hitTestable());
+    await tester.enterText(find.byType(TextFormField), 'Pengirim Coba');
+    await tap(tester, find.text('Simpan'));
+    expect(intakeText('Pengirim Coba'), findsOneWidget);
     await tap(tester, find.text('Penggilingan'));
+    expect(find.text('Data sintetis'), findsNothing);
+    expect(find.text('Foto contoh sintetis'), findsNothing);
+    expect(
+      tester.widget<Image>(noteImage).image,
+      AssetImage(DocumentPreview.asset(true)),
+    );
     expect(reviewButtonRect('Verifikasi penggilingan'), intakeButton);
-    await tap(tester, find.text('Operator'));
+    expect(find.text('Nira batch tercatat'), findsOneWidget);
+    expect(find.text('Nira tersedia'), findsOneWidget);
+    expect(find.text('Belum tersedia'), findsOneWidget);
+    final demoStock = find.text('Saldo nira belum tersedia.');
+    expect(demoStock.hitTestable(), findsNothing);
+    await tap(
+      tester,
+      find.widgetWithText(TextButton, 'Stok nira').hitTestable(),
+    );
+    expect(demoStock.hitTestable(), findsOneWidget);
+    expect(find.text('Transfer nira'), findsNothing);
+    await tap(tester, find.text('Tebu masuk'));
+    await tap(tester, find.text('Penggilingan'));
+    final millingFields = find.byType(EditableFields);
+    expect(
+      find.descendant(
+        of: millingFields,
+        matching: find.text('Detail penggilingan'),
+      ),
+      findsOneWidget,
+    );
+    final operator = find.text('Operator');
+    await tester.ensureVisible(operator);
+    await tester.pumpAndSettle();
+    await tap(tester, operator.hitTestable());
     await tester.enterText(find.byType(TextFormField), 'Operator Coba');
     await tap(tester, find.text('Batal'));
     expect(find.text('Operator Demo 3'), findsOneWidget);
 
-    await tap(tester, find.text('Operator'));
+    await tap(tester, operator.hitTestable());
     await tester.enterText(find.byType(TextFormField), 'Operator Baru');
     await tap(tester, find.text('Simpan'));
     expect(find.text('Operator Baru'), findsOneWidget);
-    await tap(tester, find.text('Verifikasi penggilingan'));
-    expect(find.text('Penggilingan terverifikasi'), findsOneWidget);
-    final reviewedMillingButton = reviewButtonRect(
-      'Penggilingan terverifikasi',
+    final heading = find.byType(KloterHeading);
+    final semantics = tester.ensureSemantics();
+    final verifiedBadge = find.descendant(
+      of: heading,
+      matching: find.text('Terverifikasi'),
     );
+    final kloterId = find.descendant(
+      of: heading,
+      matching: find.text('MJT-260926-2A'),
+    );
+    expect(verifiedBadge, findsNothing);
+    await tap(tester, find.text('Verifikasi penggilingan'));
+    expect(verifiedBadge, findsOneWidget);
+    expect(find.text('Terverifikasi'), findsOneWidget);
+    expect(find.text('Verifikasi penggilingan'), findsNothing);
+    expect(find.text('Penggilingan terverifikasi'), findsNothing);
+    expect(find.bySemanticsLabel('Penggilingan terverifikasi'), findsOneWidget);
+    expect(
+      tester.getCenter(verifiedBadge).dy,
+      closeTo(tester.getCenter(kloterId).dy, 1),
+    );
+    expect(
+      tester.getRect(verifiedBadge).left,
+      greaterThan(tester.getRect(kloterId).right),
+    );
+    await tap(tester, find.text('Tebu masuk'));
+    expect(verifiedBadge, findsNothing);
+    expect(find.bySemanticsLabel('Penggilingan terverifikasi'), findsNothing);
+    await tap(tester, find.text('Verifikasi tebu masuk'));
+    expect(verifiedBadge, findsOneWidget);
+    expect(find.text('Verifikasi tebu masuk'), findsNothing);
+    expect(find.text('Tebu masuk terverifikasi'), findsNothing);
+    expect(find.bySemanticsLabel('Tebu masuk terverifikasi'), findsOneWidget);
+    semantics.dispose();
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
     expect(find.text('1 batch perlu ditinjau'), findsOneWidget);
@@ -418,7 +501,8 @@ void main() {
     expect(find.text('24,5'), findsOneWidget);
 
     await tap(tester, find.text('Ringkasan'));
-    expect(reviewButtonRect('Validasi').height, reviewedMillingButton.height);
+    final pendingBatchButton = reviewButtonRect('Validasi');
+    expect(pendingBatchButton.height, reviewedActionHeight);
     await tap(tester, find.text('Validasi'));
     expect(find.text('Validasi Batch 3?'), findsOneWidget);
     final cancelAction = find.widgetWithText(OutlinedButton, 'Batal');
@@ -453,8 +537,8 @@ void main() {
     expect(noticeBounds.top, statusBarHeight);
     expect(tester.widget<Material>(noticeSurface).color, Colors.white);
     final validationButton = reviewButtonRect('Batch tervalidasi');
-    expect(validationButton.top, reviewedMillingButton.top);
-    expect(validationButton.bottom, reviewedMillingButton.bottom);
+    expect(validationButton.top, pendingBatchButton.top);
+    expect(validationButton.bottom, pendingBatchButton.bottom);
     final cancelButton = tester.getRect(
       find.descendant(
         of: find.byWidgetPredicate(
@@ -530,7 +614,7 @@ void main() {
     await tap(tester, find.text('Ringkasan'));
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('Semua ditinjau'), findsOneWidget);
+    expect(find.text('Semua tervalidasi'), findsOneWidget);
     expect(find.text('Batch 3'), findsOneWidget);
   });
 
@@ -588,6 +672,7 @@ void main() {
     await openDemo(tester);
     await tap(tester, find.text('MJT-260926-2A'));
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
+    await tap(tester, find.text('Lihat foto nota'));
     await tap(tester, find.byTooltip('Perbesar foto'));
     final viewer = tester.widget<InteractiveViewer>(
       find.byType(InteractiveViewer),

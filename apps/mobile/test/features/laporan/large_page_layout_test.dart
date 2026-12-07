@@ -78,11 +78,20 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: name);
+          final scroll = find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          );
           if (tab != null) {
-            final target = find.text(tab).first;
-            await tester.ensureVisible(target);
+            final target = find.text(tab);
+            if (tester.any(target)) {
+              await tester.ensureVisible(target.first);
+            } else {
+              await tester.scrollUntilVisible(target, 150, scrollable: scroll);
+            }
             await tester.pumpAndSettle();
-            await tester.tap(target);
+            await tester.tap(target.first);
             await tester.pumpAndSettle();
           }
           if (expandRecap) {
@@ -113,11 +122,6 @@ void main() {
             expect(find.text('Grade dan berat'), findsOneWidget);
             expect(find.byType(Table), findsNothing);
           }
-          final scroll = find.byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          );
           for (var i = 0; i < 5 && scroll.evaluate().isNotEmpty; i++) {
             final state = tester.state<ScrollableState>(scroll.first);
             if (state.position.pixels >= state.position.maxScrollExtent) break;
