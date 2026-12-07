@@ -54,8 +54,10 @@ class BerandaPage extends StatefulWidget {
 class _BerandaPageState extends State<BerandaPage> {
   int _selected = 0;
   final _headerKey = GlobalKey();
+  final _quickActionsKey = GlobalKey();
   final _sheet = DraggableScrollableController();
   double? _headerHeight;
+  double? _quickActionsTop;
 
   @override
   void dispose() {
@@ -67,10 +69,15 @@ class _BerandaPageState extends State<BerandaPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final box = _headerKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null &&
-          (_headerHeight == null ||
-              (box.size.height - _headerHeight!).abs() > .5)) {
-        setState(() => _headerHeight = box.size.height);
+      if (box == null) return;
+      final actions =
+          _quickActionsKey.currentContext?.findRenderObject() as RenderBox?;
+      final actionsTop = actions?.localToGlobal(Offset.zero, ancestor: box).dy;
+      if (_headerHeight != box.size.height || _quickActionsTop != actionsTop) {
+        setState(() {
+          _headerHeight = box.size.height;
+          _quickActionsTop = actionsTop;
+        });
       }
     });
   }
@@ -104,7 +111,10 @@ class _BerandaPageState extends State<BerandaPage> {
           );
         }
         final collapsed = (1 - headerHeight / height).clamp(.22, .75);
-        final expanded = collapsed < .5 ? .5 : collapsed;
+        final actionsTop = _quickActionsTop;
+        final expanded = actionsTop == null || widget.onQuickAction == null
+            ? collapsed.clamp(.5, 1.0)
+            : (1 - (actionsTop - NiraSpace.xs) / height).clamp(collapsed, 1.0);
         void settle() {
           if (!_sheet.isAttached) return;
           final target = _sheet.size > (collapsed + expanded) / 2
@@ -257,7 +267,10 @@ class _BerandaPageState extends State<BerandaPage> {
           ),
           if (widget.reportStatus != null) widget.reportStatus!,
           const SizedBox(height: NiraSpace.md),
-          _QuickActions(onSelected: widget.onQuickAction),
+          _QuickActions(
+            key: _quickActionsKey,
+            onSelected: widget.onQuickAction,
+          ),
         ],
       ),
     ),
@@ -625,7 +638,7 @@ class _BerandaGeometryPainter extends CustomPainter {
 }
 
 class _QuickActions extends StatelessWidget {
-  const _QuickActions({this.onSelected});
+  const _QuickActions({this.onSelected, super.key});
   final ValueChanged<QuickActionKind>? onSelected;
 
   static const _actions = [

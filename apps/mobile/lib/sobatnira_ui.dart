@@ -339,16 +339,18 @@ class _BottomNavigation extends StatelessWidget {
                       textDirection: Directionality.of(context),
                       textScaler: MediaQuery.textScalerOf(context),
                     )..layout();
-                    final width = painter.width + iconSize + 28;
+                    final width = painter.width + iconSize + 20;
                     painter.dispose();
                     return width;
                   })(),
               ];
               const targetWidth = 48.0;
+              const minimumLabelInset = 6.0;
               final requiredWidth =
                   activeWidths.reduce(math.max) +
                   targetWidth * (_items.length - 1);
-              final showLabel = constraints.maxWidth >= requiredWidth;
+              final showLabel =
+                  constraints.maxWidth >= requiredWidth + minimumLabelInset * 2;
               final desiredInset = (constraints.maxWidth * .09).clamp(
                 8.0,
                 36.0,
@@ -411,8 +413,8 @@ class _BottomNavigation extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       children: [
                         Positioned(
-                          left: left + 2,
-                          width: width - 4,
+                          left: left + 3,
+                          width: width - 6,
                           top: 10,
                           bottom: 10,
                           child: const DecoratedBox(
@@ -470,7 +472,7 @@ class _BottomNavigation extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4 + 6 * emphasis),
+            padding: EdgeInsets.symmetric(horizontal: 4 + 3 * emphasis),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

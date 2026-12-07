@@ -46,11 +46,15 @@ void main() {
       final handle = find.byKey(const ValueKey('beranda-kloter-handle'));
       final header = tester.getTopLeft(find.text('Keuntungan'));
       final panel = tester.getRect(find.byType(DraggableScrollableSheet));
+      final shortcuts = find
+          .ancestor(of: find.text('Laba'), matching: find.byType(Wrap))
+          .first;
+      final shortcutsTop = tester.getTopLeft(shortcuts).dy;
       final originalHandle = tester.getTopLeft(handle);
       await tester.drag(handle, Offset(0, panel.top - originalHandle.dy - 30));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.text('Keuntungan')), header);
-      expect(tester.getTopLeft(handle).dy, closeTo(panel.center.dy, 1));
+      expect(tester.getTopLeft(handle).dy, closeTo(shortcutsTop - 4, 1));
       final scrollable = find.descendant(
         of: find.byKey(const ValueKey('beranda-kloter-list')),
         matching: find.byType(Scrollable),
