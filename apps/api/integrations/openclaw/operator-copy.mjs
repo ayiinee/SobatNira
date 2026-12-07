@@ -159,7 +159,7 @@ function questionLines(note, revision) {
 function linkLines(link) {
   const code = `*${clean(link.code)}*`;
   const { lot, truck } = link;
-  const arrived = lot ? new Date(lot.received_at).toISOString().slice(0, 10) : truck?.arrival_date;
+  const arrived = lot ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(lot.received_at)) : truck?.arrival_date;
   const weight = lot?.net_weight_kg ? Number(lot.net_weight_kg) : truck?.net_weight_kg;
   const detail = [lot?.supplier ?? truck?.supplier, day(arrived), weight ? `${number.format(weight)} kg` : null]
     .filter(Boolean).map(clean).join(' · ');

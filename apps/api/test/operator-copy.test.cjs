@@ -123,3 +123,10 @@ test('a value that only the second reading saw is marked for checking', async ()
   Object.assign(note.cane_blocks[0].batches[0].output.hasil_kg, { source: 'ADMIN_CORRECTION' });
   assert.doesNotMatch(summary(revision(note, { can_confirm: true })), /82 kg ⚠️/);
 });
+
+test('a truck that arrived before 07.00 keeps its day in Jakarta', async () => {
+  const { summary } = await copy;
+  const lot = { supplier: 'Kebun Makmur', received_at: '2026-09-25T22:50:00+00:00', net_weight_kg: '9500' };
+  const text = summary(revision(page(makmur), { can_confirm: true, kloter_links: [{ block: 0, code: 'MKM-260926-1A', status: 'MATCHED', lot }] }));
+  assert.match(text, /Kebun Makmur · 26 Sep 2026 · 9\.500 kg/);
+});

@@ -141,6 +141,8 @@ Gunakan `--smoke` untuk menguji foto ambigu dan foto ulang. Mode `--smoke` mence
 
 Untuk menguji sampai antrean **Pekerjaan** dengan PaddleOCR CPU lokal tanpa membuka Flutter, jalankan `npm run local:stack -- --ocr-smoke` dari `apps/api` memakai database pengembangan sintetis. Perintah memeriksa foto truk, dua revisi produksi, penolakan konfirmasi saat klarifikasi masih terbuka, penolakan format angka ambigu, foto ulang, dan tinjauan manual. Layanan yang dimulai oleh perintah ini ditutup setelah tes selesai.
 
+Untuk menguji alur halaman produksi, jalankan `npm run local:stack -- --page-smoke` dengan database sintetis kosong. Perintah mengirim tiga nota penerimaan, lalu halaman yang sama dua kali, dan mengesahkan semuanya lewat API. Hasil yang diharapkan: tiga kloter, satu halaman, dan dua penggilingan baru pada pengesahan kedua.
+
 Jika ringkasan menyatakan template belum terbaca, operator dapat membalas ringkasan otomatis yang aktif dengan `JENIS TRUK` atau `JENIS PRODUKSI`. SobatNira mencoba membaca ulang foto asli dengan jenis nota tersebut sebagai petunjuk. Pilihan berlaku sekali per foto. Foto yang tetap tidak terbaca tersedia untuk tinjauan manual di antrean Pekerjaan.
 
 ### Notifikasi Pekerjaan di Android
@@ -154,8 +156,11 @@ Antrean memakai satu pengiriman per tugas dan instalasi, dengan maksimal tiga pe
 ### Percakapan operator
 
 - Balasan **“Foto diterima. Sedang membaca nota…”** dikirim setelah API menyimpan foto dan pekerjaan OCR. Gunakan **STATUS** untuk cek progres. Jika ada beberapa nota dalam satu chat, balas foto atau ringkasan nota yang dimaksud dengan **STATUS**.
-- Balas pesan otomatis yang memuat pertanyaan dengan **JAWAB** diikuti nilai pada nota. Gunakan `1250` untuk berat 1.250 kg dan `12,5` untuk desimal. Bot mengirim ringkasan revisi terbaru setelah koreksi. Balas **KONFIRMASI** hanya ketika data pada ringkasan terbaru sudah sesuai.
-- Untuk revisi nota produksi, kirim foto dengan membalas pesan nota yang terverifikasi di percakapan itu. Jika bot meminta pilihan, tandai foto dengan **REVISI <ID>** dari daftar yang tampil, atau **BARU** untuk nota baru.
+- Balas pesan otomatis yang memuat pertanyaan dengan **JAWAB** diikuti nilai pada nota. Gunakan `1250` atau `1.250` untuk berat truk 1.250 kg dan `12,5` untuk desimal. Bot mengirim ringkasan revisi terbaru setelah koreksi. Balas **KONFIRMASI** hanya ketika data pada ringkasan terbaru sudah sesuai.
+- **KIRIM** pada nota penerimaan membuat ID kloter. Balasannya memuat isi yang perlu disalin ke nota tempel. ID tidak wajib ditulis.
+- Halaman produksi yang sama dapat difoto lagi tanpa membalas pesan lama. Bot mengenali halaman dari nota tempel dan menampilkan hanya yang baru. Jika tidak ada yang baru, bot menyatakan semuanya sudah tercatat.
+- Pertanyaan nota tempel dapat dijawab dengan nomor pilihan atau ID kloter.
+- Jika halaman yang dilanjutkan belum pasti, kirim foto dengan membalas pesan nota yang terverifikasi di percakapan itu. Jika bot meminta pilihan, tandai foto dengan **REVISI <ID>** dari daftar yang tampil, atau **BARU** untuk nota baru.
 - `workflow_status` dan `can_confirm` pada status internal menunjukkan tahap dan kesiapan operator. `pending_question` merujuk pada pertanyaan aktif. Tanda terima pengiriman mengikat pertanyaan ke pesan WhatsApp yang menampilkannya. **STATUS** dapat meminta pengiriman ulang jika pengiriman gagal atau ringkasan lama belum menyimpan ikatan pertanyaan.
 - Jalankan `npm run db:migrate:ocr` sebelum memperbarui API dan plugin OpenClaw bersama-sama. Migrasi tambahan mempertahankan tanda terima lama. Untuk draf yang dibuat sebelumnya, pertanyaan wajib dilengkapi sewaktu operator memeriksa status.
 
