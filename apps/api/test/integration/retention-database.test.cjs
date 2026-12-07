@@ -8,6 +8,78 @@ const { MediaStorage } = require('../../dist/documents/media');
 const { ReportRetention } = require('../../dist/storage/report-retention');
 const { OrphanRetention } = require('../../dist/storage/orphan-retention');
 
+test('export history paginates without leaking another requester or factory', async t => {
+  const previous = process.env.REPORT_EXPORT_ENABLED;
+  process.env.REPORT_EXPORT_ENABLED = 'true';
+  t.after(() => {
+    if (previous === undefined) delete process.env.REPORT_EXPORT_ENABLED;
+    else process.env.REPORT_EXPORT_ENABLED = previous;
+  });
+  const f = await intakeFixture();
+  t.after(() => f.close());
+  await f.client.query(`INSERT INTO sobatnira.report_exports
+    (tenant_id,factory_id,requested_by,idempotency_key,input_hash,snapshot,status,artifacts,finished_at,created_at)
+    SELECT $1,$2,$3,gen_random_uuid(),'fixture','{}','READY','{}',
+      clock_timestamp()-interval '28 days', '2026-01-01'::timestamptz
+    FROM generate_series(1,23)`, [f.ids.tenant,f.ids.factory,f.ids.owner]);
+  const other = randomUUID();
+  await f.client.query(`INSERT INTO sobatnira.report_exports
+    (id,tenant_id,factory_id,requested_by,idempotency_key,input_hash,snapshot)
+    VALUES ($1,$2,$3,$4,$5,'fixture','{}')`,
+  [other,f.ids.tenant,f.ids.factory,f.ids.admin,randomUUID()]);
+  const path = f.root+'/report-exports';
+  const read = query => f.request(path+query,'GET',undefined,'fixture-owner');
+  const first = await read('');
+  assert.equal(first.status,200);
+  assert.equal(first.body.items.length,20);
+  assert.ok(first.body.items.every(item => item.status==='READY' && item.daysRemaining>=1 && item.daysRemaining<=3));
+  const second = await read('?beforeId='+first.body.nextBeforeId);
+  assert.equal(second.body.items.length,3);
+  assert.equal(second.body.nextBeforeId,null);
+  assert.equal(new Set([...first.body.items,...second.body.items].map(item=>item.id)).size,23);
+  assert.ok(!first.body.items.some(item=>item.id===other));
+  assert.deepEqual((await read('?beforeId='+other)).body.items,[]);
+  assert.equal((await read('?beforeId=invalid')).status,400);
+});
+
+test('expiry reminders persist each owner stage and isolate report access', async t => {
+  const previous = process.env.REPORT_EXPORT_ENABLED;
+  process.env.REPORT_EXPORT_ENABLED = 'true';
+  t.after(() => {
+    if (previous === undefined) delete process.env.REPORT_EXPORT_ENABLED;
+    else process.env.REPORT_EXPORT_ENABLED = previous;
+  });
+  const f = await intakeFixture();
+  t.after(() => f.close());
+  const id = randomUUID();
+  await f.client.query(`INSERT INTO sobatnira.report_exports
+    (id,tenant_id,factory_id,requested_by,idempotency_key,input_hash,snapshot,status,artifacts,finished_at)
+    VALUES ($1,$2,$3,$4,$5,'fixture','{}','READY','{}',clock_timestamp()-interval '25 days')`,
+  [id,f.ids.tenant,f.ids.factory,f.ids.owner,randomUUID()]);
+  const path = f.root + '/report-exports/expiry-reminders';
+  const read = () => f.request(path,'GET',undefined,'fixture-owner');
+  const initial = await read();
+  assert.equal(initial.status,200);
+  assert.equal(initial.body.items.length,1);
+  assert.equal(initial.body.items[0].stage,7);
+  assert.equal(initial.body.items[0].unseen,true);
+  assert.equal((await f.request(path)).status,403);
+  const seen = items => f.request(path+'/seen','POST',{items},'fixture-owner');
+  assert.equal((await seen([{id,stage:7}])).status,200);
+  assert.equal((await read()).body.items[0].unseen,false);
+  await f.client.query("UPDATE sobatnira.report_exports SET finished_at=clock_timestamp()-interval '28 days' WHERE id=$1",[id]);
+  assert.equal((await read()).body.items[0].stage,3);
+  assert.equal((await read()).body.items[0].unseen,true);
+  // A stale acknowledgment must not suppress the next reminder.
+  await seen([{id,stage:7}]);
+  assert.equal((await read()).body.items[0].unseen,true);
+  await seen([{id,stage:3}]);
+  await f.client.query("UPDATE sobatnira.report_exports SET finished_at=clock_timestamp()-interval '29 days 12 hours' WHERE id=$1",[id]);
+  assert.equal((await read()).body.items[0].stage,1);
+  await f.client.query("UPDATE sobatnira.report_exports SET finished_at=clock_timestamp()-interval '31 days' WHERE id=$1",[id]);
+  assert.deepEqual((await read()).body.items,[]);
+});
+
 test('report expiration and purge honor scope, holds and active delivery', async t => {
   const previous = process.env.REPORT_EXPORT_ENABLED;
   process.env.REPORT_EXPORT_ENABLED = 'true';

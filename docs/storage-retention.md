@@ -6,18 +6,26 @@
   kedaluwarsa mengembalikan HTTP 410 setelah otorisasi pemohon asli. Flutter
   menampilkan status `EXPIRED` dan memungkinkan permintaan baru. Unduhan ekspor
   lama tetap mengikuti jadwal sebelumnya sampai backfill disetujui.
-- Owner melihat kebijakan, jumlah ekspor kandidat, ekspor yang ditahan dan
-  ekspor lama di Pengaturan → Retensi data. API tersedia di
+- Owner membaca aturan unduh dan penyimpanan nota di Pengaturan → Pelajari masa
+  simpan. Bagian Penundaan untuk pemeriksaan menjelaskan akibat pengecualian dan
+  menyediakan pembuatan serta pengakhiran penundaan. API tersedia di
   `/tenants/:tenantId/factories/:factoryId/retention`. Penahanan mencakup
   pabrik, satu dokumen atau perusahaan. Penahanan perusahaan hanya dapat dibuat
   atau dilepas oleh akun yang memiliki peran owner di semua pabrik aktifnya.
   Penahanan dokumen juga melindungi ekspor pabrik karena satu ekspor dapat
   mencakup beberapa dokumen.
-- Daftar arsip di Pengaturan menampilkan kloter nonsintetis yang masih tertutup dan sudah
+- API daftar arsip menampilkan kloter nonsintetis yang masih tertutup dan sudah
   mencapai 12 bulan. Detail membaca ID nota OCR penerimaan dan penggilingan,
   serta batch sah dari tabel sumber. Setelah lima tahun, status menjadi
   `CLASSIFICATION_REQUIRED` untuk ditinjau. Pembukaan ulang mengeluarkan kloter
   dari daftar tersebut. Data produksi tetap menjadi sumber saldo dan laporan.
+  Pengguna mencari riwayat produksi melalui menu Kloter.
+- Halaman Ekspor laporan menyediakan bagian Laporan yang sudah dibuat dengan
+  halaman berisi 20 ekspor akun pemohon pada pabrik aktif. File siap diunduh
+  menampilkan sisa hari, tanggal batas unduh, serta tombol PDF dan Excel.
+  Status kedaluwarsa, gagal, dan sedang diproses ditampilkan sesuai hasil server.
+  Endpoint `GET report-exports?beforeId=...` menggunakan cursor agar baris
+  dengan waktu pembuatan sama tetap dapat ditelusuri tanpa pengulangan.
 - Penonaktifan admin dari Pengaturan juga mencabut sesi agen dan pemasangan
   notifikasi pekerjaan untuk admin itu di pabrik yang dituju. Akses pabrik
   lain dan riwayat pengesahan mengikuti scope masing-masing.
@@ -32,6 +40,15 @@
   [inventaris baca-saja](storage-audit.md).
 
 ## Aktivasi pilot
+
+Migrasi 044 menambahkan pengingat batas unduh untuk pemilik yang meminta ekspor.
+API `GET report-exports/expiry-reminders` mengembalikan laporan yang masih dapat
+diunduh dengan sisa waktu maksimal tujuh hari. Popup setelah masuk memakai tahap
+7, 3, dan 1 hari. `POST report-exports/expiry-reminders/seen` menyimpan tahap yang
+sudah ditampilkan per laporan dan pemilik. Pengingat tetap tersedia lewat tombol
+notifikasi Beranda setelah popup ditutup. Tanggal berasal dari server. Pengingat
+berlaku untuk ekspor baru yang memiliki jadwal retensi dan memerlukan fitur ekspor
+aktif. Ini adalah notifikasi dalam aplikasi.
 
 1. Jalankan migrasi bisnis dan OCR di staging. Pada staging dengan identitas
    pabrik bertanda tangan, terapkan ulang `database-factory-isolation.sql` sebagai

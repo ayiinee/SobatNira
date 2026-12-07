@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, Header,
-  Headers, HttpCode, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Post, ServiceUnavailableException,
+  Headers, HttpCode, Injectable, Logger, OnModuleDestroy, OnModuleInit, Param, Post, Query, ServiceUnavailableException,
   StreamableFile } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { AccessRepository } from '../auth/access.repository';
@@ -15,7 +15,22 @@ import { found, object, scopeValues, timestamp, uuid } from './production.dto';
 import { formats, renderReport, reportMime, ReportFormat, ReportSnapshot, UnsupportedReportCharacter, verifyReport } from './report-formats';
 import { ReportTarget, sealReportTarget } from './report-delivery';
 import { asService } from '../auth/factory-principal';
-import { isReportExpired, reportExpiry } from '../storage/retention-policy';
+import { isReportExpired, reportExpiry, REPORT_RETENTION_HOURS } from '../storage/retention-policy';
+
+const reminderCandidates = `WITH ${FACTORY_SCOPE_CTE}, expiring AS (
+  SELECT r.id,r.snapshot->>'from' AS "from",r.snapshot->>'before' AS before,
+    r.finished_at+make_interval(hours => ${REPORT_RETENTION_HOURS}) AS "expiresAt",
+    clock_timestamp() AS "serverNow",
+    ceil(extract(epoch FROM (r.finished_at+make_interval(hours => ${REPORT_RETENTION_HOURS})-clock_timestamp()))/86400)::int AS "daysRemaining"
+  FROM authorized_scope a JOIN sobatnira.report_exports r
+    ON (r.tenant_id,r.factory_id,r.requested_by)=(a."tenantId",a."factoryId",a."userId")
+  WHERE a.role='owner' AND r.status='READY' AND r.retention_started_at IS NOT NULL
+    AND r.content_purged_at IS NULL AND r.finished_at IS NOT NULL
+    AND r.finished_at+make_interval(hours => ${REPORT_RETENTION_HOURS})>clock_timestamp()
+    AND r.finished_at+make_interval(hours => ${REPORT_RETENTION_HOURS})<=clock_timestamp()+interval '7 days'
+), staged AS (
+  SELECT *,CASE WHEN "daysRemaining"<=1 THEN 1 WHEN "daysRemaining"<=3 THEN 3 ELSE 7 END AS stage FROM expiring
+)`;
 
 type Artifact = { key: string; sha256: string };
 type Job = { id: string; tenant_id: string; factory_id: string; requested_by: string; input_hash: string;
@@ -61,9 +76,12 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
 
   private publicStatus(job: Job) {
     const expired = isReportExpired(job) || !!job.content_purged_at && job.status === 'READY';
+    const expiresAt = reportExpiry(job);
     return { id: job.id, status: expired ? 'EXPIRED' : job.status, createdAt: job.created_at, finishedAt: job.finished_at,
       from: job.snapshot.from, before: job.snapshot.before, synthetic: job.snapshot.synthetic,
-      expiresAt: reportExpiry(job), ...(job.status === 'READY' && !expired ? { formats } : {}) };
+      expiresAt,
+      daysRemaining: expiresAt ? Math.max(0,Math.ceil((expiresAt.getTime()-Date.now())/86_400_000)) : null,
+      ...(job.status === 'READY' && !expired ? { formats } : {}) };
   }
 
   private async forActor(access: FactoryAccess, field: 'id' | 'idempotency_key', value: string) {
@@ -106,6 +124,46 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
   async status(access: FactoryAccess, id: string) {
     this.authorize(access);
     return this.publicStatus(found(await this.forActor(access, 'id', id)));
+  }
+
+  async list(access: FactoryAccess, beforeId?: string) {
+    this.authorize(access);
+    const cursor = beforeId === undefined ? null : uuid(beforeId, 'beforeId');
+    const { rows } = await this.db.query<Job>(`WITH ${FACTORY_SCOPE_CTE}, owned AS (
+      SELECT r.* FROM sobatnira.report_exports r JOIN authorized_scope a
+        ON (r.tenant_id,r.factory_id,r.requested_by)=(a."tenantId",a."factoryId",a."userId")
+    ) SELECT r.* FROM owned r WHERE $4::uuid IS NULL OR (r.created_at,r.id)<
+      (SELECT c.created_at,c.id FROM owned c WHERE c.id=$4)
+      ORDER BY r.created_at DESC,r.id DESC LIMIT 21`, [...scopeValues(access),cursor]);
+    const page = rows.slice(0,20);
+    return { items: page.map(row => this.publicStatus(row)), nextBeforeId: rows.length>20 ? page.at(-1)!.id : null };
+  }
+
+  async expiryReminders(access: FactoryAccess) {
+    this.authorize(access);
+    const { rows } = await this.db.query(`${reminderCandidates}
+      SELECT s.*,NOT EXISTS(SELECT 1 FROM sobatnira.report_expiry_reminder_views v
+        WHERE v.report_id=s.id AND v.user_id=$1 AND v.stage=s.stage) AS unseen
+      FROM staged s ORDER BY "expiresAt",id LIMIT 100`, scopeValues(access));
+    return { items: rows };
+  }
+
+  async acknowledgeReminders(access: FactoryAccess, input: unknown) {
+    this.authorize(access);
+    const body = object(input, ['items']);
+    if (!Array.isArray(body.items) || body.items.length<1 || body.items.length>100)
+      throw new BadRequestException('Daftar pengingat tidak valid.');
+    const items = body.items.map(value => {
+      const item = object(value, ['id','stage']);
+      if (![1,3,7].includes(item.stage as number)) throw new BadRequestException('Tahap pengingat tidak valid.');
+      return { id: uuid(item.id), stage: item.stage };
+    });
+    await this.db.query(`${reminderCandidates}
+      INSERT INTO sobatnira.report_expiry_reminder_views(report_id,user_id,stage)
+      SELECT s.id,$1,s.stage FROM staged s
+      JOIN jsonb_to_recordset($4::jsonb) AS i(id uuid,stage integer) ON (i.id,i.stage)=(s.id,s.stage)
+      ON CONFLICT DO NOTHING`, [...scopeValues(access),JSON.stringify(items)]);
+    return { recorded: true };
   }
 
   async snapshot(access: FactoryAccess, id: string) {
@@ -199,6 +257,26 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
 @FactoryRoles('admin', 'owner')
 export class ReportExportsController {
   constructor(private readonly reports: ReportExports) {}
+
+  @Get()
+  @Header('Cache-Control', 'private, no-store')
+  list(@CurrentFactory() a: FactoryAccess, @Query('beforeId') beforeId?: string) {
+    return this.reports.list(a,beforeId);
+  }
+
+  @Get('expiry-reminders')
+  @FactoryRoles('owner')
+  @Header('Cache-Control', 'private, no-store')
+  expiryReminders(@CurrentFactory() a: FactoryAccess) {
+    return this.reports.expiryReminders(a);
+  }
+
+  @Post('expiry-reminders/seen')
+  @FactoryRoles('owner')
+  @HttpCode(200)
+  acknowledgeReminders(@CurrentFactory() a: FactoryAccess, @Body() body: unknown) {
+    return this.reports.acknowledgeReminders(a,body);
+  }
 
   @Post()
   @HttpCode(202)

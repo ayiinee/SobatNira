@@ -51,7 +51,7 @@ BEGIN
       WHEN rel.ns='sobatnira' AND rel.name='tenants' THEN 'sobatnira.scope_tenant(id,%L::text[])'
       WHEN rel.ns='sobatnira' AND rel.name IN ('batch_grade_results','production_batch_events','production_batch_corrections')
         THEN 'sobatnira.scope_reference(''batch'',batch_id,%L::text[])'
-      WHEN rel.ns='sobatnira' AND rel.name='report_export_notices'
+      WHEN rel.ns='sobatnira' AND rel.name IN ('report_export_notices','report_expiry_reminder_views')
         THEN 'sobatnira.scope_reference(''report'',report_id,%L::text[])'
       WHEN rel.ns='sobatnira' AND rel.name='retention_holds'
         THEN 'CASE WHEN factory_id IS NULL THEN sobatnira.scope_tenant(tenant_id,%1$L::text[])

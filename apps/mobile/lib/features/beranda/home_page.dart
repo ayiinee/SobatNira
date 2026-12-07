@@ -28,6 +28,7 @@ import '../laporan/connected_report_controls.dart';
 import '../laporan/report_detail_page.dart';
 import '../laporan/report_export_page.dart';
 import '../laporan/printable_report.dart';
+import '../laporan/report_expiry_notifications.dart';
 import '../pekerjaan/review_api.dart';
 import '../pengaturan/pengaturan_page.dart';
 import '../pengaturan/connected_settings_page.dart';
@@ -119,6 +120,15 @@ class _NiraHomeState extends State<NiraHome> {
     super.initState();
     niraShowAgents.value = _agents;
     _live?.refresh();
+    if (_live != null && widget.scope?.role == 'owner') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(
+            showReportExpiryReminder(context, _live.reports).catchError((_) {}),
+          );
+        }
+      });
+    }
     if (AndroidReviewPush.supported && widget.api != null) {
       final push = _push = AndroidReviewPush(
         widget.api!,
@@ -250,7 +260,17 @@ class _NiraHomeState extends State<NiraHome> {
           key: ValueKey('agents-${_live?.reports.synthetic}'),
           backend: _agentsBackend(),
           onNavigate: _navigate,
-          onOpenNotifications: _live == null ? null : _openPekerjaan,
+          onOpenNotifications: _live == null
+              ? null
+              : widget.scope?.role == 'owner'
+              ? () => openReportExpiryNotifications(
+                  context,
+                  _live.reports,
+                  openWork: () {
+                    _openPekerjaan();
+                  },
+                )
+              : _openPekerjaan,
           onOpenReview: _live == null
               ? null
               : (taskId) => _navigator.push<void>(

@@ -11,11 +11,17 @@ import '../pekerjaan/review_api.dart';
 import 'connected_reports.dart';
 import 'report_date_button.dart';
 import 'save_report_file.dart';
+import 'report_export_history.dart';
 
 class OwnerReportExportPage extends StatefulWidget {
-  const OwnerReportExportPage({required this.reports, super.key});
+  const OwnerReportExportPage({
+    required this.reports,
+    this.initialReportId,
+    super.key,
+  });
 
   final ConnectedReports reports;
+  final String? initialReportId;
 
   @override
   State<OwnerReportExportPage> createState() => _OwnerReportExportPageState();
@@ -42,6 +48,17 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
   FactoryScope get _scope => widget.reports.scope;
   bool get _inProgress =>
       _job?['status'] == 'QUEUED' || _job?['status'] == 'PROCESSING';
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.initialReportId;
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _lookup(id);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -346,6 +363,8 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
                   const Text('Laporan data sintetis'),
                 if (status == 'READY' && expiry != null)
                   Text('Berlaku hingga ${formatDate(expiry.toLocal())}'),
+                if (status == 'READY' && job['daysRemaining'] is int)
+                  Text('Bisa diunduh ${job['daysRemaining']} hari lagi'),
                 if (status == 'READY' && formats is List)
                   for (final format in ReportFileFormat.values)
                     if (formats.contains(format.name))
@@ -360,6 +379,27 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
               ],
             ),
           ],
+          const SizedBox(height: NiraSpace.lg),
+          ReportExportHistory(
+            api: _api,
+            scope: _scope,
+            busy: busy,
+            openReport: (id) {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => OwnerReportExportPage(
+                    reports: widget.reports,
+                    initialReportId: id,
+                  ),
+                ),
+              );
+            },
+            download: (job, format) {
+              if (busy) return;
+              setState(() => _display(job));
+              _download(format);
+            },
+          ),
         ],
       ),
     );

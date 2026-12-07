@@ -189,8 +189,8 @@ const factoryEntries = [
   ),
   SettingEntry(
     SettingSection.retention,
-    'Retensi data',
-    'Masa simpan ekspor dan penahanan arsip',
+    'Pelajari masa simpan',
+    'Masa unduh laporan dan penyimpanan nota',
     'security',
   ),
 ];
