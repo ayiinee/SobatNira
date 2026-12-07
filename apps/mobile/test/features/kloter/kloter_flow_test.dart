@@ -338,8 +338,8 @@ void main() {
     await tap(tester, find.byTooltip('Kembali'));
 
     await tap(tester, find.text('Batch 3'));
-    expect(find.text('96L'), findsOneWidget);
-    expect(find.text('31Kg'), findsOneWidget);
+    expect(find.text('96 L'), findsOneWidget);
+    expect(find.text('31 kg'), findsOneWidget);
     await tap(tester, find.text('Nira yang dimasak'));
     await tester.enterText(find.byType(TextFormField), '101,5');
     await tap(tester, find.text('Simpan'));
@@ -378,26 +378,109 @@ void main() {
       ),
     );
 
-    await openDemo(tester);
+    await openDemo(tester, size: const Size(430, 853));
     await tap(tester, find.text('MJT-260926-2A'));
+    expect(find.text('Data sintetis'), findsNothing);
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
+    expect(find.text('Data sintetis'), findsNothing);
+    expect(find.text('Foto contoh sintetis'), findsNothing);
+    final noteImage = find.descendant(
+      of: find.widgetWithText(TextButton, 'Lihat foto nota'),
+      matching: find.byType(Image),
+    );
+    expect(
+      tester.widget<Image>(noteImage).image,
+      AssetImage(DocumentPreview.asset(false)),
+    );
+    expect(find.byIcon(Icons.scale_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.speed_outlined), findsOneWidget);
     final intakeButton = reviewButtonRect('Verifikasi tebu masuk');
+    final intakeFields = find.byType(EditableFields);
+    Finder intakeText(String label) =>
+        find.descendant(of: intakeFields, matching: find.text(label));
+    expect(intakeText('Detail penerimaan'), findsOneWidget);
+    final sender = intakeText('Pengirim');
+    await tester.ensureVisible(sender);
+    await tester.pumpAndSettle();
+    await tap(tester, sender.hitTestable());
+    await tester.enterText(find.byType(TextFormField), 'Pengirim Coba');
+    await tap(tester, find.text('Simpan'));
+    expect(intakeText('Pengirim Coba'), findsOneWidget);
     await tap(tester, find.text('Penggilingan'));
+    expect(find.text('Data sintetis'), findsNothing);
+    expect(find.text('Foto contoh sintetis'), findsNothing);
+    expect(
+      tester.widget<Image>(noteImage).image,
+      AssetImage(DocumentPreview.asset(true)),
+    );
     expect(reviewButtonRect('Verifikasi penggilingan'), intakeButton);
-    await tap(tester, find.text('Operator'));
+    expect(find.text('Nira batch tercatat'), findsOneWidget);
+    expect(find.text('Nira tersedia'), findsOneWidget);
+    expect(find.text('Belum tersedia'), findsOneWidget);
+    final demoStock = find.text('Saldo nira belum tersedia.');
+    expect(demoStock.hitTestable(), findsNothing);
+    await tap(
+      tester,
+      find.widgetWithText(TextButton, 'Stok nira').hitTestable(),
+    );
+    expect(demoStock.hitTestable(), findsOneWidget);
+    expect(find.text('Transfer nira'), findsNothing);
+    await tap(tester, find.text('Tebu masuk'));
+    await tap(tester, find.text('Penggilingan'));
+    final millingFields = find.byType(EditableFields);
+    expect(
+      find.descendant(
+        of: millingFields,
+        matching: find.text('Detail penggilingan'),
+      ),
+      findsOneWidget,
+    );
+    final operator = find.text('Operator');
+    await tester.ensureVisible(operator);
+    await tester.pumpAndSettle();
+    await tap(tester, operator.hitTestable());
     await tester.enterText(find.byType(TextFormField), 'Operator Coba');
     await tap(tester, find.text('Batal'));
     expect(find.text('Operator Demo 3'), findsOneWidget);
 
-    await tap(tester, find.text('Operator'));
+    await tap(tester, operator.hitTestable());
     await tester.enterText(find.byType(TextFormField), 'Operator Baru');
     await tap(tester, find.text('Simpan'));
     expect(find.text('Operator Baru'), findsOneWidget);
-    await tap(tester, find.text('Verifikasi penggilingan'));
-    expect(find.text('Penggilingan terverifikasi'), findsOneWidget);
-    final reviewedMillingButton = reviewButtonRect(
-      'Penggilingan terverifikasi',
+    final heading = find.byType(KloterHeading);
+    final semantics = tester.ensureSemantics();
+    final verifiedBadge = find.descendant(
+      of: heading,
+      matching: find.text('Terverifikasi'),
     );
+    final kloterId = find.descendant(
+      of: heading,
+      matching: find.text('MJT-260926-2A'),
+    );
+    expect(verifiedBadge, findsNothing);
+    await tap(tester, find.text('Verifikasi penggilingan'));
+    expect(verifiedBadge, findsOneWidget);
+    expect(find.text('Terverifikasi'), findsOneWidget);
+    expect(find.text('Verifikasi penggilingan'), findsNothing);
+    expect(find.text('Penggilingan terverifikasi'), findsNothing);
+    expect(find.bySemanticsLabel('Penggilingan terverifikasi'), findsOneWidget);
+    expect(
+      tester.getCenter(verifiedBadge).dy,
+      closeTo(tester.getCenter(kloterId).dy, 1),
+    );
+    expect(
+      tester.getRect(verifiedBadge).left,
+      greaterThan(tester.getRect(kloterId).right),
+    );
+    await tap(tester, find.text('Tebu masuk'));
+    expect(verifiedBadge, findsNothing);
+    expect(find.bySemanticsLabel('Penggilingan terverifikasi'), findsNothing);
+    await tap(tester, find.text('Verifikasi tebu masuk'));
+    expect(verifiedBadge, findsOneWidget);
+    expect(find.text('Verifikasi tebu masuk'), findsNothing);
+    expect(find.text('Tebu masuk terverifikasi'), findsNothing);
+    expect(find.bySemanticsLabel('Tebu masuk terverifikasi'), findsOneWidget);
+    semantics.dispose();
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
     expect(find.text('1 batch perlu ditinjau'), findsOneWidget);
@@ -409,7 +492,14 @@ void main() {
       tester,
       find.descendant(of: find.byType(NiraTabs), matching: find.text('Grade')),
     );
-    await tap(tester, find.bySemanticsLabel(RegExp('Edit berat grade B')));
+    final editGradeB = find.bySemanticsLabel(RegExp('Edit berat grade B'));
+    expect(tester.getSize(editGradeB).height, 48);
+    expect(
+      tester.getTopRight(find.text('Rp18.000')).dx,
+      closeTo(tester.getTopRight(find.text('Harga (Rp/kg)')).dx, .1),
+    );
+    await tap(tester, find.text('Rp18.000'));
+    expect(find.text('Edit Berat grade B'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), 'bukan angka');
     await tap(tester, find.text('Simpan'));
     expect(find.text('Masukkan angka yang valid.'), findsOneWidget);
@@ -418,8 +508,28 @@ void main() {
     expect(find.text('24,5'), findsOneWidget);
 
     await tap(tester, find.text('Ringkasan'));
-    expect(reviewButtonRect('Validasi').height, reviewedMillingButton.height);
-    await tap(tester, find.text('Validasi'));
+    final pendingBatchButton = reviewButtonRect('Validasi');
+    expect(pendingBatchButton.height, reviewedActionHeight);
+    await tester.tap(find.text('Validasi'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    final dialog = find.byType(AlertDialog);
+    final openingTop = tester.getTopLeft(dialog).dy;
+    final dialogFade = find
+        .ancestor(of: dialog, matching: find.byType(FadeTransition))
+        .first;
+    expect(
+      tester.widget<FadeTransition>(dialogFade).opacity.value,
+      inExclusiveRange(0.0, 1.0),
+    );
+    await tester.pumpAndSettle();
+    final settledTop = tester.getTopLeft(dialog).dy;
+    expect(settledTop, greaterThan(openingTop));
+    expect(
+      (tester.widget<AlertDialog>(dialog).shape! as RoundedRectangleBorder)
+          .borderRadius,
+      BorderRadius.circular(16),
+    );
     expect(find.text('Validasi Batch 3?'), findsOneWidget);
     final cancelAction = find.widgetWithText(OutlinedButton, 'Batal');
     final confirmAction = find.widgetWithText(FilledButton, 'Konfirmasi');
@@ -431,46 +541,45 @@ void main() {
     expect(cancelStyle.foregroundColor!.resolve({}), niraGreen);
     expect(cancelStyle.side!.resolve({})!.color, niraGreen);
     final validatedNotice = find.text('Batch 3 berhasil divalidasi');
-    await tap(tester, find.text('Batal'));
-    expect(find.text('Batch tervalidasi'), findsNothing);
-    expect(validatedNotice, findsNothing);
-    expect(
-      tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
-      isNotNull,
+    final batchOverview = find.widgetWithText(
+      EditableFields,
+      'Ringkasan proses',
     );
+    await tester.tap(cancelAction);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getTopLeft(dialog).dy, lessThan(settledTop));
+    expect(
+      tester.widget<FadeTransition>(dialogFade).opacity.value,
+      inExclusiveRange(0.0, 1.0),
+    );
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    final reopenAction = find.widgetWithText(FilledButton, 'Batalkan validasi');
+    expect(find.text('Batch tervalidasi'), findsNothing);
+    expect(reopenAction, findsNothing);
+    expect(validatedNotice, findsNothing);
+    expect(tester.widget<EditableFields>(batchOverview).onEdit, isNotNull);
     await tap(tester, find.text('Validasi'));
     await tap(tester, find.text('Konfirmasi'));
-    expect(find.text('Batch tervalidasi'), findsOneWidget);
+    expect(find.text('Batch tervalidasi'), findsNothing);
+    expect(find.text('Tervalidasi'), findsOneWidget);
+    expect(reopenAction, findsOneWidget);
     expect(validatedNotice, findsOneWidget);
     expect(find.text('Kloter MJT-260926-2A'), findsOneWidget);
     final noticeSurface = find
         .ancestor(of: validatedNotice, matching: find.byType(Material))
         .first;
     final noticeBounds = tester.getRect(noticeSurface);
-    final contentBounds = tester.getRect(find.byType(EditableFields));
+    final contentBounds = tester.getRect(batchOverview);
     expect(noticeBounds.left, contentBounds.left);
     expect(noticeBounds.right, contentBounds.right);
-    expect(noticeBounds.top, statusBarHeight);
+    expect(noticeBounds.top, tester.getBottomLeft(find.byType(DetailTitle)).dy);
+    expect(find.byTooltip('Kembali').hitTestable(), findsOneWidget);
     expect(tester.widget<Material>(noticeSurface).color, Colors.white);
-    final validationButton = reviewButtonRect('Batch tervalidasi');
-    expect(validationButton.top, reviewedMillingButton.top);
-    expect(validationButton.bottom, reviewedMillingButton.bottom);
-    final cancelButton = tester.getRect(
-      find.descendant(
-        of: find.byWidgetPredicate(
-          (widget) =>
-              widget is IconButton &&
-              widget.tooltip == 'Batalkan validasi batch',
-        ),
-        matching: find.byType(Material),
-      ),
-    );
-    expect(validationButton.top, cancelButton.top);
-    expect(validationButton.bottom, cancelButton.bottom);
-    expect(
-      tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
-      isNull,
-    );
+    final reopenButton = tester.getRect(reopenAction);
+    expect(reopenButton, pendingBatchButton);
+    expect(tester.widget<EditableFields>(batchOverview).onEdit, isNull);
     final noticeTop = tester.getTopLeft(validatedNotice).dy;
     await tester.pump(const Duration(seconds: 6));
     expect(tester.getTopLeft(validatedNotice).dy, noticeTop);
@@ -484,18 +593,18 @@ void main() {
       find.descendant(of: find.byType(NiraTabs), matching: find.text('Grade')),
     );
     expect(find.bySemanticsLabel(RegExp('Edit berat grade')), findsNothing);
-    await tap(tester, find.byTooltip('Batalkan validasi batch'));
+    await tap(tester, reopenAction);
     expect(find.text('Batalkan validasi Batch 3?'), findsOneWidget);
     expect(
       tester.getSize(cancelAction).width,
       tester.getSize(confirmAction).width,
     );
     await tap(tester, find.text('Batal'));
-    expect(find.text('Batch tervalidasi'), findsOneWidget);
+    expect(reopenAction, findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Edit berat grade')), findsNothing);
-    await tap(tester, find.byTooltip('Batalkan validasi batch'));
+    await tap(tester, reopenAction);
     await tap(tester, find.text('Konfirmasi'));
-    expect(reviewButtonRect('Validasi').height, validationButton.height);
+    expect(reviewButtonRect('Validasi').height, reopenButton.height);
     expect(find.bySemanticsLabel(RegExp('Edit berat grade B')), findsOneWidget);
     final reopenedNotice = find.text('Validasi Batch 3 dibatalkan');
     expect(reopenedNotice, findsOneWidget);
@@ -519,18 +628,19 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(validatedNotice, findsOneWidget);
     expect(reopenedNotice, findsNothing);
+    final settledNoticeTop = tester.getBottomLeft(find.byType(DetailTitle)).dy;
     final enteringTop = tester.getTopLeft(noticeSurface).dy;
-    expect(enteringTop, lessThan(statusBarHeight));
+    expect(enteringTop, lessThan(settledNoticeTop));
     await tester.pump(const Duration(milliseconds: 200));
     final midwayTop = tester.getTopLeft(noticeSurface).dy;
     expect(midwayTop, greaterThan(enteringTop));
-    expect(midwayTop, lessThan(statusBarHeight));
+    expect(midwayTop, lessThan(settledNoticeTop));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(noticeSurface).dy, statusBarHeight);
+    expect(tester.getTopLeft(noticeSurface).dy, settledNoticeTop);
     await tap(tester, find.text('Ringkasan'));
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('Semua ditinjau'), findsOneWidget);
+    expect(find.text('Semua tervalidasi'), findsOneWidget);
     expect(find.text('Batch 3'), findsOneWidget);
   });
 
@@ -540,23 +650,21 @@ void main() {
     await openDemo(tester);
     await tap(tester, find.bySemanticsLabel('Kloter'));
     await tap(tester, find.text('MJT-260926-1A'));
-    expect(find.byTooltip('Batalkan validasi batch'), findsNothing);
+    expect(find.text('Batalkan validasi'), findsNothing);
     expect(find.text('Kloter tervalidasi'), findsNothing);
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
-    expect(find.byTooltip('Batalkan validasi batch'), findsNothing);
+    expect(find.text('Batalkan validasi'), findsNothing);
     await tap(tester, find.byTooltip('Kembali'));
     await tap(tester, find.text('Batch 1'));
-    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-    expect(
-      tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
-      isNull,
+    expect(find.text('Batalkan validasi'), findsOneWidget);
+    final batchOverview = find.widgetWithText(
+      EditableFields,
+      'Ringkasan proses',
     );
-    await tap(tester, find.byTooltip('Batalkan validasi batch'));
+    expect(tester.widget<EditableFields>(batchOverview).onEdit, isNull);
+    await tap(tester, find.text('Batalkan validasi'));
     await tap(tester, find.text('Konfirmasi'));
-    expect(
-      tester.widget<EditableFields>(find.byType(EditableFields)).onEdit,
-      isNotNull,
-    );
+    expect(tester.widget<EditableFields>(batchOverview).onEdit, isNotNull);
     await tap(tester, find.byTooltip('Kembali'));
     final pendingBatches = find.text('1 batch perlu ditinjau');
     await tester.scrollUntilVisible(pendingBatches, -120);
@@ -588,6 +696,7 @@ void main() {
     await openDemo(tester);
     await tap(tester, find.text('MJT-260926-2A'));
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
+    await tap(tester, find.text('Lihat foto nota'));
     await tap(tester, find.byTooltip('Perbesar foto'));
     final viewer = tester.widget<InteractiveViewer>(
       find.byType(InteractiveViewer),

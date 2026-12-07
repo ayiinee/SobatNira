@@ -520,6 +520,7 @@ class NiraTabs extends StatelessWidget {
     this.badgeCount = 0,
     this.badgeDescription = 'kloter',
     this.wideIndicator = false,
+    this.stacked = false,
     this.height = 48,
     this.fontSize = NiraType.body,
     this.inset = 22,
@@ -533,6 +534,7 @@ class NiraTabs extends StatelessWidget {
   final int badgeCount;
   final String badgeDescription;
   final bool wideIndicator;
+  final bool stacked;
   final double height;
   final double fontSize;
   final double inset;
@@ -563,34 +565,58 @@ class NiraTabs extends StatelessWidget {
     ),
     child: Padding(
       padding: EdgeInsets.symmetric(horizontal: inset),
-      child: Stack(
-        children: [
-          Row(
-            children: [
-              for (var index = 0; index < labels.length; index++)
-                Expanded(flex: _flexes[index], child: _tab(context, index)),
-            ],
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedAlign(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 320),
-                curve: Curves.easeInOutCubic,
-                alignment: Alignment(_indicatorAlignment, 1),
-                child: FractionallySizedBox(
-                  widthFactor: _indicatorWidth,
-                  child: const SizedBox(
-                    height: 2.5,
-                    child: ColoredBox(color: niraGreen),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < labels.length; index++)
+                  DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: index == selected
+                              ? niraGreen
+                              : Colors.transparent,
+                          width: 2.5,
+                        ),
+                      ),
+                    ),
+                    child: _tab(context, index),
+                  ),
+              ],
+            )
+          : Stack(
+              children: [
+                Row(
+                  children: [
+                    for (var index = 0; index < labels.length; index++)
+                      Expanded(
+                        flex: _flexes[index],
+                        child: _tab(context, index),
+                      ),
+                  ],
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedAlign(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 320),
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment(_indicatorAlignment, 1),
+                      child: FractionallySizedBox(
+                        widthFactor: _indicatorWidth,
+                        child: const SizedBox(
+                          height: 2.5,
+                          child: ColoredBox(color: niraGreen),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ),
-        ],
-      ),
     ),
   );
   Widget _tab(BuildContext context, int index) {

@@ -12,7 +12,9 @@ Grafik Grade menggunakan seluruh kode dari data backend untuk legenda, batang be
 
 Demo dan Supabase memakai urutan field proses, ringkasan batch, tab Masak, serta tabel Grade yang sama melalui `detail_fields.dart`. Adapter hanya mengisi nilai yang tersedia dari API. Jam turun, bagian kloter, operator, takaran bahan, atau harga grade yang belum dikirim API ditampilkan sebagai `—`; angka demo tidak digunakan sebagai pengganti data backend. Margin kloter berasal dari snapshot laporan, dan volume batch dikonversi tepat dari mL ke L tanpa pembulatan tambahan.
 
-Area pratinjau nota mempertahankan rasio 2,4:1 saat foto sah belum tersedia, dengan tautan menuju Pekerjaan. Foto contoh hanya digunakan dalam demo. Biaya, reservasi dan pengesahan tetap memakai endpoint serta otorisasi resmi; detail batch sah tidak mengulang panel status biaya draf.
+Detail Batch menampilkan identitas batch, kloter asal, dan status di atas ketiga tab pada bidang hijau pekat. Ringkasan mendahulukan nira yang dimasak, hasil timbang, dan nilai produksi. Panel harga menampilkan berat dan harga per kg untuk grade yang tercatat, dengan tautan ke rincian Grade. Judul panel membedakan draf dari hasil sah. Selama koreksi, Ringkasan menampilkan hasil sah terakhir dan tab Grade menampilkan angka usulan serta aksi sesuai hak akses. Tab Masak mengelompokkan waktu, asal nira dan tebu, serta bahan tambahan. Tabel Grade menyejajarkan angka dengan header satuannya dan beralih ke baris berlabel ketika ruang terbatas atau teks diperbesar. Ikon pensil menandai baris yang bisa diketuk untuk mengedit. Nilai produksi ditonjolkan dalam satu baris hijau dengan nominal kuning.
+
+Di tab Tebu masuk dan Penggilingan, ringkasan dan status tampil sebelum rincian. Tautan di ringkasan memindahkan gulir dan fokus ke bagian foto atau stok. Pada Detail Batch, Ringkasan dan Masak mengarah ke foto nota yang sama. Mode terhubung memakai revisi sumber batch jika tersedia. Jika batch tidak memiliki revisi sumber, foto penggilingan ditampilkan dengan labelnya sendiri saat tersedia. Pratinjau memakai rasio 2,4:1. Foto kosong atau gagal dimuat memakai panel ringkas dengan akses ke Pekerjaan, serta aksi coba lagi saat pemuatan gagal. Foto contoh digunakan dalam demo. Di Penggilingan, stok nira menonjolkan nira tersedia di atas stok fisik, nira direservasi, dan aksi yang diizinkan. Biaya, reservasi dan pengesahan memakai endpoint serta otorisasi resmi. Pada batch sah, badge di header menunjukkan status dan area bawah menampilkan aksi yang diizinkan. Notifikasi hasil validasi tampil di area identitas batch agar tombol kembali tetap dapat dijangkau. Dialog konfirmasi batch memakai sudut 16 dan menghormati pengaturan kurangi gerakan.
 
 ## Tipografi
 
@@ -32,7 +34,7 @@ Tinggi baris isi adalah 1,4 dan teks berukuran 20 ke atas adalah 1,2. Teks isi m
 ## Tata letak
 
 - `NiraSpace`: 4, 8, 12, 16, dan 24. Jarak kecil untuk label/nilai; jarak besar untuk pergantian bagian.
-- Margin horizontal halaman tetap 30. Padding kartu/form umumnya 12–16. Radius kartu dan input adalah 8; navigasi dan profil tetap berbentuk pil.
+- Margin horizontal halaman mengikuti lebar area aman, mulai dari 16 hingga 30. Padding kartu/form umumnya 12–16. Radius kartu dan input adalah 8. Navigasi dan profil tetap berbentuk pil.
 - Pengaturan memakai ikon 24 dalam wadah 40, judul menu 14 dan keterangan 12. Setiap baris memiliki ruang vertikal untuk deskripsi yang membungkus.
 - Header detail tidak mendapat margin ganda ketika berada di dalam daftar yang sudah memiliki padding.
 - Area konten halaman utama berakhir sebelum navigasi bawah agar item terakhir bisa digulir dan disentuh.

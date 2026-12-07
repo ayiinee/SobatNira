@@ -10,7 +10,9 @@ class NiraPageHeader extends StatelessWidget {
     this.actionsWidth,
     this.onBack,
     this.backEnabled = true,
-    this.leadingIcon = Icons.chevron_left,
+    this.showBack = true,
+    this.outlinedBack = false,
+    this.leadingIcon,
     this.leadingTooltip = 'Kembali',
     super.key,
   });
@@ -23,15 +25,22 @@ class NiraPageHeader extends StatelessWidget {
   final double? actionsWidth;
   final VoidCallback? onBack;
   final bool backEnabled;
-  final IconData leadingIcon;
+  final bool showBack;
+  final bool outlinedBack;
+  final IconData? leadingIcon;
   final String leadingTooltip;
 
   @override
   Widget build(BuildContext context) {
     final gutter = inset ?? niraPageInset(context);
+    final back = backEnabled
+        ? onBack ?? () => Navigator.maybePop(context)
+        : null;
     return Container(
       color: niraPaper,
-      padding: EdgeInsets.symmetric(horizontal: gutter),
+      padding: outlinedBack
+          ? EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md)
+          : EdgeInsets.symmetric(horizontal: gutter),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final sides = (actionsWidth ?? 48.0 * actions.length).clamp(
@@ -42,31 +51,38 @@ class NiraPageHeader extends StatelessWidget {
             children: [
               SizedBox(
                 width: sides,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: IconButton(
-                      tooltip: leadingTooltip,
-                      onPressed: backEnabled
-                          ? onBack ?? () => Navigator.maybePop(context)
-                          : null,
-                      color: niraGreen,
-                      alignment: AlignmentDirectional.centerStart,
-                      padding: EdgeInsets.zero,
-                      style: ButtonStyle(
-                        overlayColor: WidgetStateProperty.resolveWith(
-                          (states) =>
-                              states.contains(WidgetState.hovered) ||
-                                  states.contains(WidgetState.pressed)
-                              ? Colors.transparent
-                              : null,
+                child: showBack
+                    ? Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: outlinedBack
+                              ? IconButton.outlined(
+                                  tooltip: leadingTooltip,
+                                  onPressed: back,
+                                  style: IconButton.styleFrom(
+                                    foregroundColor: niraGreen,
+                                    side: const BorderSide(color: niraLine),
+                                    backgroundColor: Colors.white,
+                                  ),
+                                  icon: Icon(
+                                    leadingIcon ?? Icons.arrow_back_rounded,
+                                  ),
+                                )
+                              : IconButton(
+                                  tooltip: leadingTooltip,
+                                  onPressed: back,
+                                  color: niraGreen,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  padding: EdgeInsets.zero,
+                                  icon: Icon(
+                                    leadingIcon ?? Icons.chevron_left,
+                                    size: 23,
+                                  ),
+                                ),
                         ),
-                      ),
-                      icon: Icon(leadingIcon, size: 23),
-                    ),
-                  ),
-                ),
+                      )
+                    : null,
               ),
               Expanded(
                 child: Padding(
@@ -76,7 +92,10 @@ class NiraPageHeader extends StatelessWidget {
                     header: true,
                     child: DefaultTextStyle(
                       textAlign: TextAlign.center,
-                      style: niraText(titleSize, weight: FontWeight.w700),
+                      style: niraText(
+                        outlinedBack ? NiraType.metric : titleSize,
+                        weight: FontWeight.w700,
+                      ),
                       child: Center(child: title),
                     ),
                   ),

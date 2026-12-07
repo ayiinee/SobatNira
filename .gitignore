@@ -16,3 +16,4 @@ knowledge-pack/
 /apps/mobile/android/app/google-services.json
 *.jks
 *.keystore
+/.scratch/

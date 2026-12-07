@@ -12,22 +12,12 @@ const millingDetailLabels = [
   'Operator',
   'Kloter sumber',
 ];
-const batchSummaryLabels = [
-  'Nira yang dimasak',
-  'Brix tebu acuan',
-  'Jam turun',
-  'Hasil timbang',
-  'Bagian kloter',
-];
-const batchCookingLabels = [
-  'Tanggal masak',
-  'Jenis tebu',
-  'Asal nira',
-  'Tanggal',
-  'Sesi',
-  'Takaran gamping',
-  'BTP lainnya',
-  'Brix tebu acuan',
+const batchOverviewLabels = ['Nira yang dimasak', 'Hasil timbang'];
+const batchProcessLabels = ['Brix tebu acuan', 'Jam turun', 'Bagian kloter'];
+const batchCookingSections = [
+  ('Data pemasakan', ['Tanggal masak', 'Tanggal', 'Sesi']),
+  ('Asal nira dan tebu', ['Asal nira', 'Jenis tebu', 'Brix tebu acuan']),
+  ('Bahan tambahan', ['Takaran gamping', 'BTP lainnya']),
 ];
 
 /// Both data sources use the demo's field order. Missing API values stay empty.
