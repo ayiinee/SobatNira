@@ -207,61 +207,47 @@ class KloterBatchHeading extends StatelessWidget {
       ),
     );
     final count = pendingCount;
-    if (empty) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        spacing: NiraSpace.sm,
-        children: [
-          Expanded(child: title),
-          Flexible(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xFFE5E8E4),
-                borderRadius: BorderRadius.circular(niraRadius),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NiraSpace.sm,
-                  vertical: NiraSpace.xs,
-                ),
-                child: Text(
-                  '0 batch',
-                  style: niraText(
-                    NiraType.caption,
-                    color: const Color(0xFF394C41),
-                    weight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    if (count == null) return title;
+    if (!empty && count == null) return title;
 
-    final complete = count == 0;
-    if (complete && !paginated) {
-      return OverflowBar(
-        alignment: MainAxisAlignment.spaceBetween,
-        overflowAlignment: OverflowBarAlignment.end,
-        spacing: NiraSpace.sm,
-        overflowSpacing: NiraSpace.sm,
-        children: [
-          title,
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: NiraSpace.sm,
-              vertical: NiraSpace.xs,
-            ),
-            decoration: BoxDecoration(
-              color: niraGreen,
-              borderRadius: BorderRadius.circular(niraRadius),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: NiraSpace.xs,
-              children: [
+    final complete = count == 0 && !empty;
+    final (label, background, foreground) = switch (count) {
+      _ when empty => (
+        '0 batch',
+        const Color(0xFFE5E8E4),
+        const Color(0xFF394C41),
+      ),
+      0 => (
+        paginated ? 'Halaman ini ditinjau' : 'Semua ditinjau',
+        niraGreen,
+        Colors.white,
+      ),
+      _ => (
+        '$count batch perlu ditinjau${paginated ? ' di halaman ini' : ''}',
+        const Color(0xFFF1E5C8),
+        const Color(0xFF885509),
+      ),
+    };
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: NiraSpace.sm,
+      overflowSpacing: NiraSpace.sm,
+      children: [
+        title,
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: NiraSpace.sm,
+            vertical: NiraSpace.xs,
+          ),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(niraRadius),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: NiraSpace.xs,
+            children: [
+              if (complete)
                 const ExcludeSemantics(
                   child: Icon(
                     Icons.check_rounded,
@@ -269,36 +255,18 @@ class KloterBatchHeading extends StatelessWidget {
                     color: Colors.white,
                   ),
                 ),
-                Flexible(
-                  child: Text(
-                    'Semua ditinjau',
-                    style: niraText(
-                      NiraType.caption,
-                      color: Colors.white,
-                      weight: FontWeight.w600,
-                    ),
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.end,
+                  style: niraText(
+                    NiraType.caption,
+                    color: foreground,
+                    weight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    final label = complete
-        ? 'Halaman ini ditinjau'
-        : '$count batch perlu ditinjau${paginated ? ' di halaman ini' : ''}';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: NiraSpace.xs,
-      children: [
-        title,
-        Text(
-          label,
-          style: niraText(
-            NiraType.body,
-            color: complete ? niraLeaf : const Color(0xFF885509),
+              ),
+            ],
           ),
         ),
       ],

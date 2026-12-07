@@ -851,10 +851,16 @@ class NiraPagination extends StatelessWidget {
             Flexible(
               child: Container(
                 constraints: const BoxConstraints(minHeight: buttonSize),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    top: BorderSide(color: niraLine),
-                    bottom: BorderSide(color: niraLine),
+                decoration: BoxDecoration(
+                  border: BorderDirectional(
+                    top: const BorderSide(color: niraLine),
+                    bottom: const BorderSide(color: niraLine),
+                    start: showPrevious
+                        ? BorderSide.none
+                        : const BorderSide(color: niraLine),
+                    end: showNext
+                        ? BorderSide.none
+                        : const BorderSide(color: niraLine),
                   ),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
@@ -895,6 +901,7 @@ class NiraButton extends StatelessWidget {
     this.shadow = true,
     this.visualDensity,
     this.minimumHeight = 48,
+    this.fontSize = NiraType.body,
     this.trailingIcon,
   });
 
@@ -903,6 +910,7 @@ class NiraButton extends StatelessWidget {
   final bool shadow;
   final VisualDensity? visualDensity;
   final double minimumHeight;
+  final double fontSize;
   final IconData? trailingIcon;
 
   @override
@@ -926,7 +934,7 @@ class NiraButton extends StatelessWidget {
         ),
         elevation: shadow && onPressed != null ? 3 : 0,
         shadowColor: Colors.black54,
-        textStyle: niraText(NiraType.body, weight: FontWeight.w600),
+        textStyle: niraText(fontSize, weight: FontWeight.w600),
       ).copyWith(overlayColor: niraGreenOverlay),
       child: trailingIcon == null
           ? Text(label, textAlign: TextAlign.center)

@@ -58,6 +58,15 @@ class _BantuanPageState extends State<BantuanPage> {
     hideNavigationWhileEditing: true,
     onNavigate: widget.onNavigate,
     children: [
+      Text(
+        'Sampaikan keluhan atau kendala Anda di sini.',
+        style: niraText(
+          NiraType.body,
+          color: niraLeaf,
+          weight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: NiraSpace.sm),
       Form(
         key: _form,
         child: TextFormField(

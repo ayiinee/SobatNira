@@ -334,7 +334,7 @@ class KloterSummaryCard extends StatelessWidget {
             headingLevel: 2,
             child: Text(
               'Ringkasan kloter',
-              style: niraText(NiraType.section, weight: FontWeight.w700),
+              style: niraText(NiraType.body, weight: FontWeight.w700),
             ),
           ),
           Column(
@@ -350,7 +350,7 @@ class KloterSummaryCard extends StatelessWidget {
             'Buka data tebu dan penggilingan',
             onOpenProcess,
             shadow: false,
-            trailingIcon: Icons.arrow_forward_rounded,
+            fontSize: NiraType.caption,
           ),
         ],
       ),
@@ -377,7 +377,7 @@ class KloterSummaryCard extends StatelessWidget {
                 ),
               ),
             ),
-            Expanded(child: Text(label, style: niraText(NiraType.body))),
+            Expanded(child: Text(label, style: niraText(NiraType.caption))),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
               child: Text(
@@ -385,7 +385,7 @@ class KloterSummaryCard extends StatelessWidget {
                 textAlign: TextAlign.end,
                 style: metricValueStyle(
                   value,
-                  _summaryValueStyle.copyWith(fontSize: NiraType.body),
+                  _summaryValueStyle.copyWith(fontSize: NiraType.caption),
                 ),
               ),
             ),

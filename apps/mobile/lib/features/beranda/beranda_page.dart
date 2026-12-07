@@ -104,7 +104,7 @@ class _BerandaPageState extends State<BerandaPage> {
           );
         }
         final collapsed = (1 - headerHeight / height).clamp(.22, .75);
-        const expanded = 1.0;
+        final expanded = collapsed < .5 ? .5 : collapsed;
         void settle() {
           if (!_sheet.isAttached) return;
           final target = _sheet.size > (collapsed + expanded) / 2
