@@ -383,7 +383,7 @@ export function draftList(drafts, verb) {
     '', `👉 Balas *ringkasan nota* yang dimaksud dengan *${verb}*.`].join('\n');
 }
 
-// "UBAH 2 HASIL 26" edits a production row; "UBAH BERAT 1250" edits a field at the top of the note.
+// "UBAH 2 HASIL 26" edits a production row; "UBAH BERAT 9500" edits a field at the top of the note.
 const rowColumns = { HASIL: 'output.hasil_kg', GRADE: 'output.grade', WAJAN: 'pan_number', BRIX: 'brix',
   ISI: 'cooking.isi_kg', GAMPING: 'cooking.gamping', JAM: 'cooking.jam_turun' };
 const headerColumns = { TANGGAL: 'date', PEMASOK: 'supplier_name', PENGIRIM: 'supplier_name', KENDARAAN: 'vehicle_number',

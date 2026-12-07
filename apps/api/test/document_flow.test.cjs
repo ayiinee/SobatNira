@@ -560,7 +560,7 @@ test('short WhatsApp commands work without a quote when one draft is open', asyn
   assert.equal(calls[0][1].headers['X-Chat-Id'], 'SYNTHETIC');
 
   // A bare number answers the single open question.
-  assert.match(await say('9.500'), /Tersimpan: *Berat bersih* → *9.500*/);
+  assert.match(await say('9.500'), /Tersimpan: \*Berat bersih\* → \*9\.500\*/);
   assert.match(await say('5050'), /Tersimpan: \*Berat bersih\* → \*5\.050\*/);
   assert.deepEqual(lastAction(), { action: 'ANSWER', document_id, revision_id, question_id, value: 5050 });
   assert.match(await say('JAWAB 5050', { replyToId: 'old-receipt' }), /sudah berganti/);
