@@ -568,7 +568,7 @@ test('short WhatsApp commands work without a quote when one draft is open', asyn
   assert.match(await say('UBAH BERAT 5100'), /Tersimpan/);
   assert.deepEqual(lastAction(), { action: 'CORRECT', document_id, revision_id, field_path: 'header.net_weight_kg', value: 5100 });
   assert.match(await say('UBAH KLOTER k-247'), /Kode kloter\* → \*K-247\*/);
-  assert.match(await say('UBAH 2 HASIL 26'), /UBAH BERAT 1250/);
+  assert.match(await say('UBAH 2 HASIL 26'), /UBAH BERAT 9500/);
   assert.match(await say('UBAH TANGGAL 31-02-2026'), /Tulis tanggal seperti/);
 
   assert.match(await say('KIRIM'), /Terkirim ke admin\*\nNota truk #[0-9A-F]{8} · kloter \*K-243\* · 5\.050 kg/);

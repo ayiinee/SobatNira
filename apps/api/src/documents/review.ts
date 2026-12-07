@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { fields, optionalField, requireUuid, UUID } from './contracts';
+import { PoolClient } from 'pg';
+import { Field, fields, Note, optionalField, requireUuid, UUID } from './contracts';
 import { blocksApproval } from './operator-readiness';
 import { officialCode } from './sticker-match';
 import { parsePage, timestamp } from '../production/production.dto';
@@ -16,7 +17,7 @@ import { ACTIVE_REVIEW_ACCESS_SQL, requireProductionAccess } from './production-
 import { parseStockReconciliation, StockReconciliation } from './stock-reconciliation';
 import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
-import { findKloter } from './kloter-code';
+import { assignKloterCode, findKloter } from './kloter-code';
 import { kloterLinks } from './kloter-links';
 
 @Injectable()
@@ -253,6 +254,17 @@ export class Review {
     return record as { object_key: string; mime_type: string; sha256: string; size_bytes: number };
   }
 
+  /** A receipt the admin fills in has no KIRIM; it gets its kloter code once the date and sender are known. */
+  private async identify(db: PoolClient, doc: { id: string; factory_id: string }, submissionId: string, note: Note) {
+    if (note.document_type !== 'TRUCK_ARRIVAL_NOTE') return;
+    const { arrival_date: date, supplier_name: supplier } = note.header as Record<string, Field>;
+    if (date.status !== 'READ' || supplier.status !== 'READ') return;
+    const { rows: [sent] } = await db.query<{ operator_id: string }>(`SELECT m.operator_id FROM document_submissions s
+      JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id WHERE s.id=$1`, [submissionId]);
+    await assignKloterCode(db, { documentId: doc.id, factoryId: doc.factory_id, operatorId: sent.operator_id,
+      supplier: String(supplier.normalized_value), receiptDate: String(date.normalized_value), confirmedAt: new Date() });
+  }
+
   async change(user: string, document: string, action: 'CORRECT' | 'VALIDATE' | 'RETURN' | 'MANUAL_ENTRY' | 'RECONCILE', key: string | undefined,
     body: Record<string, unknown> | undefined) {
     if (!body || !key || !/^[A-Za-z0-9_-]{12,128}$/.test(key) || !Number.isSafeInteger(body.expected_version)) {
@@ -319,6 +331,7 @@ export class Review {
         const revision = await editRevision(db, { ...base, issues: [] }, note, '', 'ADMIN');
         await db.query('UPDATE source_documents SET document_type=$2 WHERE id=$1', [document, note.document_type]);
         await db.query(`UPDATE admin_review_tasks SET revision_id=$2,status='PENDING_VALIDATION' WHERE id=$1`, [task.id, revision.id]);
+        await this.identify(db, doc, revision.submission_id, note);
         await audit(db, revision, 'ADMIN_MANUAL_DRAFT', user, { note: body.note.trim(), source_revision_id: base.id });
         outcome = { revision_id: revision.id, version: revision.version, status: 'PENDING_VALIDATION' };
       } else if (action === 'CORRECT') {
@@ -327,6 +340,7 @@ export class Review {
         const edited = correctField(base.extraction, body.field_path, value, 'ADMIN_CORRECTION', base.submission_id);
         const revision = await editRevision(db, base, edited, body.field_path, 'ADMIN');
         await db.query('UPDATE admin_review_tasks SET revision_id=$2 WHERE id=$1', [task.id, revision.id]);
+        await this.identify(db, doc, base.submission_id, edited);
         const previous = fields(base.extraction).find(([path]) => path === body.field_path)?.[1];
         await audit(db, revision, 'ADMIN_CORRECTED', user, { field_path: body.field_path,
           previous_revision_id: base.id, before: previous?.normalized_value ?? null, after: value });

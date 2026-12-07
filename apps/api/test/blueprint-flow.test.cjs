@@ -228,8 +228,7 @@ test('rows added to an approved kloter bring their juice in the same approval', 
   const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
   const text = summary(await f.status(continued));
   assert.match(text, /🆕 2 baris baru[^]*3\. Wajan 6[^]*6\. Wajan 6[^]*sama seperti yang sudah dikirim[^]*Total:\* 6 masakan/);
-  assert.doesNotMatch(text, /
-1\. Wajan/);
+  assert.doesNotMatch(text, /\n1\. Wajan/);
   assert.equal((await f.act(continued, 'CONFIRM', {}, at('17:01'))).status, 200);
   assert.deepEqual((await detail()).juice_suggestions, { [MKM]: 345, [REJ]: 345 });
   const balance = async () => (await f.admin.query(`SELECT l.display_code AS code,sum(e.quantity_delta_liters)::int AS liters
@@ -256,4 +255,23 @@ test('rows added to an approved kloter bring their juice in the same approval', 
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.deepEqual(approved.body.milling.map(item => [item.cane_label, item.juice_produced_liters]), [[MKM, '345'], [REJ, '345']]);
   assert.deepEqual(await balance(), [{ code: MKM, liters: 345 }, { code: REJ, liters: 345 }]);
+});
+
+test('a receipt typed by the admin gets a kloter identity too', options, async t => {
+  const f = await documentFixture(t);
+  const target = await f.send(null);
+  const { body } = await f.mobile('review-tasks?status=MANUAL_REVIEW_REQUIRED&page_size=100');
+  const task = body.items.find(item => item.document_id === target.document_id);
+  const change = (action, version, revision, extra) => f.mobile(`documents/${target.document_id}/${action}`, action === 'draft' ? 'PATCH' : 'POST',
+    { revision_id: revision, expected_version: version, ...extra });
+  const draft = await change('manual-draft', task.version, task.revision_id, { document_type: 'TRUCK_ARRIVAL_NOTE', note: 'Dibaca dari foto.',
+    values: { 'header.arrival_date': '2026-11-16', 'header.net_weight_kg': 9500, 'header.cane_type': 'BL' } });
+  assert.equal(draft.status, 200, JSON.stringify(draft.body));
+  const kloter = async () => (await f.mobile(`review-tasks/${task.id}`)).body.kloter;
+  assert.equal(await kloter(), null);
+  const named = await change('draft', draft.body.version, draft.body.revision_id, { field_path: 'header.supplier_name', value: 'Kebun Makmur' });
+  assert.equal(named.status, 200, JSON.stringify(named.body));
+  assert.equal((await kloter()).code, 'MKM-161126-1A');
+  const page = await f.send(pageNote([makmur]), at('15:00'));
+  assert.equal((await f.status(page)).extraction.cane_blocks[0].cane_label.normalized_value, 'MKM-161126-1A');
 });
