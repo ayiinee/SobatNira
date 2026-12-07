@@ -33,6 +33,24 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test('refresh after a write does not join a pre-write read', () async {
+    final release = Completer<void>();
+    var gets = 0;
+    final api = ReviewApi('synthetic', client: MockClient((request) async {
+      if (request.method != 'GET') return json({});
+      gets++;
+      if (gets == 1) await release.future;
+      return json({'items': []});
+    }));
+    final old = api.getProduction(['synthetic']);
+    await api.writeProduction(['synthetic'], {}, expectedStatus: 200);
+    await api.getProduction(['synthetic']);
+    expect(gets, 2);
+    release.complete();
+    await old;
+    api.close();
+  });
+
   test('identical concurrent reads share transport and later reads reload', () async {
     final release = Completer<void>();
     var calls = 0;

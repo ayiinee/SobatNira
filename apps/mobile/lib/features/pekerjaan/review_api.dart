@@ -973,6 +973,16 @@ class ReviewApi {
     },
   );
 
+  Future<http.Response> _sendProduction(http.BaseRequest request) async {
+    // A refresh after a mutation must not join a read started before that write.
+    _productionReads.clear();
+    try {
+      return await http.Response.fromStream(await _client.send(request));
+    } finally {
+      _productionReads.clear();
+    }
+  }
+
   Future<Json> _productionWrite(List<String> path, Json values, {String? id}) {
     final request = http.Request(
       id == null ? 'POST' : 'PATCH',
@@ -981,7 +991,7 @@ class ReviewApi {
     request.headers.addAll({..._headers, 'Content-Type': 'application/json'});
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: id == null ? 201 : 200,
     );
   }
@@ -1004,7 +1014,7 @@ class ReviewApi {
     });
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: expectedStatus ?? (id == null ? 201 : 200),
     );
   }
@@ -1075,7 +1085,7 @@ class ReviewApi {
       if (closureId != null) ...{'closureId': closureId, 'reason': reason},
       if (synthetic) 'synthetic': true,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   Future<List<Json>> list(
@@ -1267,7 +1277,7 @@ class ReviewApi {
       'expected_version': task['version'],
       ...values,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   static String actionKey() {
