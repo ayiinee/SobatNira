@@ -166,3 +166,21 @@ document_revisions untuk insights. Deploy dengan flag false dahulu; aktifkan
 setelah smoke test Redis dan database lingkungan tujuan. Rollback memakai flag
 false; metadata serta trigger dapat tetap ada. Hasil unit/fixture protokol Redis
 bukan pengukuran latensi Redis provider atau p95 produksi.
+
+## State Flutter dan aktivasi
+
+Flutter memakai state halaman selama sesi dan menggabungkan GET identik yang masih
+berjalan. Key request mencakup URL pabrik dan filter terurut; instance API terpisah
+per akun. Perubahan data melalui API memutus penggabungan dengan pembacaan lama.
+Pindah filter/pabrik memakai state/generasi yang sesuai; close/logout membersihkan
+request dan profil akun. Tidak ada cache disk untuk data resmi atau TTL klien yang
+mengabaikan perubahan versi server.
+
+Aktivasi lingkungan tujuan memerlukan business 045, OCR 016, serta flag berikut:
+CATALOG_CACHE_ENABLED=true, PRODUCTION_CACHE_ENABLED=true,
+IMAGE_VARIANT_CACHE_ENABLED=true. REDIS_URL dan R2 privat menggunakan konfigurasi
+rahasia yang sudah ada. Default flag pada contoh tetap false untuk memastikan
+aplikasi lama tidak memakai skema yang belum dimigrasikan. Implementasi dan migrasi
+diuji pada PostgreSQL disposable; perubahan tidak otomatis diterapkan ke database
+remote atau deployment. Redis terkonfigurasi juga diuji dengan namespace sintetis
+unik, TTL satu detik, hit antar-instance dan pergantian generasi.

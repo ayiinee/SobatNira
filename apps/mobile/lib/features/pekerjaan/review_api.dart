@@ -1300,6 +1300,10 @@ class ReviewApi {
 
   void close() {
     onUnauthorized = null;
+    _productionReads.clear();
+    accountId = null;
+    accountEmail = null;
+    accountDisplayName = null;
     _client.close();
   }
 }
