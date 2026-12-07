@@ -68,7 +68,12 @@ http.Response detailResponse(Object value) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
-Widget detailLotPage(ReviewApi api, DemoProduction demo) {
+Widget detailLotPage(
+  ReviewApi api,
+  DemoProduction demo, {
+  FactoryScope? scope,
+  String? millingRevision,
+}) {
   final lot = connectedLot(detailLotRecord());
   return KloterDetailPage(
     kloter: lot,
@@ -76,12 +81,12 @@ Widget detailLotPage(ReviewApi api, DemoProduction demo) {
     onNavigate: (_) {},
     production: OfficialLotBatches(
       api: api,
-      scope: detailScope,
+      scope: scope ?? detailScope,
       lotId: 'lot',
       kloterCode: lot.code,
       caneWeight: lot.weight,
       kloter: lot,
-      millingRevision: null,
+      millingRevision: millingRevision,
       canCreate: false,
       onOpenPekerjaan: () {},
       onNavigate: (_) {},
@@ -203,7 +208,7 @@ void main() {
       }),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Perlu ditinjau'), findsOneWidget);
+    expect(find.text('Koreksi perlu ditinjau'), findsOneWidget);
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
 
@@ -431,101 +436,165 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'official batch uses demo fields, photo space and exact API values',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(430, 950));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final demo = DemoProduction.empty();
-      addTearDown(demo.dispose);
-      final api = ReviewApi(
-        'fixture',
-        client: MockClient((request) async {
-          expect(request.headers['Authorization'], 'Bearer fixture');
-          expect(
-            request.url.path,
-            startsWith('/tenants/tenant/factories/factory/production/'),
+  testWidgets('official batch uses its source revision and exact API values', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final demo = DemoProduction.empty();
+    addTearDown(demo.dispose);
+    final photo = (await rootBundle.load(
+      'assets/sobatnira/art/nota-batch.jpg',
+    )).buffer.asUint8List();
+    var revisionReads = 0;
+    final photoVariants = <String>[];
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        expect(request.headers['Authorization'], 'Bearer fixture');
+        if (request.url.path.endsWith('/review-tasks')) {
+          expect(request.url.queryParameters['revision_id'], 'batch-revision');
+          expect(request.url.queryParameters['factory_id'], 'factory');
+          revisionReads++;
+          return detailResponse({
+            'items': [
+              {'id': 'task', 'media_asset_id': 'asset'},
+            ],
+          });
+        }
+        if (request.url.path.endsWith('/review-tasks/task/assets/asset')) {
+          photoVariants.add(
+            request.url.queryParameters['variant'] ?? 'original',
           );
-          if (request.url.path.endsWith('/production-report')) {
-            return detailResponse({
-              'items': [
-                {
-                  'lotId': 'lot',
-                  'calculation': {
-                    'productionMarginRupiah': '900719925474099312345',
-                  },
+          if (photoVariants.length == 1) return http.Response('', 503);
+          return http.Response.bytes(photo, 200);
+        }
+        expect(
+          request.url.path,
+          startsWith('/tenants/tenant/factories/factory/production/'),
+        );
+        if (request.url.path.endsWith('/production-report')) {
+          return detailResponse({
+            'items': [
+              {
+                'lotId': 'lot',
+                'calculation': {
+                  'productionMarginRupiah': '900719925474099312345',
                 },
-              ],
-            });
-          }
-          return detailResponse(
-            request.url.path.endsWith('/batches')
-                ? {
-                    'items': [detailBatchRecord()],
-                  }
-                : detailBatchRecord(),
-          );
-        }),
-      );
-      addTearDown(api.close);
-      await tester.pumpWidget(
-        MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('BATCH-UJI'));
-      await tester.pumpAndSettle();
-      expect(find.byType(BatchDetailPage), findsOneWidget);
-      final fields = tester
-          .widget<EditableFields>(find.byType(EditableFields).first)
-          .fields;
-      expect(fields.map((field) => field.label), batchSummaryLabels);
-      expect(find.text('83,500125 L'), findsOneWidget);
-      expect(find.text('18,5 °Bx'), findsOneWidget);
-      expect(find.text('29,25 kg'), findsOneWidget);
-      expect(
-        fields.singleWhere((field) => field.label == 'Jam turun').value,
-        '—',
-      );
-      expect(
-        fields.singleWhere((field) => field.label == 'Bagian kloter').value,
-        '—',
-      );
-      final preview = tester.getSize(find.byType(ApprovedDocumentPreview));
-      expect(preview.width / preview.height, closeTo(2.4, .01));
-      expect(find.textContaining('Margin kumulatif kloter'), findsNothing);
-      await tester.scrollUntilVisible(find.text('Rp540.000'), 100);
-      expect(find.text('Rp540.000').hitTestable(), findsOneWidget);
-      expect(
-        tester.getTopRight(find.text('Rp540.000')).dx,
-        closeTo(tester.getTopRight(find.text('Harga')).dx, 0.1),
-      );
-      expect(find.text('Status biaya'), findsNothing);
-      await tester.tap(find.text('Masak'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<EditableFields>(find.byType(EditableFields))
-            .fields
-            .map((field) => field.label),
-        batchCookingLabels,
-      );
-      expect(find.text('Pemasok Uji'), findsOneWidget);
-      expect(find.text('Foto pemasakan'), findsOneWidget);
-      await tester.tap(find.text('Grade'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getTopRight(find.text('Rp20.000/kg')).dx,
-        closeTo(tester.getTopRight(find.text('Harga')).dx, 0.1),
-      );
-      expect(find.text('A'), findsOneWidget);
-      expect(find.text('B'), findsOneWidget);
-      expect(find.text('C'), findsOneWidget);
-      expect(find.text('27 kg'), findsOneWidget);
-      expect(find.text('Hasil fisik'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+              },
+            ],
+          });
+        }
+        return detailResponse(
+          request.url.path.endsWith('/batches')
+              ? {
+                  'items': [detailBatchRecord()],
+                }
+              : {
+                  ...detailBatchRecord(),
+                  'source_revision_id': 'batch-revision',
+                },
+        );
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: detailLotPage(api, demo, millingRevision: 'other-revision'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BATCH-UJI'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BatchDetailPage), findsOneWidget);
+    final fields = tester
+        .widgetList<EditableFields>(find.byType(EditableFields))
+        .expand((card) => card.fields)
+        .toList();
+    expect(fields.map((field) => field.label), [
+      ...batchOverviewLabels,
+      ...batchProcessLabels,
+    ]);
+    expect(find.text('83,500125 L'), findsOneWidget);
+    expect(find.text('18,5 °Bx'), findsOneWidget);
+    expect(find.text('29,25 kg'), findsOneWidget);
+    expect(
+      fields.singleWhere((field) => field.label == 'Jam turun').value,
+      '—',
+    );
+    expect(
+      fields.singleWhere((field) => field.label == 'Bagian kloter').value,
+      '—',
+    );
+    expect(find.textContaining('Margin kumulatif kloter'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Rp540.000'), 100);
+    expect(find.text('Rp540.000').hitTestable(), findsOneWidget);
+    expect(find.text('Ringkasan harga pengesahan'), findsOneWidget);
+    expect(find.text('Grade A'), findsOneWidget);
+    expect(find.text('27 kg × Rp20.000/kg'), findsOneWidget);
+    expect(find.text('Grade B'), findsNothing);
+    expect(find.byType(ApprovedDocumentPreview).hitTestable(), findsNothing);
+    final photoLink = find.byTooltip('Lihat foto nota');
+    await tester.ensureVisible(photoLink);
+    await tester.tap(photoLink);
+    await tester.pumpAndSettle();
+    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
+    expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
+    await tester.tap(find.text('Coba lagi memuat foto').hitTestable());
+    await tester.pumpAndSettle();
+    final preview = tester.getSize(find.byType(ApprovedDocumentPreview));
+    expect(preview.width / preview.height, closeTo(2.4, .01));
+    await tester.tap(find.byTooltip('Perbesar foto'));
+    await tester.pumpAndSettle();
+    expect(revisionReads, 3);
+    expect(photoVariants, ['preview', 'preview', 'original']);
+    await tester.tap(find.byTooltip('Tutup nota'));
+    await tester.pumpAndSettle();
+    final gradeLink = find.widgetWithText(TextButton, 'Lihat rincian grade');
+    await Scrollable.ensureVisible(tester.element(gradeLink), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(gradeLink);
+    await tester.pumpAndSettle();
+    expect(find.text('Hasil dan Grade').hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('Rp20.000')).dx,
+      closeTo(tester.getTopRight(find.text('Harga (Rp/kg)')).dx, 0.1),
+    );
+    expect(find.text('Berat (kg)'), findsOneWidget);
+    expect(find.text('Harga (Rp/kg)'), findsOneWidget);
+    expect(find.text('A'), findsOneWidget);
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('C'), findsOneWidget);
+    expect(find.text('27 kg'), findsOneWidget);
+    expect(find.text('Hasil fisik'), findsNothing);
+
+    await tester.tap(find.text('Ringkasan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Status biaya'), findsNothing);
+    await tester.tap(find.text('Masak'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Bahan tambahan'), 150);
+    expect(
+      tester
+          .widgetList<EditableFields>(find.byType(EditableFields))
+          .expand((card) => card.fields)
+          .map((field) => field.label),
+      batchCookingSections.expand((section) => section.$2),
+    );
+    expect(find.text('Pemasok Uji'), findsOneWidget);
+    expect(find.text('Foto pemasakan'), findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Foto pemasakan')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Foto pemasakan').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   for (final status in ['draft', 'approved']) {
     testWidgets('legacy API opens $status batch detail without write actions', (
@@ -577,10 +646,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('BATCH-UJI'));
       await tester.pumpAndSettle();
+      expect(
+        find.text(
+          status == 'approved'
+              ? 'Ringkasan harga pengesahan'
+              : 'Ringkasan harga grade',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('83,500125 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
       expect(find.text('Coba lagi memuat batch'), findsNothing);
-      expect(find.byTooltip('Buka koreksi batch'), findsNothing);
+      expect(find.text('Buka koreksi batch'), findsNothing);
+      expect(find.text('Batalkan validasi'), findsNothing);
+      expect(find.text('Batch tervalidasi'), findsNothing);
       expect(find.text('Validasi'), findsNothing);
       expect(find.text('Asal hasil dan riwayat rework'), findsNothing);
       expect(find.text('Isi biaya kloter'), findsNothing);
@@ -595,6 +674,110 @@ void main() {
       );
     });
   }
+
+  testWidgets('owner can read a pending correction without write controls', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final demo = DemoProduction.empty();
+    addTearDown(demo.dispose);
+    final batch = {
+      ...detailBatchRecord(),
+      'hasCorrection': true,
+      'canCorrect': false,
+      'correction': {
+        'proposed_data': {
+          'physicalWeightKg': '28.5',
+          'grades': [
+            {'code': 'A', 'weightKg': '27', 'pricePerKgRupiah': '20000'},
+          ],
+        },
+      },
+    };
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        expect(request.method, 'GET');
+        return detailResponse(
+          request.url.path.endsWith('/batches')
+              ? {
+                  'items': [batch],
+                }
+              : batch,
+        );
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: detailLotPage(
+          api,
+          demo,
+          scope: FactoryScope.fromJson({
+            'tenantId': 'tenant',
+            'tenantName': 'Tenant',
+            'factoryId': 'factory',
+            'factoryName': 'Pabrik uji',
+            'role': 'owner',
+          }),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BATCH-UJI'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Grade').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Usulan koreksi grade'), findsOneWidget);
+    expect(find.text('28,5 kg'), findsOneWidget);
+    expect(find.byType(BatchReviewActions), findsNothing);
+    expect(find.text('Buang draf koreksi'), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+  });
+
+  testWidgets('price summary opens the exact grade value with large text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    final scaler = tester.platformDispatcher;
+    scaler.textScaleFactorTestValue = 2;
+    addTearDown(scaler.clearTextScaleFactorTestValue);
+    const price = 'Rp900.719.925.474.099.312.345';
+    const formula = '27 kg × $price/kg';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: BatchDetailPage.official(
+          officialTitle: 'BATCH-UJI',
+          officialReviewed: true,
+          officialCancelled: false,
+          officialData: (
+            summary: [DemoField('Hasil timbang', '27 kg')],
+            cooking: [],
+            grades: [(code: 'A', weight: '27', price: price)],
+            totalWeight: '27 kg',
+            value: price,
+            caneWeight: '1.240 kg',
+          ),
+          kloterCode: 'KLOTER-UJI',
+          onNavigate: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final value = find.bySemanticsLabel('Berat dan harga Grade A: $formula');
+    await Scrollable.ensureVisible(tester.element(value), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(value);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SelectableText, formula), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
 
   testWidgets(
     'validation still uses the scoped backend after changing the design',
@@ -707,13 +890,14 @@ void main() {
       ]);
       expect(find.text('Tervalidasi'), findsOneWidget);
       final validatedHeight = tester
-          .getSize(find.byTooltip('Buka koreksi batch'))
+          .getSize(find.widgetWithText(FilledButton, 'Buka koreksi batch'))
           .height;
       expect(find.text('BATCH-UJI berhasil divalidasi'), findsOneWidget);
-      await tester.tap(find.byTooltip('Buka koreksi batch'));
+      await tester.tap(find.text('Buka koreksi batch'));
       await tester.pumpAndSettle();
       final dialog = find.byType(AlertDialog);
       expect(find.text('Buka koreksi batch?'), findsOneWidget);
+      expect(tester.widget<AlertDialog>(dialog).shape, batchDialogShape);
       expect(find.textContaining('Kloter akan dibuka kembali'), findsOneWidget);
       expect(
         find.descendant(of: dialog, matching: find.byType(TextFormField)),
@@ -727,7 +911,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(dialog, findsNothing);
       expect(writes, hasLength(1));
-      await tester.tap(find.byTooltip('Buka koreksi batch'));
+      await tester.tap(find.text('Buka koreksi batch'));
       await tester.pumpAndSettle();
       final readsBeforeOpen = detailReads;
       await tester.tap(confirm);
@@ -758,9 +942,20 @@ void main() {
       );
       await tester.tap(find.text('BATCH-UJI'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Hasil sah terakhir'), findsOneWidget);
       final weight = find.text('Hasil timbang');
       await tester.scrollUntilVisible(weight, 150);
-      await tester.tap(weight);
+      expect(
+        tester
+            .widget<EditableFields>(
+              find.widgetWithText(EditableFields, 'Ringkasan proses'),
+            )
+            .onEdit,
+        isNull,
+      );
+      await tester.tap(find.text('Grade').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grade A').last);
       await tester.pumpAndSettle();
       // One grade per batch: the correction edits grade, HASIL and price together.
       expect(find.text('Edit grade dan hasil'), findsOneWidget);
@@ -773,8 +968,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(physicalWeight, '29.25');
       expect(detailReads, readsBeforeEdit);
+      await tester.tap(find.text('Ringkasan'));
+      await tester.pumpAndSettle();
+      expect(find.text('29,25 kg'), findsOneWidget);
+      expect(find.text('28,5 kg'), findsNothing);
       await tester.tap(find.text('Grade').first);
       await tester.pumpAndSettle();
+      expect(find.text('Usulan koreksi grade'), findsOneWidget);
+      expect(find.text('Hasil timbang usulan'), findsOneWidget);
+      expect(find.text('28,5 kg'), findsOneWidget);
       expect(find.text('Buang draf koreksi'), findsOneWidget);
       await tester.tap(find.text('Validasi ulang'));
       await tester.pumpAndSettle();
@@ -787,7 +989,7 @@ void main() {
       expect(detailReads, readsBeforeEdit + 1);
       expect(writes, hasLength(4));
 
-      await tester.tap(find.byTooltip('Buka koreksi batch'));
+      await tester.tap(find.text('Buka koreksi batch'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextFormField),

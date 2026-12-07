@@ -244,7 +244,6 @@ void main() {
                 ],
                 totalWeight: '1.234.567,125 kg',
                 value: 'Rp900.719.925.474.099.312.345',
-                physicalWeight: '1.234.567,125 kg',
                 caneWeight: '12.345.678,901234 kg',
               ),
             ),

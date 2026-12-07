@@ -375,7 +375,7 @@ class KloterSummaryCard extends StatelessWidget {
   final VoidCallback? onOpenProcess;
 
   @override
-  Widget build(BuildContext context) => _KloterInfoCard(
+  Widget build(BuildContext context) => KloterInfoCard(
     title: 'Ringkasan kloter',
     children: [
       Column(
@@ -432,36 +432,54 @@ const _kloterInfoRowDecoration = BoxDecoration(
   boxShadow: kloterItemShadows,
 );
 
-class _KloterInfoCard extends StatelessWidget {
-  const _KloterInfoCard({required this.title, required this.children});
+class KloterInfoCard extends StatelessWidget {
+  const KloterInfoCard({
+    required this.title,
+    required this.children,
+    this.titleAction,
+    super.key,
+  });
 
   final String title;
   final List<Widget> children;
+  final Widget? titleAction;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-      boxShadow: kloterPanelShadows,
-    ),
-    child: NiraOutline(
-      Padding(
-        padding: const EdgeInsets.all(NiraSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: NiraSpace.md,
-          children: [
-            Semantics(
-              container: true,
-              headingLevel: 2,
-              child: Text(title, style: niraText(18, weight: FontWeight.w700)),
-            ),
-            ...children,
-          ],
+  Widget build(BuildContext context) {
+    final heading = Semantics(
+      container: true,
+      headingLevel: 2,
+      child: Text(title, style: niraText(18, weight: FontWeight.w700)),
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
+        boxShadow: kloterPanelShadows,
+      ),
+      child: NiraOutline(
+        Padding(
+          padding: const EdgeInsets.all(NiraSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: NiraSpace.md,
+            children: [
+              if (titleAction case final action?)
+                Row(
+                  spacing: NiraSpace.sm,
+                  children: [
+                    Expanded(child: heading),
+                    action,
+                  ],
+                )
+              else
+                heading,
+              ...children,
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _KloterInfoIcon extends StatelessWidget {
@@ -1095,6 +1113,48 @@ class _DocumentViewerState extends State<_DocumentViewer> {
   );
 }
 
+const batchDialogShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(16)),
+);
+
+Future<T?> showBatchActionDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  final route = RawDialogRoute<T>(
+    barrierDismissible: barrierDismissible,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: const Color(0x66000000),
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+    transitionDuration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200),
+    transitionBuilder: (_, animation, _, child) {
+      final progress = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+      return FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: progress,
+          child: child,
+          builder: (_, child) => Transform.translate(
+            offset: Offset(0, -12 * (1 - progress.value)),
+            child: child,
+          ),
+        ),
+      );
+    },
+    pageBuilder: (dialogContext, _, _) =>
+        themes.wrap(SafeArea(child: builder(dialogContext))),
+  );
+  final result = await navigator.push(route);
+  // Let the dialog and its scrim finish leaving before the notice slides in.
+  await route.completed;
+  return result;
+}
+
 Future<bool> confirmBatchAction(
   BuildContext context, {
   required String title,
@@ -1104,15 +1164,13 @@ Future<bool> confirmBatchAction(
   final colors = Theme.of(context).colorScheme;
   final cancelColor = destructive ? colors.error : colors.primary;
   const buttonPadding = EdgeInsets.symmetric(horizontal: NiraSpace.sm);
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final route = DialogRoute<bool>(
-    context: context,
-    themes: InheritedTheme.capture(from: context, to: navigator.context),
-    barrierColor: const Color(0x66000000),
+  final confirmed = await showBatchActionDialog<bool>(
+    context,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
+      shape: batchDialogShape,
       title: Text(title, textAlign: TextAlign.center),
       content: Text(message, textAlign: TextAlign.center),
       actions: [
@@ -1152,9 +1210,6 @@ Future<bool> confirmBatchAction(
       ],
     ),
   );
-  final confirmed = await navigator.push(route);
-  // Let the dialog and its scrim finish leaving before the notice slides in.
-  await route.completed;
   return confirmed == true && context.mounted;
 }
 
@@ -1207,37 +1262,39 @@ class BatchReviewActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: NiraButton(
-            label,
-            verified || !enabled ? null : () => _confirm(context),
-            visualDensity: VisualDensity.standard,
-            minimumHeight: reviewedActionHeight,
+    if (!verified) {
+      return NiraButton(
+        label,
+        enabled ? () => _confirm(context) : null,
+        visualDensity: VisualDensity.standard,
+        minimumHeight: reviewedActionHeight,
+      );
+    }
+    if (onCorrection case final correct?) {
+      return NiraButton(
+        'Buka koreksi batch',
+        correct,
+        visualDensity: VisualDensity.standard,
+        minimumHeight: reviewedActionHeight,
+      );
+    }
+    if (onReopen == null) return const SizedBox.shrink();
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: () => _confirm(context),
+        style: FilledButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, reviewedActionHeight),
+          visualDensity: VisualDensity.standard,
+          padding: const EdgeInsets.symmetric(
+            vertical: NiraSpace.md,
+            horizontal: NiraSpace.lg,
           ),
         ),
-        if (verified && (onReopen != null || onCorrection != null)) ...[
-          const SizedBox(width: NiraSpace.sm),
-          IconButton.filled(
-            tooltip: onCorrection == null
-                ? 'Batalkan validasi batch'
-                : 'Buka koreksi batch',
-            onPressed: onCorrection ?? () => _confirm(context),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.square(reviewedActionHeight),
-              visualDensity: VisualDensity.standard,
-              iconSize: 20,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(niraRadius),
-              ),
-            ),
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ],
-      ],
+        child: const Text('Batalkan validasi', textAlign: TextAlign.center),
+      ),
     );
   }
 }
@@ -1252,6 +1309,10 @@ class EditableFields extends StatelessWidget {
     this.stacked = false,
     this.cardTitle,
     this.fieldIcons = const {},
+    this.cardFooter,
+    this.cardTitleAction,
+    this.compactValues = false,
+    this.formatValue,
     super.key,
   });
 
@@ -1263,12 +1324,17 @@ class EditableFields extends StatelessWidget {
   final bool stacked;
   final String? cardTitle;
   final Map<String, IconData> fieldIcons;
+  final Widget? cardFooter;
+  final Widget? cardTitleAction;
+  final bool compactValues;
+  final String Function(DemoField)? formatValue;
 
   @override
   Widget build(BuildContext context) {
     if (cardTitle case final title?) {
-      return _KloterInfoCard(
+      return KloterInfoCard(
         title: title,
+        titleAction: cardTitleAction,
         children: [
           LayoutBuilder(
             builder: (context, constraints) => Column(
@@ -1276,10 +1342,15 @@ class EditableFields extends StatelessWidget {
               spacing: NiraSpace.xs + 2,
               children: [
                 for (final field in fields)
-                  _cardField(field, stacked || constraints.maxWidth < 280),
+                  _cardField(
+                    field,
+                    stacked ||
+                        constraints.maxWidth < (compactValues ? 240 : 280),
+                  ),
               ],
             ),
           ),
+          ?cardFooter,
         ],
       );
     }
@@ -1314,20 +1385,23 @@ class EditableFields extends StatelessWidget {
     TextStyle style, {
     required bool editable,
     bool trailing = false,
-  }) => isDisplayNumber(field.display)
-      ? NiraValue(
-          field.display,
-          label: field.label,
-          abbreviate: false,
-          revealOnTap: !editable,
-          alignment: trailing ? Alignment.centerRight : Alignment.centerLeft,
-          style: style,
-        )
-      : Text(
-          field.display,
-          style: style,
-          textAlign: trailing ? TextAlign.end : TextAlign.start,
-        );
+  }) {
+    final display = formatValue?.call(field) ?? field.display;
+    return isDisplayNumber(display)
+        ? NiraValue(
+            display,
+            label: field.label,
+            abbreviate: false,
+            revealOnTap: !editable,
+            alignment: trailing ? Alignment.centerRight : Alignment.centerLeft,
+            style: style,
+          )
+        : Text(
+            display,
+            style: style,
+            textAlign: trailing ? TextAlign.end : TextAlign.start,
+          );
+  }
 
   Widget _cardField(DemoField field, bool stackText) {
     final editable = _canEdit(field);
@@ -1366,8 +1440,14 @@ class EditableFields extends StatelessWidget {
                         : Row(
                             spacing: NiraSpace.sm,
                             children: [
-                              Expanded(flex: 2, child: label),
-                              Expanded(flex: 3, child: value),
+                              Expanded(
+                                flex: compactValues ? 3 : 2,
+                                child: label,
+                              ),
+                              Expanded(
+                                flex: compactValues ? 2 : 3,
+                                child: value,
+                              ),
                             ],
                           ),
                   ),

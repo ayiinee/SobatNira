@@ -97,6 +97,7 @@ class NiraValue extends StatelessWidget {
     this.value, {
     required this.style,
     this.label,
+    this.semanticValue,
     this.abbreviate = true,
     this.revealOnTap = true,
     this.alignment = Alignment.centerLeft,
@@ -105,6 +106,7 @@ class NiraValue extends StatelessWidget {
 
   final String value;
   final String? label;
+  final String? semanticValue;
   final TextStyle style;
   final bool abbreviate;
   final bool revealOnTap;
@@ -142,6 +144,7 @@ class NiraValue extends StatelessWidget {
         final changed = display != value || scroll;
         final text = Text(
           display,
+          semanticsLabel: semanticValue,
           maxLines: 1,
           softWrap: false,
           style: valueStyle,
@@ -188,7 +191,7 @@ class NiraValue extends StatelessWidget {
 
         return Semantics(
           container: true,
-          label: '${label == null ? '' : '$label: '}$value',
+          label: '${label == null ? '' : '$label: '}${semanticValue ?? value}',
           button: true,
           onTap: openFullValue,
           excludeSemantics: true,
