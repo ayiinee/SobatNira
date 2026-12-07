@@ -18,7 +18,16 @@ const { attachIntakeCandidates } = require('../dist/documents/lot-candidates.js'
 const { ProductionMilling } = require('../dist/documents/production-milling.js');
 const { intakeFixture } = require('./integration/intake-fixture.cjs');
 
-const fixture = (name) => readFile(join(__dirname, '../../../docs/ai/examples', `${name}.example.json`), 'utf8').then(JSON.parse);
+// These flows cover notes without pasted stickers; the printed form is covered by blueprint-flow.test.cjs.
+const fixture = async (name) => {
+  const note = JSON.parse(await readFile(join(__dirname, '../../../docs/ai/examples', `${name}.example.json`), 'utf8'));
+  for (const block of note.cane_blocks ?? []) {
+    delete block.sticker;
+    delete block.slot;
+    for (const row of block.batches) delete row.slot;
+  }
+  return note;
+};
 const phone = (suffix) => '+' + [1, 202, 555, String(suffix).padStart(4, '0')].join('');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADklEQVQImWP4DwYMEAoAU7oL9W/sIDEAAAAASUVORK5CYII=', 'base64');
 const imageFor = (id) => Buffer.concat([png, Buffer.from(id)]);

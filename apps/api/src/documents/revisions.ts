@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { Field, fields, Issue, Note, UUID, validNote } from './contracts';
 import { confirmHumanOutput } from './output-evidence';
 
-type Row = { row_reference: string; draft_batch_id?: string | null; pan_number: Field; brix: Field;
+type Row = { row_reference: string; slot?: number; draft_batch_id?: string | null; pan_number: Field; brix: Field;
   cooking: { jam_turun: Field; isi_kg: Field; gamping: Field }; [key: string]: unknown };
-type Block = { block_reference: string; cane_label: Field; batches: Row[]; [key: string]: unknown };
+type Block = { block_reference: string; sticker?: unknown; cane_label: Field; batches: Row[]; [key: string]: unknown };
 const missing = new Set(['BLANK', 'NOT_YET_FILLED', 'NOT_PRESENT', 'ILLEGIBLE']);
 const read = (field: Field) => field.status === 'READ' ? field.normalized_value : null;
 const pan = (row: Row) => read(row.pan_number);
@@ -46,6 +46,40 @@ function allocateReference(prefix: string, reserved: Set<string>) {
   const reference = prefix + next;
   reserved.add(reference);
   return reference;
+}
+
+/**
+ * A kloter with more than five rows continues in the next printed section under the same code: its rows become one block.
+ * Returns the issues with their paths following the moved fields.
+ */
+export function joinSections(note: Note, issues: Issue[]) {
+  const blocks = (note.cane_blocks ?? []) as Block[];
+  const before = fields(note);
+  const first = new Map<unknown, Block>();
+  const kept = blocks.filter(block => {
+    const label = blockLabel(block);
+    const start = block.sticker && label !== null ? first.get(label) : undefined;
+    if (!start) {
+      if (block.sticker && label !== null) first.set(label, block);
+      return true;
+    }
+    const sections = Math.ceil(Math.max(0, ...start.batches.map(row => row.slot ?? 0)) / 5);
+    const references = new Set(start.batches.map(row => row.row_reference));
+    for (const row of block.batches) {
+      if (row.slot) row.slot += 5 * sections;
+      row.row_reference = allocateReference('ROW-', references);
+      start.batches.push(row);
+    }
+    return false;
+  });
+  if (kept.length === blocks.length) return issues;
+  note.cane_blocks = kept;
+  const after = new Map(fields(note).map(([path, field]) => [field, path]));
+  const moves = new Map(before.map(([path, field]) => [path, after.get(field)]));
+  const follow = (list: Issue[]) => list.flatMap(issue => !issue.field_path || !moves.has(issue.field_path) ? [issue]
+    : moves.get(issue.field_path) ? [{ ...issue, field_path: moves.get(issue.field_path) }] : []);
+  note.issues = follow(note.issues);
+  return follow(issues);
 }
 
 function validReferences(values: string[]) {

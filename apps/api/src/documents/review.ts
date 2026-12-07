@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { fields, requireUuid, UUID } from './contracts';
+import { fields, optionalField, requireUuid, UUID } from './contracts';
+import { blocksApproval } from './operator-readiness';
+import { officialCode } from './sticker-match';
 import { parsePage, timestamp } from '../production/production.dto';
 import { Database } from './database';
 import { audit, editRevision, Revision } from './intake';
@@ -319,20 +321,21 @@ export class Review {
         outcome = { revision_id: revision.id, version: revision.version, status: 'PENDING_VALIDATION' };
       } else if (action === 'CORRECT') {
         if (!base.extraction || typeof body.field_path !== 'string') throw new BadRequestException('Field koreksi wajib');
-        const edited = correctField(base.extraction, body.field_path, body.value, 'ADMIN_CORRECTION', base.submission_id);
+        const value = body.field_path.endsWith('.cane_label') ? await officialCode(db, doc.factory_id, body.value) : body.value;
+        const edited = correctField(base.extraction, body.field_path, value, 'ADMIN_CORRECTION', base.submission_id);
         const revision = await editRevision(db, base, edited, body.field_path, 'ADMIN');
         await db.query('UPDATE admin_review_tasks SET revision_id=$2 WHERE id=$1', [task.id, revision.id]);
         const previous = fields(base.extraction).find(([path]) => path === body.field_path)?.[1];
         await audit(db, revision, 'ADMIN_CORRECTED', user, { field_path: body.field_path,
-          previous_revision_id: base.id, before: previous?.normalized_value ?? null, after: body.value });
+          previous_revision_id: base.id, before: previous?.normalized_value ?? null, after: value });
         outcome = { revision_id: revision.id, version: revision.version, status: 'PENDING_VALIDATION' };
       } else if (action === 'VALIDATE') {
         if (body.decision !== 'VALIDATED' || (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > 1000))) {
           throw new BadRequestException('Keputusan validasi tidak valid');
         }
         if (!base.extraction || withOutputIssues(base.extraction, base.issues, base.submission_id)
-          .some(({ severity }) => ['ERROR', 'BLOCKER'].includes(severity)) ||
-            fields(base.extraction).some(([, field]) => ['AMBIGUOUS','ILLEGIBLE'].includes(field.status)) ||
+          .some(blocksApproval) ||
+            fields(base.extraction).some(([path, field]) => ['AMBIGUOUS','ILLEGIBLE'].includes(field.status) && !optionalField(path)) ||
             !fields(base.extraction).some(([, field]) => field.status === 'READ' && field.normalized_value !== null)) {
           throw new ConflictException('Selesaikan konflik hasil ekstraksi sebelum validasi');
         }

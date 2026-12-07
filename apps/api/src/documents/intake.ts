@@ -4,13 +4,14 @@ import { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { DocumentType, Field, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
 import { Database } from './database';
 import { MediaStorage } from './media';
-import { correctField, initializeProductionBatchIds } from './revisions';
+import { correctField, initializeProductionBatchIds, joinSections } from './revisions';
 import { assignKloterCode, findKloter } from './kloter-code';
 import { codeKey, kloterLinks } from './kloter-links';
 import { closeClarifications, describeQuestion, openClarifications, Question } from './clarifications';
 import { enqueueNotice } from './notices';
 import { operatorChecks } from './operator-readiness';
 import { confirmReadOutput, withOutputIssues } from './output-evidence';
+import { officialCode } from './sticker-match';
 import { enqueueReviewPush } from './review-push';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from './production-access';
 
@@ -70,7 +71,7 @@ export async function audit(db: PoolClient, revision: Revision, action: string, 
 }
 
 export async function editRevision(db: PoolClient, base: Revision, next: Note, path: string, source: 'OPERATOR' | 'ADMIN') {
-  const issues = withOutputIssues(next, base.issues.filter((issue) => issue.field_path !== path), base.submission_id);
+  const issues = withOutputIssues(next, joinSections(next, base.issues.filter((issue) => issue.field_path !== path)), base.submission_id);
   const checks = operatorChecks(next, issues);
   const { rows: [revision] } = await db.query<Revision>(`INSERT INTO document_revisions
     (document_id, submission_id, parent_revision_id, version, processing_status, operator_status, extraction, issues)
@@ -466,7 +467,8 @@ export class Intake {
           if (!question || question.field_path !== checks.questions.keys().next().value) throw new ConflictException('STALE_QUESTION');
         }
         const path = question?.field_path ?? action.field_path!;
-        const corrected = correctField(base.extraction, path, action.value, 'OPERATOR_CORRECTION', base.submission_id);
+        const value = path.endsWith('.cane_label') ? await officialCode(db, operator.factory_id, action.value) : action.value;
+        const corrected = correctField(base.extraction, path, value, 'OPERATOR_CORRECTION', base.submission_id);
         if (operatorChecks(corrected, base.issues.filter(issue => issue.field_path !== path), base.submission_id).questions.has(path)) {
           throw new BadRequestException('OPERATOR_ANSWER_INVALID');
         }

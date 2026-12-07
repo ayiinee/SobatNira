@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { documentFixture, truckNote } = require('./integration/document-fixture.cjs');
+const { cell, documentFixture, pageNote, truckNote } = require('./integration/document-fixture.cjs');
 
 const options = { skip: !process.env.TEST_DATABASE_URL, timeout: 60_000 };
 
@@ -64,4 +64,31 @@ test('a receipt uses the known supplier and asks about a future date', options, 
   const fixed = await answer('2026-11-16');
   assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
   assert.equal((await f.status(fixed.body)).can_confirm, true);
+});
+
+test('a page finds its receipts and an unclear brix does not hold back approval', options, async t => {
+  const f = await documentFixture(t);
+  const confirm = async target => assert.equal((await f.act(target)).status, 200);
+  await confirm(await f.send(truckNote()));
+  const pending = await f.send(truckNote({ supplier: 'Kebun Rejo', weight: 8640 }));
+  const note = pageNote([{ sticker: ['2026-11-16', 'Kebun Makmur', 9500], rows: [[1, '07:30', 82, null]] },
+    { sticker: ['2026-11-16', 'Kebun Rejo', 8640], rows: [[2, '08:30', 80]] }]);
+  note.cane_blocks[0].batches[0].brix = cell('brix', null, 'ILLEGIBLE');
+  const page = await f.send(note);
+  const waiting = await f.status(page);
+  assert.equal(waiting.extraction.cane_blocks[0].cane_label.normalized_value, 'MKM-161126-1A');
+  assert.deepEqual([waiting.pending_question.field_path, waiting.pending_question.issue_code], ['cane_blocks.1.cane_label', 'RECEIPT_NOT_CONFIRMED']);
+  await confirm(pending);
+  // A code typed without its punctuation is still the same kloter.
+  const answered = await f.act(page, 'ANSWER', { question_id: waiting.pending_question.id, value: 'rej 161126 1a' });
+  assert.equal(answered.status, 200, JSON.stringify(answered.body));
+  const ready = await f.status(answered.body);
+  assert.deepEqual([ready.can_confirm, ready.extraction.cane_blocks[1].cane_label.normalized_value], [true, 'REJ-161126-1A']);
+  assert.deepEqual(ready.kloter_links.map(link => [link.code, link.status]), [['MKM-161126-1A', 'PENDING'], ['REJ-161126-1A', 'PENDING']]);
+  await confirm(answered.body);
+  const task = await f.task(page);
+  const refused = await f.mobile(`documents/${page.document_id}/validate`, 'POST', { revision_id: task.revision_id,
+    expected_version: task.version, decision: 'VALIDATED', milling: [] });
+  // Only the missing milling entries are left to solve, not the unread brix.
+  assert.match(JSON.stringify(refused.body), /Lengkapi penggilingan/);
 });

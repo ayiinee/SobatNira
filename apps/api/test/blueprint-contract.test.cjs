@@ -20,7 +20,7 @@ test('notes follow the factory forms and older notes stay valid', () => {
   const changed = over => validNote({ ...page, cane_blocks: [{ ...block, ...over }] }, 'PRODUCTION_NOTE');
   assert.equal(changed({ slot: undefined, sticker: undefined, section: undefined }), true);
   assert.equal(changed({ slot: 7 }), false);
-  assert.equal(changed({ batches: [{ ...block.batches[0], slot: 6 }] }), false);
+  assert.equal(changed({ batches: [{ ...block.batches[0], slot: 31 }] }), false);
   const tambah = { ...block.batches[0].output.hasil_kg, normalized_value: 'lima', status: 'READ' };
   assert.equal(changed({ batches: [{ ...block.batches[0], output: { ...block.batches[0].output, tambah_kg: tambah } }] }), false);
 });

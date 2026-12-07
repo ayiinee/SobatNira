@@ -5,6 +5,7 @@ import { OcrWorkerDatabase } from './database';
 import { audit, operatorTypeHint, Revision, sameKloterDrafts } from './intake';
 import { initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
 import { attachIntakeCandidates } from './lot-candidates';
+import { resolveStickers } from './sticker-match';
 import { openClarifications } from './clarifications';
 import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
@@ -145,6 +146,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
           source_sha256: work.sha256,
         }, result?.processing.source_sha256);
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`production:${work.factory_id}`]);
+        issues = await resolveStickers(db, work.factory_id, extraction, issues);
         const { rows: [previous] } = await db.query<{ extraction: Note }>(`SELECT r.extraction FROM document_revisions r
           WHERE r.document_id=$1 AND r.version<$2 AND r.extraction->>'document_type'='PRODUCTION_NOTE'
             AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'severity'='BLOCKER')
