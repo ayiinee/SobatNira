@@ -2,7 +2,7 @@ import { open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
 import { createOperatorAgent } from './operator-agent.mjs';
 import { createOwnerNarrator, createOwnerSelector, ownerReply } from './owner-agent.mjs';
-import { answerKind, answerValue, confirmed, draftList, editedText, editPath, operatorHelp, operatorInstructions,
+import { answerKind, answerValue, confirmed, draftList, editedText, editPath, numbered, operatorHelp, operatorInstructions,
   receipt, summary, terminal, validated } from './operator-copy.mjs';
 
 const uuid = '[a-f0-9-]{36}';
@@ -138,7 +138,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     if (found.question_id !== question.id) {
       return '🔄 Pertanyaan ini sudah berganti. Ketik *STATUS* untuk melihat pertanyaan yang aktif.';
     }
-    const parsed = answerValue(question.field_path, value);
+    const parsed = answerValue(question.field_path, value, question);
     if (parsed.error) return parsed.error;
     await textAction(metadata, { action: 'ANSWER', document_id: found.document_id, revision_id: found.revision_id,
       question_id: question.id, value: parsed.value });
@@ -159,7 +159,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         return summary(revision);
       case 'GUIDE_CORRECTION':
         return revision.pending_question ? summary(revision) :
-          '✏️ Ada yang salah? Ketik misalnya *UBAH 2 HASIL 26* atau *UBAH BERAT 1250*.';
+          '✏️ Ada yang salah? Ketik misalnya *UBAH 2 HASIL 26* atau *UBAH BERAT 9500*.';
       case 'GUIDE_CONFIRMATION':
         if (revision.can_confirm) return '✅ Cocokkan ringkasan dengan nota. Jika sudah sesuai, ketik *KIRIM*.';
         return summary(revision);
@@ -289,7 +289,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
       }
       const reply = /^JAWAB\s+(.+)$/i.exec(words);
       // A bare number, date or time answers the only open question that asked for one.
-      const bare = !reply && /^(?:\d+(?:[.,]\d+)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}[:.]\d{2})$/.test(words);
+      const bare = !reply && /^(?:\d+(?:[.,]\d+)?|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{1,2}[:.]\d{2})$/.test(words);
       if (reply || bare || /^JAWAB$/i.test(words)) {
         if (!reply && !bare) return { text: 'Ketik *JAWAB* lalu isinya, misalnya *JAWAB Kebun Makmur*.' };
         const choice = await draftFor(phone, chatId, quote, 'JAWAB', item => item.summary_sent && item.question_id);
@@ -297,7 +297,8 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         const found = choice.found;
         if (bare) {
           const active = await status(phone, found.document_id, found.revision_id);
-          if (!active.pending_question || answerKind(active.pending_question.field_path) === 'text') {
+          const question = active.pending_question;
+          if (!question || (answerKind(question.field_path) === 'text' && !numbered(question.field_path, question))) {
             return { text: 'Untuk pertanyaan ini, ketik *JAWAB* lalu isinya. Ketik *STATUS* untuk melihat pertanyaannya.' };
           }
         }

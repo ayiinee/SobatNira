@@ -224,7 +224,13 @@ test('rows added to an approved kloter bring their juice in the same approval', 
 
   const more = section => ({ ...section, rows: [...section.rows, [6, '23:20', 78]] });
   const later = await f.send(pageNote([more(makmur), more(rejo)]), at('17:00'));
-  assert.equal((await f.act({ document_id: first.document_id, revision_id: later.revision_id }, 'CONFIRM', {}, at('17:01'))).status, 200);
+  const continued = { document_id: first.document_id, revision_id: later.revision_id };
+  const { summary } = await import('../integrations/openclaw/operator-copy.mjs');
+  const text = summary(await f.status(continued));
+  assert.match(text, /🆕 2 baris baru[^]*3\. Wajan 6[^]*6\. Wajan 6[^]*sama seperti yang sudah dikirim[^]*Total:\* 6 masakan/);
+  assert.doesNotMatch(text, /
+1\. Wajan/);
+  assert.equal((await f.act(continued, 'CONFIRM', {}, at('17:01'))).status, 200);
   assert.deepEqual((await detail()).juice_suggestions, { [MKM]: 345, [REJ]: 345 });
   const balance = async () => (await f.admin.query(`SELECT l.display_code AS code,sum(e.quantity_delta_liters)::int AS liters
     FROM sobatnira.juice_produced_entries e JOIN sobatnira.lots l ON l.id=e.lot_id WHERE l.factory_id=$1 GROUP BY 1 ORDER BY 1`, [f.factory])).rows;

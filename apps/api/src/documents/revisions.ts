@@ -425,7 +425,12 @@ export function correctField(note: Note, path: string, value: unknown, source: '
   submissionId?: string) {
   const edited = structuredClone(note);
   const field = fields(edited).find(([key]) => key === path)?.[1];
-  setCorrectedValue(field, path, value, source);
+  // The printed form repeats day, shift and chef per section; the header only shows the first one.
+  const key = /^header[.](production_date|shift|chef)$/.exec(path)?.[1];
+  const before = field && read(field);
+  const copies = (key ? edited.cane_blocks as Block[] ?? [] : []).flatMap(block => block.section?.[key!] ?? [])
+    .filter(item => read(item) === null || read(item) === before);
+  for (const item of [field, ...copies]) setCorrectedValue(item, path, value, source);
   if (submissionId) confirmHumanOutput(edited, path, submissionId);
   if (edited.document_type === 'PRODUCTION_NOTE') {
     const match = /^cane_blocks[.](\d+)[.]cane_label$/.exec(path);

@@ -6,6 +6,9 @@ import { sameKloterDrafts } from './intake';
 type Photo = { id: string; document_id: string; factory_id: string; version: number };
 export type Attachment = { outcome: 'ATTACHED' | 'NOTHING_NEW' | 'ASK' | 'NEW'; documentId: string; version: number; note: Note; issues: Issue[] };
 
+/** Every earlier row was confirmed before, so the operator only needs to see the changes. */
+export const PAGE_CONTINUED: Issue = { code: 'PAGE_CONTINUED', severity: 'INFO', message: 'Lanjutan halaman yang sudah dikirim.' };
+
 /** The labels already booked as milling from a page; a merge may not rename them. */
 export async function bookedLabels(db: PoolClient, factoryId: string, documentId: string) {
   const { rows } = await db.query<{ ocr_cane_label: string }>(`SELECT ocr_cane_label FROM sobatnira.milling_records
@@ -38,5 +41,5 @@ export async function attachToSheet(db: PoolClient, photo: Photo, note: Note, is
   const baseline = revisions.find(({ recorded }) => recorded);
   const changes = !baseline ? [] : baseline === revisions[0] ? merged.issues : mergeProduction(baseline.extraction, merged.note).issues;
   return { outcome: 'ATTACHED', documentId: page, version, note: merged.note,
-    issues: [...merged.follow(issues), ...changes.filter(({ severity }) => severity !== 'BLOCKER')] };
+    issues: [...merged.follow(issues), ...changes.filter(({ severity }) => severity !== 'BLOCKER'), ...(hasNews(changes) ? [PAGE_CONTINUED] : [])] };
 }

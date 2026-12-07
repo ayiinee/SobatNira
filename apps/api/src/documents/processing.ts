@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { SCHEMA_VERSION, DocumentType, Envelope, Issue, Note, readEnvelope } from './contracts';
 import { OcrWorkerDatabase } from './database';
 import { audit, operatorTypeHint, Revision } from './intake';
-import { initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
-import { attachToSheet, bookedLabels } from './sheet-attach';
+import { hasNews, initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
+import { attachToSheet, bookedLabels, PAGE_CONTINUED } from './sheet-attach';
 import { attachIntakeCandidates } from './lot-candidates';
 import { resolveStickers } from './sticker-match';
 import { openClarifications } from './clarifications';
@@ -148,14 +148,16 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
         }, result?.processing.source_sha256);
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`production:${work.factory_id}`]);
         issues = await resolveStickers(db, work.factory_id, extraction, issues);
-        const { rows: [previous] } = await db.query<{ extraction: Note }>(`SELECT r.extraction FROM document_revisions r
+        const { rows: [previous] } = await db.query<{ extraction: Note; recorded: boolean }>(`SELECT r.extraction,
+            r.operator_status<>'PENDING' AS recorded FROM document_revisions r
           WHERE r.document_id=$1 AND r.version<$2 AND r.extraction->>'document_type'='PRODUCTION_NOTE'
             AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'severity'='BLOCKER')
           ORDER BY r.version DESC LIMIT 1`, [work.document_id, work.version]);
         if (previous) {
           const merged = mergeProduction(previous.extraction, extraction, await bookedLabels(db, work.factory_id, work.document_id));
           extraction = merged.note;
-          issues = await resolveStickers(db, work.factory_id, extraction, [...merged.follow(issues), ...merged.issues]);
+          issues = await resolveStickers(db, work.factory_id, extraction, [...merged.follow(issues), ...merged.issues,
+            ...(previous.recorded && hasNews(merged.issues) ? [PAGE_CONTINUED] : [])]);
         } else {
           const sheet = work.explicit_new || issues.some(issue => issue.severity === 'BLOCKER') ? null
             : await attachToSheet(db, work, extraction, issues);
