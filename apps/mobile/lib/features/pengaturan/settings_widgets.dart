@@ -59,7 +59,7 @@ class SettingsPageFrame extends StatelessWidget {
                   ),
                 ),
               SizedBox(
-                height: keepTitleVisible && subtitle == null
+                height: subtitle == null && (keepTitleVisible || fromHome)
                     ? NiraSpace.xs
                     : NiraSpace.lg,
               ),

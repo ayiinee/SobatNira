@@ -625,29 +625,20 @@ class _SugarStockState extends State<SugarStockPage> {
               const SizedBox(height: NiraSpace.sm),
             ],
             if (_offset > 0 || hasMore)
-              Wrap(
-                spacing: NiraSpace.sm,
-                runSpacing: NiraSpace.sm,
-                children: [
-                  TextButton(
-                    onPressed: _offset == 0 || loading
-                        ? null
-                        : () => setState(() {
-                            _offset -= 20;
-                            _data = _load();
-                          }),
-                    child: const Text('Sebelumnya'),
-                  ),
-                  TextButton(
-                    onPressed: !hasMore || loading
-                        ? null
-                        : () => setState(() {
-                            _offset += 20;
-                            _data = _load();
-                          }),
-                    child: const Text('Berikutnya'),
-                  ),
-                ],
+              NiraPagination(
+                page: _offset ~/ 20 + 1,
+                onPrevious: _offset == 0 || loading
+                    ? null
+                    : () => setState(() {
+                        _offset -= 20;
+                        _data = _load();
+                      }),
+                onNext: !hasMore || loading
+                    ? null
+                    : () => setState(() {
+                        _offset += 20;
+                        _data = _load();
+                      }),
               ),
             if (_busy || loading) const LinearProgressIndicator(),
           ],

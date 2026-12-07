@@ -283,6 +283,7 @@ void main() {
                 'batchCount': 1,
                 'caneNetKg': '1250',
                 'finalSugarKg': '25',
+                'totalCostRupiah': '225000',
                 'productionMarginRupiah': '375000',
               },
               'grades': [],
@@ -299,7 +300,10 @@ void main() {
                     'rendemenPercent': '2',
                     'caneNetKg': '1250',
                     'productionMarginRupiah': '375000',
-                    'costs': {'operationalRupiah': '125000'},
+                    'costs': {
+                      'operationalRupiah': '125000',
+                      'caneRupiah': '100000',
+                    },
                   },
                   'batches': [
                     {
@@ -348,7 +352,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BerandaPage), findsOneWidget);
       for (final tab in ['Beranda', 'Kloter', 'Laporan', 'Pengaturan']) {
-        expect(find.text(tab), findsOneWidget);
+        expect(find.bySemanticsLabel(tab), findsOneWidget);
       }
       expect(find.bySemanticsLabel('Agents'), findsNothing);
       expect(find.text('OCR-A'), findsOneWidget);
@@ -410,6 +414,9 @@ void main() {
       await tester.tap(expenses);
       await tester.pumpAndSettle();
       expect(find.text('Biaya Operasional'), findsOneWidget);
+      expect(find.text('Total biaya produksi'), findsOneWidget);
+      expect(find.text('Rp225.000'), findsOneWidget);
+      expect(find.text('1 kloter dengan perhitungan biaya'), findsOneWidget);
       await tester.tap(find.text('Isi biaya'));
       await tester.pumpAndSettle();
       final inputs = find.byType(TextFormField);

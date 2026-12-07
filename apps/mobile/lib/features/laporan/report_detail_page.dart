@@ -171,23 +171,29 @@ class ReportDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NiraScaffold(
     tab: NiraTab.laporan,
+    topGap: NiraSpace.xs,
     onNavigate: onNavigate,
-    body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        niraPageInset(context),
-        NiraSpace.sm,
-        niraPageInset(context),
-        NiraSpace.lg,
-      ),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DetailTitle(title, inset: 0),
-        const SizedBox(height: NiraSpace.xs),
-        if (kind == ReportDetailKind.margin)
-          _margin()
-        else if (kind == ReportDetailKind.grade)
-          _grade()
-        else
-          _rendemen(),
+        DetailTitle(title),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              niraPageInset(context),
+              NiraSpace.xs,
+              niraPageInset(context),
+              NiraSpace.lg,
+            ),
+            children: [
+              switch (kind) {
+                ReportDetailKind.margin => _margin(),
+                ReportDetailKind.grade => _grade(),
+                ReportDetailKind.rendemen => _rendemen(),
+              },
+            ],
+          ),
+        ),
       ],
     ),
   );

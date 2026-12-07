@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/report_summary_card.dart';
+import '../kloter/demo_production.dart';
+import '../kloter/kloter_date_filter.dart';
+import '../laporan/report_export_sheet.dart';
+import '../laporan/report_pdf.dart';
 import 'settings_demo.dart';
 import 'settings_widgets.dart';
 
@@ -10,6 +15,7 @@ class HargaBiayaPage extends StatefulWidget {
     required this.onNavigate,
     this.operationalFirst = false,
     this.unavailable = false,
+    this.demoLots = const [],
     super.key,
   });
 
@@ -17,6 +23,7 @@ class HargaBiayaPage extends StatefulWidget {
   final ValueChanged<NiraTab> onNavigate;
   final bool operationalFirst;
   final bool unavailable;
+  final List<DemoKloter> demoLots;
 
   @override
   State<HargaBiayaPage> createState() => _HargaBiayaPageState();
@@ -24,6 +31,7 @@ class HargaBiayaPage extends StatefulWidget {
 
 class _HargaBiayaPageState extends State<HargaBiayaPage> {
   final _form = GlobalKey<FormState>();
+  KloterDateFilter? _dateFilter;
   late final _grades = widget.settings.grades
       .where((grade) => grade.active)
       .toList();
@@ -64,12 +72,50 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
     );
   }
 
+  Future<void> _filter() async {
+    final result = await showKloterDateFilter(context, _dateFilter);
+    if (result == null || !mounted) return;
+    setState(() => _dateFilter = result.selection);
+  }
+
+  Future<void> _export(List<DemoKloter> lots, String rate) {
+    final period = _dateFilter?.label ?? 'Semua tanggal';
+    final factory = widget.settings.factory.name;
+    final rows = [
+      for (final lot in lots)
+        (
+          supplier: lot.supplier,
+          code: lot.code,
+          date: formatDate(lot.date, short: true),
+          amounts: [rate],
+        ),
+    ];
+    return showReportExportSheet(
+      context,
+      title: 'Laporan tarif operasional demo',
+      period: period,
+      filename: 'sobatnira-biaya-operasional-demo.pdf',
+      buildPdf: () => buildLotReportPdf(
+        title: 'Laporan tarif operasional demo',
+        factory: factory,
+        period: period,
+        synthetic: true,
+        totalLabel: 'Biaya operasional per kloter',
+        totalDisplay: rate,
+        amountLabels: const ['Tarif operasional'],
+        rows: rows,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SettingsPageFrame(
     title: widget.operationalFirst ? 'Biaya Operasional' : 'Harga & Biaya',
     tab: widget.operationalFirst ? NiraTab.beranda : NiraTab.pengaturan,
     onNavigate: widget.onNavigate,
-    subtitle: 'Harga jual per grade dan biaya operasional',
+    subtitle: widget.operationalFirst
+        ? null
+        : 'Harga jual per grade dan biaya operasional',
     bottomAction: NiraButton(
       'Simpan perubahan',
       widget.unavailable ? null : _save,
@@ -77,7 +123,36 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
     children: [
       if (widget.unavailable)
         const SettingsNote('Data harga dan biaya operasional belum tersedia.')
-      else
+      else ...[
+        if (widget.operationalFirst) ...[
+          ListenableBuilder(
+            listenable: widget.settings,
+            builder: (context, _) {
+              final rate = 'Rp${widget.settings.operationalCost}';
+              final lots = widget.demoLots
+                  .where((lot) => _dateFilter?.contains(lot.date) ?? true)
+                  .toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: NiraSpace.sm,
+                children: [
+                  ReportSummaryCard(
+                    title: 'Biaya operasional per kloter',
+                    value: rate,
+                    factoryName: widget.settings.factory.name,
+                    note: _dateFilter?.label,
+                    action: ReportPeriodButton(onPressed: _filter),
+                    synthetic: true,
+                  ),
+                  ReportExportButton(
+                    onPressed: lots.isEmpty ? null : () => _export(lots, rate),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: NiraSpace.lg),
+        ],
         Form(
           key: _form,
           child: Column(
@@ -121,6 +196,7 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
             ],
           ),
         ),
+      ],
     ],
   );
 

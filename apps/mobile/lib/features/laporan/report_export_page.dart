@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/available_action.dart';
-import '../../widgets/cane_motif.dart';
-import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/page_header.dart';
-import '../../widgets/summary_card.dart';
+import '../../widgets/report_summary_card.dart';
 import '../kloter/demo_production.dart';
 import 'connected_report_controls.dart';
 import 'connected_reports.dart';
@@ -17,6 +14,7 @@ import 'printable_report.dart';
 import 'production_recap_section.dart';
 import 'report_paginated_list.dart';
 import 'report_pdf.dart';
+import 'report_export_sheet.dart';
 import '../kloter/kloter_date_filter.dart';
 
 class ReportExportPage extends StatefulWidget {
@@ -61,150 +59,14 @@ class _ReportOverview extends StatelessWidget {
   final VoidCallback? onSettings;
 
   @override
-  Widget build(BuildContext context) {
-    final label = niraText(NiraType.caption, color: Colors.white);
-    final value = niraText(
-      NiraType.body,
-      color: Colors.white,
-      weight: FontWeight.w700,
-    );
-    final note = report.scopeNote;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(niraRadius - 2),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(gradient: niraSummaryGradient),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Stack(
-                  children: [
-                    const Positioned.fill(
-                      child: IgnorePointer(
-                        child: ClipRect(
-                          child: CustomPaint(painter: CanePatternPainter()),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: NiraSpace.md,
-                        horizontal: NiraSpace.lg,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: NiraSpace.sm,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: NiraSpace.xs,
-                              children: [
-                                Text(
-                                  report.totalLabel,
-                                  style: value.copyWith(
-                                    fontSize: NiraType.section,
-                                  ),
-                                ),
-                                NiraValue(
-                                  ready ? report.totalDisplay : '—',
-                                  label: report.totalLabel,
-                                  style: niraText(
-                                    NiraType.metric,
-                                    color: niraYellow,
-                                    weight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (ready && note != null)
-                                  Text(note, style: label),
-                              ],
-                            ),
-                          ),
-                          IconButton.filled(
-                            tooltip: 'Pilih periode laporan',
-                            onPressed: onSettings,
-                            style: IconButton.styleFrom(
-                              backgroundColor: niraPaper,
-                              foregroundColor: niraGreen,
-                              minimumSize: const Size.square(48),
-                              visualDensity: VisualDensity.standard,
-                              elevation: 2,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  niraRadius - 2,
-                                ),
-                              ),
-                            ),
-                            icon: const NiraIcon(
-                              'calendar',
-                              22,
-                              color: niraGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: Color(0x60051C17),
-                    border: Border(top: BorderSide(color: Colors.white24)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(NiraSpace.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: NiraSpace.xs,
-                      children: [
-                        Row(
-                          spacing: NiraSpace.xs,
-                          children: [
-                            const Icon(
-                              Icons.factory_outlined,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                            Flexible(child: Text('Nama pabrik', style: label)),
-                          ],
-                        ),
-                        Text(report.factory, style: label),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (report.synthetic)
-          Padding(
-            padding: const EdgeInsets.only(top: NiraSpace.sm),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: niraYellow.withValues(alpha: .35),
-                  borderRadius: BorderRadius.circular(niraRadius),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: NiraSpace.sm,
-                    vertical: NiraSpace.xs,
-                  ),
-                  child: Text(
-                    'Data contoh',
-                    style: niraText(NiraType.body, weight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => ReportSummaryCard(
+    title: report.totalLabel,
+    value: ready ? report.totalDisplay : '—',
+    factoryName: report.factory,
+    note: ready ? report.scopeNote : null,
+    synthetic: report.synthetic,
+    action: ReportPeriodButton(onPressed: onSettings),
+  );
 }
 
 class _ProfitReportDetails extends StatelessWidget {
@@ -298,10 +160,10 @@ class _ProfitReportLot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = niraText(NiraType.caption, color: Colors.white);
+    final label = niraText(NiraType.caption, color: niraLeaf);
     final heading = niraText(
       NiraType.section,
-      color: niraYellow,
+      color: niraGreen,
       weight: FontWeight.w700,
     );
     Widget fact(
@@ -319,7 +181,7 @@ class _ProfitReportLot extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: NiraSpace.xs,
           children: [
-            Icon(icon, size: 16, color: Colors.white),
+            Icon(icon, size: 16, color: niraLeaf),
             Flexible(
               child: Text(
                 title,
@@ -340,90 +202,78 @@ class _ProfitReportLot extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: niraGreen,
+        color: Colors.white,
+        border: Border.all(color: niraLine),
         borderRadius: BorderRadius.circular(niraRadius),
       ),
-      child: Stack(
-        children: [
-          const KloterCaneOverlay(batch: true),
-          Padding(
-            padding: const EdgeInsets.all(NiraSpace.md),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final inline =
-                    constraints.maxWidth >=
-                    216 * MediaQuery.textScalerOf(context).scale(1);
-                final identity = Semantics(
-                  header: true,
-                  child: Text(row.code, style: heading),
-                );
-                final margin = Column(
-                  crossAxisAlignment: inline
-                      ? CrossAxisAlignment.end
-                      : CrossAxisAlignment.start,
-                  children: [
-                    Text('Margin kloter', style: label),
-                    NiraValue(
-                      row.value,
-                      label: 'Margin kloter',
-                      abbreviate: false,
-                      alignment: inline
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      style: row.value.startsWith('-')
-                          ? heading.copyWith(color: const Color(0xFFFFDBB3))
-                          : heading,
-                    ),
-                  ],
-                );
-                final supplier = fact(
-                  Icons.badge_outlined,
-                  'Pemasok',
-                  row.supplier,
-                );
-                final date = fact(
-                  Icons.calendar_month_outlined,
-                  'Tanggal penerimaan',
-                  formatDate(row.occurredDate),
-                  alignRight: true,
-                );
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.all(NiraSpace.md),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inline =
+              constraints.maxWidth >=
+              216 * MediaQuery.textScalerOf(context).scale(1);
+          final identity = Semantics(
+            header: true,
+            child: Text(row.code, style: heading),
+          );
+          final margin = Column(
+            crossAxisAlignment: inline
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              Text('Margin kloter', style: label),
+              NiraValue(
+                row.value,
+                label: 'Margin kloter',
+                abbreviate: false,
+                alignment: inline
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                style: heading,
+              ),
+            ],
+          );
+          final supplier = fact(Icons.badge_outlined, 'Pemasok', row.supplier);
+          final date = fact(
+            Icons.calendar_month_outlined,
+            'Tanggal penerimaan',
+            formatDate(row.occurredDate),
+            alignRight: true,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: NiraSpace.sm,
+            children: [
+              if (inline)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: NiraSpace.sm,
                   children: [
-                    if (inline)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: NiraSpace.sm,
-                        children: [
-                          Expanded(child: identity),
-                          Expanded(child: margin),
-                        ],
-                      )
-                    else ...[
-                      identity,
-                      margin,
-                    ],
-                    const Divider(height: 1, color: Colors.white24),
-                    if (inline)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: NiraSpace.md,
-                        children: [
-                          Expanded(child: supplier),
-                          Expanded(child: date),
-                        ],
-                      )
-                    else ...[
-                      supplier,
-                      date,
-                    ],
+                    Expanded(child: identity),
+                    Expanded(child: margin),
                   ],
-                );
-              },
-            ),
-          ),
-        ],
+                )
+              else ...[
+                identity,
+                margin,
+              ],
+              const Divider(height: 1, color: niraLine),
+              if (inline)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: NiraSpace.md,
+                  children: [
+                    Expanded(child: supplier),
+                    Expanded(child: date),
+                  ],
+                )
+              else ...[
+                supplier,
+                date,
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -446,27 +296,6 @@ class _ReportExportPageState extends State<ReportExportPage> {
     });
   }
 
-  Future<T?> _showSheet<T>(WidgetBuilder builder) => showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: niraMaxContentWidth),
-    backgroundColor: niraPaper,
-    builder: (context) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          NiraSpace.lg,
-          0,
-          NiraSpace.lg,
-          NiraSpace.lg,
-        ),
-        child: builder(context),
-      ),
-    ),
-  );
-
   Future<void> _filter() async {
     if (widget.reports case final reports?) {
       await filterConnectedReport(context, reports);
@@ -483,132 +312,16 @@ class _ReportExportPageState extends State<ReportExportPage> {
     widget.analytics.setDateFilter(result.selection);
   }
 
-  static final _actionStyle = FilledButton.styleFrom(
-    minimumSize: const Size(48, 48),
-    visualDensity: VisualDensity.standard,
+  Future<void> _openExport(PrintableReport report) => showReportExportSheet(
+    context,
+    title: report.title,
+    period: report.period,
+    filename: report.filename,
+    buildPdf: () => buildReportPdf(report),
+    onBusyChanged: (busy) {
+      if (mounted) setState(() => _busy = busy);
+    },
   );
-
-  Future<void> _openExport(PrintableReport report) async {
-    bool? saving;
-    var failed = false;
-    await _showSheet<void>(
-      (context) => StatefulBuilder(
-        builder: (context, update) {
-          Future<void> run(bool save) async {
-            if (saving != null) return;
-            update(() {
-              saving = save;
-              failed = false;
-            });
-            final success = await _export(report, save: save);
-            if (context.mounted) {
-              update(() {
-                saving = null;
-                failed = !success;
-              });
-            }
-          }
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: NiraSpace.sm,
-            children: [
-              const NiraPageHeader(
-                title: Text('Ekspor laporan'),
-                inset: 0,
-                leadingIcon: Icons.close_rounded,
-                leadingTooltip: 'Tutup ekspor',
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: NiraSpace.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: NiraSpace.xs,
-                  children: [
-                    Text(
-                      report.title,
-                      style: niraText(
-                        NiraType.section,
-                        weight: FontWeight.w700,
-                      ),
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: NiraSpace.sm,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: NiraSpace.xs),
-                          child: Icon(
-                            Icons.calendar_month_outlined,
-                            size: NiraType.section,
-                            color: niraLeaf,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            report.period,
-                            semanticsLabel: 'Periode laporan: ${report.period}',
-                            style: niraText(NiraType.body, color: niraLeaf),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (failed)
-                Semantics(
-                  liveRegion: true,
-                  child: const Text(
-                    'Laporan belum berhasil dibuka. Coba lagi.',
-                  ),
-                ),
-              FilledButton.icon(
-                style: _actionStyle,
-                onPressed: saving == null ? () => run(false) : null,
-                icon: const Icon(Icons.print_outlined),
-                label: Text(
-                  saving == false ? 'Menyiapkan cetak…' : 'Cetak laporan',
-                ),
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  visualDensity: VisualDensity.standard,
-                ),
-                onPressed: saving == null ? () => run(true) : null,
-                icon: const Icon(Icons.file_download_outlined),
-                label: Text(saving == true ? 'Menyiapkan PDF…' : 'Simpan PDF'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Future<bool> _export(PrintableReport report, {required bool save}) async {
-    if (_busy) return false;
-    setState(() => _busy = true);
-    try {
-      final bytes = await buildReportPdf(report);
-      if (!mounted) return false;
-      if (save) {
-        await Printing.sharePdf(bytes: bytes, filename: report.filename);
-      } else {
-        await Printing.layoutPdf(
-          onLayout: (_) async => bytes,
-          name: report.filename,
-          dynamicLayout: false,
-        );
-      }
-      return true;
-    } catch (_) {
-      return false;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -671,17 +384,8 @@ class _ReportExportPageState extends State<ReportExportPage> {
                     onSettings: _busy ? null : widget.onFilter ?? _filter,
                   ),
                   const SizedBox(height: NiraSpace.sm),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(niraRadius),
-                      ),
-                      visualDensity: VisualDensity.standard,
-                    ),
+                  ReportExportButton(
                     onPressed: enabled ? () => _openExport(report) : null,
-                    icon: const Icon(Icons.ios_share_outlined, size: 20),
-                    label: const Text('Ekspor laporan'),
                   ),
                   if (report.isProfit) ...[
                     const SizedBox(height: NiraSpace.lg),
@@ -703,7 +407,7 @@ class _ReportExportPageState extends State<ReportExportPage> {
                       ConnectedReportStatus(reports: reports),
                     ?widget.statusMessage,
                     if (report.recap case final recap? when dataReady) ...[
-                      const SizedBox(height: NiraSpace.lg),
+                      const SizedBox(height: NiraSpace.md),
                       ProductionRecapSection(
                         key: ValueKey((
                           report.period,
@@ -716,17 +420,6 @@ class _ReportExportPageState extends State<ReportExportPage> {
                   ],
                   if (widget.reports case final reports?
                       when !report.isProfit) ...[
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        'Tampilkan data contoh',
-                        style: niraText(NiraType.body),
-                      ),
-                      value: reports.synthetic,
-                      onChanged: _busy
-                          ? null
-                          : (value) => reports.setSynthetic(value ?? false),
-                    ),
                     NiraAvailableAction(
                       available: reports.pagedReportsAvailable,
                       child: TextButton(

@@ -6,24 +6,63 @@ import '../kloter/demo_production.dart';
 import 'printable_report.dart';
 import 'production_recap_pdf.dart';
 
+typedef LotReportPdfRow = ({
+  String supplier,
+  String code,
+  String date,
+  List<String> amounts,
+});
+
+Future<pw.Font> _reportFont(String weight) async => pw.Font.ttf(
+  await rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'),
+);
+
 Future<Uint8List> buildReportPdf(
   PrintableReport report, {
   PdfPageFormat? format,
 }) async {
-  final regular = pw.Font.ttf(
-    await rootBundle.load('assets/sobatnira/fonts/Inter-Regular.ttf'),
-  );
-  final bold = pw.Font.ttf(
-    await rootBundle.load('assets/sobatnira/fonts/Inter-Bold.ttf'),
-  );
   if (!report.isProfit) {
     return buildProductionRecapPdf(
       report,
-      regular: regular,
-      bold: bold,
+      regular: await _reportFont('Regular'),
+      bold: await _reportFont('Bold'),
       format: format,
     );
   }
+  return buildLotReportPdf(
+    title: report.title,
+    factory: report.factory,
+    period: report.period,
+    synthetic: report.synthetic,
+    totalLabel: report.totalLabel,
+    totalDisplay: report.totalDisplay,
+    amountLabels: [report.valueLabel],
+    rows: [
+      for (final row in report.rows)
+        (
+          supplier: row.supplier,
+          code: row.code,
+          date: formatDate(row.occurredDate, short: true),
+          amounts: [row.value],
+        ),
+    ],
+    format: format,
+  );
+}
+
+Future<Uint8List> buildLotReportPdf({
+  required String title,
+  required String factory,
+  required String period,
+  required bool synthetic,
+  required String totalLabel,
+  required String totalDisplay,
+  required List<String> amountLabels,
+  required List<LotReportPdfRow> rows,
+  PdfPageFormat? format,
+}) async {
+  final regular = await _reportFont('Regular');
+  final bold = await _reportFont('Bold');
   const green = PdfColor.fromInt(0xFF174B35);
   const line = PdfColor.fromInt(0xFFD8DEDB);
   const muted = PdfColor.fromInt(0xFF68736E);
@@ -31,7 +70,7 @@ Future<Uint8List> buildReportPdf(
   final caneMotif = pw.MemoryImage(
     cane.buffer.asUint8List(cane.offsetInBytes, cane.lengthInBytes),
   );
-  final document = pw.Document(title: report.title, author: 'SobatNira');
+  final document = pw.Document(title: title, author: 'SobatNira');
   document.addPage(
     pw.MultiPage(
       pageFormat: format ?? PdfPageFormat.a4,
@@ -52,7 +91,7 @@ Future<Uint8List> buildReportPdf(
             ),
             pw.SizedBox(height: 8),
             pw.Text(
-              report.title,
+              title,
               style: pw.TextStyle(
                 fontSize: 22,
                 color: green,
@@ -61,7 +100,7 @@ Future<Uint8List> buildReportPdf(
             ),
             pw.SizedBox(height: 6),
             pw.Text(
-              '${report.factory} · ${report.period}',
+              '${factory} · ${period}',
               style: const pw.TextStyle(fontSize: 10, color: muted),
             ),
           ],
@@ -76,7 +115,7 @@ Future<Uint8List> buildReportPdf(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              '${report.synthetic ? 'Data sintetis' : 'Data disahkan'} · SobatNira',
+              '${synthetic ? 'Data sintetis' : 'Data disahkan'} · SobatNira',
               style: const pw.TextStyle(fontSize: 9, color: muted),
             ),
             pw.Text(
@@ -123,7 +162,7 @@ Future<Uint8List> buildReportPdf(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        report.totalLabel,
+                        totalLabel,
                         style: const pw.TextStyle(
                           color: PdfColors.white,
                           fontSize: 11,
@@ -131,7 +170,7 @@ Future<Uint8List> buildReportPdf(
                       ),
                       pw.SizedBox(height: 5),
                       pw.Text(
-                        report.totalDisplay,
+                        totalDisplay,
                         style: pw.TextStyle(
                           color: const PdfColor.fromInt(0xFFFACA4D),
                           fontSize: 24,
@@ -147,7 +186,7 @@ Future<Uint8List> buildReportPdf(
         ),
         pw.SizedBox(height: 18),
         pw.Text(
-          '${report.rows.length} kloter',
+          '${rows.length} kloter',
           style: const pw.TextStyle(fontSize: 10, color: muted),
         ),
         pw.SizedBox(height: 8),
@@ -155,8 +194,8 @@ Future<Uint8List> buildReportPdf(
           columnWidths: {
             0: const pw.FlexColumnWidth(3.5),
             1: const pw.FlexColumnWidth(2),
-            2: const pw.FlexColumnWidth(2),
-            if (!report.isProfit) 3: const pw.FlexColumnWidth(1.5),
+            for (var index = 0; index < amountLabels.length; index++)
+              index + 2: const pw.FlexColumnWidth(2),
           },
           children: [
             pw.TableRow(
@@ -168,8 +207,7 @@ Future<Uint8List> buildReportPdf(
                 for (final (index, title) in [
                   'Kloter / Pemasok',
                   'Tanggal',
-                  report.valueLabel,
-                  if (!report.isProfit) 'Rendemen',
+                  ...amountLabels,
                 ].indexed)
                   pw.Padding(
                     padding: const pw.EdgeInsets.symmetric(
@@ -192,7 +230,7 @@ Future<Uint8List> buildReportPdf(
                   ),
               ],
             ),
-            for (final row in report.rows)
+            for (final row in rows)
               pw.TableRow(
                 decoration: const pw.BoxDecoration(
                   border: pw.Border(
@@ -221,9 +259,8 @@ Future<Uint8List> buildReportPdf(
                     ),
                   ),
                   for (final (index, value) in [
-                    formatDate(row.occurredDate, short: true),
-                    row.value,
-                    if (!report.isProfit) row.secondary,
+                    row.date,
+                    ...row.amounts,
                   ].indexed)
                     pw.Padding(
                       padding: const pw.EdgeInsets.symmetric(
@@ -242,7 +279,7 @@ Future<Uint8List> buildReportPdf(
               ),
           ],
         ),
-        if (report.rows.isEmpty)
+        if (rows.isEmpty)
           pw.Padding(
             padding: const pw.EdgeInsets.symmetric(vertical: 24),
             child: pw.Text('Tidak ada data pada periode ini.'),
@@ -252,7 +289,7 @@ Future<Uint8List> buildReportPdf(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              report.totalLabel,
+              totalLabel,
               style: pw.TextStyle(
                 fontSize: 11,
                 color: green,
@@ -260,7 +297,7 @@ Future<Uint8List> buildReportPdf(
               ),
             ),
             pw.Text(
-              report.totalDisplay,
+              totalDisplay,
               style: pw.TextStyle(
                 fontSize: 11,
                 color: green,

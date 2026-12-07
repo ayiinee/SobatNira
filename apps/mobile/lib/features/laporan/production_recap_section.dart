@@ -24,17 +24,7 @@ class _ProductionRecapSectionState extends State<ProductionRecapSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: NiraSpace.md,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: NiraSpace.xs,
-          children: [
-            const _RecapHeading('Produksi per kloter'),
-            Text(
-              '${lots.length} kloter diterima',
-              style: niraText(NiraType.body, color: niraLeaf),
-            ),
-          ],
-        ),
+        const _RecapHeading('Produksi per kloter'),
         if (lots.isEmpty)
           const _RecapEmpty('Tidak ada data pada periode ini.')
         else

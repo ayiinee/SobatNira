@@ -186,29 +186,20 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
               onTap: () => _open(batch),
             ),
           if (paginated)
-            OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              spacing: NiraSpace.sm,
-              children: [
-                TextButton(
-                  onPressed: _offset == 0
-                      ? null
-                      : () {
-                          _offset -= 20;
-                          _reload();
-                        },
-                  child: const Text('Sebelumnya'),
-                ),
-                TextButton(
-                  onPressed: batches.length < 20
-                      ? null
-                      : () {
-                          _offset += 20;
-                          _reload();
-                        },
-                  child: const Text('Berikutnya'),
-                ),
-              ],
+            NiraPagination(
+              page: _offset ~/ 20 + 1,
+              onPrevious: _offset == 0
+                  ? null
+                  : () {
+                      _offset -= 20;
+                      _reload();
+                    },
+              onNext: batches.length < 20
+                  ? null
+                  : () {
+                      _offset += 20;
+                      _reload();
+                    },
             ),
         ],
       );

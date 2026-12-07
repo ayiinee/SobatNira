@@ -820,42 +820,46 @@ class NiraPagination extends StatelessWidget {
         : '$page dari $totalPages';
     final showPrevious = page > 1;
     final showNext = totalPages == null ? onNext != null : page < totalPages;
-    final arrowStyle = IconButton.styleFrom(
+    const buttonSize = 40.0;
+    ButtonStyle arrowStyle({required bool previous}) => IconButton.styleFrom(
+      minimumSize: const Size.square(buttonSize),
       backgroundColor: niraGreen,
       foregroundColor: Colors.white,
       disabledBackgroundColor: const Color(0xFFE6EFE5),
       disabledForegroundColor: niraGreen.withValues(alpha: .45),
-      shape: const RoundedRectangleBorder(),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.horizontal(
+          start: previous ? const Radius.circular(niraRadius) : Radius.zero,
+          end: previous ? Radius.zero : const Radius.circular(niraRadius),
+        ),
+      ),
     ).copyWith(overlayColor: niraGreenOverlay);
     return Align(
       alignment: Alignment.center,
       child: Padding(
         padding: const EdgeInsets.only(top: NiraSpace.sm),
-        child: Material(
-          color: niraPaper,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-            side: BorderSide(color: niraLine),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showPrevious) ...[
-                IconButton.filled(
-                  tooltip: 'Sebelumnya',
-                  onPressed: onPrevious,
-                  style: arrowStyle,
-                  icon: const Icon(Icons.chevron_left),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showPrevious)
+              IconButton.filled(
+                tooltip: 'Sebelumnya',
+                onPressed: onPrevious,
+                style: arrowStyle(previous: true),
+                icon: const Icon(Icons.chevron_left),
+              ),
+            Flexible(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: buttonSize),
+                decoration: const BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: niraLine),
+                    bottom: BorderSide(color: niraLine),
+                  ),
                 ),
-                const SizedBox(
-                  height: 24,
-                  child: VerticalDivider(width: 1, color: niraLine),
-                ),
-              ],
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+                padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+                child: Center(
+                  widthFactor: 1,
                   child: Semantics(
                     liveRegion: true,
                     label: pageCount == null ? label : 'Halaman $label',
@@ -868,20 +872,15 @@ class NiraPagination extends StatelessWidget {
                   ),
                 ),
               ),
-              if (showNext) ...[
-                const SizedBox(
-                  height: 24,
-                  child: VerticalDivider(width: 1, color: niraLine),
-                ),
-                IconButton.filled(
-                  tooltip: 'Berikutnya',
-                  onPressed: onNext,
-                  style: arrowStyle,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ],
-          ),
+            ),
+            if (showNext)
+              IconButton.filled(
+                tooltip: 'Berikutnya',
+                onPressed: onNext,
+                style: arrowStyle(previous: false),
+                icon: const Icon(Icons.chevron_right),
+              ),
+          ],
         ),
       ),
     );

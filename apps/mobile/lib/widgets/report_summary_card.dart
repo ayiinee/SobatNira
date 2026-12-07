@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+
+import '../sobatnira_ui.dart';
+import 'adaptive_value.dart';
+import 'cane_motif.dart';
+import 'summary_card.dart';
+
+class ReportSummaryCard extends StatelessWidget {
+  const ReportSummaryCard({
+    required this.title,
+    required this.value,
+    required this.factoryName,
+    this.note,
+    this.action,
+    this.synthetic = false,
+    super.key,
+  });
+
+  final String title;
+  final String value;
+  final String factoryName;
+  final String? note;
+  final Widget? action;
+  final bool synthetic;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = niraText(NiraType.caption, color: Colors.white);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(niraRadius - 2),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(gradient: niraSummaryGradient),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: IgnorePointer(
+                        child: ClipRect(
+                          child: CustomPaint(painter: CanePatternPainter()),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: NiraSpace.md,
+                        horizontal: NiraSpace.lg,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: NiraSpace.sm,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: NiraSpace.xs,
+                              children: [
+                                Text(
+                                  title,
+                                  style: niraText(
+                                    NiraType.section,
+                                    color: Colors.white,
+                                    weight: FontWeight.w700,
+                                  ),
+                                ),
+                                NiraValue(
+                                  value,
+                                  label: title,
+                                  style: niraText(
+                                    NiraType.metric,
+                                    color: niraYellow,
+                                    weight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (note case final text?)
+                                  Text(text, style: label),
+                              ],
+                            ),
+                          ),
+                          ?action,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Color(0x60051C17),
+                    border: Border(top: BorderSide(color: Colors.white24)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(NiraSpace.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: NiraSpace.xs,
+                      children: [
+                        Row(
+                          spacing: NiraSpace.xs,
+                          children: [
+                            const Icon(
+                              Icons.factory_outlined,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            Flexible(child: Text('Nama pabrik', style: label)),
+                          ],
+                        ),
+                        Text(factoryName, style: label),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (synthetic)
+          Padding(
+            padding: const EdgeInsets.only(top: NiraSpace.sm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: niraYellow.withValues(alpha: .35),
+                  borderRadius: BorderRadius.circular(niraRadius),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: NiraSpace.sm,
+                    vertical: NiraSpace.xs,
+                  ),
+                  child: Text(
+                    'Data contoh',
+                    style: niraText(NiraType.body, weight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class ReportPeriodButton extends StatelessWidget {
+  const ReportPeriodButton({required this.onPressed, super.key});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton.filled(
+    tooltip: 'Pilih periode laporan',
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      backgroundColor: niraPaper,
+      foregroundColor: niraGreen,
+      minimumSize: const Size.square(48),
+      visualDensity: VisualDensity.standard,
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(niraRadius - 2),
+      ),
+    ),
+    icon: const NiraIcon('calendar', 22, color: niraGreen),
+  );
+}

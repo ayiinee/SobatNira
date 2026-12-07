@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sobatnira/features/auth/login_pages.dart';
+import 'package:sobatnira/features/kloter/demo_production.dart' show formatDate;
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
@@ -21,6 +24,49 @@ void main() {
     for (final file in ['ukaisya-logo.png', 'welcome-catat-panen.webp']) {
       final asset = await rootBundle.load('assets/sobatnira/art/$file');
       expect(asset.lengthInBytes, greaterThan(0));
+    }
+  });
+
+  testWidgets('tepi atas sambutan menyatu dengan warna status bar', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const preview = ValueKey('welcome-preview');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaintBoundary(
+          key: preview,
+          child: LoginWelcomePage(onContinue: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      find.byType(AnnotatedRegion<SystemUiOverlayStyle>).first,
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(preview),
+    );
+    final image = boundary.toImageSync();
+    try {
+      final bytes = await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      for (final x in [1, image.width ~/ 2, image.width - 2]) {
+        final offset = x * 4;
+        expect(
+          Color.fromARGB(
+            bytes!.getUint8(offset + 3),
+            bytes.getUint8(offset),
+            bytes.getUint8(offset + 1),
+            bytes.getUint8(offset + 2),
+          ),
+          region.value.statusBarColor,
+        );
+      }
+    } finally {
+      image.dispose();
     }
   });
 
@@ -75,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     final caneSummary = find.text('Tebu diterima (kg)');
     expect(caneSummary, findsOneWidget);
-    expect(find.text('Semua tanggal'), findsOneWidget);
+    expect(find.text(formatDate(DateTime.now())), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is NiraValue && widget.value == '17.990',

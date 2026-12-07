@@ -166,17 +166,12 @@ void main() {
     await _reveal(tester, 'Mutasi kloter A 0');
     expect(find.text('Mutasi kloter A 0'), findsOneWidget);
 
-    await _reveal(tester, 'Berikutnya');
-    await tester.tap(find.text('Berikutnya'));
+    await _reveal(tester, 'Halaman 1');
+    await tester.tap(find.byTooltip('Berikutnya'));
     await tester.pumpAndSettle();
     await _reveal(tester, 'Mutasi kloter A halaman kedua');
     expect(find.text('Mutasi kloter A halaman kedua'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(find.widgetWithText(TextButton, 'Berikutnya'))
-          .onPressed,
-      isNull,
-    );
+    expect(find.byTooltip('Berikutnya'), findsNothing);
     expect(offsets, [0, 20]);
     expect(tester.takeException(), isNull);
   });

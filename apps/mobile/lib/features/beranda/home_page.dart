@@ -516,6 +516,7 @@ class _NiraHomeState extends State<NiraHome> {
               settings: _settings,
               onNavigate: _navigate,
               operationalFirst: true,
+              demoLots: _demo.kloter,
             );
           },
         ),

@@ -1,18 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:printing/src/interface.dart';
 import 'package:printing/src/method_channel.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
+import 'package:sobatnira/features/kloter/connected_production.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/production_recap.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
+import 'package:sobatnira/features/pekerjaan/review_api.dart';
+import 'package:sobatnira/features/pengaturan/connected_expenses_page.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
@@ -472,6 +478,98 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('expense export uses the selected report period', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 853));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final originalPrinting = PrintingPlatform.instance;
+    final printing = _TestPrinting();
+    PrintingPlatform.instance = printing;
+    addTearDown(() => PrintingPlatform.instance = originalPrinting);
+
+    final today = DateUtils.dateOnly(DateTime.now());
+    final queries = <Map<String, String>>[];
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        if (!request.url.path.endsWith('/production-report')) {
+          return http.Response('{}', 404);
+        }
+        final query = request.url.queryParameters;
+        queries.add(query);
+        final filtered = query.containsKey('from');
+        return http.Response(
+          jsonEncode({
+            'totals': {'totalCostRupiah': filtered ? '200000' : '350000'},
+            'items': [
+              {
+                'lotId': 'lot-a',
+                'code': filtered ? 'KLOTER-PERIODE' : 'KLOTER-SEMUA',
+                'supplier': 'Pemasok Uji',
+                'receivedAt': today.toUtc().toIso8601String(),
+                'calculation': {
+                  'totalCostRupiah': filtered ? '200000' : '350000',
+                  'costs': {'operationalRupiah': '125000'},
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final production = ConnectedProduction(
+      api,
+      FactoryScope.fromJson({
+        'tenantId': 'tenant',
+        'tenantName': 'Tenant Uji',
+        'factoryId': 'factory',
+        'factoryName': 'Pabrik Uji',
+        'role': 'owner',
+      }),
+    );
+    addTearDown(api.close);
+    addTearDown(production.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConnectedExpensesPage(production: production, onNavigate: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rp350.000'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pilih periode laporan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hari ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terapkan periode'));
+    await tester.pumpAndSettle();
+    expect(queries, hasLength(2));
+    expect(queries.last['from'], today.toUtc().toIso8601String());
+    expect(
+      queries.last['before'],
+      DateTime(
+        today.year,
+        today.month,
+        today.day + 1,
+      ).toUtc().toIso8601String(),
+    );
+    expect(find.text('KLOTER-SEMUA'), findsNothing);
+    expect(find.text('KLOTER-PERIODE'), findsOneWidget);
+    expect(find.text('Rp200.000'), findsOneWidget);
+
+    await tester.tap(find.text('Ekspor laporan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan biaya operasional'), findsOneWidget);
+    await tester.tap(find.text('Simpan PDF'));
+    await tester.runAsync(
+      () => printing.completed.future.timeout(const Duration(seconds: 20)),
+    );
+    await tester.pumpAndSettle();
+    expect(printing.filename, 'sobatnira-biaya-operasional.pdf');
+    expect(String.fromCharCodes(printing.bytes!.take(5)), '%PDF-');
+    expect(queries, hasLength(2));
   });
 
   testWidgets('empty period disables export and printer errors allow retry', (
