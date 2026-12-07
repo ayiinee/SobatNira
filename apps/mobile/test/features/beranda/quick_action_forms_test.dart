@@ -80,9 +80,7 @@ void main() {
       expect(uri.queryParameters['text'], message);
       expect((calls.last.arguments as Map)['useWebView'], isFalse);
       expect(
-        find.text(
-          'WhatsApp belum bisa dibuka. Coba lagi atau hubungi nomor di atas.',
-        ),
+        find.text('WhatsApp belum bisa dibuka. Coba lagi.'),
         findsOneWidget,
       );
       expect(
@@ -96,12 +94,7 @@ void main() {
       await tap(tester, find.text('Kirim via WhatsApp'));
       expect(calls, hasLength(2));
       expect((calls.last.arguments as Map)['url'], uri.toString());
-      expect(
-        find.text(
-          'WhatsApp belum bisa dibuka. Coba lagi atau hubungi nomor di atas.',
-        ),
-        findsNothing,
-      );
+      expect(find.text('WhatsApp belum bisa dibuka. Coba lagi.'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

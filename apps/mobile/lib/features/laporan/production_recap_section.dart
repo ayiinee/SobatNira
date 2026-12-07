@@ -206,7 +206,14 @@ class _BatchRecap extends StatelessWidget {
             children: [
               _RecapFields([
                 ('Hasil timbang', batch.physical),
-                ('Grade dan berat', batch.grade),
+                (
+                  'Grade',
+                  batch.grade
+                      .split(', ')
+                      .map((entry) => entry.split(' · ').first)
+                      .toSet()
+                      .join(', '),
+                ),
                 ('Nira yang dimasak', batch.juice),
                 ('Waktu batch', batch.time),
                 if (_hasRecapValue(batch.brix)) ('Brix tebu acuan', batch.brix),

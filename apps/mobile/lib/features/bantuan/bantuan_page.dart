@@ -18,6 +18,7 @@ class BantuanPage extends StatefulWidget {
 }
 
 class _BantuanPageState extends State<BantuanPage> {
+  static const _openError = 'WhatsApp belum bisa dibuka. Coba lagi.';
   final _form = GlobalKey<FormState>();
   final _message = TextEditingController();
   bool _opening = false;
@@ -39,17 +40,11 @@ class _BantuanPageState extends State<BantuanPage> {
       // Launch immediately from the user's gesture so web popup blockers allow it.
       final opened = await openSupportUrl(supportWhatsAppUri(_message.text));
       if (!opened && mounted) {
-        setState(
-          () => _error =
-              'WhatsApp belum bisa dibuka. Coba lagi atau hubungi nomor di atas.',
-        );
+        setState(() => _error = _openError);
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error =
-              'WhatsApp belum bisa dibuka. Coba lagi atau hubungi nomor di atas.',
-        );
+        setState(() => _error = _openError);
       }
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -62,18 +57,7 @@ class _BantuanPageState extends State<BantuanPage> {
     tab: NiraTab.beranda,
     hideNavigationWhileEditing: true,
     onNavigate: widget.onNavigate,
-    subtitle: 'Ceritakan kendala atau pertanyaanmu.',
     children: [
-      Text(
-        'Hubungi melalui WhatsApp',
-        style: niraText(NiraType.section, weight: FontWeight.w600),
-      ),
-      const SizedBox(height: NiraSpace.xs),
-      SelectableText(
-        '+$supportPhone',
-        style: niraText(NiraType.body, weight: FontWeight.w600),
-      ),
-      const SizedBox(height: NiraSpace.lg),
       Form(
         key: _form,
         child: TextFormField(
@@ -86,18 +70,14 @@ class _BantuanPageState extends State<BantuanPage> {
           keyboardType: TextInputType.multiline,
           textCapitalization: TextCapitalization.sentences,
           style: niraText(NiraType.body),
-          decoration: settingsInputDecoration(
-            'Pesan bantuan',
-            hint: 'Tulis pertanyaan atau kendala yang kamu alami…',
-          ).copyWith(alignLabelWithHint: true),
+          decoration: settingsInputDecoration('Tulis pesan').copyWith(
+            alignLabelWithHint: true,
+            floatingLabelBehavior: FloatingLabelBehavior.never,
+          ),
           validator: (value) => value == null || value.trim().isEmpty
               ? 'Tulis pesan terlebih dahulu.'
               : null,
         ),
-      ),
-      const SizedBox(height: NiraSpace.sm),
-      const SettingsNote(
-        'Pesan akan dibuka di WhatsApp. Tekan Kirim di sana untuk mengirimkannya.',
       ),
       if (_error != null) ...[
         const SizedBox(height: NiraSpace.sm),
@@ -109,7 +89,7 @@ class _BantuanPageState extends State<BantuanPage> {
           ),
         ),
       ],
-      const SizedBox(height: NiraSpace.lg),
+      const SizedBox(height: NiraSpace.md),
       NiraButton(
         _opening ? 'Membuka WhatsApp…' : 'Kirim via WhatsApp',
         _opening ? null : _submit,

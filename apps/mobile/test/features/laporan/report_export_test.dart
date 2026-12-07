@@ -466,7 +466,7 @@ void main() {
     expect(find.text('SMOKE-UJI'), findsNothing);
     await tester.tap(open);
     await tester.pumpAndSettle();
-    for (final label in ['SMOKE-UJI', 'Tervalidasi', 'A · 25 kg']) {
+    for (final label in ['SMOKE-UJI', 'Tervalidasi', 'A']) {
       final field = find.text(label);
       await tester.scrollUntilVisible(field, 120, scrollable: _reportScroll());
       await Scrollable.ensureVisible(tester.element(field), alignment: .5);
