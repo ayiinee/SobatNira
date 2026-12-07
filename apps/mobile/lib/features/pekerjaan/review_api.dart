@@ -156,6 +156,7 @@ class ReviewApi {
 
   final String _token;
   final http.Client _client;
+  final _productionReads = <Uri, Future<http.Response>>{};
   final String baseUrl;
   final _pendingTransfers = <String, JuiceTransferRequest>{};
   final _pendingReservations = <String, Json>{};
@@ -342,12 +343,23 @@ class ReviewApi {
   Future<http.Response> _getProductionResponse(
     List<String> path, {
     Map<String, String>? query,
-  }) => _client.get(
-    Uri.parse(
-      baseUrl,
-    ).replace(pathSegments: ['', ...path], queryParameters: query),
-    headers: _headers,
-  );
+  }) async {
+    final sorted = query == null ? null : Map.fromEntries(
+      query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+    final uri = Uri.parse(baseUrl).replace(
+      pathSegments: ['', ...path], queryParameters: sorted,
+    );
+    final pending = _productionReads[uri];
+    if (pending != null) return pending;
+    final request = _client.get(uri, headers: _headers);
+    _productionReads[uri] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_productionReads[uri], request)) _productionReads.remove(uri);
+    }
+  }
 
   Future<Json> getProduction(List<String> path, {Map<String, String>? query}) {
     if (usesLegacyProduction &&

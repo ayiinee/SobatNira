@@ -33,6 +33,25 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test('identical concurrent reads share transport and later reads reload', () async {
+    final release = Completer<void>();
+    var calls = 0;
+    final api = ReviewApi('synthetic', client: MockClient((request) async {
+      calls++;
+      await release.future;
+      return json({'items': []});
+    }));
+    final first = api.getProduction(['synthetic']);
+    final second = api.getProduction(['synthetic']);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 1);
+    release.complete();
+    await Future.wait([first, second]);
+    await api.getProduction(['synthetic']);
+    expect(calls, 2);
+    api.close();
+  });
+
   for (final legacy in [false, true]) {
     testWidgets('connected date pagination with legacy=$legacy', (
       tester,
