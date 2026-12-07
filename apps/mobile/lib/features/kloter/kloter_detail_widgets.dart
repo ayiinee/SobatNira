@@ -96,7 +96,7 @@ class DetailTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      NiraPageHeader(title: Text(title), inset: inset);
+      NiraPageHeader(title: Text(title), inset: inset, outlinedBack: true);
 }
 
 class KloterHeading extends StatelessWidget {

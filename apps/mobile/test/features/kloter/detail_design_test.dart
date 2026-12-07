@@ -132,7 +132,7 @@ void main() {
         MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
       );
       await tester.pumpAndSettle();
-      final next = find.widgetWithText(TextButton, 'Berikutnya');
+      final next = find.byTooltip('Berikutnya');
       if (total == 20) {
         await tester.scrollUntilVisible(find.text('Semua tervalidasi'), 180);
         expect(find.text('Semua tervalidasi'), findsOneWidget);
@@ -148,7 +148,7 @@ void main() {
         await tester.scrollUntilVisible(find.text('BATCH-21'), 180);
         expect(find.text('BATCH-21'), findsOneWidget);
         expect(find.text('BATCH-20'), findsNothing);
-        expect(tester.widget<TextButton>(next).onPressed, isNull);
+        expect(next, findsNothing);
       }
     });
   }

@@ -87,6 +87,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Agents'));
     await tester.pumpAndSettle();
     expect(find.byType(AgentsPage), findsOneWidget);
+    expect(find.bySemanticsLabel('Notifikasi pekerjaan'), findsNothing);
     // Analisis Pintar: every tool is a card.
     expect(find.text('Analisis Pintar'), findsOneWidget);
     final tools = find.byType(Scrollable).first;
@@ -309,7 +310,7 @@ void main() {
     },
   );
 
-  testWidgets('compare action for periods the chart does not show is refused', (
+  testWidgets('assistant hides comparisons the chart cannot show', (
     tester,
   ) async {
     final backend = _Recording(
@@ -339,14 +340,8 @@ void main() {
       AnalisisProduksiPage(backend: backend, onNavigate: (_) {}),
     );
     await _tap(tester, find.text('Apa yang berubah?'));
-    await _tap(
-      tester,
-      find.widgetWithText(OutlinedButton, 'Tampilkan perbandingan'),
-    );
-    expect(
-      find.text('Tampilan ini belum tersedia di halaman ini.'),
-      findsOneWidget,
-    );
+    expect(find.text('November dibanding Oktober.'), findsOneWidget);
+    expect(find.text('Tampilkan perbandingan'), findsNothing);
     expect(find.text('Periode sebelumnya'), findsNothing);
     expect(find.text('Batalkan'), findsNothing);
   });

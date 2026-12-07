@@ -339,16 +339,18 @@ class _BottomNavigation extends StatelessWidget {
                       textDirection: Directionality.of(context),
                       textScaler: MediaQuery.textScalerOf(context),
                     )..layout();
-                    final width = painter.width + iconSize + 28;
+                    final width = painter.width + iconSize + 20;
                     painter.dispose();
                     return width;
                   })(),
               ];
               const targetWidth = 48.0;
+              const minimumLabelInset = 6.0;
               final requiredWidth =
                   activeWidths.reduce(math.max) +
                   targetWidth * (_items.length - 1);
-              final showLabel = constraints.maxWidth >= requiredWidth;
+              final showLabel =
+                  constraints.maxWidth >= requiredWidth + minimumLabelInset * 2;
               final desiredInset = (constraints.maxWidth * .09).clamp(
                 8.0,
                 36.0,
@@ -411,8 +413,8 @@ class _BottomNavigation extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       children: [
                         Positioned(
-                          left: left + 2,
-                          width: width - 4,
+                          left: left + 3,
+                          width: width - 6,
                           top: 10,
                           bottom: 10,
                           child: const DecoratedBox(
@@ -470,7 +472,7 @@ class _BottomNavigation extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4 + 6 * emphasis),
+            padding: EdgeInsets.symmetric(horizontal: 4 + 3 * emphasis),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -516,6 +518,7 @@ class NiraTabs extends StatelessWidget {
     required this.onSelected,
     this.badgeIndex,
     this.badgeCount = 0,
+    this.badgeDescription = 'kloter',
     this.wideIndicator = false,
     this.stacked = false,
     this.height = 48,
@@ -529,6 +532,7 @@ class NiraTabs extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final int? badgeIndex;
   final int badgeCount;
+  final String badgeDescription;
   final bool wideIndicator;
   final bool stacked;
   final double height;
@@ -621,7 +625,9 @@ class NiraTabs extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      label: showBadge ? '${labels[index]}, $badgeCount kloter' : labels[index],
+      label: showBadge
+          ? '${labels[index]}, $badgeCount $badgeDescription'
+          : labels[index],
       onTap: () => onSelected(index),
       excludeSemantics: true,
       child: InkWell(
@@ -842,42 +848,52 @@ class NiraPagination extends StatelessWidget {
         : '$page dari $totalPages';
     final showPrevious = page > 1;
     final showNext = totalPages == null ? onNext != null : page < totalPages;
-    final arrowStyle = IconButton.styleFrom(
+    const buttonSize = 40.0;
+    ButtonStyle arrowStyle({required bool previous}) => IconButton.styleFrom(
+      minimumSize: const Size.square(buttonSize),
       backgroundColor: niraGreen,
       foregroundColor: Colors.white,
       disabledBackgroundColor: const Color(0xFFE6EFE5),
       disabledForegroundColor: niraGreen.withValues(alpha: .45),
-      shape: const RoundedRectangleBorder(),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.horizontal(
+          start: previous ? const Radius.circular(niraRadius) : Radius.zero,
+          end: previous ? Radius.zero : const Radius.circular(niraRadius),
+        ),
+      ),
     ).copyWith(overlayColor: niraGreenOverlay);
     return Align(
       alignment: Alignment.center,
       child: Padding(
         padding: const EdgeInsets.only(top: NiraSpace.sm),
-        child: Material(
-          color: niraPaper,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-            side: BorderSide(color: niraLine),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showPrevious) ...[
-                IconButton.filled(
-                  tooltip: 'Sebelumnya',
-                  onPressed: onPrevious,
-                  style: arrowStyle,
-                  icon: const Icon(Icons.chevron_left),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showPrevious)
+              IconButton.filled(
+                tooltip: 'Sebelumnya',
+                onPressed: onPrevious,
+                style: arrowStyle(previous: true),
+                icon: const Icon(Icons.chevron_left),
+              ),
+            Flexible(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: buttonSize),
+                decoration: BoxDecoration(
+                  border: BorderDirectional(
+                    top: const BorderSide(color: niraLine),
+                    bottom: const BorderSide(color: niraLine),
+                    start: showPrevious
+                        ? BorderSide.none
+                        : const BorderSide(color: niraLine),
+                    end: showNext
+                        ? BorderSide.none
+                        : const BorderSide(color: niraLine),
+                  ),
                 ),
-                const SizedBox(
-                  height: 24,
-                  child: VerticalDivider(width: 1, color: niraLine),
-                ),
-              ],
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+                padding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+                child: Center(
+                  widthFactor: 1,
                   child: Semantics(
                     liveRegion: true,
                     label: pageCount == null ? label : 'Halaman $label',
@@ -890,20 +906,15 @@ class NiraPagination extends StatelessWidget {
                   ),
                 ),
               ),
-              if (showNext) ...[
-                const SizedBox(
-                  height: 24,
-                  child: VerticalDivider(width: 1, color: niraLine),
-                ),
-                IconButton.filled(
-                  tooltip: 'Berikutnya',
-                  onPressed: onNext,
-                  style: arrowStyle,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ],
-          ),
+            ),
+            if (showNext)
+              IconButton.filled(
+                tooltip: 'Berikutnya',
+                onPressed: onNext,
+                style: arrowStyle(previous: false),
+                icon: const Icon(Icons.chevron_right),
+              ),
+          ],
         ),
       ),
     );
@@ -918,6 +929,7 @@ class NiraButton extends StatelessWidget {
     this.shadow = true,
     this.visualDensity,
     this.minimumHeight = 48,
+    this.fontSize = NiraType.body,
     this.trailingIcon,
   });
 
@@ -926,6 +938,7 @@ class NiraButton extends StatelessWidget {
   final bool shadow;
   final VisualDensity? visualDensity;
   final double minimumHeight;
+  final double fontSize;
   final IconData? trailingIcon;
 
   @override
@@ -949,7 +962,7 @@ class NiraButton extends StatelessWidget {
         ),
         elevation: shadow && onPressed != null ? 3 : 0,
         shadowColor: Colors.black54,
-        textStyle: niraText(NiraType.body, weight: FontWeight.w600),
+        textStyle: niraText(fontSize, weight: FontWeight.w600),
       ).copyWith(overlayColor: niraGreenOverlay),
       child: trailingIcon == null
           ? Text(label, textAlign: TextAlign.center)

@@ -13,7 +13,7 @@ class LoginWelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.light.copyWith(
-      statusBarColor: Colors.transparent,
+      statusBarColor: niraGreen,
       systemNavigationBarColor: niraPaper,
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
@@ -272,11 +272,11 @@ class _WelcomeGreenField extends CustomPainter {
     canvas.drawRect(
       shade,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x66000000), Color(0x3D000000), Colors.transparent],
-          stops: [0, .45, 1],
+          colors: [niraGreen, niraGreen, niraGreen.withValues(alpha: 0)],
+          stops: const [0, .08, 1],
         ).createShader(shade),
     );
     canvas.restore();

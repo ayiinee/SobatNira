@@ -4,6 +4,8 @@ Keputusan pengguna, 21 November 2026: **simulasi cleanup saja; belum menghapus
 otomatis**. Foto asli dan seluruh revisi historis tetap dilindungi. Tidak ada
 penjadwal, lifecycle bucket, perubahan database, atau perintah penghapusan pada alat
 ini. Kandidat berarti perlu investigasi, bukan berkas yang boleh dihapus.
+Worker pilot untuk kelas yang sudah diimplementasikan dibahas di
+[panduan retensi](storage-retention.md).
 
 ## Menjalankan
 

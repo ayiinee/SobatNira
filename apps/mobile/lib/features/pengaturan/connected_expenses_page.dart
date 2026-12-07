@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/nira_loading.dart';
 import '../../widgets/available_action.dart';
+import '../../widgets/report_summary_card.dart';
 
 import '../../sobatnira_ui.dart';
 import '../kloter/connected_production.dart';
 import '../kloter/connected_lot_pager.dart';
+import '../kloter/kloter_date_filter.dart';
 import '../kloter/lot_page_footer.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/official_batch_workflow.dart';
 import '../laporan/connected_reports.dart';
+import '../laporan/report_export_sheet.dart';
+import '../laporan/report_pdf.dart';
 import '../pekerjaan/review_api.dart';
 import 'cost_correction_inbox.dart';
 import 'settings_widgets.dart';
@@ -43,16 +47,15 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
     status: 'open',
   );
   late Future<Json> _report = _load();
+  KloterDateFilter? _dateFilter;
   final _saved = <String, Json>{};
+  bool get _canEnterCosts =>
+      !widget.fromSettings && !_synthetic && _production.scope.role == 'admin';
 
   @override
   void initState() {
     super.initState();
-    if (!widget.fromSettings &&
-        !_synthetic &&
-        _production.scope.role == 'admin') {
-      _pager.refresh();
-    }
+    if (_canEnterCosts) _pager.refresh();
   }
 
   @override
@@ -62,6 +65,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
   }
 
   Future<Json> _load() async {
+    final range = _dateFilter?.range;
     if (widget.fromSettings) {
       final factory = await _production.api.getProduction(
         _production.scope.basePath,
@@ -71,6 +75,10 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
     final report = await _production.api.productionReport(
       _production.scope,
       synthetic: _synthetic,
+      from: range?.start,
+      before: range == null
+          ? null
+          : DateTime(range.end.year, range.end.month, range.end.day + 1),
     );
     if (report['items'] case final List items
         when items.every(
@@ -85,6 +93,62 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
     } else {
       throw const FormatException('Rincian kloter tidak tersedia.');
     }
+  }
+
+  Future<void> _filter() async {
+    final result = await showKloterDateFilter(
+      context,
+      _dateFilter,
+      today: _production.reports.filterToday,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _dateFilter = result.selection;
+      _report = _load();
+    });
+    if (_canEnterCosts) {
+      await _pager.setFilters(search: '', status: 'open', date: _dateFilter);
+    }
+  }
+
+  Future<void> _export(Iterable<Json> lots, String total) {
+    final period = _dateFilter?.label ?? 'Semua tanggal';
+    final factory = _production.scope.factoryName;
+    final rows = lots
+        .map<LotReportPdfRow>((lot) {
+          final calculation = lot['calculation'] as Json;
+          final costs = calculation['costs'] as Json?;
+          final received = lot['receivedAt'];
+          final date = received is String
+              ? DateTime.tryParse(received)?.toLocal()
+              : null;
+          return (
+            supplier: lot['supplier'] as String,
+            code: lot['code'] as String,
+            date: date == null ? '—' : formatDate(date, short: true),
+            amounts: [
+              _costValue(costs?['operationalRupiah']),
+              _costValue(calculation['totalCostRupiah']),
+            ],
+          );
+        })
+        .toList(growable: false);
+    return showReportExportSheet(
+      context,
+      title: 'Laporan biaya operasional',
+      period: period,
+      filename: 'sobatnira-biaya-operasional.pdf',
+      buildPdf: () => buildLotReportPdf(
+        title: 'Laporan biaya operasional',
+        factory: factory,
+        period: period,
+        synthetic: _synthetic,
+        totalLabel: 'Total biaya produksi',
+        totalDisplay: total,
+        amountLabels: const ['Biaya operasional', 'Total biaya'],
+        rows: rows,
+      ),
+    );
   }
 
   Future<void> _save(DemoKloter lot) async {
@@ -142,15 +206,18 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
   }
 
   Widget _expenses(AsyncSnapshot<Json> snapshot) {
+    final report = snapshot.connectionState == ConnectionState.done
+        ? snapshot.data
+        : null;
+    final totals = report?['totals'];
+    final total = _costValue(totals is Json ? totals['totalCostRupiah'] : null);
     final lots = (snapshot.data?['items'] as List? ?? const []).cast<Json>();
     final approved = {
       for (final lot in lots)
         if (lot['calculation'] != null) lot['lotId'] as String: lot,
     };
     final editable = [
-      if (!widget.fromSettings &&
-          !_synthetic &&
-          _production.scope.role == 'admin')
+      if (_canEnterCosts)
         for (final lot in _pager.items)
           if (lot.id != null &&
               lot.intake.verified &&
@@ -158,20 +225,41 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
               !approved.containsKey(lot.id))
             lot,
     ];
+    final summaryNotes = [
+      if (_dateFilter case final filter?) filter.label,
+      if (report != null && approved.isNotEmpty)
+        '${approved.length} kloter dengan perhitungan biaya',
+    ];
     return SettingsPageFrame(
       title: widget.fromSettings ? 'Harga & Biaya' : 'Biaya Operasional',
       keepTitleVisible: widget.fromSettings,
       tab: widget.fromSettings ? NiraTab.pengaturan : NiraTab.beranda,
       onNavigate: widget.onNavigate,
-      subtitle: [
-        _production.scope.factoryName,
-        if (widget.fromSettings)
-          'Semua tanggal'
-        else
-          'Harga dan biaya per kloter',
-        if (_synthetic) 'Data sintetis',
-      ].join(' · '),
+      subtitle: widget.fromSettings
+          ? [
+              _production.scope.factoryName,
+              'Semua tanggal',
+              if (_synthetic) 'Data sintetis',
+            ].join(' · ')
+          : null,
       children: [
+        if (!widget.fromSettings) ...[
+          ReportSummaryCard(
+            title: 'Total biaya produksi',
+            value: total,
+            factoryName: _production.scope.factoryName,
+            note: summaryNotes.isEmpty ? null : summaryNotes.join('\n'),
+            action: ReportPeriodButton(onPressed: _filter),
+            synthetic: _synthetic,
+          ),
+          const SizedBox(height: NiraSpace.sm),
+          ReportExportButton(
+            onPressed: report != null && approved.isNotEmpty
+                ? () => _export(approved.values, total)
+                : null,
+          ),
+          const SizedBox(height: NiraSpace.lg),
+        ],
         if (!_synthetic)
           NiraAvailableAction(
             available: _correctionsAvailable,
@@ -281,9 +369,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
                 child: _approvedCosts(lot),
               ),
             ),
-          if (!widget.fromSettings &&
-              !_synthetic &&
-              _production.scope.role == 'admin') ...[
+          if (_canEnterCosts) ...[
             if (_pager.loading) const NiraLoading(label: 'Memuat kloter…'),
             if (_pager.error != null)
               TextButton(

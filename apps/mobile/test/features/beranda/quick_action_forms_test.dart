@@ -24,12 +24,15 @@ void main() {
     (tester) async {
       await open(tester);
       await tap(tester, find.text('Biaya Ops'));
+      expect(find.text('Biaya operasional per kloter'), findsOneWidget);
+      expect(find.text('Rp100.000'), findsOneWidget);
       final cost = find.widgetWithText(TextFormField, 'Biaya Operasional');
       final grade = find.widgetWithText(TextFormField, 'Grade A');
       expect(tester.getTopLeft(cost).dy, lessThan(tester.getTopLeft(grade).dy));
       await tester.enterText(cost, '175000');
       await tap(tester, find.text('Simpan perubahan'));
       expect(tester.widget<TextFormField>(cost).controller!.text, '175.000');
+      expect(find.text('Rp175.000'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
       await tap(tester, find.bySemanticsLabel('Pengaturan'));
       await tap(tester, find.text('Harga & Biaya'));
@@ -69,22 +72,15 @@ void main() {
       const message = 'Halo, gula & biaya?\nTolong cek #kloter 😊';
       await tester.enterText(find.byType(TextFormField), message);
       await tap(tester, find.text('Kirim via WhatsApp'));
-      final app = Uri.parse((calls.first.arguments as Map)['url'] as String);
-      expect(app.scheme, 'whatsapp');
-      expect(app.host, 'send');
-      expect(app.queryParameters, {'phone': '6285337236836', 'text': message});
-      expect(app.query, contains('%20'));
-      expect(calls, hasLength(2));
-      final uri = Uri.parse((calls.last.arguments as Map)['url'] as String);
+      expect(calls, hasLength(1));
+      final uri = Uri.parse((calls.single.arguments as Map)['url'] as String);
       expect(uri.scheme, 'https');
       expect(uri.host, 'wa.me');
       expect(uri.path, '/6285337236836');
       expect(uri.queryParameters['text'], message);
       expect((calls.last.arguments as Map)['useWebView'], isFalse);
       expect(
-        find.text(
-          'WhatsApp belum bisa dibuka. Coba lagi atau hubungi nomor di atas.',
-        ),
+        find.text('WhatsApp belum bisa dibuka. Coba lagi.'),
         findsOneWidget,
       );
       expect(
@@ -96,14 +92,9 @@ void main() {
       );
       opened = true;
       await tap(tester, find.text('Kirim via WhatsApp'));
-      expect(calls, hasLength(3));
-      expect((calls.last.arguments as Map)['url'], app.toString());
-      expect(
-        find.text(
-          'WhatsApp belum bisa dibuka. Coba lagi atau hubungi nomor di atas.',
-        ),
-        findsNothing,
-      );
+      expect(calls, hasLength(2));
+      expect((calls.last.arguments as Map)['url'], uri.toString());
+      expect(find.text('WhatsApp belum bisa dibuka. Coba lagi.'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

@@ -122,7 +122,7 @@ class ReviewApiError implements Exception {
       RegExp(r'^Cannot (GET|POST|PATCH|DELETE) /').hasMatch(detail ?? '');
 
   String get message => switch (status) {
-    401 => 'Sesi masuk telah berakhir.',
+    401 => 'Layanan ini belum dapat memverifikasi sesi masuk.',
     403 || 404 => 'Data tidak tersedia untuk akun ini.',
     409 =>
       'Data terkait mungkin sudah berubah. Periksa data terbaru sebelum melanjutkan.',
@@ -143,6 +143,8 @@ class ReviewApi {
   ReviewApi(this._token, {http.Client? client, this.baseUrl = reviewApiBase})
     : _client = client ?? http.Client();
 
+  static const _accountPath = ['auth', 'me'];
+
   bool get usesLegacyProduction =>
       switch (const String.fromEnvironment('SOBATNIRA_PRODUCTION_API')) {
         'current' => false,
@@ -154,6 +156,7 @@ class ReviewApi {
 
   final String _token;
   final http.Client _client;
+  final _productionReads = <Uri, Future<http.Response>>{};
   final String baseUrl;
   final _pendingTransfers = <String, JuiceTransferRequest>{};
   final _pendingReservations = <String, Json>{};
@@ -165,7 +168,7 @@ class ReviewApi {
   ReviewApiError? _missingSugarRoute;
   bool get supportsLotCursor => !usesLegacyProduction && _supportsLotCursor;
   bool _supportsSyntheticLotPage = true;
-  void Function()? onSessionExpired;
+  void Function()? onUnauthorized;
   String? accountId;
   String? accountEmail;
   bool reportExportsEnabled = false;
@@ -315,7 +318,7 @@ class ReviewApi {
   void _requireStatus(http.Response response, int expectedStatus) {
     final status = response.statusCode;
     if (status == expectedStatus) return;
-    if (status == 401) onSessionExpired?.call();
+    if (status == 401) onUnauthorized?.call();
     String? detail;
     String? code;
     if (status == 400 || status == 404 || status == 409) {
@@ -335,14 +338,28 @@ class ReviewApi {
   Future<Json> _productionGet(
     List<String> path, {
     Map<String, String>? query,
-  }) => _json(
-    _client.get(
-      Uri.parse(
-        baseUrl,
-      ).replace(pathSegments: ['', ...path], queryParameters: query),
-      headers: _headers,
-    ),
-  );
+  }) => _json(_getProductionResponse(path, query: query));
+
+  Future<http.Response> _getProductionResponse(
+    List<String> path, {
+    Map<String, String>? query,
+  }) async {
+    final sorted = query == null ? null : Map.fromEntries(
+      query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+    final uri = Uri.parse(baseUrl).replace(
+      pathSegments: ['', ...path], queryParameters: sorted,
+    );
+    final pending = _productionReads[uri];
+    if (pending != null) return pending;
+    final request = _client.get(uri, headers: _headers);
+    _productionReads[uri] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_productionReads[uri], request)) _productionReads.remove(uri);
+    }
+  }
 
   Future<Json> getProduction(List<String> path, {Map<String, String>? query}) {
     if (usesLegacyProduction &&
@@ -419,7 +436,7 @@ class ReviewApi {
   }
 
   Future<List<FactoryScope>> factories() async {
-    final response = await _productionGet(['auth', 'me']);
+    final response = await _productionGet(_accountPath);
     reportExportsEnabled = response['reportExportsEnabled'] == true;
     if (response['user'] case final Json user) {
       accountId = user['id'] as String?;
@@ -429,6 +446,13 @@ class ReviewApi {
         .cast<Json>()
         .map(FactoryScope.fromJson)
         .toList();
+  }
+
+  Future<bool> rejectsSession() async {
+    final response = await _getProductionResponse(
+      _accountPath,
+    ).timeout(const Duration(seconds: 10));
+    return response.statusCode == 401;
   }
 
   Future<Json> productionReport(
@@ -945,6 +969,16 @@ class ReviewApi {
     },
   );
 
+  Future<http.Response> _sendProduction(http.BaseRequest request) async {
+    // A refresh after a mutation must not join a read started before that write.
+    _productionReads.clear();
+    try {
+      return await http.Response.fromStream(await _client.send(request));
+    } finally {
+      _productionReads.clear();
+    }
+  }
+
   Future<Json> _productionWrite(List<String> path, Json values, {String? id}) {
     final request = http.Request(
       id == null ? 'POST' : 'PATCH',
@@ -953,7 +987,7 @@ class ReviewApi {
     request.headers.addAll({..._headers, 'Content-Type': 'application/json'});
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: id == null ? 201 : 200,
     );
   }
@@ -976,7 +1010,7 @@ class ReviewApi {
     });
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: expectedStatus ?? (id == null ? 201 : 200),
     );
   }
@@ -1047,7 +1081,7 @@ class ReviewApi {
       if (closureId != null) ...{'closureId': closureId, 'reason': reason},
       if (synthetic) 'synthetic': true,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   Future<List<Json>> list(
@@ -1239,7 +1273,7 @@ class ReviewApi {
       'expected_version': task['version'],
       ...values,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   static String actionKey() {
@@ -1248,7 +1282,7 @@ class ReviewApi {
   }
 
   void close() {
-    onSessionExpired = null;
+    onUnauthorized = null;
     _client.close();
   }
 }

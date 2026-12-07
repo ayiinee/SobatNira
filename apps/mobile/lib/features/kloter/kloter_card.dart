@@ -18,6 +18,7 @@ class KloterCard extends StatelessWidget {
     final foreground = pending ? const Color(0xFF123A2C) : Colors.white;
     final titleColor = pending ? foreground : niraYellow;
     final status = kloter.statusLabel;
+    const detailWeight = FontWeight.w500;
     return Semantics(
       label: '${kloter.code}, $status',
       button: true,
@@ -78,7 +79,11 @@ class KloterCard extends StatelessWidget {
                         const SizedBox(height: NiraSpace.xs),
                         Text(
                           kloter.supplier,
-                          style: niraText(NiraType.body, color: foreground),
+                          style: niraText(
+                            NiraType.body,
+                            color: foreground,
+                            weight: detailWeight,
+                          ),
                         ),
                         const SizedBox(height: NiraSpace.xs),
                         Row(
@@ -91,6 +96,7 @@ class KloterCard extends StatelessWidget {
                                 style: niraText(
                                   NiraType.body,
                                   color: foreground,
+                                  weight: detailWeight,
                                 ),
                               ),
                             ),
@@ -102,6 +108,7 @@ class KloterCard extends StatelessWidget {
                                 style: niraText(
                                   NiraType.caption,
                                   color: foreground,
+                                  weight: detailWeight,
                                 ),
                               ),
                             ),

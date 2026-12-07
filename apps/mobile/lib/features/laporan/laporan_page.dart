@@ -161,11 +161,6 @@ class _LaporanPageState extends State<LaporanPage> {
         cane: true,
         compactValue: true,
       ),
-      if (_reports?.provisional == true)
-        Text(
-          'Margin sementara untuk kloter yang masih terbuka.',
-          style: niraText(NiraType.caption, color: niraLeaf),
-        ),
       const SizedBox(height: NiraSpace.sm),
       NiraSummaryPair(
         first: NiraSummaryCard(
@@ -287,82 +282,102 @@ class _LaporanPageState extends State<LaporanPage> {
     List<String> columns,
     List<AnalyticsRow> rows,
     ValueChanged<AnalyticsRow> onTap,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(title, style: niraText(NiraType.section, weight: FontWeight.w700)),
-      const SizedBox(height: NiraSpace.sm),
-      Row(
-        children: [
-          for (var index = 0; index < columns.length; index++)
-            Expanded(
-              flex: index == 0 ? 4 : 3,
-              child: Text(
-                columns[index],
-                textAlign: index == 0 ? TextAlign.start : TextAlign.center,
-                style: niraText(
-                  NiraType.caption,
-                  color: niraLeaf,
-                  weight: FontWeight.w600,
+  ) {
+    final twoColumns = columns.length == 2;
+    final trailingGap = twoColumns ? NiraSpace.md : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: niraText(NiraType.section, weight: FontWeight.w700)),
+        const SizedBox(height: NiraSpace.sm),
+        Row(
+          children: [
+            for (var index = 0; index < columns.length; index++)
+              Expanded(
+                flex: index == 0 ? 4 : 3,
+                child: Text(
+                  columns[index],
+                  textAlign: index == 0
+                      ? TextAlign.start
+                      : twoColumns
+                      ? TextAlign.end
+                      : TextAlign.center,
+                  style: niraText(
+                    NiraType.caption,
+                    color: niraLeaf,
+                    weight: FontWeight.w600,
+                  ),
                 ),
               ),
+            SizedBox(width: 20 + trailingGap),
+          ],
+        ),
+        const SizedBox(height: NiraSpace.xs),
+        const Divider(height: 1, thickness: 1, color: niraLine),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: NiraSpace.lg),
+            child: Text(
+              'Data tidak ditemukan',
+              textAlign: TextAlign.center,
+              style: niraText(NiraType.caption, color: niraLeaf),
             ),
-          const SizedBox(width: 20),
-        ],
-      ),
-      const SizedBox(height: NiraSpace.xs),
-      const Divider(height: 1, thickness: 1, color: niraLine),
-      if (rows.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: NiraSpace.lg),
-          child: Text(
-            'Data tidak ditemukan',
-            textAlign: TextAlign.center,
-            style: niraText(NiraType.caption, color: niraLeaf),
-          ),
-        )
-      else
-        for (final row in rows) ...[
-          InkWell(
-            onTap: () => onTap(row),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: Text(row.supplier, style: niraText(NiraType.body)),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: NiraValue(
-                        row.value,
-                        label: row.supplier,
-                        alignment: Alignment.center,
-                        style: niraText(NiraType.body),
-                      ),
-                    ),
-                    if (columns.length > 2)
+          )
+        else
+          for (final row in rows) ...[
+            InkWell(
+              onTap: () => onTap(row),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
                       Expanded(
-                        flex: 3,
-                        child: NiraValue(
-                          row.secondary,
-                          alignment: Alignment.center,
+                        flex: 4,
+                        child: Text(
+                          row.supplier,
                           style: niraText(NiraType.body),
                         ),
                       ),
-                    const Icon(Icons.chevron_right, color: niraGreen, size: 20),
-                  ],
+                      Expanded(
+                        flex: 3,
+                        child: NiraValue(
+                          row.value,
+                          label: row.supplier,
+                          alignment: twoColumns
+                              ? AlignmentDirectional.centerEnd.resolve(
+                                  Directionality.of(context),
+                                )
+                              : Alignment.center,
+                          style: niraText(NiraType.body),
+                        ),
+                      ),
+                      if (columns.length > 2)
+                        Expanded(
+                          flex: 3,
+                          child: NiraValue(
+                            row.secondary,
+                            alignment: Alignment.center,
+                            style: niraText(NiraType.body),
+                          ),
+                        ),
+                      SizedBox(width: trailingGap),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: niraGreen,
+                        size: 20,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const Divider(height: 1, thickness: 1, color: niraLine),
-        ],
-    ],
-  );
+            const Divider(height: 1, thickness: 1, color: niraLine),
+          ],
+      ],
+    );
+  }
 
   Widget _tableSection({
     required String title,

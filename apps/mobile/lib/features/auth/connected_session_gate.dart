@@ -41,6 +41,7 @@ class ConnectedSessionGate extends StatefulWidget {
 class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
   final _syntheticTenants = <String>{};
   ReviewApi? _api;
+  ReviewApi? _verifyingSession;
   List<FactoryScope>? _factories;
   FactoryScope? _scope;
   bool _checkingAccess = false;
@@ -115,9 +116,6 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
         api.close();
         return;
       }
-      api.onSessionExpired = () => scheduleMicrotask(() {
-        if (mounted && identical(_api, api)) _endSession(expired: true);
-      });
       _api = api;
       route.navigator?.removeRoute(route);
       unawaited(_checkAccess(api));
@@ -151,17 +149,31 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
 
   Future<void> _checkAccess(ReviewApi api) async {
     if (_checkingAccess) return;
-    setState(() => _checkingAccess = true);
+    final hadAccessResponse = api.onUnauthorized != null;
+    setState(() {
+      _checkingAccess = true;
+      _factories = null;
+    });
     try {
       final factories = await api.factories();
       if (!mounted || !identical(_api, api)) return;
+      api.onUnauthorized = () {
+        if (!_checkingAccess) unawaited(_verifySession(api));
+      };
       setState(() {
         _factories = factories;
         _scope = factories.firstOrNull;
       });
+    } on ReviewApiError catch (error) {
+      if (error.status == 401 && mounted && identical(_api, api)) {
+        _endSession(
+          message: hadAccessResponse
+              ? 'Sesi berakhir. Masuk kembali.'
+              : 'Server menolak sesi login yang baru. Hubungi pengelola untuk memeriksa koneksi autentikasi.',
+        );
+      }
     } catch (_) {
-      // A transient failure leaves access unloaded so the user can retry.
-      // ReviewApi handles expired sessions before returning a 401 error.
+      // Access stays unloaded so the user can retry.
     } finally {
       if (mounted && identical(_api, api)) {
         setState(() => _checkingAccess = false);
@@ -169,7 +181,26 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
     }
   }
 
-  void _endSession({bool expired = false}) {
+  Future<void> _verifySession(ReviewApi api) async {
+    if (!mounted ||
+        !identical(_api, api) ||
+        identical(_verifyingSession, api)) {
+      return;
+    }
+    _verifyingSession = api;
+    try {
+      // A single feature can reject a request while the main session is valid.
+      if (await api.rejectsSession() && mounted && identical(_api, api)) {
+        _endSession(message: 'Sesi berakhir. Masuk kembali.');
+      }
+    } catch (_) {
+      // A network failure cannot establish that the session was rejected.
+    } finally {
+      if (identical(_verifyingSession, api)) _verifyingSession = null;
+    }
+  }
+
+  void _endSession({String? message}) {
     _syntheticTenants.clear();
     Navigator.of(context).popUntil((route) => route.isFirst);
     _api?.close();
@@ -179,9 +210,7 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
       _scope = null;
       _checkingAccess = false;
     });
-    _openLoginAfterBuild(
-      message: expired ? 'Sesi berakhir. Masuk kembali.' : null,
-    );
+    _openLoginAfterBuild(message: message);
   }
 
   @override
@@ -263,7 +292,7 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(NiraSpace.lg),
-          children: _noAccess(),
+          children: _noAccess(api),
         ),
       ),
     );
@@ -301,13 +330,26 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
     ),
   );
 
-  List<Widget> _noAccess() => [
+  List<Widget> _noAccess(ReviewApi api) => [
+    if (api.accountEmail case final email? when email.isNotEmpty) ...[
+      SelectableText('Masuk sebagai $email', style: niraText(NiraType.body)),
+      const SizedBox(height: NiraSpace.md),
+    ],
     Semantics(
       liveRegion: true,
       child: const SettingsMessage(
         icon: Icons.factory_outlined,
         title: 'Akun ini belum memiliki akses pabrik aktif.',
         message: 'Hubungi pengelola pabrik untuk mendapatkan akses.',
+      ),
+    ),
+    const SizedBox(height: NiraSpace.lg),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: NiraButton(
+        'Muat ulang akses',
+        () => _checkAccess(api),
+        shadow: false,
       ),
     ),
   ];

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/review_status_label.dart';
 import '../kloter/demo_production.dart' show formatDate;
 import 'production_recap.dart';
 import 'report_paginated_list.dart';
@@ -51,7 +52,7 @@ class ProductionRecapSummary extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: NiraSpace.xs,
             children: [
-              const _RecapHeading('Ringkasan produksi', size: NiraType.section),
+              const _RecapHeading('Ringkasan produksi'),
               if (inline)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,17 +99,7 @@ class _ProductionRecapSectionState extends State<ProductionRecapSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: NiraSpace.md,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: NiraSpace.xs,
-          children: [
-            const _RecapHeading('Produksi per kloter', size: NiraType.section),
-            Text(
-              '${lots.length} kloter diterima',
-              style: niraText(NiraType.body, color: niraLeaf),
-            ),
-          ],
-        ),
+        const _RecapHeading('Produksi per kloter'),
         if (lots.isEmpty)
           const _RecapEmpty('Tidak ada data pada periode ini.')
         else
@@ -116,6 +107,7 @@ class _ProductionRecapSectionState extends State<ProductionRecapSection> {
             items: lots,
             resetToken: lots.map((lot) => lot.id ?? lot.code).join('|'),
             builder: (page) => Column(
+              spacing: NiraSpace.sm,
               children: [
                 for (final lot in page)
                   _KloterRecap(
@@ -149,9 +141,12 @@ class _KloterRecap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final action = expanded ? 'Tutup rincian kloter' : 'Lihat rincian kloter';
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: niraLine)),
+    return Material(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(niraRadius),
+        side: BorderSide(color: expanded ? niraGreen : niraLine),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,7 +160,11 @@ class _KloterRecap extends StatelessWidget {
             onTap: onToggle,
             excludeSemantics: true,
             child: ListTile(
-              contentPadding: EdgeInsets.zero,
+              tileColor: expanded ? const Color(0xFFF1F6F2) : Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: NiraSpace.md,
+                vertical: NiraSpace.xs,
+              ),
               title: Text(
                 lot.code,
                 style: niraText(NiraType.section, weight: FontWeight.w700),
@@ -181,40 +180,52 @@ class _KloterRecap extends StatelessWidget {
               onTap: onToggle,
             ),
           ),
-          if (expanded) ...[
-            const SizedBox(height: NiraSpace.xs),
-            const _RecapHeading('Data produksi kloter', size: NiraType.section),
-            _RecapFields([
-              ('Tebu diterima', recapQuantity(lot.cane ?? '')),
-              ('Nira dihasilkan', recapQuantity(lot.juice ?? '')),
-              ('Gula final', recapQuantity(lot.sugar)),
-              ('Rendemen', lot.rendemen),
-              ('Margin kloter', lot.margin),
-              ('Jenis tebu', lot.caneType),
-              if (_hasRecapValue(lot.vehicle)) ('Nomor kendaraan', lot.vehicle),
-            ]),
-            const Divider(height: 1, color: niraLine),
-            _RecapHeading(
-              lot.batches.isEmpty
-                  ? 'Rincian batch'
-                  : 'Rincian batch (${lot.batches.length})',
-              size: NiraType.section,
-            ),
-            if (lot.batches.isEmpty)
-              const _RecapEmpty('Rincian batch belum tersedia.')
-            else
-              ReportPaginatedList<RecapBatch>(
-                items: lot.batches,
-                resetToken: lot.id ?? lot.code,
-                builder: (batches) => Column(
-                  spacing: NiraSpace.sm,
-                  children: [
-                    for (final batch in batches) _BatchRecap(batch: batch),
-                  ],
-                ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                NiraSpace.md,
+                NiraSpace.xs,
+                NiraSpace.md,
+                NiraSpace.md,
               ),
-            const SizedBox(height: NiraSpace.sm),
-          ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: NiraSpace.md,
+                children: [
+                  const _RecapHeading('Data produksi kloter'),
+                  _RecapFields([
+                    ('Tebu diterima', recapQuantity(lot.cane ?? '')),
+                    ('Nira dihasilkan', recapQuantity(lot.juice ?? '')),
+                    ('Gula final', recapQuantity(lot.sugar)),
+                    ('Rendemen', lot.rendemen),
+                    ('Margin kloter', lot.margin),
+                    ('Jenis tebu', lot.caneType),
+                    if (_hasRecapValue(lot.vehicle))
+                      ('Nomor kendaraan', lot.vehicle),
+                  ]),
+                  const Divider(height: 1, color: niraLine),
+                  _RecapHeading(
+                    lot.batches.isEmpty
+                        ? 'Rincian batch'
+                        : 'Rincian batch (${lot.batches.length})',
+                  ),
+                  if (lot.batches.isEmpty)
+                    const _RecapEmpty('Rincian batch belum tersedia.')
+                  else
+                    ReportPaginatedList<RecapBatch>(
+                      items: lot.batches,
+                      resetToken: lot.id ?? lot.code,
+                      builder: (batches) => Column(
+                        spacing: NiraSpace.sm,
+                        children: [
+                          for (final batch in batches)
+                            _BatchRecap(batch: batch),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -226,50 +237,72 @@ class _BatchRecap extends StatelessWidget {
   final RecapBatch batch;
 
   @override
-  Widget build(BuildContext context) => _RecapCard(
+  Widget build(BuildContext context) => Material(
     color: niraPaper,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(niraRadius),
+      side: const BorderSide(color: niraLine),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: NiraSpace.sm,
       children: [
-        _RecapHeading(
-          batch.code ?? 'Batch ${batch.number}',
-          size: NiraType.section,
-        ),
-        Wrap(
-          spacing: NiraSpace.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Icon(
-              batch.verified ? Icons.check_circle_outline : Icons.schedule,
-              size: 18,
-              color: niraGreen,
+        ColoredBox(
+          color: niraGreen,
+          child: Padding(
+            padding: const EdgeInsets.all(NiraSpace.sm),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: NiraSpace.sm,
+              runSpacing: NiraSpace.xs,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    batch.code ?? 'Batch ${batch.number}',
+                    style: niraText(
+                      NiraType.body,
+                      color: Colors.white,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                ReviewStatusLabel(pending: !batch.verified),
+              ],
             ),
-            Text(
-              batch.verified ? 'Tervalidasi' : 'Perlu ditinjau',
-              style: niraText(NiraType.body, weight: FontWeight.w600),
-            ),
-          ],
-        ),
-        const Divider(height: 1, color: niraLine),
-        _RecapFields([
-          ('Hasil timbang', recapQuantity(batch.physical ?? '')),
-          ('Grade dan berat', recapQuantity(batch.grade, space: '\u00a0')),
-          ('Nira yang dimasak', recapQuantity(batch.juice ?? '')),
-          ('Waktu batch', batch.time),
-          if (_hasRecapValue(batch.brix)) ('Brix tebu acuan', batch.brix),
-          if (_hasRecapValue(batch.lime)) ('Takaran gamping', batch.lime),
-          if (_hasRecapValue(batch.shift)) ('Sesi masak', batch.shift),
-        ]),
-        if ([
-          batch.brix,
-          batch.lime,
-          batch.shift,
-        ].any((value) => !_hasRecapValue(value)))
-          Text(
-            'Sebagian data proses belum tersedia.',
-            style: niraText(NiraType.body, color: niraLeaf),
           ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(NiraSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: NiraSpace.md,
+            children: [
+              _RecapFields([
+                ('Hasil timbang', recapQuantity(batch.physical ?? '')),
+                (
+                  'Grade dan berat',
+                  recapQuantity(batch.grade, space: '\u00a0'),
+                ),
+                ('Nira yang dimasak', recapQuantity(batch.juice ?? '')),
+                ('Waktu batch', batch.time),
+                if (_hasRecapValue(batch.brix)) ('Brix tebu acuan', batch.brix),
+                if (_hasRecapValue(batch.lime)) ('Takaran gamping', batch.lime),
+                if (_hasRecapValue(batch.shift)) ('Sesi masak', batch.shift),
+              ]),
+              if ([
+                batch.brix,
+                batch.lime,
+                batch.shift,
+              ].any((value) => !_hasRecapValue(value)))
+                Text(
+                  'Sebagian data proses belum tersedia.',
+                  style: niraText(NiraType.body, color: niraLeaf),
+                ),
+            ],
+          ),
+        ),
       ],
     ),
   );
@@ -289,7 +322,7 @@ class _RecapFields extends StatelessWidget {
           : width;
       return Wrap(
         spacing: NiraSpace.md,
-        runSpacing: NiraSpace.sm,
+        runSpacing: NiraSpace.md,
         children: [
           for (final (label, value) in fields)
             SizedBox(width: columnWidth, child: _RecapField(label, value)),
@@ -339,13 +372,12 @@ class _RecapField extends StatelessWidget {
 }
 
 class _RecapCard extends StatelessWidget {
-  const _RecapCard({required this.child, this.color = Colors.white});
+  const _RecapCard({required this.child});
   final Widget child;
-  final Color color;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: color,
+    color: Colors.white,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(niraRadius),
       side: const BorderSide(color: niraLine),
@@ -355,15 +387,17 @@ class _RecapCard extends StatelessWidget {
 }
 
 class _RecapHeading extends StatelessWidget {
-  const _RecapHeading(this.text, {this.size = NiraType.title});
+  const _RecapHeading(this.text);
   final String text;
-  final double size;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
     header: true,
-    child: Text(text, style: niraText(size, weight: FontWeight.w700)),
+    child: Text(
+      text,
+      style: niraText(NiraType.section, weight: FontWeight.w700),
+    ),
   );
 }
 
@@ -373,7 +407,7 @@ class _RecapEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(message, style: niraText(NiraType.section));
+      Text(message, style: niraText(NiraType.body));
 }
 
 bool _hasRecapValue(String? value) {

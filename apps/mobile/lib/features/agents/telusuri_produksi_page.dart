@@ -172,21 +172,33 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
     });
   }
 
-  bool _onAction(Json action) {
+  VoidCallback? _resolveAction(Json action) {
     final args = (action['args'] as Json?) ?? const {};
     switch (action['type']) {
       case 'highlight_lot':
         final lotId = args['lotId'];
-        if (_batchMode && _juice.any((row) => row['originLotId'] == lotId)) {
-          _highlightLot(lotId as String);
-          return true;
+        if (_batchMode &&
+            lotId is String &&
+            _juice.any((row) => row['originLotId'] == lotId)) {
+          return () => _highlightLot(lotId);
         }
       case 'open_stage':
-        _history.add((_highlight, {..._open}));
-        setState(() => _open = {..._open, '${args['stage']}'});
-        return true;
+        final stage = args['stage'];
+        if (stage is! String ||
+            !const {
+              'intake',
+              'milling',
+              'contribution',
+              'result',
+            }.contains(stage)) {
+          return null;
+        }
+        return () {
+          _history.add((_highlight, {..._open}));
+          setState(() => _open = {..._open, stage});
+        };
     }
-    return false;
+    return null;
   }
 
   void _undo() {
@@ -259,7 +271,7 @@ class _TelusuriProduksiPageState extends State<TelusuriProduksiPage> {
                 'period': _period.json,
                 'selection': {'batchId': ?_batchId, 'lotId': ?_lotId},
               },
-              onAction: _onAction,
+              resolveAction: _resolveAction,
               canUndo: _history.isNotEmpty,
               onUndo: _undo,
             ),

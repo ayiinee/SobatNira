@@ -108,7 +108,7 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   void _load() {
     final range = _received?.range;
     final end = range?.end;
-    _tasks = _api?.list(
+    final request = _api?.list(
       _status,
       _page,
       factoryId: widget.factoryId,
@@ -118,6 +118,9 @@ class _PekerjaanPageState extends State<PekerjaanPage>
           ? null
           : DateTime(end.year, end.month, end.day + 1),
     );
+    // The request can finish before the next frame subscribes to it.
+    request?.ignore();
+    _tasks = request;
   }
 
   Future<void> _pickReceived() async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ class KloterListPage extends StatefulWidget {
   const KloterListPage({
     required this.kloter,
     required this.onOpenKloter,
+    this.onCreate,
     this.filterToday,
     this.pager,
     super.key,
@@ -23,6 +25,7 @@ class KloterListPage extends StatefulWidget {
 
   final List<DemoKloter> kloter;
   final ValueChanged<DemoKloter> onOpenKloter;
+  final VoidCallback? onCreate;
   final DateTime? filterToday;
   final ConnectedLotPager? pager;
 
@@ -31,6 +34,7 @@ class KloterListPage extends StatefulWidget {
 }
 
 class _KloterListPageState extends State<KloterListPage> {
+  Timer? _searchDebounce;
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _searchGroup = Object();
@@ -59,6 +63,7 @@ class _KloterListPageState extends State<KloterListPage> {
     _scroll.addListener(() {
       final pager = widget.pager;
       if (pager != null &&
+          pager.hasMoreDateItems &&
           pager.moreError == null &&
           _scroll.position.extentAfter < 200) {
         pager.loadMore();
@@ -103,6 +108,7 @@ class _KloterListPageState extends State<KloterListPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchFocus.dispose();
     _search.dispose();
     _scroll.dispose();
@@ -124,6 +130,7 @@ class _KloterListPageState extends State<KloterListPage> {
   String _keyFor(DemoKloter item) => item.id ?? item.code;
 
   void _updateRemote() {
+    _searchDebounce?.cancel();
     widget.pager?.setFilters(
       search: _search.text,
       status: [null, 'open', 'closed'][_activeTab],
@@ -212,7 +219,7 @@ class _KloterListPageState extends State<KloterListPage> {
     final status = _statuses[_activeTab];
     final groups = <DateTime, List<DemoKloter>>{};
     var pending = 0;
-    for (final item in pager?.items ?? widget.kloter) {
+    for (final item in pager?.datePageItems ?? widget.kloter) {
       final matchesSearch = _selectedId != null
           ? _keyFor(item) == _selectedId
           : term.isEmpty ||
@@ -233,9 +240,7 @@ class _KloterListPageState extends State<KloterListPage> {
     if (statusMessage == null) {
       _page = _page.clamp(0, pageCount > 0 ? pageCount - 1 : 0);
     }
-    final pageDates = pager == null
-        ? dates.skip(_page * _datesPerPage).take(_datesPerPage)
-        : dates;
+    final pageDates = dates.skip(_page * _datesPerPage).take(_datesPerPage);
     final inset = niraPageInset(context);
     final tabs = NiraTabs(
       labels: const ['Semua', 'Perlu Ditinjau', 'Tuntas'],
@@ -327,6 +332,12 @@ class _KloterListPageState extends State<KloterListPage> {
                           ),
                         ),
                         _filterButton(context),
+                        if (widget.onCreate case final create?)
+                          IconButton(
+                            tooltip: 'Tambah kloter',
+                            onPressed: create,
+                            icon: const Icon(Icons.add, color: niraGreen),
+                          ),
                       ],
                     ),
                   ),
@@ -370,10 +381,13 @@ class _KloterListPageState extends State<KloterListPage> {
                                         groups[date]!,
                                         latest: date == pageDates.first,
                                       ),
-                                    if (pager == null && pageCount > 1)
+                                    if (pageCount > 1)
                                       NiraPagination(
                                         page: _page + 1,
-                                        pageCount: pageCount,
+                                        pageCount:
+                                            pager?.hasMoreDateItems == true
+                                            ? null
+                                            : pageCount,
                                         onPrevious: _page > 0
                                             ? () => _showPage(_page - 1)
                                             : null,
@@ -382,7 +396,10 @@ class _KloterListPageState extends State<KloterListPage> {
                                             : null,
                                       ),
                                   ],
-                                  if (pager != null) LotPageFooter(pager),
+                                  if (pager != null &&
+                                      pager.hasMoreDateItems &&
+                                      _page + 1 >= pageCount)
+                                    LotPageFooter(pager),
                                 ],
                               ),
                             ),
@@ -586,7 +603,10 @@ class _KloterListPageState extends State<KloterListPage> {
         _highlighted = null;
         _suggestions.show();
         _showPage(0);
-        _updateRemote();
+        _searchDebounce?.cancel();
+        _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+          if (mounted) _updateRemote();
+        });
       },
       onSubmitted: _submitSearch,
       decoration: InputDecoration(

@@ -11,7 +11,6 @@ import 'agents_widgets.dart';
 /// the same shapes so the same widgets run offline.
 abstract class AgentsBackend {
   String get factoryName;
-  String get ownerName;
   bool get demo;
 
   /// Whether reports read the factory's synthetic data; reads and questions must match exports.
@@ -35,19 +34,12 @@ abstract class AgentsBackend {
 }
 
 class ConnectedAgentsBackend implements AgentsBackend {
-  ConnectedAgentsBackend(
-    this.api,
-    this.scope, {
-    required this.ownerName,
-    this.synthetic = false,
-  });
+  ConnectedAgentsBackend(this.api, this.scope, {this.synthetic = false});
 
   final ReviewApi api;
   final FactoryScope scope;
   @override
   final bool synthetic;
-  @override
-  final String ownerName;
   @override
   bool get demo => false;
   @override
@@ -143,8 +135,6 @@ class DemoAgentsBackend implements AgentsBackend {
   bool get synthetic => false;
   @override
   String get factoryName => 'Pabrik Contoh';
-  @override
-  String get ownerName => 'Pemilik Demo';
 
   @override
   Future<Json> capability(String operation, Json arguments) =>

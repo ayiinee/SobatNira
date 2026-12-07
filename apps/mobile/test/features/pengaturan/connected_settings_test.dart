@@ -148,6 +148,72 @@ Finder _menu(String label) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('masa simpan data tetap terbaca saat teks diperbesar', (
+    tester,
+  ) async {
+    await _openApp(
+      tester,
+      (uri) => switch (uri.path) {
+        '/tenants/tenant/factories/A/retention' => _json({
+          'reportSchedule': {'expiresAfterHours': 720},
+          'reportCleanupEnabled': false,
+          'inventory': {'dueReports': 1, 'heldReports': 2, 'legacyReports': 3},
+        }),
+        '/tenants/tenant/factories/A/retention/holds' => _json({
+          'holds': [
+            {
+              'id': 'hold-uji',
+              'caseReference': 'Pemeriksaan bulanan',
+              'scope': 'factory',
+              'canRelease': true,
+            },
+          ],
+        }),
+        '/tenants/tenant/factories/A/retention/archives' => _json({
+          'archives': [
+            {
+              'lotId': 'lot-uji',
+              'displayCode': 'KLOTER-A',
+              'status': 'CLASSIFICATION_REQUIRED',
+            },
+          ],
+        }),
+        _ => null,
+      },
+    );
+    await tester.binding.setSurfaceSize(const Size(320, 626));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await _tap(tester, _menu('Pengaturan'));
+    await _tap(tester, _menu('Pelajari masa simpan'));
+    expect(find.text('30 hari setelah laporan siap'), findsOneWidget);
+    Future<void> reveal(Finder target) async {
+      final position = Scrollable.of(tester.element(target)).position;
+      position.jumpTo(
+        (position.pixels + tester.getCenter(target).dy - 420).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await reveal(find.text('Penundaan untuk pemeriksaan'));
+    expect(
+      find.text('Penundaan untuk pemeriksaan').hitTestable(),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Penundaan untuk pemeriksaan'));
+    await tester.pumpAndSettle();
+    for (final label in ['Tunda penghapusan', 'Akhiri penundaan']) {
+      final item = find.text(label);
+      await reveal(item);
+      expect(item.hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pemilik bisa membuka pengaturan dan master langsung', (
     tester,
   ) async {

@@ -11,10 +11,13 @@ class NiraPageHeader extends StatelessWidget {
     this.onBack,
     this.backEnabled = true,
     this.showBack = true,
-    this.leadingIcon = Icons.arrow_back_rounded,
+    this.outlinedBack = false,
+    this.leadingIcon,
     this.leadingTooltip = 'Kembali',
     super.key,
   });
+
+  static const titleSize = 18.0;
 
   final Widget title;
   final double? inset;
@@ -23,14 +26,21 @@ class NiraPageHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final bool backEnabled;
   final bool showBack;
-  final IconData leadingIcon;
+  final bool outlinedBack;
+  final IconData? leadingIcon;
   final String leadingTooltip;
 
   @override
   Widget build(BuildContext context) {
     final gutter = inset ?? niraPageInset(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md),
+    final back = backEnabled
+        ? onBack ?? () => Navigator.maybePop(context)
+        : null;
+    return Container(
+      color: niraPaper,
+      padding: outlinedBack
+          ? EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md)
+          : EdgeInsets.symmetric(horizontal: gutter),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final sides = (actionsWidth ?? 48.0 * actions.length).clamp(
@@ -46,18 +56,30 @@ class NiraPageHeader extends StatelessWidget {
                         alignment: AlignmentDirectional.centerStart,
                         child: SizedBox.square(
                           dimension: 48,
-                          child: IconButton.outlined(
-                            tooltip: leadingTooltip,
-                            onPressed: backEnabled
-                                ? onBack ?? () => Navigator.maybePop(context)
-                                : null,
-                            style: IconButton.styleFrom(
-                              foregroundColor: niraGreen,
-                              side: const BorderSide(color: niraLine),
-                              backgroundColor: Colors.white,
-                            ),
-                            icon: Icon(leadingIcon),
-                          ),
+                          child: outlinedBack
+                              ? IconButton.outlined(
+                                  tooltip: leadingTooltip,
+                                  onPressed: back,
+                                  style: IconButton.styleFrom(
+                                    foregroundColor: niraGreen,
+                                    side: const BorderSide(color: niraLine),
+                                    backgroundColor: Colors.white,
+                                  ),
+                                  icon: Icon(
+                                    leadingIcon ?? Icons.arrow_back_rounded,
+                                  ),
+                                )
+                              : IconButton(
+                                  tooltip: leadingTooltip,
+                                  onPressed: back,
+                                  color: niraGreen,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  padding: EdgeInsets.zero,
+                                  icon: Icon(
+                                    leadingIcon ?? Icons.chevron_left,
+                                    size: 23,
+                                  ),
+                                ),
                         ),
                       )
                     : null,
@@ -70,8 +92,11 @@ class NiraPageHeader extends StatelessWidget {
                     header: true,
                     child: DefaultTextStyle(
                       textAlign: TextAlign.center,
-                      style: niraText(NiraType.metric, weight: FontWeight.w700),
-                      child: title,
+                      style: niraText(
+                        outlinedBack ? NiraType.metric : titleSize,
+                        weight: FontWeight.w700,
+                      ),
+                      child: Center(child: title),
                     ),
                   ),
                 ),

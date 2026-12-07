@@ -23,3 +23,24 @@ test('pool telemetry counts acquisition failures without leaking SQL or connecti
   assert.equal(stats.acquisitionErrors, 1); assert.equal(stats.acquired, 0); assert.equal(stats.waiting, 3);
   assert.ok(stats.waitTotalMs >= 0); assert.ok(!JSON.stringify(stats).includes('secret'));
 });
+
+test('business and reporting transactions keep independent pool telemetry and read memo lifetime', async () => {
+  const {DatabaseService} = require('../dist/database/database.service');
+  const pool = () => ({totalCount:1,idleCount:1,waitingCount:0,
+    async connect() {return {async query(){return {rows:[]};},release(){}};}});
+  const db = new DatabaseService({postgres:{},postgresRoles:{}});
+  db.pool = pool(); db.reportingPool = pool();
+  let firstMemo;
+  await db.transaction(async tx => {assert.equal(tx.readOnlyMemo,undefined);});
+  await db.readOnlyTransaction(async tx => {firstMemo=tx.readOnlyMemo; assert.ok(firstMemo instanceof Map);});
+  await assert.rejects(db.readOnlyTransaction(async tx => {
+    assert.notEqual(tx.readOnlyMemo,firstMemo);
+    throw new Error('synthetic failure');
+  }));
+  assert.equal(db.poolStatistics().acquired,1);
+  assert.equal(db.poolStatistics().transactions,1);
+  assert.equal(db.poolStatistics().transactionFailures,0);
+  assert.equal(db.reportingPoolStatistics().acquired,2);
+  assert.equal(db.reportingPoolStatistics().transactions,2);
+  assert.equal(db.reportingPoolStatistics().transactionFailures,1);
+});

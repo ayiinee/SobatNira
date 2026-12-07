@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/connected_production.dart';
+import 'package:sobatnira/features/kloter/demo_production.dart';
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
@@ -50,6 +51,126 @@ http.Response _json(Object result) => http.Response(
 );
 
 void main() {
+  testWidgets('owner Alvin sees his name and the current date on Beranda', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = ReviewApi(
+      'fixture',
+      baseUrl: 'https://eloquent-analysis-production.up.railway.app',
+      client: MockClient((request) async {
+        return switch (request.url.path) {
+          '/auth/me' => _json({
+            'user': {'email': 'putu.alvin2405356@example.invalid'},
+            'access': [
+              {..._factory('A'), 'role': 'owner'},
+            ],
+          }),
+          final path when path.endsWith('/production-report') => _json({
+            'items': [],
+            'grades': [],
+            'totals': {'productionMarginRupiah': '0'},
+          }),
+          final path when path.endsWith('/lots') => _json({
+            'items': [],
+            'total': 0,
+          }),
+          _ => http.Response('{}', 404),
+        };
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(
+        connected: true,
+        configurationErrors: const [],
+        signIn: (_, _) async => api,
+      ),
+    );
+    await openDemoLogin(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'putu.alvin2405356@example.invalid');
+    await tester.enterText(fields.at(1), 'sobatnira-demo');
+    final submit = loginSheetButton('Masuk');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Pak Alvin'), findsOneWidget);
+    expect(find.text(formatDate(DateTime.now())), findsOneWidget);
+  });
+
+  testWidgets('owner reopens report reminders from Beranda after dismissal', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var seen = false;
+    final api = ReviewApi(
+      'fixture',
+      baseUrl: 'http://127.0.0.1',
+      client: MockClient((request) async {
+        switch (request.url.path) {
+          case '/auth/me':
+            return _json({
+              'access': [
+                {..._factory('A'), 'role': 'owner'},
+              ],
+            });
+          case '/tenants/tenant/factories/A/report-exports/expiry-reminders':
+            return _json({
+              'items': [
+                {
+                  'id': 'report-A',
+                  'stage': 3,
+                  'daysRemaining': 2,
+                  'expiresAt': '2026-12-09T10:00:00Z',
+                  'unseen': !seen,
+                },
+              ],
+            });
+          case '/tenants/tenant/factories/A/report-exports/expiry-reminders/seen':
+            seen = true;
+            return _json({'recorded': true});
+          default:
+            return _json({'items': [], 'total': 0, 'totals': {}});
+        }
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(
+        connected: true,
+        configurationErrors: const [],
+        signIn: (_, _) async => api,
+      ),
+    );
+    await openDemoLogin(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'owner@example.invalid');
+    await tester.enterText(fields.at(1), 'sobatnira-demo');
+    final submit = loginSheetButton('Masuk');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Nanti'));
+    await tester.pumpAndSettle();
+    expect(seen, isTrue);
+    final bell = find.byTooltip('Notifikasi').hitTestable();
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan bisa diunduh 2 hari lagi'), findsOneWidget);
+    expect(find.text('Pekerjaan'), findsOneWidget);
+
+    Navigator.of(
+      tester.element(find.text('Laporan bisa diunduh 2 hari lagi')),
+    ).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Agents'));
+    await tester.pumpAndSettle();
+    expect(find.text('Analisis Pintar'), findsOneWidget);
+    expect(bell, findsNothing);
+  });
+
   test('legacy API batch pages are filtered before lot pagination', () async {
     final rows = [
       for (var i = 0; i < 112; i++)
@@ -187,10 +308,12 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(430, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final nextFactory = Completer<http.Response>();
+      var sessionRejected = false;
       final api = ReviewApi(
         'local-token',
         client: MockClient((request) async {
           if (request.url.path == '/auth/me') {
+            if (sessionRejected) return http.Response('{}', 401);
             return _json({
               'access': [_factory('A'), _factory('B')],
             });
@@ -233,6 +356,7 @@ void main() {
                 'batchCount': 1,
                 'caneNetKg': '1250',
                 'finalSugarKg': '25',
+                'totalCostRupiah': '225000',
                 'productionMarginRupiah': '375000',
               },
               'grades': [],
@@ -249,7 +373,10 @@ void main() {
                     'rendemenPercent': '2',
                     'caneNetKg': '1250',
                     'productionMarginRupiah': '375000',
-                    'costs': {'operationalRupiah': '125000'},
+                    'costs': {
+                      'operationalRupiah': '125000',
+                      'caneRupiah': '100000',
+                    },
                   },
                   'batches': [
                     {
@@ -275,6 +402,7 @@ void main() {
           if (request.url.path.endsWith('/review-notifications') ||
               request.url.path.endsWith('/review-tasks')) {
             expect(request.url.queryParameters['factory_id'], 'B');
+            sessionRejected = true;
             return http.Response('{}', 401);
           }
           return http.Response('{}', 404);
@@ -297,7 +425,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BerandaPage), findsOneWidget);
       for (final tab in ['Beranda', 'Kloter', 'Laporan', 'Pengaturan']) {
-        expect(find.text(tab), findsOneWidget);
+        expect(find.bySemanticsLabel(tab), findsOneWidget);
       }
       expect(find.bySemanticsLabel('Agents'), findsNothing);
       expect(find.text('OCR-A'), findsOneWidget);
@@ -325,7 +453,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Margin sementara untuk kloter yang masih terbuka.'),
-        findsOneWidget,
+        findsNothing,
+      );
+      final marginAmounts = tester
+          .widgetList<NiraValue>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is NiraValue &&
+                  const {
+                    'Margin Produksi',
+                    'Nilai produksi',
+                    'Total biaya',
+                  }.contains(widget.label),
+            ),
+          )
+          .toList();
+      expect(marginAmounts, hasLength(3));
+      expect(
+        marginAmounts.map((amount) => amount.style.fontSize).toSet(),
+        hasLength(1),
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
@@ -341,6 +487,9 @@ void main() {
       await tester.tap(expenses);
       await tester.pumpAndSettle();
       expect(find.text('Biaya Operasional'), findsOneWidget);
+      expect(find.text('Total biaya produksi'), findsOneWidget);
+      expect(find.text('Rp225.000'), findsOneWidget);
+      expect(find.text('1 kloter dengan perhitungan biaya'), findsOneWidget);
       await tester.tap(find.text('Isi biaya'));
       await tester.pumpAndSettle();
       final inputs = find.byType(TextFormField);
@@ -360,7 +509,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('Margin sementara untuk kloter yang masih terbuka.'),
-        findsOneWidget,
+        findsNothing,
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
