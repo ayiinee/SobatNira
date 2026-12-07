@@ -1,3 +1,4 @@
+import { ImageCacheModule } from '../evidence/image-cache.module';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { IntakeController, SugarcaneStockController } from './intake.controller';
@@ -9,7 +10,7 @@ import { EvidenceService } from '../evidence/evidence.service';
 import { R2EvidenceStorage } from '../evidence/r2-evidence.storage';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, ImageCacheModule],
   controllers: [IntakeController, SugarcaneStockController, EvidenceController],
   providers: [IntakeRepository, IntakeService, EvidenceRepository, EvidenceService, R2EvidenceStorage],
 })

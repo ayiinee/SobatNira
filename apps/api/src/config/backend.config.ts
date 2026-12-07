@@ -25,6 +25,7 @@ export interface BackendConfig {
   factoryAssertionKey?: string;
   databasePool?: { businessMax: number; documentsMax: number; idleMs: number; connectMs: number; statementMs: number };
   redis?: { url: string };
+  imageVariantCache?: boolean;
   productionCache?: { enabled: boolean; ttlSeconds: number; timeoutMs: number };
   catalogCache?: { enabled: boolean; ttlSeconds: number; timeoutMs: number };
   r2?: {
@@ -155,6 +156,10 @@ export function loadConfiguration(options: ConfigOptions = {}): BackendConfig {
     ttlSeconds: integer('CATALOG_CACHE_TTL_SECONDS', 300, 1, 3600),
     timeoutMs: integer('CATALOG_CACHE_TIMEOUT_MS', 100, 20, 1000),
   };
+
+  const imageVariantCache = value('IMAGE_VARIANT_CACHE_ENABLED', 'false');
+  if (!['true', 'false'].includes(imageVariantCache)) invalid.push('IMAGE_VARIANT_CACHE_ENABLED');
+  config.imageVariantCache = imageVariantCache === 'true';
 
   const productionCacheEnabled = value('PRODUCTION_CACHE_ENABLED', 'false');
   if (!['true', 'false'].includes(productionCacheEnabled)) invalid.push('PRODUCTION_CACHE_ENABLED');
