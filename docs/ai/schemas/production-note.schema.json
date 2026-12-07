@@ -660,26 +660,54 @@
                   "properties": {
                     "photo": {
                       "type": "object",
-                      "required": ["revision_id", "submission_id", "source_asset_id", "source_sha256"],
+                      "required": [
+                        "revision_id",
+                        "submission_id",
+                        "source_asset_id",
+                        "source_sha256"
+                      ],
                       "additionalProperties": false,
                       "properties": {
-                        "revision_id": { "type": "string", "format": "uuid" },
-                        "submission_id": { "type": "string", "format": "uuid" },
-                        "source_asset_id": { "type": "string", "format": "uuid" },
-                        "source_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                        "revision_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "submission_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "source_asset_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "source_sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
                       }
                     },
                     "human": {
                       "type": "object",
-                      "required": ["submission_id", "fields"],
+                      "required": [
+                        "submission_id",
+                        "fields"
+                      ],
                       "additionalProperties": false,
                       "properties": {
-                        "submission_id": { "type": "string", "format": "uuid" },
+                        "submission_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
                         "fields": {
                           "type": "array",
                           "uniqueItems": true,
                           "minItems": 1,
-                          "items": { "enum": ["grade", "hasil_kg"] }
+                          "items": {
+                            "enum": [
+                              "grade",
+                              "hasil_kg"
+                            ]
+                          }
                         }
                       }
                     }
@@ -1322,6 +1350,143 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    "isi_previous_kg": {
+                      "type": "object",
+                      "required": [
+                        "raw_value",
+                        "normalized_value",
+                        "status",
+                        "source",
+                        "unit",
+                        "confidence",
+                        "evidence"
+                      ],
+                      "properties": {
+                        "raw_value": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "normalized_value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "integer",
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "READ",
+                            "BLANK",
+                            "NOT_YET_FILLED",
+                            "ILLEGIBLE",
+                            "AMBIGUOUS",
+                            "NOT_PRESENT",
+                            "NOT_APPLICABLE",
+                            "UNMAPPED"
+                          ]
+                        },
+                        "source": {
+                          "enum": [
+                            "PADDLE_OCR",
+                            "OTHER_OCR",
+                            "GEMINI_REREAD",
+                            "OPERATOR_CORRECTION",
+                            "ADMIN_CORRECTION",
+                            "SYSTEM_DERIVED"
+                          ]
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "asset_id",
+                              "coordinate_space",
+                              "bbox"
+                            ],
+                            "properties": {
+                              "asset_id": {
+                                "type": "string"
+                              },
+                              "page_index": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              },
+                              "coordinate_space": {
+                                "enum": [
+                                  "ORIGINAL_IMAGE_NORMALIZED",
+                                  "PREPROCESSED_IMAGE_NORMALIZED"
+                                ]
+                              },
+                              "bbox": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "minItems": 4,
+                                "maxItems": 4
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "alternatives": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "source"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "string",
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "source": {
+                                "type": "string"
+                              },
+                              "confidence": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -1606,6 +1771,143 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    "tambah_kg": {
+                      "type": "object",
+                      "required": [
+                        "raw_value",
+                        "normalized_value",
+                        "status",
+                        "source",
+                        "unit",
+                        "confidence",
+                        "evidence"
+                      ],
+                      "properties": {
+                        "raw_value": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "normalized_value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "integer",
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "READ",
+                            "BLANK",
+                            "NOT_YET_FILLED",
+                            "ILLEGIBLE",
+                            "AMBIGUOUS",
+                            "NOT_PRESENT",
+                            "NOT_APPLICABLE",
+                            "UNMAPPED"
+                          ]
+                        },
+                        "source": {
+                          "enum": [
+                            "PADDLE_OCR",
+                            "OTHER_OCR",
+                            "GEMINI_REREAD",
+                            "OPERATOR_CORRECTION",
+                            "ADMIN_CORRECTION",
+                            "SYSTEM_DERIVED"
+                          ]
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "asset_id",
+                              "coordinate_space",
+                              "bbox"
+                            ],
+                            "properties": {
+                              "asset_id": {
+                                "type": "string"
+                              },
+                              "page_index": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              },
+                              "coordinate_space": {
+                                "enum": [
+                                  "ORIGINAL_IMAGE_NORMALIZED",
+                                  "PREPROCESSED_IMAGE_NORMALIZED"
+                                ]
+                              },
+                              "bbox": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "minItems": 4,
+                                "maxItems": 4
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "alternatives": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "value",
+                              "source"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": [
+                                  "string",
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "source": {
+                                "type": "string"
+                              },
+                              "confidence": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -1648,10 +1950,1140 @@
                     },
                     "additionalProperties": false
                   }
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
                 }
               },
               "additionalProperties": false
             }
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "section": {
+            "type": "object",
+            "required": [
+              "production_date",
+              "shift",
+              "chef"
+            ],
+            "properties": {
+              "production_date": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "shift": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "chef": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "sticker": {
+            "type": "object",
+            "required": [
+              "receipt_date",
+              "supplier_name",
+              "brix",
+              "cane_type",
+              "net_weight_kg"
+            ],
+            "properties": {
+              "receipt_date": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "supplier_name": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "brix": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "cane_type": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "net_weight_kg": {
+                "type": "object",
+                "required": [
+                  "raw_value",
+                  "normalized_value",
+                  "status",
+                  "source",
+                  "unit",
+                  "confidence",
+                  "evidence"
+                ],
+                "properties": {
+                  "raw_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "normalized_value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "READ",
+                      "BLANK",
+                      "NOT_YET_FILLED",
+                      "ILLEGIBLE",
+                      "AMBIGUOUS",
+                      "NOT_PRESENT",
+                      "NOT_APPLICABLE",
+                      "UNMAPPED"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "PADDLE_OCR",
+                      "OTHER_OCR",
+                      "GEMINI_REREAD",
+                      "OPERATOR_CORRECTION",
+                      "ADMIN_CORRECTION",
+                      "SYSTEM_DERIVED"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "asset_id",
+                        "coordinate_space",
+                        "bbox"
+                      ],
+                      "properties": {
+                        "asset_id": {
+                          "type": "string"
+                        },
+                        "page_index": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "coordinate_space": {
+                          "enum": [
+                            "ORIGINAL_IMAGE_NORMALIZED",
+                            "PREPROCESSED_IMAGE_NORMALIZED"
+                          ]
+                        },
+                        "bbox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "value",
+                        "source"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "confidence": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

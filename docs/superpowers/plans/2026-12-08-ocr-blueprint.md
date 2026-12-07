@@ -54,7 +54,7 @@
 
 **Interfaces:**
 - Produces, semuanya opsional. Blok: `slot` (1–6), `section: {production_date, shift, chef}`, `sticker: {receipt_date, supplier_name, brix, cane_type, net_weight_kg}`. Baris: `slot` (1–5), `cooking.isi_previous_kg`, `output.tambah_kg`. Setiap isi `section`, `sticker`, dan dua kolom terakhir berbentuk `Field`.
-- Produces: `sticker.receipt_date.normalized_value` berisi `YYYY-MM-DD`, atau `--DD` bila hanya hari yang tertulis.
+- Produces: `sticker.receipt_date.normalized_value` berisi `YYYY-MM-DD`.
 - Produces: `OPTIONAL_FIELDS: ReadonlySet<string>` di `contracts.ts` = `brix, gamping, isi_kg, isi_previous_kg, tambah_kg, shift, chef, vehicle_number, receiving_operator`.
 - `receiving_operator` tidak lagi wajib pada skema truk.
 
@@ -133,7 +133,7 @@ def test_written_forms(self):
     self.assertEqual(self.cell("jam_turun", "19.15"), "19:15")
 ```
 
-Tambahkan: judul `CAUPIG`, `I5I`, `TAIMBA` tetap dikenali; `18/9500 BL` menjadi `--18`, 9500, `BL`; halaman kosong menghasilkan `None`; nota truk tidak memuat `receiving_operator`, `kloter_code`, dan `arrival_time`.
+Tambahkan: judul `CAUPIG`, `I5I`, `TAIMBA` tetap dikenali; halaman kosong menghasilkan `None`; nota truk tidak memuat `receiving_operator`, `kloter_code`, dan `arrival_time`.
 
 - [ ] **Step 2: Jalankan** `uv run --locked python -m unittest test_production_page`. Expected: FAIL.
 - [ ] **Step 3: Implementasikan** parser, permintaan `captured_on`, dan sambungan kedua jalur.
@@ -222,7 +222,6 @@ const status = (over, receipts) => matchSticker(sticker(over), receipts).status;
 assert.equal(status({}, [receipt('A'), receipt('B', { net_weight_kg: 7400 })]), 'SURE');
 assert.equal(status({ supplier_name: 'Kebun Mokmur' }, [receipt('A')]), 'SURE');
 assert.equal(status({ net_weight_kg: null }, [receipt('A'), receipt('B', { net_weight_kg: 7400 })]), 'DOUBTFUL');
-assert.equal(status({ receipt_date: '--26', supplier_name: null, brix: null }, [receipt('A')]), 'SURE');
 assert.equal(status({}, [receipt(null)]), 'UNCONFIRMED');
 assert.equal(status({}, [receipt('A', { receipt_date: '2026-09-20', supplier: 'Kebun Rejo', net_weight_kg: 5000 })]), 'NONE');
 ```
@@ -409,7 +408,7 @@ Tidak ada data baru di foto ini. Tidak perlu KIRIM.
 
 - [ ] **Step 1: Jalankan alur lokal** dengan PaddleOCR sungguhan dan data sintetis: tiga nota penerimaan, KIRIM, sahkan; halaman 22.00, KIRIM, sahkan; halaman 23.00, KIRIM, sahkan. Expected: tiga kloter, satu halaman, dua kali penggilingan baru pada pengesahan kedua, tidak ada baris dobel.
 - [ ] **Step 2: Ukur ulang tiga foto asli** di luar Git dan bandingkan dengan tabel awal di spec. Laporkan angka apa adanya, termasuk yang tidak mencapai sasaran.
-- [ ] **Step 3: Perbarui dokumen.** OQ-001/006/007/008 ditutup sesuai spec bagian 2–5. Enam pertanyaan mitra dicatat terbuka.
+- [ ] **Step 3: Perbarui dokumen.** OQ-001/006/007/008 ditutup sesuai spec bagian 2–5. Tiga pertanyaan mitra dicatat terbuka.
 - [ ] **Step 4: Jalankan semua pemeriksaan**: `npm test`, `uv run --locked python -m unittest`, `flutter analyze`, `flutter test`. Expected: semua lulus. Commit `docs(repo): record blueprint note flow and open partner questions`.
 - [ ] **Step 5: Minta izin Farel** sebelum push, migrasi demo, dan deploy VPS. Pageant harus memuat kunci.
 - [ ] **Step 6: Setelah diizinkan**: migrasi 045, 016, dan 017 ke proyek demo, skrip grant bila role terpisah dipakai, rilis API dan AI dari commit yang sama, restart tiga layanan, lalu build web. Rilis sebelumnya disimpan untuk kembali.

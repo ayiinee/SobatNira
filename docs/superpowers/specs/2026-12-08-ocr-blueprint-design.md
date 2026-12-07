@@ -1,6 +1,6 @@
 # Alur OCR sesuai Blueprint: dari nota penerimaan sampai halaman produksi
 
-Tanggal: 8 Desember 2026. Acuan utama: Blueprint OCR dari Farel. Farel memberi izin memilih keputusan yang belum didefinisikan. Dokumen ini menunggu persetujuannya. Nama, kode, dan angka di sini sintetis; bukti dari foto asli disimpan di luar Git.
+Tanggal: 8 Desember 2026. Acuan utama: Blueprint OCR dari Farel. Farel memberi izin memilih keputusan yang belum didefinisikan. Disetujui Farel pada 8 Desember 2026, dengan tiga jawaban yang sudah dimasukkan: ISI dalam kg, angka di kanan atas nota penerimaan diabaikan, dan nota tempel format lama tidak dipakai lagi. Nama, kode, dan angka di sini sintetis; bukti dari foto asli disimpan di luar Git.
 
 ## Maksud
 
@@ -95,7 +95,7 @@ Setiap nota tempel dinilai terhadap nota penerimaan pabrik itu dalam 30 hari seb
 | Nota belum dikirim | Calon terbaik belum di-KIRIM operator | Diminta menyelesaikan nota penerimaannya |
 | Tidak ada | Nilai < 4 | Diminta mengirim nota penerimaan, atau menjawab dengan ID |
 
-Format lama seperti `18/9500 BL` dibaca sebagai tanggal hari, berat, dan jenis. Nilainya dapat mencapai 7, sehingga tetap bisa yakin bila hanya satu nota cocok.
+Hanya nota tempel format baru yang didukung. Tulisan bebas format lama dianggap tidak cocok dan ditanyakan.
 
 ID hasil pencocokan disimpan pada `cane_label` blok. Penggilingan, batch, dan laporan sudah memakai kolom itu sebagai identitas, sehingga tidak perlu jalur kedua.
 
@@ -121,7 +121,7 @@ Bagian baru dengan nota tempel yang belum jelas tidak menahan bagian lain. Nilai
 ### 6. Pengesahan admin
 
 - Nota penerimaan: dialog terisi ID kloter, pemasok, dan jam masuk dari sistem.
-- Nota produksi: liter nira terisi dari jumlah ISI milik kloter itu, dan dapat diubah.
+- Nota produksi: liter nira terisi dari jumlah ISI milik kloter itu, dan dapat diubah. ISI ditulis dalam kg sedangkan stok nira dalam liter; saran memakai 1 kg = 1 L agar cocok dengan angka di kertas dan kapasitas wajan 115.
 - Bila kloter yang sudah dibukukan mendapat baris baru, admin dapat mengisi tambahan nira dalam pengesahan yang sama. Tambahan boleh dilakukan walau sebagian nira sudah dipakai karena tidak dapat membuat saldo negatif. Pengurangan tetap memakai aturan koreksi sekarang.
 
 ### 7. Kapan bertanya
@@ -147,14 +147,11 @@ Satu potongan gambar per bagian terisi dikirim ke Gemini dengan keluaran terstru
 
 Rencana tidak bergantung pada jawaban ini. Artinya saya simpulkan dari hitungan satu halaman asli.
 
-1. Satuan ISI. Dokumen produksi menyebut liter, PRD dan skema menyebut kg, sedangkan hasil gula per baris terlalu besar untuk keduanya.
-2. TAMBAH diduga gula tambahan dalam kg yang dikurangkan dari HASIL.
-3. Angka kecil berpasangan diduga pembagian hasil masakan campuran ke dua kloter.
-4. Angka di bawah nota tempel diduga berat setelah potongan 2% atau 8%; desimal di kanan bawah diduga rendemen.
-5. Angka di kanan atas nota penerimaan.
-6. Sampai kapan nota tempel format lama dipakai.
+1. TAMBAH diduga gula tambahan dalam kg yang dikurangkan dari HASIL.
+2. Angka kecil berpasangan diduga pembagian hasil masakan campuran ke dua kloter.
+3. Angka di bawah nota tempel diduga berat setelah potongan 2% atau 8%; desimal di kanan bawah diduga rendemen.
 
-Setelah butir 2–4 dikonfirmasi, hitungan itu dapat dipakai untuk menemukan salah baca. Itu pekerjaan terpisah.
+Setelah ketiganya dikonfirmasi, hitungan itu dapat dipakai untuk menemukan salah baca. Itu pekerjaan terpisah.
 
 ## Diserahkan kepada pembangun
 

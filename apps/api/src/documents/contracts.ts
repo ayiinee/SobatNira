@@ -105,12 +105,22 @@ export function readEnvelope(value: unknown, ids: {
   return value;
 }
 
+export const WEIGHT_FIELDS: ReadonlySet<string> = new Set(['net_weight_kg', 'isi_kg', 'isi_previous_kg', 'tambah_kg', 'hasil_kg']);
+
+const OPTIONAL_FIELDS = new Set(['brix', 'gamping', 'isi_kg', 'isi_previous_kg', 'tambah_kg', 'shift', 'chef',
+  'vehicle_number', 'receiving_operator']);
+// An unclear optional field is marked in the summary; it never holds back KIRIM or the admin's approval.
+// Sticker cells only serve to find the kloter, which is asked once as cane_label.
+export function optionalField(path: string) {
+  return /\.(?:sticker|section)\./.test(path) || OPTIONAL_FIELDS.has(path.split('.').at(-1)!);
+}
+
 export function validNote(value: unknown, type: DocumentType): value is Note {
   if (!(type === 'TRUCK_ARRIVAL_NOTE' ? truck(value) : type === 'PRODUCTION_NOTE' && production(value))) return false;
   const note = value as Note;
   return note.schema_version === SCHEMA_VERSION && fields(note).every(([path, field]) => {
     const key = path.split('.').at(-1);
-    const weight = key === 'net_weight_kg' || key === 'isi_kg' || key === 'hasil_kg';
+    const weight = WEIGHT_FIELDS.has(key!);
     return (!weight || (field.unit === 'kg' && (field.normalized_value === null ||
       (typeof field.normalized_value === 'number' && Number.isFinite(field.normalized_value) && field.normalized_value >= 0)))) &&
       (key !== 'brix' || field.unit === null);
