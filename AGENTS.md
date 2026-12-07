@@ -19,3 +19,19 @@
 - Ikuti [panduan kontribusi](docs/contributing.md) untuk struktur folder, nama branch dan commit, serta proses PR. Mulai nama branch kerja langsung dengan jenis pekerjaan, seperti `feat/` atau `fix/`. Jika lokasi penyimpanan di Windows bisa dipilih, gunakan D: saat tersedia.
 - Periksa komponen yang diubah dari direktorinya. Gunakan `flutter analyze` dan `flutter test` untuk Flutter, `npm test` untuk NestJS, atau `uv run --locked python -m unittest` untuk FastAPI.
 - Jika perubahan menyentuh kontrak antar layanan, verifikasi alur yang terdampak dengan data sintetis. Untuk alur yang dimulai di aplikasi, cek dari Flutter hingga API terkait.
+
+## Agent skills
+
+### Issue tracker
+
+Simpan spesifikasi dan tiket sebagai Markdown lokal di `.scratch/`.
+Ikuti [panduan tiket lokal](docs/agents/issue-tracker.md) saat membuat, membaca, atau memperbarui tiket.
+
+### Triage labels
+
+Gunakan [label triage](docs/agents/triage-labels.md) saat mengisi `Status:` pada tiket implementasi.
+
+### Domain docs
+
+SobatNira memakai satu konteks domain. Saat menulis spesifikasi, memecah tiket,
+atau membahas aturan produk, ikuti [panduan acuan domain](docs/agents/domain.md).
