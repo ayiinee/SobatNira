@@ -1,4 +1,5 @@
 import { fields, Issue, Note } from './contracts';
+import { jakartaDay } from './kloter-links';
 import { confirmableOutput, withOutputIssues } from './output-evidence';
 
 export function operatorChecks(note: Note, issues: Issue[], submissionId?: string) {
@@ -18,6 +19,8 @@ export function operatorChecks(note: Note, issues: Issue[], submissionId?: strin
     for (const key of ['arrival_date', 'supplier_name', 'cane_type']) {
       requireField(`header.${key}`, hasText(read(`header.${key}`)));
     }
+    const arrived = read('header.arrival_date');
+    if (hasText(arrived)) requireField('header.arrival_date', arrived <= jakartaDay(new Date()), 'FUTURE_DATE');
     const weight = read('header.net_weight_kg');
     requireField('header.net_weight_kg', typeof weight === 'number' && Number.isFinite(weight) && weight > 0);
   }

@@ -10,6 +10,7 @@ import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
 import { AdaptivePoller, documentPollSettings } from './adaptive-poller';
 import { bindPhotoOutput, withOutputIssues } from './output-evidence';
+import { resolveSupplier } from './kloter-code';
 import { jakartaDay } from './kloter-links';
 import { asService } from '../auth/factory-principal';
 
@@ -137,6 +138,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
         extraction = null;
         status = 'MANUAL_REVIEW_REQUIRED';
       }
+      if (extraction?.document_type === 'TRUCK_ARRIVAL_NOTE') issues.push(...await resolveSupplier(db, work.factory_id, extraction));
       if (extraction?.document_type === 'PRODUCTION_NOTE') {
         bindPhotoOutput(extraction, result?.processing.row_output_geometry, {
           revision_id: work.id, submission_id: work.submission_id, source_asset_id: work.media_asset_id,

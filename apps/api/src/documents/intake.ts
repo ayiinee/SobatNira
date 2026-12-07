@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PoolClient, QueryResult, QueryResultRow } from 'pg';
-import { DocumentType, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
+import { DocumentType, Field, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
 import { Database } from './database';
 import { MediaStorage } from './media';
 import { correctField, initializeProductionBatchIds } from './revisions';
+import { assignKloterCode, findKloter } from './kloter-code';
 import { codeKey, kloterLinks } from './kloter-links';
 import { closeClarifications, describeQuestion, openClarifications, Question } from './clarifications';
 import { enqueueNotice } from './notices';
@@ -300,6 +301,7 @@ export class Intake {
       notice_retry_available: !unknown_notice &&
         (failed_notice || Boolean(question && sent_questions.length && !sent_questions.includes(question.id))),
       photo_retake_allowed: !['VALIDATED','PENDING_VALIDATION'].includes(review_status ?? '') && canRetake(revision),
+      kloter: await findKloter(this.db, documentId),
       kloter_links: await kloterLinks(this.db, factory_id, documentId, extraction),
       booked_lots: review_status === 'VALIDATED' ? await this.bookedLots(documentId) : [] };
     if (!revision.issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED')) return result;
@@ -480,6 +482,12 @@ export class Intake {
         if (checks.questions.size) throw new ConflictException('OPERATOR_CLARIFICATION_REQUIRED');
         await db.query(`INSERT INTO operator_confirmations (revision_id, operator_id, inbound_message_id) VALUES ($1,$2,$3)`,
           [base.id, operator.id, inbound.id]);
+        if (base.extraction.document_type === 'TRUCK_ARRIVAL_NOTE') {
+          const header = base.extraction.header as Record<string, Field>;
+          await assignKloterCode(db, { documentId: doc.id, factoryId: operator.factory_id, operatorId: operator.id,
+            supplier: String(header.supplier_name.normalized_value), receiptDate: String(header.arrival_date.normalized_value),
+            confirmedAt: new Date(event.provider_timestamp) });
+        }
         // KIRIM after the full summary verifies its clear GRADE/HASIL cells; the values themselves are unchanged.
         const verified = structuredClone(base.extraction);
         const outputConfirmed = confirmReadOutput(verified, base.submission_id);

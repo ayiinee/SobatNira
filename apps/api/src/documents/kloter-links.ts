@@ -1,6 +1,7 @@
 import { QueryResult, QueryResultRow } from 'pg';
 import { Field, Note } from './contracts';
 
+export type Queryable = { query<T extends QueryResultRow = QueryResultRow>(sql: string, args?: unknown[]): Promise<QueryResult<T>> };
 type Lot = { id: string; code: string | null; supplier: string; supplier_id: string; received_at: string;
   net_weight_kg: string | null; intake_document_id: string | null; milled: boolean };
 type Truck = { document_id: string; arrival_date: string | null; supplier: string | null; net_weight_kg: number | null };
@@ -36,7 +37,7 @@ function truckOf(document: string, header: Record<string, Field> | null): Truck 
  * shortcut: codes are matched with a scan of the factory's lots and current truck notes, fine for thousands of
  * notes per factory; add expression indexes on the normalized codes when a factory grows past that.
  */
-export async function kloterLinks(db: { query<T extends QueryResultRow = QueryResultRow>(sql: string, args?: unknown[]): Promise<QueryResult<T>> }, factoryId: string, documentId: string, note: Note | null) {
+export async function kloterLinks(db: Queryable, factoryId: string, documentId: string, note: Note | null) {
   if (!note) return [];
   const header = note.header as Record<string, Field> | undefined;
   const blocks = note.document_type === 'PRODUCTION_NOTE' ? note.cane_blocks as Block[] : [];
@@ -52,8 +53,9 @@ export async function kloterLinks(db: { query<T extends QueryResultRow = QueryRe
       FROM codes c JOIN source_documents d ON d.factory_id=$1 AND d.document_type='TRUCK_ARRIVAL_NOTE' AND d.id<>$3
       JOIN document_revisions r ON r.id=d.current_revision_id
       LEFT JOIN sobatnira.intake_records i ON i.factory_id=d.factory_id AND i.ocr_document_id=d.id
-      WHERE r.extraction #>> '{header,kloter_code,status}'='READ'
-        AND ${sqlKey(`r.extraction #>> '{header,kloter_code,normalized_value}'`)}=c.code
+      LEFT JOIN kloter_codes k ON k.document_id=d.id
+      WHERE ${sqlKey(`COALESCE(k.code,CASE WHEN r.extraction #>> '{header,kloter_code,status}'='READ'
+        THEN r.extraction #>> '{header,kloter_code,normalized_value}' END)`)}=c.code
     ), lots AS (
       SELECT DISTINCT ON (c.code,l.id) c.code,l.id,l.display_code AS code_text,l.received_at,s.name AS supplier,l.supplier_id,
         i.net_weight_kg::text AS net_weight_kg,i.ocr_document_id AS intake_document_id,

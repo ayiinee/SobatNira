@@ -14,6 +14,7 @@ import { ACTIVE_REVIEW_ACCESS_SQL, requireProductionAccess } from './production-
 import { parseStockReconciliation, StockReconciliation } from './stock-reconciliation';
 import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
+import { findKloter } from './kloter-code';
 import { kloterLinks } from './kloter-links';
 
 @Injectable()
@@ -185,7 +186,7 @@ export class Review {
         ? withOutputIssues(task.extraction, task.issues, submission_id) : task.issues;
       const links = task.status === 'PENDING_VALIDATION' ? await kloterLinks(db, task.factory_id, task.document_id, task.extraction) : [];
       return { ...detail, issues, revisions: history, operator_confirmation: history.find((row) => row.confirmed_at) ?? null,
-        intake, milling, reconciliations, audit: auditTrail, kloter_links: links,
+        intake, milling, reconciliations, audit: auditTrail, kloter: await findKloter(db, task.document_id), kloter_links: links,
         actions: task.current_revision_id !== task.revision_id ? [] : task.status === 'PENDING_VALIDATION'
           ? ['CORRECT', 'VALIDATE', 'RETURN'] : task.status === 'MANUAL_REVIEW_REQUIRED' ? ['MANUAL_ENTRY', 'RETURN']
             : task.status === 'VALIDATED' && (intake || milling.length) ? ['RECONCILE'] : [] };
