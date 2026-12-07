@@ -3,6 +3,7 @@ import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseSession } from '../database/database.service';
 import { object, text, uuid } from './production.dto';
 import { compareDecimals } from './decimal';
+import { sectionDate } from '../documents/kloter-links';
 
 export function parseBatchSource(value: unknown) {
   if (value === undefined) return null;
@@ -28,16 +29,23 @@ export function finishDates(times: Array<string | null>, start: string | null) {
 }
 
 export async function batchSourceRows(db: DatabaseSession, access: FactoryAccess, lotId: string) {
+  // A kloter can continue on another approved sheet under the same code.
+  // shortcut: the other sheets are found by scanning the factory's approved pages; index their labels past thousands of pages.
   // Approval rows, rather than current_revision_id, identify the latest officially accepted note.
-  const { rows } = await db.query(`SELECT m.ocr_document_id AS "documentId",m.ocr_cane_label AS block,
+  const { rows } = await db.query(`SELECT d.id AS "documentId",m.ocr_cane_label AS block,
     p.revision_id AS "revisionId",r.extraction,
     (SELECT jsonb_agg(v.extraction) FROM document_approvals a JOIN document_revisions v ON v.id=a.revision_id
       WHERE a.document_id=d.id) AS "approvedHistory" FROM sobatnira.milling_records m
-    JOIN source_documents d ON d.id=m.ocr_document_id AND d.factory_id=m.factory_id
+    JOIN sobatnira.lots l ON l.tenant_id=m.tenant_id AND l.factory_id=m.factory_id AND l.id=m.lot_id
+    JOIN source_documents d ON d.factory_id=m.factory_id AND (d.id=m.ocr_document_id
+      OR d.document_type='PRODUCTION_NOTE' AND l.display_code=m.ocr_cane_label)
     JOIN LATERAL (SELECT a.revision_id FROM document_approvals a JOIN document_revisions v ON v.id=a.revision_id
       WHERE a.document_id=d.id ORDER BY v.version DESC LIMIT 1) p ON true
     JOIN document_revisions r ON r.id=p.revision_id
-    WHERE m.tenant_id=$1 AND m.factory_id=$2 AND m.lot_id=$3 AND NOT m.is_synthetic`,
+    WHERE m.tenant_id=$1 AND m.factory_id=$2 AND m.lot_id=$3 AND NOT m.is_synthetic
+      AND (d.id=m.ocr_document_id OR r.extraction->'cane_blocks' @> jsonb_build_array(jsonb_build_object('cane_label',
+        jsonb_build_object('status','READ','normalized_value',m.ocr_cane_label))))
+    ORDER BY d.id<>m.ocr_document_id,d.created_at`,
     [access.tenantId,access.factoryId,lotId]);
   const result: Record<string, any>[] = [];
   for (const note of rows) {
@@ -48,7 +56,7 @@ export async function batchSourceRows(db: DatabaseSession, access: FactoryAccess
     const seen = new Set<string>();
     const batches: any[] = matches[0].batches ?? [];
     const dates = finishDates(batches.map((row) => read(row.cooking?.jam_turun)),
-      read(matches[0].section?.production_date) ?? read(note.extraction.header?.production_date));
+      sectionDate(note.extraction, blocks.indexOf(matches[0])) as string | null);
     for (const [index, row] of batches.entries()) {
       if (typeof row.row_reference !== 'string' || seen.has(row.row_reference))
         throw new ConflictException('Identitas baris nota ambigu. Periksa sumber nota.');

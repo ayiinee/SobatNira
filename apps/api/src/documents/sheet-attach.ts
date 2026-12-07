@@ -1,6 +1,6 @@
 import { PoolClient } from 'pg';
 import { Issue, Note } from './contracts';
-import { hasNews, mergeProduction } from './revisions';
+import { hasNews, mergeProduction, sharesCooking } from './revisions';
 import { sameKloterDrafts } from './intake';
 
 type Photo = { id: string; document_id: string; factory_id: string; version: number };
@@ -23,18 +23,22 @@ export async function attachToSheet(db: PoolClient, photo: Photo, note: Note, is
   if (!pages.length) return { ...own, outcome: 'NEW' };
   const [page] = pages;
   await db.query('SELECT id FROM source_documents WHERE id=$1 FOR UPDATE', [page]);
-  const { rows: revisions } = await db.query<{ extraction: Note; recorded: boolean }>(`SELECT r.extraction,
-    r.operator_status<>'PENDING' AS recorded FROM document_revisions r
+  const { rows: revisions } = await db.query<{ extraction: Note; recorded: boolean; current: boolean }>(`SELECT r.extraction,
+    r.operator_status<>'PENDING' AS recorded,r.id=d.current_revision_id AS current
+    FROM document_revisions r JOIN source_documents d ON d.id=r.document_id
     WHERE r.document_id=$1 AND r.extraction IS NOT NULL
       AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'severity'='BLOCKER')
     ORDER BY r.version DESC`, [page]);
   // Notes without a pasted sticker give too little proof to continue a page unasked.
   const printed = (item?: Note) => (item?.cane_blocks as { sticker?: unknown }[] | undefined)?.some(block => block.sticker);
   if (pages.length > 1 || !printed(note) || !printed(revisions[0]?.extraction)) return { ...own, outcome: 'ASK' };
+  // A kloter can continue on the next sheet; only an equal wajan and time prove that this is the same one.
+  if (!sharesCooking(revisions[0].extraction, note)) return { ...own, outcome: 'ASK' };
   const merged = mergeProduction(revisions[0].extraction, note, await bookedLabels(db, photo.factory_id, page));
   if (merged.issues.some(({ severity }) => severity === 'BLOCKER')) return { ...own, outcome: 'ASK' };
   const news = hasNews(merged.issues);
-  if (!news && revisions[0].recorded) return { ...own, outcome: 'NOTHING_NEW', documentId: page };
+  // After a failed or conflicting photo the recorded rows are no longer with the admin and must be confirmed again.
+  if (!news && revisions[0].recorded && revisions[0].current) return { ...own, outcome: 'NOTHING_NEW', documentId: page };
   const { rows: [{ version }] } = await db.query<{ version: number | null }>('SELECT attach_photo_to_sheet($1,$2) AS version', [photo.id, page]);
   if (version === null) return news ? { ...own, outcome: 'ASK' } : { ...own, outcome: 'NOTHING_NEW', documentId: page };
   // The operator confirms everything since the last recorded page, not only since the previous photo.

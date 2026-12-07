@@ -115,6 +115,14 @@ test('a corrected chef, shift or day also changes the sections that carried it',
   assert.deepEqual(edited.cane_blocks.map(block => block.section.chef.normalized_value), ['BUDI', 'INDRA']);
 });
 
+test('UBAH KLOTER uses the section number printed on the page', async () => {
+  const { editPath } = await import('../integrations/openclaw/operator-copy.mjs');
+  const note = pageNote([{ slot: 1, sticker: ['2026-09-26', 'Kebun Makmur', 9500], rows: [[1, '19:40', 82]] },
+    { slot: 3, sticker: ['2026-09-26', 'Kebun Rejo', 8640], rows: [[2, '20:15', 80]] }]);
+  assert.deepEqual(editPath(note, 'KLOTER 3 REJ-260926-1A'), { path: 'cane_blocks.1.cane_label', value: 'REJ-260926-1A' });
+  assert.match(editPath(note, 'KLOTER 2 REJ-260926-1A').error, /KLOTER 1 /);
+});
+
 test('a value that only the second reading saw is marked for checking', async () => {
   const { summary } = await copy;
   const note = page(makmur);

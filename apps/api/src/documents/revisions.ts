@@ -95,8 +95,9 @@ function validReferences(values: string[]) {
 const corrected = (field: Field) => field.source === 'OPERATOR_CORRECTION' || field.source === 'ADMIN_CORRECTION';
 
 // A page is photographed again and again: recorded values yield only to a clear new reading of a field that decides the record.
+// What a person corrected is changed only by a person.
 const staysRecorded = (old: Field, field: Field, path: string) => field.status !== 'READ' || optionalField(path) ||
-  (corrected(old) && old.raw_value === field.raw_value);
+  path.includes('.section.') || corrected(old);
 
 function mergeFields(previous: Record<string, unknown>, incoming: Record<string, unknown>, prefix: string, issues: Issue[],
   settled?: Set<Field>) {
@@ -232,6 +233,12 @@ function sameAnchor(old: Row, incoming: Row) {
   return key !== undefined && key === anchor(incoming);
 }
 
+/** At least one row with the same wajan and finish time. */
+export function sharesCooking(previous: Note, incoming: Note) {
+  const rows = (note: Note) => (note.cane_blocks as Block[]).flatMap(block => block.batches);
+  return rows(previous).some(old => rows(incoming).some(row => sameAnchor(old, row)));
+}
+
 /** The same printed section: an equal sticker, or every comparable row has the same wajan and time at the same place. */
 function samePrinted(old: Block, incoming: Block) {
   if (!old.sticker || !incoming.sticker) return false;
@@ -281,7 +288,9 @@ function pageOrder(seen: Block[], carried: Block[], matched: Array<[Block, Block
   return placed.sort((a, b) => a.slot - b.slot).map(({ block }) => block);
 }
 
-export function mergeProduction(previous: Note, incoming: Note, bookedLabels = new Set<string>()) {
+export function mergeProduction(recorded: Note, incoming: Note, bookedLabels = new Set<string>()) {
+  const previous = structuredClone(recorded);
+  joinSections(previous, []);
   const next = structuredClone(incoming);
   const before = fields(next);
   const settled = new Set<Field>();
@@ -429,7 +438,8 @@ export function correctField(note: Note, path: string, value: unknown, source: '
   const key = /^header[.](production_date|shift|chef)$/.exec(path)?.[1];
   const before = field && read(field);
   const copies = (key ? edited.cane_blocks as Block[] ?? [] : []).flatMap(block => block.section?.[key!] ?? [])
-    .filter(item => read(item) === null || read(item) === before);
+    // Another section's missing day is its own question, not the day of the first one.
+    .filter((item, index) => read(item) === null ? key !== 'production_date' || index === 0 : read(item) === before);
   for (const item of [field, ...copies]) setCorrectedValue(item, path, value, source);
   if (submissionId) confirmHumanOutput(edited, path, submissionId);
   if (edited.document_type === 'PRODUCTION_NOTE') {

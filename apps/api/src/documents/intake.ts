@@ -72,7 +72,9 @@ export async function audit(db: PoolClient, revision: Revision, action: string, 
 }
 
 export async function editRevision(db: PoolClient, base: Revision, next: Note, path: string, source: 'OPERATOR' | 'ADMIN') {
-  const issues = withOutputIssues(next, joinSections(next, base.issues.filter((issue) => issue.field_path !== path)), base.submission_id);
+  const kept = base.issues.filter((issue) => issue.field_path !== path);
+  // An operator can still take back a wrong kloter: their sections are joined by KIRIM.
+  const issues = withOutputIssues(next, source === 'ADMIN' ? joinSections(next, kept) : kept, base.submission_id);
   const checks = operatorChecks(next, issues);
   const { rows: [revision] } = await db.query<Revision>(`INSERT INTO document_revisions
     (document_id, submission_id, parent_revision_id, version, processing_status, operator_status, extraction, issues)
@@ -98,9 +100,10 @@ export async function sameKloterDrafts(db: Query, factoryId: string, documentId:
     ? [`${value(sticker!.receipt_date)} ${value(sticker!.net_weight_kg)}`] : []);
   if (!codes.length && !stickers.length) return [];
   const { rows } = await db.query<{ id: string }>(`SELECT d.id FROM source_documents d
-    JOIN document_revisions r ON r.id=d.current_revision_id
-    WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE' AND r.extraction IS NOT NULL
-      AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED')
+    JOIN LATERAL (SELECT u.extraction FROM document_revisions u WHERE u.document_id=d.id AND u.extraction IS NOT NULL
+      AND NOT EXISTS (SELECT FROM jsonb_array_elements(u.issues) i WHERE i->>'severity'='BLOCKER')
+      ORDER BY u.version DESC LIMIT 1) r ON true
+    WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE'
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.extraction->'cane_blocks') b
         WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[])
           OR concat_ws(' ',b #>> '{sticker,receipt_date,normalized_value}',b #>> '{sticker,net_weight_kg,normalized_value}')=ANY($4::text[]))
@@ -498,9 +501,10 @@ export class Intake {
         }
         // KIRIM after the full summary verifies its clear GRADE/HASIL cells; the values themselves are unchanged.
         const verified = structuredClone(base.extraction);
+        const issues = joinSections(verified, base.issues);
         const outputConfirmed = confirmReadOutput(verified, base.submission_id);
         await db.query(`UPDATE document_revisions SET operator_status='CONFIRMED',extraction=$2,issues=$3 WHERE id=$1`,
-          [base.id, json(verified), json(withOutputIssues(verified, base.issues, base.submission_id))]);
+          [base.id, json(verified), json(withOutputIssues(verified, issues, base.submission_id))]);
         await closeClarifications(db, base.id);
         const { rows: [task] } = await db.query(`INSERT INTO admin_review_tasks (document_id, revision_id) VALUES ($1,$2) RETURNING id`,
           [doc.id, base.id]);

@@ -62,6 +62,26 @@ test('receipts outside thirty days before production are no candidates', async (
   }
 });
 
+test('a section without its own day still finds a receipt of the next day', async () => {
+  const blank = { production_date: null, shift: 'PAGI', chef: 'TONO' };
+  const note = pageNote([{ sticker: ['2026-09-24', 'Kebun Rejo', 8640], rows: [row] }, { sticker: received, rows: [[2, '08:30', 80]], section: blank }], '2026-09-25');
+  await resolveStickers(database([receipt('MKM-260926-1A')]), 'factory', note, []);
+  assert.equal(note.cane_blocks[1].cane_label.normalized_value, 'MKM-260926-1A');
+});
+
+test('a written but unreadable day of a later section is asked', () => {
+  const label = { status: 'READ', normalized_value: 'A', source: 'SYSTEM_DERIVED' };
+  const note = pageNote([{ sticker: received, rows: [row] }, { sticker: received, rows: [[2, '08:30', 80]] }], '2026-09-27');
+  note.cane_blocks.forEach(block => Object.assign(block.cane_label, label));
+  note.cane_blocks[1].section.production_date = cell('production_date', '2?-09', 'ILLEGIBLE');
+  note.cane_blocks[1].section.chef = cell('chef', 'T?', 'ILLEGIBLE');
+  const path = 'cane_blocks.1.section.production_date';
+  assert.deepEqual([...operatorChecks(note, []).questions.keys()], [path]);
+  // Correcting the first day leaves the other section's own question open.
+  assert.deepEqual([...operatorChecks(correctField(note, 'header.production_date', '2026-09-26', 'OPERATOR_CORRECTION'), []).questions.keys()], [path]);
+  assert.equal(operatorChecks(correctField(note, path, '2026-09-28', 'OPERATOR_CORRECTION'), []).questions.size, 0);
+});
+
 test('a kloter that continues in the next section stays one block', async () => {
   const note = pageNote([{ sticker: received, rows: [1, 2, 3, 4, 5].map(pan => [pan, `0${pan}:30`, 80 + pan]) },
     { sticker: received, rows: [[6, '07:30', 86], [7, '08:30', null, null]] }, { sticker: ['2026-09-25', 'Kebun Rejo', 8640], rows: [row] }], '2026-09-27');

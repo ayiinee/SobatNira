@@ -80,7 +80,7 @@ export async function findKloter(db: Queryable, documentId: string): Promise<Klo
 }
 
 /** Gives a confirmed receipt its kloter code. A receipt confirmed again keeps the code and time it already has. */
-export async function assignKloterCode(db: PoolClient, input: { documentId: string; factoryId: string; operatorId: string;
+export async function assignKloterCode(db: Queryable, input: { documentId: string; factoryId: string; operatorId: string;
   supplier: string; receiptDate: string; confirmedAt: Date }) {
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`kloter-code:${input.factoryId}`]);
   const existing = await findKloter(db, input.documentId);

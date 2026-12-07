@@ -1,5 +1,5 @@
 -- A photo that shows a page already in the system becomes the next version of that page.
--- The photo keeps its message and file, so its submission and revisions move with their references.
+-- Every photo keeps its message and file, so all submissions and revisions (also of a retake) move with their references.
 DO $cascade$
 DECLARE c record;
 BEGIN
@@ -23,12 +23,12 @@ BEGIN
       RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='OCR worker identity required';
     END IF;
   END IF;
-  SELECT d.id,d.factory_id,r.submission_id,m.id AS message_id,(m.event->>'provider_timestamp')::timestamptz AS sent_at INTO source
+  SELECT d.id,d.factory_id,(m.event->>'provider_timestamp')::timestamptz AS sent_at INTO source
     FROM document_revisions r JOIN source_documents d ON d.id=r.document_id AND d.current_revision_id=r.id
     JOIN document_submissions s ON s.id=r.submission_id JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
     WHERE r.id=p_revision AND r.processing_status='PROCESSING' FOR UPDATE OF d;
-  IF NOT FOUND OR EXISTS (SELECT 1 FROM document_submissions WHERE document_id=source.id AND id<>source.submission_id) THEN
-    RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Photo is not being read on its own document';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Photo is not being read';
   END IF;
   SELECT d.id,d.factory_id,d.document_type,d.current_revision_id INTO target FROM source_documents d WHERE d.id=p_target FOR UPDATE;
   IF NOT FOUND OR target.id=source.id OR target.factory_id<>source.factory_id OR target.document_type<>'PRODUCTION_NOTE' THEN
@@ -43,14 +43,15 @@ BEGIN
   FOR moved IN SELECT id,version FROM document_revisions WHERE document_id=source.id ORDER BY version DESC LOOP
     UPDATE document_revisions SET version=top+moved.version WHERE id=moved.id;
   END LOOP;
-  UPDATE document_submissions SET document_id=target.id WHERE id=source.submission_id;
+  UPDATE whatsapp_inbound_messages m SET outcome=m.outcome || jsonb_build_object('document_id',target.id)
+    FROM document_submissions s WHERE s.document_id=source.id AND m.id=s.inbound_message_id;
+  UPDATE document_submissions SET document_id=target.id WHERE document_id=source.id;
   UPDATE document_revisions SET parent_revision_id=target.current_revision_id
-    WHERE submission_id=source.submission_id AND parent_revision_id IS NULL;
+    WHERE document_id=target.id AND version>top AND parent_revision_id IS NULL;
   UPDATE clarification_requests SET status='CLOSED' WHERE revision_id=target.current_revision_id AND status='OPEN';
   UPDATE admin_review_tasks SET status='SUPERSEDED' WHERE document_id=target.id
     AND status IN ('PENDING_VALIDATION','MANUAL_REVIEW_REQUIRED');
   UPDATE source_documents SET current_revision_id=p_revision WHERE id=target.id;
-  UPDATE whatsapp_inbound_messages SET outcome=outcome || jsonb_build_object('document_id',target.id) WHERE id=source.message_id;
   INSERT INTO audit_events (document_id,revision_id,action,details)
     VALUES (target.id,p_revision,'PHOTO_ATTACHED',jsonb_build_object('source_document_id',source.id));
   SELECT version INTO latest FROM document_revisions WHERE id=p_revision;

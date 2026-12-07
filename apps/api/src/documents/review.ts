@@ -182,7 +182,10 @@ export class Review {
         intake = result.rows[0] ?? null;
       }
       const milling = task.document_type === 'PRODUCTION_NOTE'
-        ? await this.productionMilling.posted(db, task.factory_id, task.document_id, task.version) : [];
+        ? await this.productionMilling.posted(db, task.factory_id, task.document_id, task.version, task.extraction) : [];
+      const suggestions = task.extraction ? juiceSuggestions(task.extraction) : {};
+      // The recorded total also holds what other sheets brought to the same kloter.
+      for (const { cane_label, other_sheets_liters } of milling) if (cane_label in suggestions) suggestions[cane_label] += other_sheets_liters;
       const reconciliations = await this.stockReconciliation.history(db, task.factory_id, task.document_id, task.version);
       const { submission_id, ...detail } = task;
       const issues = task.status === 'PENDING_VALIDATION' && task.extraction
@@ -190,7 +193,7 @@ export class Review {
       const links = task.status === 'PENDING_VALIDATION' ? await kloterLinks(db, task.factory_id, task.document_id, task.extraction) : [];
       return { ...detail, issues, revisions: history, operator_confirmation: history.find((row) => row.confirmed_at) ?? null,
         intake, milling, reconciliations, audit: auditTrail, kloter: await findKloter(db, task.document_id), kloter_links: links,
-        juice_suggestions: task.extraction ? juiceSuggestions(task.extraction) : {},
+        juice_suggestions: suggestions,
         actions: task.current_revision_id !== task.revision_id ? [] : task.status === 'PENDING_VALIDATION'
           ? ['CORRECT', 'VALIDATE', 'RETURN'] : task.status === 'MANUAL_REVIEW_REQUIRED' ? ['MANUAL_ENTRY', 'RETURN']
             : task.status === 'VALIDATED' && (intake || milling.length) ? ['RECONCILE'] : [] };

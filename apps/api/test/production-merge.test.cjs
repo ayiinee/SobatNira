@@ -61,13 +61,14 @@ test('an unclear or empty reading never erases a recorded value', () => {
   assert.equal(hasNews(issues), false);
 });
 
-test('a correction survives the same misreading, a new value is reported', () => {
+test('a correction survives every later reading, a new value elsewhere is reported', () => {
   const before = correctField(recorded([makmur]), 'cane_blocks.0.batches.0.output.hasil_kg', 88, 'OPERATOR_CORRECTION');
   const same = mergeProduction(before, page([makmur]));
   assert.equal(same.note.cane_blocks[0].batches[0].output.hasil_kg.normalized_value, 88);
   assert.equal(hasNews(same.issues), false);
-  const changed = mergeProduction(before, page([kloter('MKM-260926-1A', [[1, '19:40', 85], [2, '20:15', 80]])]));
-  assert.deepEqual(codes(changed.issues), ['REVISION_FIELD_CHANGED cane_blocks.0.batches.0.output.hasil_kg']);
+  const changed = mergeProduction(before, page([kloter('MKM-260926-1A', [[1, '19:40', 85], [2, '20:15', 84]])]));
+  assert.deepEqual(changed.note.cane_blocks[0].batches.map(row => row.output.hasil_kg.normalized_value), [88, 84]);
+  assert.deepEqual(codes(changed.issues), ['REVISION_FIELD_CHANGED cane_blocks.0.batches.1.output.hasil_kg']);
 });
 
 test('a cropped page is matched by its stickers, not by the section number', () => {

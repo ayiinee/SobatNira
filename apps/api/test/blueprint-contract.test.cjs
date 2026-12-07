@@ -26,11 +26,11 @@ test('notes follow the factory forms and older notes stay valid', () => {
 });
 
 test('only fields that decide the record can hold it back', () => {
-  for (const path of ['header.brix', 'header.vehicle_number', 'cane_blocks.0.sticker.net_weight_kg', 'cane_blocks.0.section.production_date',
+  for (const path of ['header.brix', 'header.vehicle_number', 'cane_blocks.0.sticker.net_weight_kg', 'cane_blocks.0.section.chef',
     'cane_blocks.0.batches.1.cooking.gamping', 'cane_blocks.0.batches.1.cooking.isi_kg', 'cane_blocks.0.batches.1.output.tambah_kg']) {
     assert.equal(optionalField(path), true, path);
   }
-  for (const path of ['header.net_weight_kg', 'header.production_date', 'cane_blocks.0.cane_label', 'cane_blocks.0.batches.1.pan_number',
+  for (const path of ['header.net_weight_kg', 'header.production_date', 'cane_blocks.0.section.production_date', 'cane_blocks.0.cane_label', 'cane_blocks.0.batches.1.pan_number',
     'cane_blocks.0.batches.1.cooking.jam_turun', 'cane_blocks.0.batches.1.output.grade', 'cane_blocks.0.batches.1.output.hasil_kg']) {
     assert.equal(optionalField(path), false, path);
   }

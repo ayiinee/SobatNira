@@ -613,7 +613,7 @@ test('production summaries link kloter codes, edits address global rows, and app
   assert.match(text, /tulisan kurang jelas/);
   assert.deepEqual(editPath(note, '3 HASIL 27'), { path: 'cane_blocks.1.batches.0.output.hasil_kg', value: '27' });
   assert.deepEqual(editPath(note, 'TANGGAL 18-11-2026'), { path: 'header.production_date', value: '18-11-2026' });
-  assert.match(editPath(note, 'KLOTER K-250').error, /2 kloter/);
+  assert.match(editPath(note, 'KLOTER K-250').error, /bagian 1, 2/);
   assert.match(editPath(note, '9 HASIL 1').error, /punya 3 baris/);
   assert.deepEqual(answerValue('header.production_date', '18-11-2026'), { value: '2026-11-18' });
   assert.deepEqual(answerValue('cane_blocks.0.batches.0.cooking.jam_turun', '9.05'), { value: '09:05' });

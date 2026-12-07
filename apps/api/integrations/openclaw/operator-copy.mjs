@@ -411,10 +411,10 @@ export function editPath(note, text) {
     const blocks = note.cane_blocks ?? [];
     const numbered = /^(\d{1,2})\s+(.+)$/.exec(field[2]);
     if (blocks.length === 1) return { path: 'cane_blocks.0.cane_label', value: field[2] };
-    if (numbered && blocks[Number(numbered[1]) - 1]) {
-      return { path: `cane_blocks.${Number(numbered[1]) - 1}.cane_label`, value: numbered[2] };
-    }
-    return { error: `Nota ini punya ${blocks.length} kloter. Contoh: *UBAH KLOTER 2 MKM-260926-1A*.` };
+    const places = blocks.map((_, index) => Number(sectionNumber(note, index)));
+    const index = numbered ? places.indexOf(Number(numbered[1])) : -1;
+    if (index >= 0) return { path: `cane_blocks.${index}.cane_label`, value: numbered[2] };
+    return { error: `Nota ini punya kloter di bagian ${places.join(', ')}. Contoh: *UBAH KLOTER ${places[0]} MKM-260926-1A*.` };
   }
   const key = name === 'date' ? (production ? 'production_date' : 'arrival_date') : name === 'kloter' ? 'kloter_code' : name;
   if (!note?.header?.[key]) return { error: `${labels[key] ?? clean(field[1])} tidak ada di nota ini.` };

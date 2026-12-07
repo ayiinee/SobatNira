@@ -110,8 +110,9 @@ export const WEIGHT_FIELDS: ReadonlySet<string> = new Set(['net_weight_kg', 'isi
 const OPTIONAL_FIELDS = new Set(['brix', 'gamping', 'isi_kg', 'isi_previous_kg', 'tambah_kg', 'shift', 'chef',
   'vehicle_number', 'receiving_operator']);
 // An unclear optional field is marked in the summary; it never holds back KIRIM or the admin's approval.
-// Sticker cells only serve to find the kloter, which is asked once as cane_label.
+// The day of a section decides when its kloter was cooked. Sticker cells only serve to find the kloter, which is asked once as cane_label.
 export function optionalField(path: string) {
+  if (path.endsWith('.section.production_date')) return false;
   return /\.(?:sticker|section)\./.test(path) || OPTIONAL_FIELDS.has(path.split('.').at(-1)!);
 }
 
