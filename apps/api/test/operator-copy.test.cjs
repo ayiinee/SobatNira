@@ -114,3 +114,12 @@ test('a corrected chef, shift or day also changes the sections that carried it',
   const edited = correctField(note, 'header.chef', 'BUDI', 'OPERATOR_CORRECTION');
   assert.deepEqual(edited.cane_blocks.map(block => block.section.chef.normalized_value), ['BUDI', 'INDRA']);
 });
+
+test('a value that only the second reading saw is marked for checking', async () => {
+  const { summary } = await copy;
+  const note = page(makmur);
+  Object.assign(note.cane_blocks[0].batches[0].output.hasil_kg, { source: 'GEMINI_REREAD', confidence: .8 });
+  assert.match(summary(revision(note, { can_confirm: true })), /82 kg ⚠️/);
+  Object.assign(note.cane_blocks[0].batches[0].output.hasil_kg, { source: 'ADMIN_CORRECTION' });
+  assert.doesNotMatch(summary(revision(note, { can_confirm: true })), /82 kg ⚠️/);
+});

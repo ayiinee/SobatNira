@@ -58,7 +58,7 @@ function cell(key, field) {
   if (field.status !== 'READ' || field.normalized_value == null) return '❓';
   const unit = field.unit === 'kg' && (typeof field.normalized_value === 'number' ||
     !/\bkg\s*$/i.test(field.normalized_value)) ? ' kg' : '';
-  const unsure = field.source === 'PADDLE_OCR' && typeof field.confidence === 'number' && field.confidence < LOW_CONFIDENCE;
+  const unsure = ['PADDLE_OCR', 'GEMINI_REREAD'].includes(field.source) && typeof field.confidence === 'number' && field.confidence < LOW_CONFIDENCE;
   return shown(key, field.normalized_value) + unit + (unsure ? ' ⚠️' : '');
 }
 
