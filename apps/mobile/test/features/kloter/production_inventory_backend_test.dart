@@ -17,6 +17,8 @@ void main() {
     'Flutter records physical stock, production and rework through NestJS and PostgreSQL',
     (tester) async {
       expect(Uri.parse(_base).host, '127.0.0.1');
+      await tester.binding.setSurfaceSize(const Size(1000, 1150));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final api = ReviewApi(
         'fixture-admin',
         baseUrl: _base,
@@ -105,8 +107,8 @@ void main() {
         fail('Teks tidak muncul: $text');
       }
 
-      await waitFor('Catat saldo awal');
-      await tester.tap(find.text('Catat saldo awal'));
+      await waitFor('Catat saldo awal pabrik');
+      await tester.tap(find.text('Catat saldo awal pabrik'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(0), 'A');
       await tester.enterText(find.byType(TextField).at(1), '2');
@@ -115,7 +117,7 @@ void main() {
         'Hitung fisik sintetis Flutter',
       );
       await tester.tap(
-        find.widgetWithText(FilledButton, 'Catat saldo awal').last,
+        find.widgetWithText(FilledButton, 'Catat saldo awal pabrik').last,
       );
       await tester.pump();
       await waitFor('Sesuaikan stok');
@@ -187,9 +189,12 @@ void main() {
           home: BatchTracePage(api: api, scope: scope, batchId: batch),
         ),
       );
-      await waitFor('Hasil fisik bruto: 3 kg');
-      expect(find.text('Gula lama terpakai: 2 kg'), findsOneWidget);
-      expect(find.text('Tambahan bersih: 1 kg'), findsOneWidget);
+      await waitFor('Hasil bruto');
+      expect(find.text('Gula terpakai'), findsOneWidget);
+      expect(find.text('Tambahan bersih'), findsOneWidget);
+      expect(find.text('3 kg'), findsWidgets);
+      expect(find.text('2 kg'), findsWidgets);
+      expect(find.text('1 kg'), findsWidgets);
       await expectLater(
         backend(() => api.productionReport(scope)),
         throwsA(isA<ReviewApiError>().having((e) => e.status, 'status', 409)),

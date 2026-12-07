@@ -105,10 +105,14 @@ void main() {
       await tester.tap(find.text('Buka draf'));
       await tester.pumpAndSettle();
       expect(find.text('Tambah grade'), findsNothing);
+      final manualTime = find.text('Masukkan waktu secara manual');
+      await tester.ensureVisible(manualTime);
+      await tester.tap(manualTime);
+      await tester.pumpAndSettle();
       for (final (label, value) in [
         ('Kode batch', 'PAIR-FLUTTER'),
         ('Nomor wajan', '1'),
-        ('Waktu pemasakan', '2026-11-16T03:20:00Z'),
+        ('Waktu pemasakan (format ISO)', '2026-11-16T03:20:00Z'),
         ('Volume nira (L)', '10'),
         ('Hasil fisik (kg)', '12,5'),
         ('Kode grade', 'A'),
