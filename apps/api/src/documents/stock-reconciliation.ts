@@ -49,16 +49,40 @@ export class StockReconciliation {
     return result.rows;
   }
 
-  async post(db: DatabaseSession, access: FactoryAccess, previous: Revision, revision: Revision,
-    input: ReturnType<typeof parseStockReconciliation>) {
-    const { lotId, quantity, reason } = input;
-    const values = [access.tenantId, access.factoryId, lotId];
+  private async lockOpenLot(db: DatabaseSession, values: unknown[]) {
     // Milling, reservations, transfers and closure use the same lot lock.
     const locked = await db.query(`SELECT id FROM sobatnira.lots WHERE tenant_id=$1 AND factory_id=$2 AND id=$3 FOR UPDATE`, values);
     if (!locked.rows.length) throw new ConflictException('Kloter koreksi tidak tersedia pada pabrik ini.');
     const status = await db.query(`SELECT 1 FROM sobatnira.lot_closures
       WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3 AND NOT is_synthetic AND reopened_at IS NULL`, values);
     if (status.rows.length) throw new ConflictException('Kloter sudah ditutup.');
+  }
+
+  /** Rows cooked after an approval bring more juice. Adding stays possible when the earlier juice is already in use. */
+  async topUp(db: DatabaseSession, access: FactoryAccess, revision: Pick<Revision, 'id' | 'document_id' | 'version'>,
+    { lotId, addedLiters }: { lotId: string; addedLiters: string }) {
+    const values = [access.tenantId, access.factoryId, lotId];
+    await this.lockOpenLot(db, values);
+    const { rowCount } = await db.query(`INSERT INTO sobatnira.stock_reconciliations (
+      tenant_id,factory_id,lot_id,material,milling_record_id,document_id,
+      previous_revision_id,revision_id,revision_version,quantity_before,quantity_after,reason,actor_id
+    ) SELECT m.tenant_id,m.factory_id,m.lot_id,'juice',m.id,m.ocr_document_id,COALESCE(c.revision_id,m.ocr_revision_id),$5,$6,
+      COALESCE(c.quantity_after,m.juice_produced_liters),COALESCE(c.quantity_after,m.juice_produced_liters)+$7::numeric,
+      'Tambahan nira dari baris masak baru pada nota yang sama.',$8
+      FROM sobatnira.milling_records m LEFT JOIN LATERAL (
+        SELECT revision_id,quantity_after FROM sobatnira.stock_reconciliations WHERE milling_record_id=m.id
+        ORDER BY revision_version DESC LIMIT 1
+      ) c ON true
+      WHERE m.tenant_id=$1 AND m.factory_id=$2 AND m.lot_id=$3 AND m.ocr_document_id=$4 AND NOT m.is_synthetic`,
+    [...values, revision.document_id, revision.id, revision.version, addedLiters, access.userId]);
+    if (!rowCount) throw new ConflictException('Nota ini belum membukukan material pada kloter tersebut.');
+  }
+
+  async post(db: DatabaseSession, access: FactoryAccess, previous: Revision, revision: Revision,
+    input: ReturnType<typeof parseStockReconciliation>) {
+    const { lotId, quantity, reason } = input;
+    const values = [access.tenantId, access.factoryId, lotId];
+    await this.lockOpenLot(db, values);
 
     const isCane = revision.extraction?.document_type === 'TRUCK_ARRIVAL_NOTE';
     if (isCane && quantity === '0') throw new BadRequestException('Berat bersih harus lebih besar dari nol.');

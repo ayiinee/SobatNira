@@ -195,3 +195,59 @@ test('an answered sticker is remembered on the next photo and other factories ar
   const elsewhere = await f.send(pageNote([unknown]), at('17:00'));
   assert.equal((await f.status(elsewhere)).pending_question.issue_code, 'STICKER_RECEIPT_NOT_FOUND');
 });
+
+test('rows added to an approved kloter bring their juice in the same approval', options, async t => {
+  const f = await documentFixture(t);
+  const lots = {};
+  const validate = async (target, body) => {
+    const task = await f.task(target);
+    return f.mobile(`documents/${target.document_id}/validate`, 'POST', { revision_id: task.revision_id, expected_version: task.version,
+      decision: 'VALIDATED', ...body });
+  };
+  for (const { sticker: [date, supplier, weight] } of [makmur, rejo]) {
+    const target = await f.send(truckNote({ date, supplier, weight }));
+    await f.act(target);
+    const { kloter } = await f.status(target);
+    lots[kloter.code] = randomUUID();
+    await f.admin.query(`INSERT INTO sobatnira.lots(id,tenant_id,factory_id,supplier_id,received_at,display_code) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [lots[kloter.code], f.tenant, f.factory, f.suppliers[supplier], kloter.arrived_at, kloter.code]);
+    const booked = await validate(target, { lot_id: lots[kloter.code], supplier_id: f.suppliers[supplier] });
+    assert.equal(booked.status, 200, JSON.stringify(booked.body));
+  }
+  const milling = (label, liters) => ({ cane_label: label, lot_id: lots[label], occurred_at: '2026-11-16T12:00:00Z', juice_produced_liters: liters });
+  const [MKM, REJ] = ['MKM-161126-1A', 'REJ-161126-1A'];
+  const first = await f.send(pageNote([makmur, rejo]), at('15:00'));
+  await f.act(first, 'CONFIRM', {}, at('15:01'));
+  const detail = async () => (await f.mobile(`review-tasks/${(await f.task(first)).id}`)).body;
+  assert.deepEqual((await detail()).juice_suggestions, { [MKM]: 230, [REJ]: 230 });
+  assert.equal((await validate(first, { milling: [milling(MKM, '230'), milling(REJ, '230')] })).status, 200);
+
+  const more = section => ({ ...section, rows: [...section.rows, [6, '23:20', 78]] });
+  const later = await f.send(pageNote([more(makmur), more(rejo)]), at('17:00'));
+  assert.equal((await f.act({ document_id: first.document_id, revision_id: later.revision_id }, 'CONFIRM', {}, at('17:01'))).status, 200);
+  assert.deepEqual((await detail()).juice_suggestions, { [MKM]: 345, [REJ]: 345 });
+  const balance = async () => (await f.admin.query(`SELECT l.display_code AS code,sum(e.quantity_delta_liters)::int AS liters
+    FROM sobatnira.juice_produced_entries e JOIN sobatnira.lots l ON l.id=e.lot_id WHERE l.factory_id=$1 GROUP BY 1 ORDER BY 1`, [f.factory])).rows;
+  const topUp = (label, added_liters) => ({ cane_label: label, added_liters });
+  const refused = async juice_top_ups => (await validate(first, { milling: [], juice_top_ups })).status;
+  assert.equal(await refused([topUp(MKM, '0')]), 400);
+  assert.equal(await refused([topUp(MKM, '-5')]), 400);
+  assert.equal(await refused([topUp(MKM, '5'), topUp(MKM, '5')]), 400);
+  assert.equal(await refused([topUp('XXX-161126-1A', '5')]), 409);
+
+  // A closed kloter stops the whole approval; nothing is booked halfway.
+  const scope = [f.tenant, f.factory];
+  await f.admin.query(`INSERT INTO sobatnira.lot_closures(tenant_id,factory_id,lot_id,is_synthetic,closed_by) VALUES ($1,$2,$3,false,$4)`,
+    [...scope, lots[REJ], f.reviewer]);
+  assert.equal(await refused([topUp(MKM, '115'), topUp(REJ, '115')]), 409);
+  assert.deepEqual(await balance(), [{ code: MKM, liters: 230 }, { code: REJ, liters: 230 }]);
+  await f.admin.query('DELETE FROM sobatnira.lot_closures WHERE lot_id=$1', [lots[REJ]]);
+
+  // Juice that is already reserved does not prevent adding more.
+  await f.admin.query(`INSERT INTO sobatnira.juice_reservations(tenant_id,factory_id,lot_id,origin_lot_id,request_id,batch_id,quantity_ml,is_synthetic,created_by)
+    VALUES ($1,$2,$3,$3,$4,$5,100000,false,$6)`, [...scope, lots[MKM], randomUUID(), randomUUID(), f.reviewer]);
+  const approved = await validate(first, { milling: [], juice_top_ups: [topUp(MKM, '115'), topUp(REJ, '115')] });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.deepEqual(approved.body.milling.map(item => [item.cane_label, item.juice_produced_liters]), [[MKM, '345'], [REJ, '345']]);
+  assert.deepEqual(await balance(), [{ code: MKM, liters: 345 }, { code: REJ, liters: 345 }]);
+});

@@ -5,7 +5,7 @@ import { confirmHumanOutput } from './output-evidence';
 
 type Row = { row_reference: string; slot?: number; draft_batch_id?: string | null; pan_number: Field; brix: Field;
   cooking: { jam_turun: Field; isi_kg: Field; gamping: Field }; output: { hasil_kg: Field }; [key: string]: unknown };
-type Block = { block_reference: string; sticker?: Record<string, Field>; section?: Record<string, Field>; cane_label: Field; batches: Row[]; [key: string]: unknown };
+type Block = { block_reference: string; slot?: number; sticker?: Record<string, Field>; section?: Record<string, Field>; cane_label: Field; batches: Row[]; [key: string]: unknown };
 const missing = new Set(['BLANK', 'NOT_YET_FILLED', 'NOT_PRESENT', 'ILLEGIBLE']);
 const read = (field: Field) => field.status === 'READ' ? field.normalized_value : null;
 const pan = (row: Row) => read(row.pan_number);
@@ -267,6 +267,20 @@ function provesMarkerCorrection(old: Block, plan: RowMerge[]) {
 export const hasNews = (issues: Issue[]) =>
   issues.some(({ code }) => code === 'REVISION_FIELD_ADDED' || code === 'REVISION_FIELD_CHANGED');
 
+/** Page order of the sections. A cropped photo numbers them from the first visible one; matched sections show by how much. */
+function pageOrder(seen: Block[], carried: Block[], matched: Array<[Block, Block]>) {
+  const unsorted = [...seen, ...carried];
+  const shifts = new Set(matched.map(([block, old]) => Number(old.slot) - Number(block.slot)));
+  const [shift = 0] = shifts;
+  const placed = [...seen.map(block => ({ block, slot: Number(block.slot) + Math.max(0, shift) })),
+    ...carried.map(block => ({ block, slot: Number(block.slot) + Math.max(0, -shift) }))];
+  const slots = new Set(placed.map(({ slot }) => slot));
+  // Without one clear offset the new photo keeps its own order.
+  if (shifts.size !== 1 || slots.size !== placed.length || ![...slots].every(slot => slot >= 1 && slot <= 6)) return unsorted;
+  for (const { block, slot } of placed) block.slot = slot;
+  return placed.sort((a, b) => a.slot - b.slot).map(({ block }) => block);
+}
+
 export function mergeProduction(previous: Note, incoming: Note, bookedLabels = new Set<string>()) {
   const next = structuredClone(incoming);
   const before = fields(next);
@@ -343,14 +357,13 @@ export function mergeProduction(previous: Note, incoming: Note, bookedLabels = n
       if (old?.status === 'READ') Object.assign(field, old);
     }
   } else mergeFields(previous.header as Record<string, unknown>, next.header as Record<string, unknown>, 'header', issues);
-  for (const old of absent) {
-    const carried = structuredClone(old);
-    for (const row of carried.batches) delete row.output_verification;
-    latest.push(carried);
-  }
+  const carried = [...absent].map(old => structuredClone(old));
+  for (const block of carried) for (const row of block.batches) delete row.output_verification;
+  const ordered = pageOrder(latest, carried, [...plans].map(([block, plan]) => [block, plan.previous]));
+  next.cane_blocks = ordered;
 
   const reservedBlocks = new Set(prior.map(block => block.block_reference));
-  for (const [index, block] of latest.entries()) {
+  for (const [index, block] of ordered.entries()) {
     const plan = plans.get(block);
     if (plan) {
       block.block_reference = plan.previous.block_reference;

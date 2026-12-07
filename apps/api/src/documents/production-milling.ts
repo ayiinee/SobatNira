@@ -5,6 +5,7 @@ import { decimal } from '../production/decimal';
 import { object, Pagination, text, timestamp, uuid } from '../production/production.dto';
 import { Field, Note } from './contracts';
 import { requireProductionAccess } from './production-access';
+import { StockReconciliation } from './stock-reconciliation';
 
 type PostedMilling = {
   id: string; cane_label: string; lot_id: string; juice_produced_liters: string;
@@ -37,6 +38,34 @@ function noteBlocks(note: Note) {
   return result;
 }
 
+/** Litres per kloter from ISI (1 kg = 1 L). "45 + 70" starts a kloter with 45 kg left over from the section before it. */
+export function juiceSuggestions(note: Note): Record<string, number> {
+  type Block = { cane_label: Field; batches: Array<{ cooking?: { isi_kg?: Field; isi_previous_kg?: Field } }> };
+  const blocks = (note.cane_blocks ?? []) as Block[];
+  const kg = (field: Field | undefined) => Number(read(field) ?? 0);
+  return Object.fromEntries(blocks.flatMap((block, index) => {
+    const label = read(block.cane_label);
+    const filled = block.batches.filter((row) => read(row.cooking?.isi_kg) != null);
+    if (typeof label !== 'string' || !filled.length) return [];
+    const own = filled.reduce((sum, { cooking }) => sum + kg(cooking?.isi_kg) - kg(cooking?.isi_previous_kg), 0);
+    const total = Number((own + kg(blocks[index + 1]?.batches[0]?.cooking?.isi_previous_kg)).toFixed(3));
+    return total > 0 ? [[label.trim(), total]] : [];
+  }));
+}
+
+function parseTopUps(input: unknown) {
+  if (input === undefined) return [];
+  if (!Array.isArray(input) || input.length > 100) throw new BadRequestException('Tambahan nira wajib berupa daftar blok.');
+  const rows = input.map((item) => {
+    const row = object(item, ['cane_label', 'added_liters']);
+    return { caneLabel: text(row.cane_label, 'cane_label', 300), addedLiters: decimal(row.added_liters, 'added_liters') };
+  });
+  if (new Set(rows.map(({ caneLabel }) => caneLabel)).size !== rows.length) {
+    throw new BadRequestException('Satu blok hanya boleh memiliki satu tambahan nira.');
+  }
+  return rows;
+}
+
 function parseMappings(input: unknown) {
   if (!Array.isArray(input) || input.length > 100) throw new BadRequestException('Isian penggilingan wajib berupa daftar blok.');
   const labels = new Set<string>();
@@ -55,7 +84,7 @@ function parseMappings(input: unknown) {
 
 @Injectable()
 export class ProductionMilling {
-  constructor(private readonly milling: MillingRepository) {}
+  constructor(private readonly milling: MillingRepository, private readonly stock: StockReconciliation) {}
 
   async choices(db: DatabaseSession, userId: string, factoryId: string, page: Pagination) {
     const access = await requireProductionAccess(db, userId, factoryId);
@@ -85,11 +114,16 @@ export class ProductionMilling {
   }
 
   async post(db: DatabaseSession, input: { documentId: string; revisionId: string; version: number;
-    userId: string; factoryId: string; note: Note; mappings: unknown }) {
+    userId: string; factoryId: string; note: Note; mappings: unknown; topUps: unknown }) {
     const access = await requireProductionAccess(db, input.userId, input.factoryId);
     const blocks = noteBlocks(input.note);
     const prior = await this.posted(db, input.factoryId, input.documentId, input.version);
     const mappings = parseMappings(input.mappings);
+    const topUps = parseTopUps(input.topUps).map(({ caneLabel, addedLiters }) => {
+      const record = prior.find((item) => item.cane_label === caneLabel);
+      if (!record) throw new ConflictException('Tambahan nira hanya untuk blok yang sudah dibukukan.');
+      return { lotId: record.lot_id, addedLiters };
+    });
     const bookedLabels = new Set(prior.map((record) => record.cane_label));
     if (prior.some((record) => !blocks.has(record.cane_label))) {
       throw new ConflictException('Label tebu yang sudah dibukukan berubah. Periksa revisi sebelum pengesahan.');
@@ -100,7 +134,7 @@ export class ProductionMilling {
     }
 
     // All document reviews lock lots in UUID order so multi-block approvals can compete safely.
-    for (const { lotId } of [...mappings].sort((a, b) => a.lotId.localeCompare(b.lotId))) {
+    for (const { lotId } of [...mappings, ...topUps].sort((a, b) => a.lotId.localeCompare(b.lotId))) {
       if (!await this.milling.lot(db, access, lotId)) {
         throw new ConflictException('Kloter penggilingan tidak tersedia pada pabrik ini.');
       }
@@ -116,6 +150,10 @@ export class ProductionMilling {
       }
       await this.milling.postMilling(db, access, { ...mapping, reportedBatches: blocks.get(mapping.caneLabel)! },
         intake, { synthetic: false, ocrDocumentId: input.documentId, ocrRevisionId: input.revisionId, caneLabel: mapping.caneLabel });
+    }
+
+    for (const topUp of topUps) {
+      await this.stock.topUp(db, access, { id: input.revisionId, document_id: input.documentId, version: input.version }, topUp);
     }
 
     return this.posted(db, input.factoryId, input.documentId, input.version);

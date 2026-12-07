@@ -17,6 +17,8 @@ type Row = Omit<LotFact, 'batches' | 'caneKg' | 'juiceLiters' | 'brix' | 'sugarK
   calculation: Record<string, any> | null; batches: Array<Omit<BatchFact, 'weightKg' | 'grades'> & { weightKg: string;
     grades: Array<{ code: string; weightKg: string; pricePerKg: string }> | null }> };
 
+const noteValue = (key: 'chef' | 'shift') => `COALESCE(${['n.section', "r.extraction->'header'"].map(source =>
+  `CASE WHEN ${source} #>> '{${key},status}'='READ' THEN NULLIF(btrim(${source} #>> '{${key},normalized_value}'),'') END`).join()})`;
 const num = (value: unknown) => value === null || value === undefined || value === '' ? null : Number(value);
 const label = (from: number, before: number) => {
   const days = Math.round((before - from) / DAY);
@@ -44,25 +46,25 @@ export class Insights {
   }
 
   // One read of the official facts per lot: receipt, milling, latest calculation and approved batches.
-  // Chef and shift come from the header of the production note each batch was booked from.
+  // Chef and shift come from the note section each batch was booked from, else from the note header.
   async facts(access: FactoryAccess, from: string, before: string, synthetic: boolean, db: Query = this.db): Promise<LotFact[]> {
     const { rows } = await db.query<Row>(`WITH ${FACTORY_SCOPE_CTE}
       SELECT l.id, COALESCE(l.display_code,left(l.id::text,8)) AS code, s.id AS "supplierId", s.name AS supplier,
         i.cane_type_code AS "caneType", i.brix::text AS brix, l.received_at AS "receivedAt", m.occurred_at AS "milledAt",
-        i.net_weight_kg::text AS "caneKg", m.juice_produced_liters::text AS "juiceLiters", p.output_snapshot AS calculation,
+        i.net_weight_kg::text AS "caneKg", COALESCE(mc.quantity_after,m.juice_produced_liters)::text AS "juiceLiters", p.output_snapshot AS calculation,
         EXISTS(SELECT 1 FROM sobatnira.lot_closures c WHERE (c.tenant_id,c.factory_id,c.lot_id,c.is_synthetic)
           =(l.tenant_id,l.factory_id,l.id,i.is_synthetic) AND c.reopened_at IS NULL) AS closed,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('id',b.id,'code',b.code,'lotId',b.lot_id,'wok',b.wok_number,
             'occurredAt',b.occurred_at,'weightKg',b.physical_weight_kg::text,
-            'chef',CASE WHEN r.extraction #>> '{header,chef,status}'='READ'
-              THEN NULLIF(btrim(r.extraction #>> '{header,chef,normalized_value}'),'') END,
-            'shift',CASE WHEN r.extraction #>> '{header,shift,status}'='READ'
-              THEN NULLIF(btrim(r.extraction #>> '{header,shift,normalized_value}'),'') END,
+            'chef',${noteValue('chef')},'shift',${noteValue('shift')},
             'grades',(SELECT jsonb_agg(jsonb_build_object('code',g.code,'weightKg',g.weight_kg::text,
               'pricePerKg',g.price_per_kg_rupiah::text) ORDER BY g.code) FROM sobatnira.batch_grade_results g WHERE g.batch_id=b.id))
             ORDER BY b.occurred_at,b.id)
           FROM sobatnira.production_batches b
           LEFT JOIN public.document_revisions r ON r.id=b.source_revision_id
+          LEFT JOIN LATERAL (SELECT block->'section' AS section FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(r.extraction->'cane_blocks')='array' THEN r.extraction->'cane_blocks' END) AS blocks(block)
+            WHERE block#>>'{cane_label,normalized_value}'=b.source_block LIMIT 1) n ON true
           WHERE (b.tenant_id,b.factory_id,b.lot_id,b.is_synthetic)=(l.tenant_id,l.factory_id,l.id,i.is_synthetic)
             AND b.status='approved'),'[]'::jsonb) AS batches
       FROM sobatnira.lots l
@@ -70,6 +72,8 @@ export class Insights {
       JOIN sobatnira.suppliers s ON s.id=l.supplier_id AND s.tenant_id=l.tenant_id
       JOIN sobatnira.intake_records i ON (i.tenant_id,i.factory_id,i.lot_id)=(l.tenant_id,l.factory_id,l.id) AND i.is_synthetic=$4
       LEFT JOIN sobatnira.milling_records m ON (m.tenant_id,m.factory_id,m.lot_id)=(l.tenant_id,l.factory_id,l.id) AND m.is_synthetic=$4
+      LEFT JOIN LATERAL (SELECT quantity_after FROM sobatnira.stock_reconciliations WHERE milling_record_id=m.id
+        ORDER BY revision_version DESC LIMIT 1) mc ON true
       LEFT JOIN LATERAL (SELECT output_snapshot FROM sobatnira.production_calculation_snapshots
         WHERE (tenant_id,factory_id,lot_id,is_synthetic)=(l.tenant_id,l.factory_id,l.id,$4)
         ORDER BY approved_at DESC,id DESC LIMIT 1) p ON true

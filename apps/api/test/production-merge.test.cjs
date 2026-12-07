@@ -73,8 +73,10 @@ test('a correction survives the same misreading, a new value is reported', () =>
 test('a cropped page is matched by its stickers, not by the section number', () => {
   const { note, issues } = mergeProduction(recorded([makmur, rejo]), page([rejo, kloter('ALI-260926-1A', [[5, '23:00', 78]], { weight: 5000 })]));
   assert.equal(blocked(issues), false);
-  assert.deepEqual(labels(note).sort(), ['ALI-260926-1A', 'MKM-260926-1A', 'REJ-260926-1A']);
-  assert.deepEqual(codes(issues), ['REVISION_FIELD_ADDED cane_blocks.1.cane_label']);
+  // The page order decides which kloter the rest of a pan came from.
+  assert.deepEqual(labels(note), ['MKM-260926-1A', 'REJ-260926-1A', 'ALI-260926-1A']);
+  assert.deepEqual(note.cane_blocks.map(block => block.slot), [1, 2, 3]);
+  assert.deepEqual(codes(issues), ['REVISION_FIELD_ADDED cane_blocks.2.cane_label']);
 });
 
 test('two different pages with one kloter are never mixed', () => {

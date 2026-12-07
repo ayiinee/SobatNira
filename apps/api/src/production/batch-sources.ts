@@ -13,6 +13,20 @@ export function parseBatchSource(value: unknown) {
 
 function read(value: any) { return value?.status === 'READ' ? value.normalized_value : null; }
 
+/** The day of each finish time. More than 12 hours back means past midnight; a smaller step back is only row order. */
+export function finishDates(times: Array<string | null>, start: string | null) {
+  let day = 0;
+  let last: number | null = null;
+  return times.map((time) => {
+    const [, hour, minute] = /^(\d{2}):(\d{2})$/.exec(time ?? '') ?? [];
+    if (!hour || !start || !Number.isFinite(Date.parse(start))) return null;
+    const now = Number(hour) * 60 + Number(minute);
+    if (last !== null && last - now > 12 * 60) day += 1;
+    last = now;
+    return new Date(Date.parse(start) + day * 86_400_000).toISOString().slice(0, 10);
+  });
+}
+
 export async function batchSourceRows(db: DatabaseSession, access: FactoryAccess, lotId: string) {
   // Approval rows, rather than current_revision_id, identify the latest officially accepted note.
   const { rows } = await db.query(`SELECT m.ocr_document_id AS "documentId",m.ocr_cane_label AS block,
@@ -32,19 +46,23 @@ export async function batchSourceRows(db: DatabaseSession, access: FactoryAccess
     const matches = blocks.filter((b: any) => read(b.cane_label) === note.block);
     if (matches.length !== 1) throw new ConflictException('Identitas blok nota berubah atau ambigu. Periksa sumber nota.');
     const seen = new Set<string>();
-    for (const row of matches[0].batches ?? []) {
+    const batches: any[] = matches[0].batches ?? [];
+    const dates = finishDates(batches.map((row) => read(row.cooking?.jam_turun)),
+      read(matches[0].section?.production_date) ?? read(note.extraction.header?.production_date));
+    for (const [index, row] of batches.entries()) {
       if (typeof row.row_reference !== 'string' || seen.has(row.row_reference))
         throw new ConflictException('Identitas baris nota ambigu. Periksa sumber nota.');
       seen.add(row.row_reference);
       result.push({ source: { documentId: note.documentId, revisionId: note.revisionId,
         block: note.block, rowReference: row.row_reference }, wokNumber: read(row.pan_number),
         physicalWeightKg: row.output?.hasil_kg?.unit === 'kg' ? read(row.output.hasil_kg) : null,
-        grade: read(row.output?.grade), finishTime: read(row.cooking?.jam_turun),
+        grade: read(row.output?.grade), finishTime: read(row.cooking?.jam_turun), finishDate: dates[index],
         contentsKg: read(row.cooking?.isi_kg), gamping: row.cooking?.gamping ?? null });
     }
     for (const previous of note.approvedHistory ?? []) {
       const oldBlocks = previous.cane_blocks?.filter((b: any) => read(b.cane_label) === note.block) ?? [];
-      if (oldBlocks.length !== 1 || oldBlocks[0].batches?.some((r: any) => !seen.has(r.row_reference)))
+      // A kloter can join the page after an earlier approval.
+      if (oldBlocks.length > 1 || oldBlocks[0]?.batches?.some((r: any) => !seen.has(r.row_reference)))
         throw new ConflictException('Identitas baris nota berubah. Periksa sumber; jangan mencocokkan dari nomor wajan.');
     }
   }
