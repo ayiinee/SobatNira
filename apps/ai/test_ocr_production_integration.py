@@ -19,6 +19,12 @@ if find_spec("cv2") and find_spec("numpy"):
 
 @skipUnless(find_spec("cv2") and find_spec("numpy"), "layout-first uses the Paddle extra")
 class ProductionIntegrationTests(TestCase):
+    def setUp(self):
+        # These readers recognise the page by its source size, so it is not enlarged here.
+        size = patch("ocr_service.OCR_SMALL_SIDE", 0)
+        size.start()
+        self.addCleanup(size.stop)
+
     def test_unhinted_structural_route_requires_a_ruled_production_table(self):
         from types import SimpleNamespace
         for ruling in ("full", "none"):

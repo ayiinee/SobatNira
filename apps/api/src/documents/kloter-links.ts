@@ -21,7 +21,7 @@ const read = (field?: Field) => field?.status === 'READ' ? field.normalized_valu
 // Codes are compared on letters and digits only: "K-243", "K 243" and "k243" are the same written code.
 export const codeKey = (value: unknown) => typeof value === 'string' ? value.toUpperCase().replace(/[^0-9A-Z]/g, '') : '';
 const sqlKey = (expression: string) => `upper(regexp_replace(${expression},'[^[:alnum:]]','','g'))`;
-const day = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(iso));
+export const jakartaDay = (at: string | Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(at));
 
 function truckOf(document: string, header: Record<string, Field> | null): Truck {
   const weight = read(header?.net_weight_kg);
@@ -105,7 +105,7 @@ export async function kloterLinks(db: { query<T extends QueryResultRow = QueryRe
     } else if (lots.length > 1 || waiting.length > 1) link = { block, code: written, status: 'AMBIGUOUS' };
     else if (waiting.length === 1) link = { block, code: written, status: 'PENDING', truck: truckOf(waiting[0].document_id, waiting[0].header) };
     else link = { block, code: written, status: 'UNMATCHED' };
-    const arrived = link.lot ? day(link.lot.received_at) : link.truck?.arrival_date;
+    const arrived = link.lot ? jakartaDay(link.lot.received_at) : link.truck?.arrival_date;
     if (typeof produced === 'string' && arrived) {
       link.days = Math.round((Date.parse(produced) - Date.parse(arrived)) / 86_400_000);
       link.date_conflict = link.days < 0;

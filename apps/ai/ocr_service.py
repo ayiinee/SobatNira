@@ -1,6 +1,6 @@
 import base64
 from paddle_worker import NativeWorker
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import version
@@ -33,6 +33,7 @@ SCHEMAS = {
 }
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 20_000_000
+OCR_SMALL_SIDE, OCR_LONG_SIDE = 1200, 1800
 NOTE_SCHEMA_VERSION = "1.0.0"
 NOTE_TEMPLATE_VERSION = "1.0.0"
 VISION_PROMPT_VERSION = "crop-transcription-v1"
@@ -101,6 +102,7 @@ class ExtractionRequest(BaseModel):
     schema_version: Literal[NOTE_SCHEMA_VERSION]
     template_version: Literal[NOTE_TEMPLATE_VERSION] | None = NOTE_TEMPLATE_VERSION
     image: ImageReference
+    captured_on: date | None = None
     options: ExtractionOptions = Field(default_factory=ExtractionOptions)
 
 
@@ -190,11 +192,18 @@ def paddle_results(image):
     return paddle_engine().predict(np.asarray(image)[:, :, ::-1].copy())
 
 
+def enlarged(image):
+    """Small photos of a full page lose their handwriting in text detection; tokens stay normalized to the photo."""
+    scale = min(2, OCR_LONG_SIDE / max(image.size)) if max(image.size) < OCR_SMALL_SIDE else 1
+    return image.resize((round(image.width * scale), round(image.height * scale)), Image.Resampling.LANCZOS) if scale > 1 else image
+
+
 def _recognize(image, preprocess):
     if preprocess:
         from PIL import ImageOps
 
         image = ImageOps.autocontrast(image, cutoff=1)
+    image = enlarged(image)
     width, height = image.size
     tokens = []
     for result in paddle_results(image):
@@ -208,9 +217,10 @@ def _recognize(image, preprocess):
     return tokens
 
 
-def read_note(image, asset_id, schema_version, template_version, preprocess=True, *, infer=None, document_type_hint=None):
+def read_note(image, asset_id, schema_version, template_version, preprocess=True, *, infer=None, document_type_hint=None,
+              captured_on=None):
     tokens = (infer if infer is not None else recognize)(image, preprocess)
-    return tokens, extract(tokens, asset_id, schema_version, template_version, image, document_type_hint)
+    return tokens, extract(tokens, asset_id, schema_version, template_version, image, document_type_hint, captured_on)
 
 
 def reread(image, bbox, model, key, *, supplier_name=False):
@@ -309,7 +319,9 @@ def resolve_ambiguities(note, image, options, processing, observe=None):
             continue
         issue = {"code": "AMBIGUOUS_FIELD", "severity": "WARNING", "message": "Perlu klarifikasi pembacaan.", "field_path": path}
         issues.append(issue)
-        if not enabled or not value["evidence"] or attempt_count >= 3:
+        # A sticker is matched as a whole by NestJS, so one crop of its text cannot settle the kloter.
+        sticker = path.endswith(".cane_label") and "sticker" in note["cane_blocks"][int(path.split(".")[1])]
+        if not enabled or sticker or not value["evidence"] or attempt_count >= 3:
             continue
         if observe is not None and not observe(attempt_count + 1, "start", None, None):
             enabled = False
@@ -415,13 +427,14 @@ def run_extraction(request: ExtractionRequest, x_internal_service_token: str = H
                 tokens, note, metadata = PADDLE_WORKER.run(image, request.options.preprocess, {
                     "asset": str(request.image.asset_id), "schema_version": request.schema_version,
                     "template_version": request.template_version, "hint": request.document_type_hint,
-                    "factory": str(request.factory_id), "cache": os.getenv("OCR_EXACT_RASTER_CACHE") == "true",
+                    "factory": str(request.factory_id), "captured_on": request.captured_on,
+                    "cache": os.getenv("OCR_EXACT_RASTER_CACHE") == "true",
                 })
                 processing.update(metadata)
             else:
                 tokens, note = read_note(image, str(request.image.asset_id), request.schema_version,
                                          request.template_version, request.options.preprocess,
-                                         document_type_hint=request.document_type_hint)
+                                         document_type_hint=request.document_type_hint, captured_on=request.captured_on)
         except (ImportError, RuntimeError, OSError, ValueError, KeyError):
             raise HTTPException(503, "PaddleOCR inference unavailable") from None
         processing.update(media_duration_ms=int((infer_started - start) * 1000),

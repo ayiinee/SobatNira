@@ -25,15 +25,14 @@ class Token:
 
 TRUCK = {
     "TANGGAL": "arrival_date", "PENGIRIM": "supplier_name", "NO KENDARAAN": "vehicle_number",
-    "BRIX": "brix", "BERAT BERSIH": "net_weight_kg", "JENIS TEBU": "cane_type", "OPERATOR": "receiving_operator",
-    "KODE KLOTER": "kloter_code", "JAM MASUK": "arrival_time",
+    "BRIX": "brix", "BERAT BERSIH": "net_weight_kg", "JENIS TEBU": "cane_type",
 }
 PRODUCTION = {"TGL": "production_date", "SIF": "shift", "CHEF": "chef"}
 COLUMNS = {
     "TEBU": "cane_label", "WAJAN": "pan_number", "BRIX": "brix", "ISI": "isi_kg", "GAMPING": "gamping",
     "JAM TURUN": "jam_turun", "GRADE": "grade", "HASIL": "hasil_kg",
 }
-WEIGHTS = {"net_weight_kg", "isi_kg", "hasil_kg"}
+WEIGHTS = {"net_weight_kg", "isi_kg", "isi_previous_kg", "tambah_kg", "hasil_kg"}
 COOKING_HEADERS = {"pan_number", "isi_kg", "gamping"}
 SUPPLIER_MIN_CONFIDENCE = 0.90
 TILT_DEGREES = (2, 30)
@@ -53,28 +52,38 @@ def label(text):
     return " ".join(re.sub(r"[^A-Z0-9 ]", " ", text.upper()).split())
 
 
+def complete_date(text, captured_on):
+    """ISO date for a written one. Without a year it is the latest such day not after the photo."""
+    value = text.strip(" :.")
+    match = (re.fullmatch(r"(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})", value)
+             or re.fullmatch(r"(?P<d>\d{1,2})\s*[-/. ]\s*(?P<m>\d{1,2})(?:\s*[-/. ]\s*(?P<y>\d{4}|\d{2}))?", value))
+    if not match or not (match["y"] or captured_on):
+        return None
+    try:
+        if match["y"]:
+            return date(int(match["y"]) + (2000 if len(match["y"]) == 2 else 0), int(match["m"]), int(match["d"])).isoformat()
+        day = date(captured_on.year, int(match["m"]), int(match["d"]))
+        return (day if day <= captured_on else day.replace(year=day.year - 1)).isoformat()
+    except ValueError:
+        return None
+
+
 def normalized(key, text):
     value = text.strip()
     if key in WEIGHTS or key == "brix":
         value = re.sub(r"\s*kg$", "", value, flags=re.I) if key in WEIGHTS else value
         if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+,\d+", value):
             value = value.replace(".", "")
+        if key == "net_weight_kg" and re.fullmatch(r"\d{1,2}\.\d{3}", value):
+            value = value.replace(".", "")  # A truck weight is written with a thousands dot: 9.500 is 9500 kg.
         if not re.fullmatch(r"\d+(?:,\d+|\.\d{1,2})?", value):
             return None
         number = float(value.replace(",", "."))
         return number if isfinite(number) else None
-    if key in {"arrival_date", "production_date"}:
-        try:
-            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-                return date.fromisoformat(value).isoformat()
-            match = re.fullmatch(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})", value)
-            return date(int(match[3]), int(match[2]), int(match[1])).isoformat() if match else None
-        except ValueError:
-            return None
-    if key == "kloter_code":
-        return " ".join(value.upper().split()) or None
-    if key in {"jam_turun", "arrival_time"}:
-        match = re.fullmatch(r"([01]?\d|2[0-3])[:.]([0-5]\d)", value)
+    if key in {"arrival_date", "production_date", "receipt_date"}:
+        return complete_date(value, None)
+    if key in {"jam_turun"}:
+        match = re.fullmatch(r"([01]?\d|2[0-3])\s*[:.,-]\s*([0-5]\d)", value)
         return f"{int(match[1]):02}:{match[2]}" if match else None
     return value
 
@@ -340,15 +349,21 @@ def deskewed(tokens, image):
     if len({label(token.text) for token in heads}) < 4:
         return None
     aspect = image.height / image.width if image is not None else 1
+    angle = tilt(heads, aspect)
+    if angle is None or not TILT_DEGREES[0] <= abs(degrees(angle)) <= TILT_DEGREES[1]:
+        return None
+    return turned(tokens, angle, aspect)
+
+
+def tilt(heads, aspect):
     xs = [token.center[0] for token in heads]
     ys = [token.center[1] * aspect for token in heads]
     mean_x, mean_y = fmean(xs), fmean(ys)
     spread = sum((x - mean_x) ** 2 for x in xs)
-    if spread <= 0:
-        return None
-    angle = atan(sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / spread)
-    if not TILT_DEGREES[0] <= abs(degrees(angle)) <= TILT_DEGREES[1]:
-        return None
+    return atan(sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / spread) if spread > 0 else None
+
+
+def turned(tokens, angle, aspect):
     c, s = cos(angle), sin(angle)
 
     def turn(token):
@@ -357,18 +372,27 @@ def deskewed(tokens, image):
         _, _, width, height = token.bbox
         # An upright word inside a tilted box is about as tall as the box minus the tilt of its width.
         height = max(height - width * abs(s) / aspect, height / 2)
-        return Token(token.text, token.confidence, (cx - width / 2, cy - height / 2, width, height), token.bbox)
+        return Token(token.text, token.confidence, (cx - width / 2, cy - height / 2, width, height), token.origin or token.bbox)
 
     return [turn(token) for token in tokens]
 
 
-def extract(tokens, asset, schema_version, template_version, image=None, document_type_hint=None):
-    if (turned := deskewed(tokens, image)) is not None:
+def extract(tokens, asset, schema_version, template_version, image=None, document_type_hint=None, captured_on=None):
+    from ocr_production_page import production_page
+
+    shared = {"schema_version": schema_version, "template_version": template_version, "issues": []}
+    if page := production_page(tokens, asset, shared, image, captured_on):
+        return page
+    note = None
+    if (level := deskewed(tokens, image)) is not None:
         # Blank-cell checks crop the raster at token positions, so they stay off for rotated coordinates.
-        note = read(turned, asset, schema_version, template_version, None, document_type_hint)
-        if note is not None:
-            return note
-    return read(tokens, asset, schema_version, template_version, image, document_type_hint)
+        note = read(level, asset, schema_version, template_version, None, document_type_hint)
+    note = note or read(tokens, asset, schema_version, template_version, image, document_type_hint)
+    for key in ("arrival_date", "production_date"):
+        entry = (note or {}).get("header", {}).get(key)
+        if entry and entry["status"] == "AMBIGUOUS" and (day := complete_date(entry["raw_value"], captured_on)):
+            entry.update(status="READ", normalized_value=day)
+    return note
 
 
 def read(tokens, asset, schema_version, template_version, image=None, document_type_hint=None):

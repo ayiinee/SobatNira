@@ -10,6 +10,7 @@ import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
 import { AdaptivePoller, documentPollSettings } from './adaptive-poller';
 import { bindPhotoOutput, withOutputIssues } from './output-evidence';
+import { jakartaDay } from './kloter-links';
 import { asService } from '../auth/factory-principal';
 
 type Job = { id: string; revision_id: string; attempts: number; claim_token: string; eligible_at: Date };
@@ -204,7 +205,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
       headers: { 'Content-Type': 'application/json', 'X-Internal-Service-Token': token },
       body: JSON.stringify({ request_id: ids.request_id, document_id: ids.document_id, submission_id: ids.submission_id,
         revision_id: ids.revision_id, factory_id: work.factory_id, schema_version: SCHEMA_VERSION, template_version: '1.0.0',
-        document_type_hint: work.document_type_hint,
+        document_type_hint: work.document_type_hint, captured_on: jakartaDay(work.created_at),
         ...(this.db.factoryIsolation && process.env.AI_EXECUTION_LEDGER_ENABLED==='true'
           ? {options:{checkpoint_gemini:true}} : {}),
         image: { asset_id: work.media_asset_id, object_key: work.object_key, mime_type: work.mime_type,
