@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
+import '../../widgets/page_header.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
@@ -254,133 +255,147 @@ class _KloterListPageState extends State<KloterListPage> {
       },
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final short = constraints.maxHeight < 180;
-        final searchTop = short ? NiraSpace.xs : NiraSpace.lg;
-        return Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                inset,
-                searchTop,
-                inset,
-                short ? NiraSpace.xs : NiraSpace.sm,
-              ),
-              child: Row(
-                spacing: 8,
+    final showHeader =
+        MediaQuery.sizeOf(context).height >= 500 &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
+    return Column(
+      children: [
+        if (showHeader)
+          const NiraPageHeader(title: Text('Kloter'), showBack: false),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final short = constraints.maxHeight < 180;
+              final searchTop = short || showHeader
+                  ? NiraSpace.xs
+                  : NiraSpace.lg;
+              return Column(
                 children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      inset,
+                      searchTop,
+                      inset,
+                      short ? NiraSpace.xs : NiraSpace.sm,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: FocusTraversalGroup(
+                            policy: WidgetOrderTraversalPolicy(),
+                            child: Focus(
+                              canRequestFocus: false,
+                              onFocusChange: (focused) {
+                                if (!focused) _closeSuggestions();
+                              },
+                              onKeyEvent: (_, event) => _suggestionKey(
+                                event,
+                                showSuggestions ? suggestions : const [],
+                              ),
+                              child: OverlayPortal.overlayChildLayoutBuilder(
+                                controller: _suggestions,
+                                child: _searchBox(showSuggestions),
+                                overlayChildBuilder: (context, anchor) {
+                                  final height =
+                                      constraints.maxHeight -
+                                      searchTop -
+                                      anchor.childSize.height;
+                                  if (!showSuggestions || height <= 0) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final origin = MatrixUtils.transformPoint(
+                                    anchor.childPaintTransform,
+                                    Offset(0, anchor.childSize.height - 1),
+                                  );
+                                  return Stack(
+                                    children: [
+                                      Positioned(
+                                        left: origin.dx,
+                                        top: origin.dy,
+                                        width: anchor.childSize.width,
+                                        child: _suggestionPanel(
+                                          suggestions,
+                                          maxHeight: math.min(height, 290),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        _filterButton(context),
+                      ],
+                    ),
+                  ),
+                  if (!short) tabs,
                   Expanded(
-                    child: FocusTraversalGroup(
-                      policy: WidgetOrderTraversalPolicy(),
-                      child: Focus(
-                        canRequestFocus: false,
-                        onFocusChange: (focused) {
-                          if (!focused) _closeSuggestions();
-                        },
-                        onKeyEvent: (_, event) => _suggestionKey(
-                          event,
-                          showSuggestions ? suggestions : const [],
-                        ),
-                        child: OverlayPortal.overlayChildLayoutBuilder(
-                          controller: _suggestions,
-                          child: _searchBox(showSuggestions),
-                          overlayChildBuilder: (context, anchor) {
-                            final height =
-                                constraints.maxHeight -
-                                searchTop -
-                                anchor.childSize.height;
-                            if (!showSuggestions || height <= 0) {
-                              return const SizedBox.shrink();
-                            }
-                            final origin = MatrixUtils.transformPoint(
-                              anchor.childPaintTransform,
-                              Offset(0, anchor.childSize.height - 1),
-                            );
-                            return Stack(
-                              children: [
-                                Positioned(
-                                  left: origin.dx,
-                                  top: origin.dy,
-                                  width: anchor.childSize.width,
-                                  child: _suggestionPanel(
-                                    suggestions,
-                                    maxHeight: math.min(height, 290),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        if (pager != null) await pager.refresh();
+                      },
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        key: const PageStorageKey('kloter-scroll'),
+                        controller: _scroll,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        slivers: [
+                          if (short) SliverToBoxAdapter(child: tabs),
+                          if (statusMessage is NiraLoading)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: statusMessage,
+                            )
+                          else
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                inset,
+                                10,
+                                inset,
+                                NiraSpace.lg,
+                              ),
+                              sliver: SliverList.list(
+                                children: [
+                                  ?statusMessage,
+                                  if (pageDates.isEmpty &&
+                                      statusMessage == null)
+                                    _empty()
+                                  else if (pageDates.isNotEmpty) ...[
+                                    for (final date in pageDates)
+                                      _dateAccordion(
+                                        date,
+                                        groups[date]!,
+                                        latest: date == pageDates.first,
+                                      ),
+                                    if (pager == null && pageCount > 1)
+                                      NiraPagination(
+                                        page: _page + 1,
+                                        pageCount: pageCount,
+                                        onPrevious: _page > 0
+                                            ? () => _showPage(_page - 1)
+                                            : null,
+                                        onNext: _page + 1 < pageCount
+                                            ? () => _showPage(_page + 1)
+                                            : null,
+                                      ),
+                                  ],
+                                  if (pager != null) LotPageFooter(pager),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-                  _filterButton(context),
                 ],
-              ),
-            ),
-            if (!short) tabs,
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  if (pager != null) await pager.refresh();
-                },
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  key: const PageStorageKey('kloter-scroll'),
-                  controller: _scroll,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  slivers: [
-                    if (short) SliverToBoxAdapter(child: tabs),
-                    if (statusMessage is NiraLoading)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: statusMessage,
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          inset,
-                          10,
-                          inset,
-                          NiraSpace.lg,
-                        ),
-                        sliver: SliverList.list(
-                          children: [
-                            ?statusMessage,
-                            if (pageDates.isEmpty && statusMessage == null)
-                              _empty()
-                            else if (pageDates.isNotEmpty) ...[
-                              for (final date in pageDates)
-                                _dateAccordion(
-                                  date,
-                                  groups[date]!,
-                                  latest: date == pageDates.first,
-                                ),
-                              if (pager == null && pageCount > 1)
-                                NiraPagination(
-                                  page: _page + 1,
-                                  pageCount: pageCount,
-                                  onPrevious: _page > 0
-                                      ? () => _showPage(_page - 1)
-                                      : null,
-                                  onNext: _page + 1 < pageCount
-                                      ? () => _showPage(_page + 1)
-                                      : null,
-                                ),
-                            ],
-                            if (pager != null) LotPageFooter(pager),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

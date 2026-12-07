@@ -10,6 +10,7 @@ class NiraPageHeader extends StatelessWidget {
     this.actionsWidth,
     this.onBack,
     this.backEnabled = true,
+    this.showBack = true,
     this.leadingIcon = Icons.arrow_back_rounded,
     this.leadingTooltip = 'Kembali',
     super.key,
@@ -21,6 +22,7 @@ class NiraPageHeader extends StatelessWidget {
   final double? actionsWidth;
   final VoidCallback? onBack;
   final bool backEnabled;
+  final bool showBack;
   final IconData leadingIcon;
   final String leadingTooltip;
 
@@ -39,24 +41,26 @@ class NiraPageHeader extends StatelessWidget {
             children: [
               SizedBox(
                 width: sides,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: IconButton.outlined(
-                      tooltip: leadingTooltip,
-                      onPressed: backEnabled
-                          ? onBack ?? () => Navigator.maybePop(context)
-                          : null,
-                      style: IconButton.styleFrom(
-                        foregroundColor: niraGreen,
-                        side: const BorderSide(color: niraLine),
-                        backgroundColor: Colors.white,
-                      ),
-                      icon: Icon(leadingIcon),
-                    ),
-                  ),
-                ),
+                child: showBack
+                    ? Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: IconButton.outlined(
+                            tooltip: leadingTooltip,
+                            onPressed: backEnabled
+                                ? onBack ?? () => Navigator.maybePop(context)
+                                : null,
+                            style: IconButton.styleFrom(
+                              foregroundColor: niraGreen,
+                              side: const BorderSide(color: niraLine),
+                              backgroundColor: Colors.white,
+                            ),
+                            icon: Icon(leadingIcon),
+                          ),
+                        ),
+                      )
+                    : null,
               ),
               Expanded(
                 child: Padding(
