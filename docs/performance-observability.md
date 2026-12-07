@@ -56,7 +56,7 @@ Count bucket bukan kumulatif; totalnya sama dengan jumlah sampel.
 | Event | Isi |
 | --- | --- |
 | `http_metrics` | Snapshot per route, durasi, error/abort dan byte yang diketahui |
-| `database_pool` | Pool business/documents, akuisisi, query langsung dan transaksi |
+| `database_pool` | Pool business/documents/ocr-worker/reporting, akuisisi, query langsung dan transaksi |
 | `ocr_queue` | Backlog/umur eligible, retry/lease dan statistik polling |
 | `catalog_cache` | Hit/miss/error, penggabungan request dan fill katalog |
 
