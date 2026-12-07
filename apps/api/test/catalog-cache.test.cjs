@@ -117,3 +117,11 @@ test('production cache scopes summaries/masters/insights and enforces the curren
   const fresh=await f.cache.production(access,'masters',{},load,valid); assert.deepEqual(fresh.items,[6]);
   await f.cache.onModuleDestroy();
 });
+
+test('production reads bypass Redis until both invalidation migrations are ready',async()=>{
+ const f=fixture();f.config.productionCache={enabled:true,ttlSeconds:300,timeoutMs:100};
+ f.db.query=async()=>({rows:[{generation:'empty',role:'admin',ready:false}]});
+ let loads=0;const read=()=>f.cache.production(access,'masters',{},async()=>({items:[++loads]}),v=>Array.isArray(v.items));
+ await read();await read();assert.equal(loads,2);assert.equal(f.redis.gets,0);
+ await f.cache.onModuleDestroy();
+});

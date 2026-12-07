@@ -1,7 +1,7 @@
 # Cache katalog dengan invalidasi dari PostgreSQL
 
 Cache-aside tersedia untuk **daftar pemasok** dan **daftar jenis tebu**, termasuk
-filter, limit dan offset. Detail/history, daftar kloter, laporan, stok/reservasi,
+filter, limit dan offset. Detail/history katalog, daftar kloter, rincian laporan, stok/reservasi,
 konfirmasi/pengesahan, biaya, koreksi dan penutupan tetap membaca database. Tidak ada
 perubahan angka produksi atau keputusan resmi yang bergantung pada Redis.
 
@@ -49,7 +49,8 @@ yang berasal dari cache berupa string ISO seperti serialisasi respons biasa.
 
 TTL 300 detik mengatur umur/resource entri, bukan izin menampilkan katalog lama
 selama lima menit setelah perubahan. Keputusan toleransi stale untuk laporan dan
-ringkasan tetap terbuka, sehingga kedua kategori itu belum dicache.
+ringkasan tidak ditetapkan sebagai toleransi stale. Cache read model di bawah
+memakai generasi transaksi, sehingga tidak memerlukan toleransi tersebut.
 
 ## Kegagalan dan penggabungan request
 

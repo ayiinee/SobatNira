@@ -34,6 +34,7 @@ export class CatalogCache implements OnModuleDestroy {
   private readonly flights = new Map<string, Promise<unknown>>();
   private readonly counts = { hit: 0, miss: 0, error: 0, invalid: 0, coalesced: 0, skipped: 0, lockWait: 0 };
   constructor(@Inject(BACKEND_CONFIG) private readonly config: BackendConfig, private readonly db: DatabaseService) {}
+  get productionEnabled() { return !!this.config.productionCache?.enabled && !!this.config.redis; }
   statistics() { return { ...this.counts, filling: this.flights.size, connection: this.client?.status ?? 'unused' }; }
 
   private async redis() {
@@ -67,12 +68,17 @@ export class CatalogCache implements OnModuleDestroy {
   private async readScoped<T>(access: FactoryAccess, catalog: string, query: Record<string, unknown>, load: () => Promise<T>,
     validate: (data: unknown) => boolean, settings: BackendConfig['catalogCache'], ownerOnly = false): Promise<T> {
     if (!settings?.enabled || !this.config.redis) { this.counts.skipped++; return load(); }
+    const readiness = catalog === 'production_reads'
+      ? "EXISTS(SELECT 1 FROM sobatnira._migrations WHERE name='045_production_read_cache.sql') AND EXISTS(SELECT 1 FROM public.sobatnira_migrations WHERE name='016_production_read_cache.sql')"
+      : 'true';
     // Authorization and generation are one current SQL snapshot, even on a cache hit.
-    const { rows: [version] } = await this.db.query<{ generation: string; role: string }>(`WITH ${FACTORY_SCOPE_CTE}
-      SELECT COALESCE(v.generation::text,'empty') AS generation,a.role FROM authorized_scope a
+    const { rows: [version] } = await this.db.query<{ generation: string; role: string; ready?: boolean }>(`WITH ${FACTORY_SCOPE_CTE}
+      SELECT COALESCE(v.generation::text,'empty') AS generation,a.role,
+        (${readiness}) AS ready FROM authorized_scope a
       LEFT JOIN sobatnira.catalog_cache_versions v ON v.tenant_id=a."tenantId" AND v.catalog=$4
       WHERE a.role IN ('admin','owner') AND (NOT $5::boolean OR a.role='owner')`, [...scopeValues(access), catalog, ownerOnly]);
     if (!version) throw new ForbiddenException('Akses pabrik tidak lagi tersedia.');
+    if (version.ready === false) { this.counts.skipped++; return load(); }
     const filters = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
     const database = this.config.postgres ? new URL(this.config.postgres.url) : undefined;
     const namespace = digest(`${this.config.environment}:${database?.host}:${database?.pathname}`);

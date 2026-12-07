@@ -121,7 +121,7 @@ export class Insights {
   async report(access: FactoryAccess, input: unknown, db: Query = this.db) {
     this.owner(access);
     const q = object(input, ['from', 'before', 'synthetic']);
-    if (!this.cache || db !== this.db) return this.freshReport(access,q,db);
+    if (!this.cache?.productionEnabled || db !== this.db) return this.freshReport(access,q,db);
     return this.cache.production(access,'insights',q,()=>this.db.readOnlyTransaction(reader=>this.freshReport(access,q,reader)),
       value=>!!value && typeof value==='object' && !!(value as any).kpis && Array.isArray((value as any).lots), true);
   }
