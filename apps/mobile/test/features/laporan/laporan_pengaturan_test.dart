@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/pengaturan/pengaturan_page.dart';
 import 'package:sobatnira/features/pengaturan/settings_demo.dart';
 import 'package:sobatnira/main.dart';
@@ -115,6 +116,42 @@ void main() {
     await tap(tester, find.text('Sugeng'));
     expect(find.text('Margin kloter'), findsOneWidget);
     expect(find.text('Rincian perhitungan'), findsOneWidget);
+  });
+
+  testWidgets('judul detail laporan tetap di tempat saat isi digulir', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (kind, title) in [
+      (ReportDetailKind.margin, 'Margin kloter'),
+      (ReportDetailKind.rendemen, 'Detail Rendemen'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReportDetailPage(
+            key: ValueKey(kind),
+            kind: kind,
+            onNavigate: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final heading = find.text(title);
+      final originalPosition = tester.getTopLeft(heading);
+      final list = find.byType(ListView).first;
+      await tester.drag(list, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      final scrollable = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      expect(
+        tester.state<ScrollableState>(scrollable).position.pixels,
+        greaterThan(0),
+      );
+      expect(tester.getTopLeft(heading), originalPosition);
+      expect(find.byTooltip('Kembali').hitTestable(), findsOneWidget);
+    }
   });
 
   testWidgets('Pagination Rendemen ikut bergulir di bawah data', (

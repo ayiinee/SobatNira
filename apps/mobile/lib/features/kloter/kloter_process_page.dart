@@ -143,8 +143,6 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
               MediaQuery.textScalerOf(context).scale(NiraType.body) > 20,
           header: [
             const DetailTitle('Detail kloter'),
-            KloterHeading(kloter, compact: true),
-            const SizedBox(height: 12),
             NiraTabs(
               labels: const ['Tebu masuk', 'Penggilingan'],
               selected: _selected,
@@ -156,6 +154,8 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             ),
           ],
           children: [
+            KloterHeading(kloter, inset: 0, compact: true),
+            const SizedBox(height: NiraSpace.md),
             if (connected) ...[
               DetailSectionTitle(
                 intake ? 'Foto nota kedatangan' : 'Foto nota produksi',

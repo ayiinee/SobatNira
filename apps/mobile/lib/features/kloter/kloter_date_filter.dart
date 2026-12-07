@@ -43,6 +43,8 @@ class KloterDateFilter {
   final KloterPeriod period;
   final DateTimeRange range;
 
+  String get label => '${formatDate(range.start)} - ${formatDate(range.end)}';
+
   bool contains(DateTime date) {
     final day = DateUtils.dateOnly(date);
     return !day.isBefore(DateUtils.dateOnly(range.start)) &&

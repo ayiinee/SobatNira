@@ -98,18 +98,18 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
     _load();
   }
 
-  bool _onAction(Json action) {
+  VoidCallback? _resolveAction(Json action) {
     final args = (action['args'] as Json?) ?? const {};
     switch (action['type']) {
       case 'filter_status':
-        _apply((
+        return () => _apply((
           period: _filters.period,
           status: args['status'] as String?,
           type: _filters.type,
           reason: null,
         ), remember: true);
       case 'filter_reason':
-        _apply((
+        return () => _apply((
           period: _filters.period,
           status: 'HELD',
           type: _filters.type,
@@ -117,13 +117,11 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
         ), remember: true);
       case 'open_review':
         final open = widget.onOpenReview;
-        if (open == null) return false;
-        open(args['taskId'] as String);
+        final task = args['taskId'];
+        return open == null || task is! String ? null : () => open(task);
       default:
-        return false;
+        return null;
     }
-    setState(() {});
-    return true;
   }
 
   void _undo() {
@@ -240,7 +238,7 @@ class _PantauNotaPageState extends State<PantauNotaPage> {
             backend: widget.backend,
             page: 'nota',
             requestContext: () => {'period': _filters.period.json},
-            onAction: _onAction,
+            resolveAction: _resolveAction,
             canUndo: _history.isNotEmpty,
             onUndo: _undo,
           ),

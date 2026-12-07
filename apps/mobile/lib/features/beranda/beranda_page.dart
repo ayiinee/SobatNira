@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
@@ -20,9 +22,10 @@ class BerandaPage extends StatefulWidget {
     this.factories = const {},
     this.onFactoryChanged,
     this.profile,
+    this.onOpenNotifications,
     this.summary,
     this.profit,
-    this.period = 'Semua tanggal',
+    this.period,
     this.reportStatus,
     this.synthetic = false,
     this.statusMessage,
@@ -37,13 +40,14 @@ class BerandaPage extends StatefulWidget {
   final Map<String, String> factories;
   final ValueChanged<String>? onFactoryChanged;
   final String? profile;
+  final VoidCallback? onOpenNotifications;
   final ({String cane, String lots})? summary;
   final Widget? statusMessage;
   final Widget? reportStatus;
   final bool synthetic;
   final String? profit;
   final ConnectedLotPager? pager;
-  final String period;
+  final String? period;
 
   @override
   State<BerandaPage> createState() => _BerandaPageState();
@@ -52,8 +56,10 @@ class BerandaPage extends StatefulWidget {
 class _BerandaPageState extends State<BerandaPage> {
   int _selected = 0;
   final _headerKey = GlobalKey();
+  final _quickActionsKey = GlobalKey();
   final _sheet = DraggableScrollableController();
   double? _headerHeight;
+  double? _quickActionsTop;
 
   @override
   void dispose() {
@@ -65,10 +71,15 @@ class _BerandaPageState extends State<BerandaPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final box = _headerKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null &&
-          (_headerHeight == null ||
-              (box.size.height - _headerHeight!).abs() > .5)) {
-        setState(() => _headerHeight = box.size.height);
+      if (box == null) return;
+      final actions =
+          _quickActionsKey.currentContext?.findRenderObject() as RenderBox?;
+      final actionsTop = actions?.localToGlobal(Offset.zero, ancestor: box).dy;
+      if (_headerHeight != box.size.height || _quickActionsTop != actionsTop) {
+        setState(() {
+          _headerHeight = box.size.height;
+          _quickActionsTop = actionsTop;
+        });
       }
     });
   }
@@ -102,7 +113,10 @@ class _BerandaPageState extends State<BerandaPage> {
           );
         }
         final collapsed = (1 - headerHeight / height).clamp(.22, .75);
-        const expanded = 1.0;
+        final actionsTop = _quickActionsTop;
+        final expanded = actionsTop == null || widget.onQuickAction == null
+            ? collapsed.clamp(.5, 1.0)
+            : (1 - (actionsTop - NiraSpace.xs) / height).clamp(collapsed, 1.0);
         void settle() {
           if (!_sheet.isAttached) return;
           final target = _sheet.size > (collapsed + expanded) / 2
@@ -244,6 +258,7 @@ class _BerandaPageState extends State<BerandaPage> {
             factories: widget.factories,
             onFactoryChanged: widget.onFactoryChanged,
             profile: widget.profile,
+            onOpenNotifications: widget.onOpenNotifications,
             synthetic: widget.synthetic,
           ),
           const SizedBox(height: NiraSpace.lg),
@@ -255,7 +270,10 @@ class _BerandaPageState extends State<BerandaPage> {
           ),
           if (widget.reportStatus != null) widget.reportStatus!,
           const SizedBox(height: NiraSpace.md),
-          _QuickActions(onSelected: widget.onQuickAction),
+          _QuickActions(
+            key: _quickActionsKey,
+            onSelected: widget.onQuickAction,
+          ),
         ],
       ),
     ),
@@ -308,6 +326,7 @@ class _Profile extends StatefulWidget {
     required this.factories,
     this.onFactoryChanged,
     this.profile,
+    this.onOpenNotifications,
     required this.synthetic,
   });
 
@@ -315,6 +334,7 @@ class _Profile extends StatefulWidget {
   final Map<String, String> factories;
   final ValueChanged<String>? onFactoryChanged;
   final String? profile;
+  final VoidCallback? onOpenNotifications;
   final bool synthetic;
 
   @override
@@ -388,6 +408,15 @@ class _ProfileState extends State<_Profile> {
             options: widget.factories,
             onChanged: widget.onFactoryChanged!,
           ),
+        if (widget.onOpenNotifications case final openNotifications?) ...[
+          const SizedBox(width: NiraSpace.sm),
+          IconButton.filled(
+            tooltip: 'Notifikasi',
+            style: IconButton.styleFrom(backgroundColor: Colors.white),
+            onPressed: openNotifications,
+            icon: const NiraIcon('bell', 20, color: niraGreen),
+          ),
+        ],
       ],
     ),
   );
@@ -401,7 +430,7 @@ class _ProductionSummary extends StatefulWidget {
     required this.connected,
   });
   final String? profit;
-  final String period;
+  final String? period;
   final bool connected;
   final ({String cane, String lots})? summary;
 
@@ -411,6 +440,28 @@ class _ProductionSummary extends StatefulWidget {
 
 class _ProductionSummaryState extends State<_ProductionSummary> {
   bool _showProfit = true;
+  Timer? _dateUpdate;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleDateUpdate();
+  }
+
+  void _scheduleDateUpdate() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _dateUpdate = Timer(tomorrow.difference(now), () {
+      setState(() {});
+      _scheduleDateUpdate();
+    });
+  }
+
+  @override
+  void dispose() {
+    _dateUpdate?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -453,9 +504,9 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   NiraSpace.lg,
-                  NiraSpace.sm + 3,
+                  NiraSpace.md + 3,
                   NiraSpace.md,
-                  NiraSpace.lg,
+                  NiraSpace.md,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -521,7 +572,7 @@ class _ProductionSummaryState extends State<_ProductionSummary> {
                           const SizedBox(width: NiraSpace.sm),
                           Expanded(
                             child: Text(
-                              widget.period,
+                              widget.period ?? formatDate(DateTime.now()),
                               style: niraText(
                                 NiraType.caption,
                                 color: Colors.white,
@@ -601,7 +652,7 @@ class _BerandaGeometryPainter extends CustomPainter {
 }
 
 class _QuickActions extends StatelessWidget {
-  const _QuickActions({this.onSelected});
+  const _QuickActions({this.onSelected, super.key});
   final ValueChanged<QuickActionKind>? onSelected;
 
   static const _actions = [

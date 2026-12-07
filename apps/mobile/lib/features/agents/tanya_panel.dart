@@ -17,7 +17,7 @@ class TanyaPanel extends StatefulWidget {
     required this.backend,
     required this.page,
     required this.requestContext,
-    required this.onAction,
+    required this.resolveAction,
     this.onUndo,
     this.canUndo = false,
     super.key,
@@ -29,8 +29,8 @@ class TanyaPanel extends StatefulWidget {
   final String page;
   final Json Function() requestContext;
 
-  /// Applies an action to the page; returns false when the page cannot show it.
-  final bool Function(Json action) onAction;
+  /// Returns the handler when the current page can apply the action.
+  final VoidCallback? Function(Json action) resolveAction;
   final VoidCallback? onUndo;
   final bool canUndo;
 
@@ -267,6 +267,30 @@ class _TanyaPanelState extends State<TanyaPanel> {
     final limits = (reply['limitations'] as List? ?? const []).cast<String>();
     final sources = reply['sources'] as List? ?? const [];
     final status = reply['status'] as String? ?? 'ok';
+    final buttons = [
+      for (final action in actions)
+        if (action['type'] == 'show_source')
+          TextButton.icon(
+            onPressed: () => showAgentSources(
+              context,
+              sources: sources,
+              limitations: limits,
+            ),
+            icon: const Icon(Icons.fact_check_outlined, size: 18),
+            label: Text(action['label'] as String),
+          )
+        else if (widget.resolveAction(action) case final apply?)
+          OutlinedButton(
+            onPressed: apply,
+            child: Text(action['label'] as String),
+          ),
+      if (widget.canUndo && widget.onUndo != null)
+        TextButton.icon(
+          onPressed: widget.onUndo,
+          icon: const Icon(Icons.undo_rounded, size: 18),
+          label: const Text('Batalkan'),
+        ),
+    ];
     return Padding(
       key: ValueKey(reply['request_id'] ?? reply.hashCode),
       padding: const EdgeInsets.only(top: NiraSpace.md),
@@ -286,47 +310,12 @@ class _TanyaPanelState extends State<TanyaPanel> {
             const SizedBox(height: NiraSpace.md),
             AgentAnswerChart(chart),
           ],
-          if (actions.isNotEmpty) ...[
+          if (buttons.isNotEmpty) ...[
             const SizedBox(height: NiraSpace.md),
             Wrap(
               spacing: NiraSpace.sm,
               runSpacing: NiraSpace.sm,
-              children: [
-                for (final action in actions)
-                  if (action['type'] == 'show_source')
-                    TextButton.icon(
-                      onPressed: () => showAgentSources(
-                        context,
-                        sources: sources,
-                        limitations: limits,
-                      ),
-                      icon: const Icon(Icons.fact_check_outlined, size: 18),
-                      label: Text(action['label'] as String),
-                    )
-                  else
-                    OutlinedButton(
-                      onPressed: () {
-                        if (!widget.onAction(action)) {
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Tampilan ini belum tersedia di halaman ini.',
-                                ),
-                              ),
-                            );
-                        }
-                      },
-                      child: Text(action['label'] as String),
-                    ),
-                if (widget.canUndo && widget.onUndo != null)
-                  TextButton.icon(
-                    onPressed: widget.onUndo,
-                    icon: const Icon(Icons.undo_rounded, size: 18),
-                    label: const Text('Batalkan'),
-                  ),
-              ],
+              children: buttons,
             ),
           ],
           if (limits.isNotEmpty) ...[

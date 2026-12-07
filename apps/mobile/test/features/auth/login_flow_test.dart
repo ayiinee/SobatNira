@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sobatnira/features/auth/login_pages.dart';
+import 'package:sobatnira/features/kloter/demo_production.dart' show formatDate;
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
@@ -21,6 +24,49 @@ void main() {
     for (final file in ['ukaisya-logo.png', 'welcome-catat-panen.webp']) {
       final asset = await rootBundle.load('assets/sobatnira/art/$file');
       expect(asset.lengthInBytes, greaterThan(0));
+    }
+  });
+
+  testWidgets('tepi atas sambutan menyatu dengan warna status bar', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const preview = ValueKey('welcome-preview');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaintBoundary(
+          key: preview,
+          child: LoginWelcomePage(onContinue: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      find.byType(AnnotatedRegion<SystemUiOverlayStyle>).first,
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(preview),
+    );
+    final image = boundary.toImageSync();
+    try {
+      final bytes = await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      for (final x in [1, image.width ~/ 2, image.width - 2]) {
+        final offset = x * 4;
+        expect(
+          Color.fromARGB(
+            bytes!.getUint8(offset + 3),
+            bytes.getUint8(offset),
+            bytes.getUint8(offset + 1),
+            bytes.getUint8(offset + 2),
+          ),
+          region.value.statusBarColor,
+        );
+      }
+    } finally {
+      image.dispose();
     }
   });
 
@@ -75,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     final caneSummary = find.text('Tebu diterima (kg)');
     expect(caneSummary, findsOneWidget);
-    expect(find.text('Semua tanggal'), findsOneWidget);
+    expect(find.text(formatDate(DateTime.now())), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is NiraValue && widget.value == '17.990',
@@ -273,8 +319,14 @@ void main() {
         'fixture',
         client: MockClient((request) async {
           expect(request.url.path, '/auth/me');
+          expect(request.headers['Authorization'], 'Bearer fixture');
           checks++;
-          return checks == 1 ? firstCheck.future : _json({'access': []});
+          return checks == 1
+              ? firstCheck.future
+              : _json({
+                  'user': {'email': 'owner@example.invalid'},
+                  'access': [],
+                });
         }),
       );
       await tester.pumpWidget(
@@ -319,6 +371,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Tambah kloter'), findsNothing);
+      expect(find.text('Masuk sebagai owner@example.invalid'), findsOneWidget);
+      await tester.tap(find.text('Muat ulang akses'));
+      await tester.pumpAndSettle();
+      expect(checks, 3);
+      expect(signIns, 1);
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
       expect(find.byType(LoginFormSheet), findsOneWidget);
@@ -326,14 +383,48 @@ void main() {
     },
   );
 
+  testWidgets('penolakan token baru oleh API berbeda dari sesi berakhir', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 853));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = ReviewApi(
+      'fresh-token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/auth/me');
+        expect(request.headers['Authorization'], 'Bearer fresh-token');
+        return http.Response('{}', 401);
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(configurationErrors: const [], signIn: (_, _) async => api),
+    );
+    await _openLogin(tester);
+    await _fillCredentials(tester);
+    await tester.tap(loginSheetButton('Masuk'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Server menolak sesi login yang baru.'),
+      findsOneWidget,
+    );
+    expect(find.text('Sesi berakhir. Masuk kembali.'), findsNothing);
+    expect(find.byType(LoginFormSheet), findsOneWidget);
+  });
+
   testWidgets(
-    '403 mempertahankan sesi dan 401 dari Pekerjaan kembali ke form masuk',
+    '401 dari Pekerjaan hanya mengakhiri sesi jika auth/me juga menolak',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 853));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      var sessionRejected = false;
+      var authChecks = 0;
       final api = ReviewApi(
         'fixture',
         client: MockClient((request) async {
+          if (request.url.path == '/auth/me') {
+            authChecks++;
+            if (sessionRejected) return http.Response('{}', 401);
+          }
           return switch (request.url.path) {
             '/auth/me' => _json({
               'access': [
@@ -387,6 +478,16 @@ void main() {
       await tester.scrollUntilVisible(find.text('Pekerjaan'), 200);
       await tester.tap(find.text('Pekerjaan'));
       await tester.pumpAndSettle();
+      expect(authChecks, 2);
+      expect(find.text('Sesi berakhir. Masuk kembali.'), findsNothing);
+      expect(
+        find.text('Layanan ini belum dapat memverifikasi sesi masuk.'),
+        findsOneWidget,
+      );
+      sessionRejected = true;
+      await tester.tap(find.widgetWithText(TextButton, 'Coba lagi'));
+      await tester.pumpAndSettle();
+      expect(authChecks, 3);
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsOneWidget);
       expect(find.byType(LoginFormSheet), findsOneWidget);
       expect(

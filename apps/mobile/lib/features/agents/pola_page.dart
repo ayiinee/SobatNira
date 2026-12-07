@@ -109,14 +109,13 @@ class _PolaPageState extends State<PolaPage> {
     }
   });
 
-  bool _tanyaAction(Json action) {
+  VoidCallback? _resolveTanyaAction(Json action) {
+    if (action['type'] != 'open_pola') return null;
     final args = action['args'] as Json? ?? const {};
-    if (action['type'] != 'open_pola') return false;
-    setState(() {
+    return () => setState(() {
       _dimension = args['dimension'] as String;
       _metric = args['metric'] as String;
     });
-    return true;
   }
 
   @override
@@ -178,7 +177,7 @@ class _PolaPageState extends State<PolaPage> {
           backend: widget.backend,
           page: 'insight',
           requestContext: () => {'period': _period.json},
-          onAction: _tanyaAction,
+          resolveAction: _resolveTanyaAction,
         ),
       ],
     ),

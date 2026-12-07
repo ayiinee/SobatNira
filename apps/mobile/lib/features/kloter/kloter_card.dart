@@ -17,9 +17,8 @@ class KloterCard extends StatelessWidget {
     final pending = kloter.status == KloterStatus.review;
     const foreground = Colors.white;
     final titleColor = pending ? foreground : niraYellow;
-    final status = kloter.record == null
-        ? (pending ? 'Perlu ditinjau' : 'Tervalidasi')
-        : (pending ? 'Kloter terbuka' : 'Kloter tuntas');
+    const detailWeight = FontWeight.w500;
+    final status = pending ? 'Perlu ditinjau' : 'Tervalidasi';
     return Semantics(
       label: '${kloter.code}, $status',
       button: true,
@@ -73,11 +72,7 @@ class KloterCard extends StatelessWidget {
                               ReviewStatusLabel(
                                 pending: pending,
                                 onGoldSurface: pending,
-                                label: kloter.record == null
-                                    ? null
-                                    : pending
-                                    ? 'Kloter terbuka'
-                                    : 'Kloter tuntas',
+                                label: status,
                               ),
                             ],
                           ),
@@ -85,7 +80,11 @@ class KloterCard extends StatelessWidget {
                         const SizedBox(height: NiraSpace.xs),
                         Text(
                           kloter.supplier,
-                          style: niraText(NiraType.body, color: foreground),
+                          style: niraText(
+                            NiraType.body,
+                            color: foreground,
+                            weight: detailWeight,
+                          ),
                         ),
                         const SizedBox(height: NiraSpace.xs),
                         Row(
@@ -98,6 +97,7 @@ class KloterCard extends StatelessWidget {
                                 style: niraText(
                                   NiraType.body,
                                   color: foreground,
+                                  weight: detailWeight,
                                 ),
                               ),
                             ),
@@ -109,6 +109,7 @@ class KloterCard extends StatelessWidget {
                                 style: niraText(
                                   NiraType.caption,
                                   color: foreground,
+                                  weight: detailWeight,
                                 ),
                               ),
                             ),

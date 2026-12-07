@@ -70,6 +70,31 @@ void main() {
         await tester.tap(destination);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'Tab $label');
+        if (label == 'Beranda' || label == 'Pengaturan') {
+          final bar = find
+              .ancestor(
+                of: destination,
+                matching: find.byWidgetPredicate(
+                  (widget) => widget is Material && widget.color == niraGreen,
+                ),
+              )
+              .first;
+          final pill = find.descendant(
+            of: bar,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).color == Colors.white,
+            ),
+          );
+          final barBounds = tester.getRect(bar);
+          final pillBounds = tester.getRect(pill);
+          final gap = label == 'Beranda'
+              ? pillBounds.left - barBounds.left
+              : barBounds.right - pillBounds.right;
+          expect(gap, greaterThanOrEqualTo(9 - .01));
+        }
       }
       if (safeRect.width > niraMaxContentWidth) {
         final contentLeft = safeRect.center.dx - niraMaxContentWidth / 2;

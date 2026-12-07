@@ -224,25 +224,7 @@ void main() {
       DateTime(today.year, today.month, 17).toUtc(),
     );
     expect(selected['synthetic'], isNot('true'));
-    await tester.scrollUntilVisible(exampleSwitch, 160);
-    await Scrollable.ensureVisible(
-      tester.element(exampleSwitch),
-      alignment: .5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(exampleSwitch);
-    await tester.pumpAndSettle();
-    expect(requests.last.queryParameters['synthetic'], 'true');
-    expect(requests.last.queryParameters['from'], selected['from']);
-    await tester.scrollUntilVisible(exampleSwitch, 160);
-    await Scrollable.ensureVisible(
-      tester.element(exampleSwitch),
-      alignment: .5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(exampleSwitch);
-    await tester.pumpAndSettle();
-    expect(requests.last.queryParameters['synthetic'], 'false');
+    expect(exampleSwitch, findsNothing);
     await tester.tap(find.byTooltip('Kembali').first);
     await tester.pumpAndSettle();
     expect(find.text('-Rp1'), findsOneWidget);
@@ -568,8 +550,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      expect(find.text('Jumlah kloter'), findsOneWidget);
-      expect(find.text('Jumlah batch'), findsOneWidget);
+      expect(find.text('Ringkasan produksi'), findsNothing);
+      expect(find.text('Produksi per kloter'), findsOneWidget);
       final export = find.text('Ekspor laporan');
       await tester.scrollUntilVisible(
         export,

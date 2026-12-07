@@ -116,7 +116,7 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(toggle);
             await tester.pumpAndSettle();
-            expect(find.text('Grade dan berat'), findsOneWidget);
+            expect(find.text('Grade'), findsOneWidget);
             expect(find.byType(Table), findsNothing);
           }
           final scroll = find.byWidgetPredicate(

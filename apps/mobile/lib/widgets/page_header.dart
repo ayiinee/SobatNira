@@ -10,10 +10,12 @@ class NiraPageHeader extends StatelessWidget {
     this.actionsWidth,
     this.onBack,
     this.backEnabled = true,
-    this.leadingIcon = Icons.arrow_back_rounded,
+    this.leadingIcon = Icons.chevron_left,
     this.leadingTooltip = 'Kembali',
     super.key,
   });
+
+  static const titleSize = 18.0;
 
   final Widget title;
   final double? inset;
@@ -27,8 +29,9 @@ class NiraPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gutter = inset ?? niraPageInset(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md),
+    return Container(
+      color: niraPaper,
+      padding: EdgeInsets.symmetric(horizontal: gutter),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final sides = (actionsWidth ?? 48.0 * actions.length).clamp(
@@ -43,17 +46,24 @@ class NiraPageHeader extends StatelessWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: SizedBox.square(
                     dimension: 48,
-                    child: IconButton.outlined(
+                    child: IconButton(
                       tooltip: leadingTooltip,
                       onPressed: backEnabled
                           ? onBack ?? () => Navigator.maybePop(context)
                           : null,
-                      style: IconButton.styleFrom(
-                        foregroundColor: niraGreen,
-                        side: const BorderSide(color: niraLine),
-                        backgroundColor: Colors.white,
+                      color: niraGreen,
+                      alignment: AlignmentDirectional.centerStart,
+                      padding: EdgeInsets.zero,
+                      style: ButtonStyle(
+                        overlayColor: WidgetStateProperty.resolveWith(
+                          (states) =>
+                              states.contains(WidgetState.hovered) ||
+                                  states.contains(WidgetState.pressed)
+                              ? Colors.transparent
+                              : null,
+                        ),
                       ),
-                      icon: Icon(leadingIcon),
+                      icon: Icon(leadingIcon, size: 23),
                     ),
                   ),
                 ),
@@ -66,8 +76,8 @@ class NiraPageHeader extends StatelessWidget {
                     header: true,
                     child: DefaultTextStyle(
                       textAlign: TextAlign.center,
-                      style: niraText(NiraType.metric, weight: FontWeight.w700),
-                      child: title,
+                      style: niraText(titleSize, weight: FontWeight.w700),
+                      child: Center(child: title),
                     ),
                   ),
                 ),

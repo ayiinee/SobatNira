@@ -467,7 +467,8 @@ void main() {
       }
       await tester.tap(find.bySemanticsLabel('Kloter'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Tambah kloter'), findsNothing);
+      await press(tester, 'Tambah kloter', tooltip: true);
+      expect(find.byType(ProductionLotEditor), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

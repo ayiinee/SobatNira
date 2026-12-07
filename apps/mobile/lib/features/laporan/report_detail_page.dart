@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/adaptive_value.dart';
-import '../../widgets/entity_card.dart';
 import '../../widgets/summary_card.dart';
 import '../kloter/kloter_detail_widgets.dart';
 import '../pekerjaan/review_api.dart';
@@ -171,34 +171,75 @@ class ReportDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NiraScaffold(
     tab: NiraTab.laporan,
+    topGap: NiraSpace.xs,
     onNavigate: onNavigate,
-    body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        niraPageInset(context),
-        NiraSpace.sm,
-        niraPageInset(context),
-        NiraSpace.lg,
-      ),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DetailTitle(title, inset: 0),
-        const SizedBox(height: NiraSpace.xs),
-        if (kind == ReportDetailKind.margin)
-          _margin()
-        else if (kind == ReportDetailKind.grade)
-          _grade()
-        else
-          _rendemen(),
+        DetailTitle(title),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              niraPageInset(context),
+              NiraSpace.xs,
+              niraPageInset(context),
+              NiraSpace.lg,
+            ),
+            children: [
+              switch (kind) {
+                ReportDetailKind.margin => _margin(),
+                ReportDetailKind.grade => _grade(),
+                ReportDetailKind.rendemen => _rendemen(),
+              },
+            ],
+          ),
+        ),
       ],
     ),
   );
 
-  Widget _entityCard() => NiraEntityCard(
-    title: officialLot?['code'] as String? ?? lot.code,
-    subtitle: officialLot?['supplier'] as String? ?? lot.supplier,
-    footnote: formatDate(
-      officialLot == null
-          ? DateTime(2026, 10, lot.day)
-          : DateTime.parse(officialLot!['receivedAt'] as String).toLocal(),
+  Widget _entityCard() => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      gradient: niraSummaryGradient,
+      borderRadius: BorderRadius.circular(niraRadius),
+    ),
+    child: Stack(
+      children: [
+        const KloterCaneOverlay(),
+        Padding(
+          padding: const EdgeInsets.all(NiraSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                officialLot?['code'] as String? ?? lot.code,
+                style: niraText(
+                  NiraType.title,
+                  color: niraYellow,
+                  weight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: NiraSpace.xs),
+              Text(
+                officialLot?['supplier'] as String? ?? lot.supplier,
+                style: niraText(NiraType.body, color: Colors.white),
+              ),
+              const SizedBox(height: NiraSpace.xs),
+              Text(
+                formatDate(
+                  officialLot == null
+                      ? DateTime(2026, 10, lot.day)
+                      : DateTime.parse(
+                          officialLot!['receivedAt'] as String,
+                        ).toLocal(),
+                ),
+                style: niraText(NiraType.caption, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 
@@ -304,11 +345,6 @@ class ReportDetailPage extends StatelessWidget {
           ),
         ),
       ),
-      if (calculation != null && officialLot?['closed'] == false)
-        Text(
-          'Margin sementara untuk kloter yang masih terbuka.',
-          style: niraText(NiraType.caption, color: niraLeaf),
-        ),
       const SizedBox(height: NiraSpace.lg),
       const DetailSectionTitle('Kontribusi Batch'),
       const SizedBox(height: NiraSpace.sm),
