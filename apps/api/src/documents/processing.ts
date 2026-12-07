@@ -2,8 +2,9 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { randomUUID } from 'node:crypto';
 import { SCHEMA_VERSION, DocumentType, Envelope, Issue, Note, readEnvelope } from './contracts';
 import { OcrWorkerDatabase } from './database';
-import { audit, operatorTypeHint, Revision, sameKloterDrafts } from './intake';
+import { audit, operatorTypeHint, Revision } from './intake';
 import { initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
+import { attachToSheet, bookedLabels } from './sheet-attach';
 import { attachIntakeCandidates } from './lot-candidates';
 import { resolveStickers } from './sticker-match';
 import { openClarifications } from './clarifications';
@@ -152,23 +153,34 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
             AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'severity'='BLOCKER')
           ORDER BY r.version DESC LIMIT 1`, [work.document_id, work.version]);
         if (previous) {
-          const { rows: booked } = await db.query<{ ocr_cane_label: string }>(
-            `SELECT ocr_cane_label FROM sobatnira.milling_records
-             WHERE factory_id=$1 AND ocr_document_id=$2`, [work.factory_id, work.document_id]);
-          const merged = mergeProduction(previous.extraction, extraction, new Set(booked.map(row => row.ocr_cane_label)));
+          const merged = mergeProduction(previous.extraction, extraction, await bookedLabels(db, work.factory_id, work.document_id));
           extraction = merged.note;
-          issues = [...merged.follow(issues), ...merged.issues];
+          issues = await resolveStickers(db, work.factory_id, extraction, [...merged.follow(issues), ...merged.issues]);
         } else {
-          if (!work.explicit_new) {
-            const candidates = (await sameKloterDrafts(db, work.factory_id, work.document_id, extraction)).length;
-            if (candidates) issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
+          const sheet = work.explicit_new || issues.some(issue => issue.severity === 'BLOCKER') ? null
+            : await attachToSheet(db, work, extraction, issues);
+          if (sheet?.outcome === 'NOTHING_NEW') {
+            issues = [{ code: 'SHEET_ALREADY_RECORDED', severity: 'INFO', message: 'Semua isi foto ini sudah tercatat.' }];
+            await db.query('UPDATE source_documents SET document_type=$2 WHERE id=$1', [work.document_id, extraction.document_type]);
+            // The page already holds these rows; a second copy would count as another page with the same kloter.
+            extraction = null;
+            status = 'EXTRACTED';
+          } else if (sheet?.outcome === 'ATTACHED') {
+            work.document_id = sheet.documentId;
+            work.version = sheet.version;
+            extraction = sheet.note;
+            issues = await resolveStickers(db, work.factory_id, extraction, sheet.issues);
+          } else {
+            if (sheet?.outcome === 'ASK') issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
               message: 'Tentukan apakah foto ini dokumen baru atau revisi dari dokumen yang sudah ada.' });
+            if (issues.some(issue => issue.severity === 'BLOCKER')) resetProductionReferences(extraction);
+            else initializeProductionBatchIds(extraction);
           }
-          if (issues.some(issue => issue.severity === 'BLOCKER')) resetProductionReferences(extraction);
-          else initializeProductionBatchIds(extraction);
         }
-        issues.push(...await attachIntakeCandidates(db, work.factory_id, extraction));
-        issues = withOutputIssues(extraction, issues, work.submission_id);
+        if (extraction) {
+          issues.push(...await attachIntakeCandidates(db, work.factory_id, extraction));
+          issues = withOutputIssues(extraction, issues, work.submission_id);
+        }
       }
       const checks = extraction && operatorChecks(extraction, issues);
       if (checks && (checks.questions.size || checks.documentBlocked)) status = 'NEEDS_CLARIFICATION';

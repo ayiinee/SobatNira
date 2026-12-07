@@ -100,6 +100,10 @@ async function documentFixture(t) {
     const photo = Buffer.from(await (await fetch(`${base}/internal/v1/ocr/media/${input.image.object_key}`,
       { headers: { 'X-Internal-Service-Token': 'synthetic-ai-test' } })).arrayBuffer());
     const note = structuredClone(notes.shift());
+    if (!note) {
+      response.writeHead(422).end();
+      return;
+    }
     for (const [, field] of fields(note)) for (const item of field.evidence) item.asset_id = input.image.asset_id;
     const { request_id, document_id, submission_id, revision_id, schema_version } = input;
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ request_id, document_id, submission_id,
@@ -146,6 +150,10 @@ async function documentFixture(t) {
         action: { action, document_id: target.document_id, revision_id: target.revision_id, ...extra } }) });
     return { status: response.status, body: await response.json() };
   };
+  const read = async note => {
+    notes.push(note);
+    assert.equal(await processor.processOne(), true);
+  };
   const send = async (note, options = {}) => {
     const metadata = event('IMAGE', options);
     const form = new FormData();
@@ -154,15 +162,17 @@ async function documentFixture(t) {
     const response = await fetch(`${base}/internal/v1/whatsapp/inbound`, { method: 'POST', body: form, headers: headers(metadata) });
     assert.equal(response.status, 202, await response.clone().text());
     const accepted = await response.json();
-    notes.push(note);
-    assert.equal(await processor.processOne(), true);
+    await read(note);
     return { ...accepted, message_id: metadata.provider_message_id };
   };
+  const quoted = message => fetch(`${base}/internal/v1/whatsapp/quoted-context`, {
+    headers: { 'X-Internal-Service-Token': token, 'X-Operator-Phone': phones[0],
+      'X-Chat-Id': 'CHAT-0', 'X-Quoted-Message-Id': message } }).then(response => response.json());
   const task = async target => {
     const { body } = await mobile('review-tasks?status=PENDING_VALIDATION&page_size=100');
     return body.items.find(item => item.document_id === target.document_id);
   };
-  return { admin, db, tenant, factory, reviewer, suppliers, requests, send, act, status, mobile, task, processor };
+  return { admin, db, tenant, factory, reviewer, suppliers, requests, send, read, quoted, act, status, mobile, task, processor };
 }
 
 module.exports = { cell, documentFixture, pageNote, truckNote };

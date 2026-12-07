@@ -11,6 +11,7 @@ type Block = { cane_label: Field; sticker?: Sticker; section?: Record<string, Fi
 type Match = { status: 'SURE' | 'DOUBTFUL' | 'UNCONFIRMED' | 'NONE'; best?: Receipt; candidates: Receipt[] };
 
 const DAY = 86_400_000;
+const STICKER_ISSUES = new Set(['STICKER_DOUBTFUL', 'RECEIPT_NOT_CONFIRMED', 'STICKER_RECEIPT_NOT_FOUND']);
 const read = (field?: Field) => field?.status === 'READ' ? field.normalized_value : null;
 
 function oneDigitApart(a: number, b: number) {
@@ -57,7 +58,8 @@ export function matchSticker(sticker: Sticker, receipts: Receipt[]): Match {
 /** Finds the receipt behind every sticker and writes its kloter code into the section's label. */
 export async function resolveStickers(db: Queryable, factoryId: string, note: Note, issues: Issue[]): Promise<Issue[]> {
   const blocks = note.cane_blocks as Block[];
-  if (!blocks.some(block => block.sticker)) return issues;
+  const open = (block: Block) => !!block.sticker && read(block.cane_label) === null;
+  if (!blocks.some(open)) return issues;
   const { rows } = await db.query<Receipt>(`SELECT d.id AS document_id,h->'arrival_date'->>'normalized_value' AS receipt_date,
       COALESCE(k.code,CASE WHEN h->'kloter_code'->>'status'='READ' AND r.operator_status<>'PENDING'
         THEN h->'kloter_code'->>'normalized_value' END) AS code,
@@ -70,7 +72,7 @@ export async function resolveStickers(db: Queryable, factoryId: string, note: No
       AND h->'arrival_date'->>'status'='READ' AND h->'supplier_name'->>'status'='READ'`, [factoryId]);
   const page = read((note.header as Record<string, Field>).production_date);
   const matches = blocks.map(block => {
-    if (!block.sticker) return null;
+    if (!block.sticker || !open(block)) return null;
     const day = Date.parse(String(read(block.section?.production_date) ?? page ?? jakartaDay(new Date())));
     return matchSticker(block.sticker, rows.filter(({ receipt_date }) => {
       const age = day - Date.parse(receipt_date);
@@ -78,12 +80,14 @@ export async function resolveStickers(db: Queryable, factoryId: string, note: No
     }));
   });
   const found: Issue[] = [];
+  const asked = new Set(blocks.flatMap((block, index) => open(block) ? [`cane_blocks.${index}.cane_label`] : []));
   for (const [index, match] of matches.entries()) {
     if (!match) continue;
     const block = blocks[index], label = block.cane_label;
     const path = { field_path: `cane_blocks.${index}.cane_label`, severity: 'WARNING' as const };
     // The same sticker on two sections is one kloter; a sticker without the same weight may be another truck.
-    const shared = matches.some((other, place) => place !== index && other?.status === 'SURE' && other.best === match.best);
+    const shared = matches.some((other, place) => place !== index && other?.status === 'SURE' && other.best === match.best) ||
+      blocks.some((other, place) => !matches[place] && match.best?.code && read(other.cane_label) === match.best.code);
     delete label.alternatives;
     label.normalized_value = null;
     if (match.status === 'SURE' && (!shared || read(block.sticker!.net_weight_kg) === match.best!.net_weight_kg)) {
@@ -99,7 +103,7 @@ export async function resolveStickers(db: Queryable, factoryId: string, note: No
         : { ...path, code: 'STICKER_RECEIPT_NOT_FOUND', message: 'Nota penerimaan untuk nota tempel ini belum ada.' });
     }
   }
-  return joinSections(note, [...issues, ...found]);
+  return joinSections(note, [...issues.filter(issue => !STICKER_ISSUES.has(issue.code) || !asked.has(issue.field_path!)), ...found]);
 }
 
 /** The official spelling of a kloter code typed by hand, or the text itself when the factory has no such code. */

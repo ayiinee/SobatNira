@@ -60,6 +60,7 @@ function workflowStatus(revision: Revision, reviewStatus: string | null, canConf
       reviewStatus === 'RETURNED_FOR_CORRECTION') return reviewStatus;
   if (revision.processing_status === 'QUEUED' || revision.processing_status === 'PROCESSING') return revision.processing_status;
   if (revision.processing_status === 'FAILED_FINAL') return 'FAILED_FINAL';
+  if (revision.issues.some(({ code }) => code === 'SHEET_ALREADY_RECORDED')) return 'ALREADY_RECORDED';
   if (!revision.extraction) return 'MANUAL_REVIEW_REQUIRED';
   if (followUp) return 'RETURNED_FOR_CORRECTION';
   return canConfirm ? 'READY_TO_CONFIRM' : 'NEEDS_CLARIFICATION';
@@ -86,19 +87,24 @@ export async function editRevision(db: PoolClient, base: Revision, next: Note, p
 
 type Query = { query<T extends QueryResultRow = QueryResultRow>(sql: string, args?: unknown[]): Promise<QueryResult<T>> };
 
-// Other production notes in the factory with a kloter code also written on this note. A kloter is cooked on one
+// Other production notes in the factory with a kloter code or sticker also written on this note. A kloter is cooked on one
 // sheet, so a later photo with the same code is a follow-up or a duplicate even when the first note is validated.
 export async function sameKloterDrafts(db: Query, factoryId: string, documentId: string, note: Note | null) {
-  const codes = (note?.cane_blocks as Array<{ cane_label: { status: string; normalized_value: unknown } }> | undefined ?? [])
-    .flatMap(block => block.cane_label.status === 'READ' ? [codeKey(block.cane_label.normalized_value)] : []).filter(Boolean);
-  if (!codes.length) return [];
+  const blocks = note?.cane_blocks as Array<{ cane_label: Field; sticker?: Record<string, Field> }> | undefined ?? [];
+  const value = (field?: Field) => field?.status === 'READ' ? field.normalized_value : null;
+  const codes = blocks.map(block => codeKey(value(block.cane_label))).filter(Boolean);
+  // A sticker without a known receipt is still recognised by its own date and weight.
+  const stickers = blocks.flatMap(({ sticker }) => value(sticker?.receipt_date) && value(sticker?.net_weight_kg)
+    ? [`${value(sticker!.receipt_date)} ${value(sticker!.net_weight_kg)}`] : []);
+  if (!codes.length && !stickers.length) return [];
   const { rows } = await db.query<{ id: string }>(`SELECT d.id FROM source_documents d
     JOIN document_revisions r ON r.id=d.current_revision_id
     WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE' AND r.extraction IS NOT NULL
       AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED')
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.extraction->'cane_blocks') b
-        WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[]))
-    ORDER BY d.created_at DESC,d.id LIMIT 5`, [factoryId, documentId, codes]);
+        WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[])
+          OR concat_ws(' ',b #>> '{sticker,receipt_date,normalized_value}',b #>> '{sticker,net_weight_kg,normalized_value}')=ANY($4::text[]))
+    ORDER BY d.created_at DESC,d.id LIMIT 5`, [factoryId, documentId, codes, stickers]);
   return rows.map(({ id }) => id);
 }
 

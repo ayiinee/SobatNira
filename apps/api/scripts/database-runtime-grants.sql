@@ -96,6 +96,7 @@ GRANT UPDATE (document_type) ON public.source_documents TO sobatnira_ocr;
 REVOKE UPDATE ON public.document_jobs FROM sobatnira_ocr;
 GRANT EXECUTE ON FUNCTION public.review_push_claim(uuid),public.review_push_begin(text,uuid,uuid,uuid,uuid),
   public.review_push_finish(text,uuid,uuid,uuid,uuid,text,text),public.review_push_revoke(text,uuid) TO sobatnira_app;
+GRANT EXECUTE ON FUNCTION public.attach_photo_to_sheet(uuid,uuid) TO sobatnira_ocr;
 GRANT UPDATE (status,attempts,available_at,lease_until,claim_token,execution_request_id) ON public.document_jobs TO sobatnira_ocr;
 DROP POLICY authority_sobatnira_ocr ON public.document_revisions;
 DROP POLICY IF EXISTS authority_sobatnira_ocr_read ON public.document_revisions;

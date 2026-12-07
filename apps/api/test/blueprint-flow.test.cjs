@@ -92,3 +92,106 @@ test('a page finds its receipts and an unclear brix does not hold back approval'
   // Only the missing milling entries are left to solve, not the unread brix.
   assert.match(JSON.stringify(refused.body), /Lengkapi penggilingan/);
 });
+
+const makmur = { sticker: ['2026-11-16', 'Kebun Makmur', 9500], rows: [[1, '19:40', 82], [2, '20:15', 80]] };
+const rejo = { sticker: ['2026-11-16', 'Kebun Rejo', 8640], rows: [[3, '21:10', 81], [4, '21:55', 79, null]] };
+const mukmin = { sticker: ['2026-11-15', 'Kebun Mukmin', 7300], rows: [[5, '22:40', 77]] };
+const codesOf = revision => revision.extraction.cane_blocks.map(block => block.cane_label.normalized_value);
+const at = time => ({ at: `2026-11-16T${time}:00Z` });
+
+async function receipts(f, ...list) {
+  for (const { sticker: [date, supplier, weight] } of list) {
+    assert.equal((await f.act(await f.send(truckNote({ date, supplier, weight })))).status, 200);
+  }
+}
+async function pages(f) {
+  const { rows } = await f.db.query(`SELECT d.id,r.version FROM source_documents d JOIN document_revisions r ON r.id=d.current_revision_id
+    WHERE d.document_type='PRODUCTION_NOTE' AND r.extraction IS NOT NULL ORDER BY d.created_at`);
+  return rows;
+}
+
+test('a later photo of the same page continues that page', options, async t => {
+  const f = await documentFixture(t);
+  await receipts(f, makmur, rejo, mukmin);
+  const first = await f.send(pageNote([makmur]), at('15:00'));
+  assert.equal((await f.act(first, 'CONFIRM', {}, at('15:01'))).status, 200);
+  // The second operator of the same factory takes over the shift.
+  const later = await f.send(pageNote([makmur, rejo, mukmin]), { ...at('16:00'), operator: 1 });
+  assert.deepEqual(await pages(f), [{ id: first.document_id, version: 2 }]);
+  const target = { document_id: first.document_id, revision_id: later.revision_id };
+  const page = await f.status(target, 1);
+  assert.deepEqual(codesOf(page), ['MKM-161126-1A', 'REJ-161126-1A', 'MKM-151126-1A']);
+  assert.equal(page.can_confirm, true);
+  assert.deepEqual(page.changed_fields, ['cane_blocks.1.cane_label', 'cane_blocks.2.cane_label']);
+  assert.equal(await f.task(first), undefined);
+
+  // A third photo before KIRIM still reports everything since the last confirmed page.
+  const third = await f.send(pageNote([makmur, rejo, { ...mukmin, rows: [...mukmin.rows, [6, '23:20', 78]] }]), { ...at('16:30'), operator: 1 });
+  const latest = { document_id: first.document_id, revision_id: third.revision_id };
+  assert.deepEqual((await f.status(latest, 1)).changed_fields, ['cane_blocks.1.cane_label', 'cane_blocks.2.cane_label']);
+  const confirmed = await f.act(latest, 'CONFIRM', {}, { ...at('16:31'), operator: 1 });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+  const task = await f.task(first);
+  assert.equal(task.version, 3);
+
+  // The same page once more, with nothing new: the admin's queue is left alone.
+  const same = await f.send(pageNote([makmur, rejo, { ...mukmin, rows: [...mukmin.rows, [6, '23:20', 78]] }]), at('17:00'));
+  const recorded = await f.status(same);
+  assert.deepEqual([recorded.workflow_status, recorded.can_confirm, recorded.issues.map(({ code }) => code)],
+    ['ALREADY_RECORDED', false, ['SHEET_ALREADY_RECORDED']]);
+  assert.equal((await f.task(first)).id, task.id);
+  assert.equal((await pages(f)).length, 1);
+});
+
+test('a photo is asked about when the page it continues is not certain', options, async t => {
+  const f = await documentFixture(t);
+  await receipts(f, makmur, rejo, mukmin);
+  const first = await f.send(pageNote([makmur]), at('15:00'));
+  await f.act(first, 'CONFIRM', {}, at('15:01'));
+  const asks = async (note, options) => (await f.status(await f.send(note, options))).issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED');
+  // Other rows under the same kloter, and an older photo that arrives late.
+  assert.equal(await asks(pageNote([{ ...makmur, rows: [[5, '08:10', 70]] }]), at('16:00')), true);
+  assert.equal(await asks(pageNote([makmur, rejo]), at('14:00')), true);
+  const old = await f.status(await f.send(pageNote([{ ...makmur, rows: makmur.rows.slice(0, 1) }]), at('14:30')));
+  assert.equal(old.workflow_status, 'ALREADY_RECORDED');
+  // BARU always stays a separate page; after it the kloter is on two pages.
+  const separate = await f.send(pageNote([makmur, mukmin]), { ...at('16:10'), caption: 'BARU' });
+  assert.equal((await pages(f)).some(page => page.id === separate.document_id), true);
+  assert.equal(await asks(pageNote([makmur, rejo]), at('17:00')), true);
+  assert.deepEqual((await pages(f)).find(page => page.id === first.document_id).version, 1);
+});
+
+test('a page read again after a failure moves with its history', options, async t => {
+  const f = await documentFixture(t);
+  await receipts(f, makmur, rejo);
+  const first = await f.send(pageNote([makmur]), at('15:00'));
+  await f.act(first, 'CONFIRM', {}, at('15:01'));
+  const photo = await f.send(null, at('16:00'));
+  const retry = await f.act(photo, 'RETRY_OCR', {}, at('16:05'));
+  assert.equal(retry.status, 200, JSON.stringify(retry.body));
+  await f.read(pageNote([makmur, rejo]));
+  const { rows } = await f.db.query('SELECT id,document_id,version FROM document_revisions WHERE submission_id=$1 ORDER BY version', [photo.submission_id]);
+  assert.deepEqual(rows, [{ id: photo.revision_id, document_id: first.document_id, version: 2 },
+    { id: retry.body.revision_id, document_id: first.document_id, version: 3 }]);
+  assert.deepEqual(await f.quoted(photo.message_id), { document_id: first.document_id, revision_id: retry.body.revision_id });
+  const { rows: [message] } = await f.db.query("SELECT outcome->>'document_id' AS id FROM whatsapp_inbound_messages WHERE provider_message_id=$1", [photo.message_id]);
+  assert.equal(message.id, first.document_id);
+  assert.equal((await f.act({ document_id: first.document_id, revision_id: retry.body.revision_id }, 'CONFIRM', {}, at('16:10'))).status, 200);
+});
+
+test('an answered sticker is remembered on the next photo and other factories are never touched', options, async t => {
+  const f = await documentFixture(t);
+  const unknown = { sticker: ['2026-11-10', 'Sumber Jaya', 4321], rows: [[1, '10:00', 70]] };
+  const page = await f.send(pageNote([unknown]), at('15:00'));
+  const { pending_question: question } = await f.status(page);
+  assert.equal(question.issue_code, 'STICKER_RECEIPT_NOT_FOUND');
+  const answer = await f.act(page, 'ANSWER', { question_id: question.id, value: 'LAMA-7' }, at('15:01'));
+  assert.equal((await f.act(answer.body, 'CONFIRM', {}, at('15:02'))).status, 200);
+  const again = await f.send(pageNote([{ ...unknown, rows: [...unknown.rows, [2, '11:00', 71]] }]), at('16:00'));
+  const merged = await f.status({ document_id: page.document_id, revision_id: again.revision_id });
+  assert.deepEqual([codesOf(merged), merged.can_confirm], [['LAMA-7'], true]);
+
+  await f.db.query('UPDATE source_documents SET factory_id=$1 WHERE id=$2', [randomUUID(), page.document_id]);
+  const elsewhere = await f.send(pageNote([unknown]), at('17:00'));
+  assert.equal((await f.status(elsewhere)).pending_question.issue_code, 'STICKER_RECEIPT_NOT_FOUND');
+});
