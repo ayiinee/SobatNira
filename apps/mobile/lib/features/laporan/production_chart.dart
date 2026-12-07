@@ -146,6 +146,7 @@ class _ProductionChartState extends State<ProductionChart> {
                   child: title,
                 );
                 final controls = Wrap(
+                  alignment: WrapAlignment.end,
                   spacing: NiraSpace.sm,
                   runSpacing: NiraSpace.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -264,7 +265,13 @@ class _ProductionChartState extends State<ProductionChart> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: NiraSpace.sm,
-                    children: [textSize > 16 ? title : fittedTitle, controls],
+                    children: [
+                      textSize > 16 ? title : fittedTitle,
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: controls,
+                      ),
+                    ],
                   );
                 }
                 return Row(

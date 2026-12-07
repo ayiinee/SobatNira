@@ -138,6 +138,17 @@ void main() {
       );
       final singleLineHeight = title.getMaxIntrinsicHeight(double.infinity);
       expect(title.size.height, closeTo(singleLineHeight, 0.01));
+      final chartRight = tester.getRect(find.byType(NiraOutline)).right;
+      final calendar = find.byTooltip('Filter tanggal laporan');
+      final variant = find.byTooltip('Jenis grafik');
+      expect(
+        tester.getRect(calendar).right,
+        closeTo(chartRight - NiraSpace.md, .5),
+      );
+      expect(
+        tester.getRect(variant).right,
+        lessThan(tester.getRect(calendar).left),
+      );
       final plot = find.byKey(const ValueKey('production-chart-plot'));
       final detail = find.byKey(const ValueKey('production-chart-detail'));
       expect(find.text('Gula final (kg)'), findsOneWidget);

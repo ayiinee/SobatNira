@@ -210,6 +210,7 @@ class KloterBatchHeading extends StatelessWidget {
     if (!empty && count == null) return title;
 
     final complete = count == 0 && !empty;
+    final pending = !empty && !complete;
     final (label, background, foreground) = switch (count) {
       _ when empty => (
         '0 batch',
@@ -223,8 +224,8 @@ class KloterBatchHeading extends StatelessWidget {
       ),
       _ => (
         '$count batch perlu ditinjau${paginated ? ' di halaman ini' : ''}',
-        const Color(0xFFF1E5C8),
-        const Color(0xFF885509),
+        const Color(0xFFDCB95B),
+        Colors.white,
       ),
     };
     return OverflowBar(
@@ -235,13 +236,14 @@ class KloterBatchHeading extends StatelessWidget {
       children: [
         title,
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: NiraSpace.sm,
-            vertical: NiraSpace.xs,
+          padding: EdgeInsets.symmetric(
+            horizontal: pending ? 6 : NiraSpace.sm,
+            vertical: pending ? 2 : NiraSpace.xs,
           ),
           decoration: BoxDecoration(
             color: background,
             borderRadius: BorderRadius.circular(niraRadius),
+            border: pending ? Border.all(color: const Color(0xFFB79845)) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -255,6 +257,10 @@ class KloterBatchHeading extends StatelessWidget {
                     color: Colors.white,
                   ),
                 ),
+              if (pending)
+                const ExcludeSemantics(
+                  child: Icon(Icons.error, size: 12, color: Colors.white),
+                ),
               Flexible(
                 child: Text(
                   label,
@@ -262,7 +268,7 @@ class KloterBatchHeading extends StatelessWidget {
                   style: niraText(
                     NiraType.caption,
                     color: foreground,
-                    weight: FontWeight.w600,
+                    weight: pending ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
               ),
