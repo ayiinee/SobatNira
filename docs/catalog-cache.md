@@ -136,3 +136,33 @@ seperti migrator), lalu ganti **nama catatan** `024_catalog_cache_versions.sql` 
 ulang DDL tabel/trigger atau mengubah catatan migrasi indeks snapshot. Database lokal
 sintetis sudah direkonsiliasi dan migrator kembali diuji idempoten; belum ada
 penerapan ke database tim/produksi pada pekerjaan ini.
+
+## Cache master, ringkasan dan insights
+
+Migrasi bisnis 045 dan OCR 016 memperluas generasi PostgreSQL dengan kategori
+`production_reads`. `PRODUCTION_CACHE_ENABLED=true` dan
+`PRODUCTION_CACHE_TTL_SECONDS=300` mengaktifkan cache Redis untuk master resmi
+(wajan/grade berikut usage), `production-report?view=summary`, dan owner insights.
+Daftar/detail laporan, ekspor, stok, reservasi serta semua keputusan transaksi
+tetap memakai database. Cache katalog tetap dikendalikan `CATALOG_CACHE_ENABLED`.
+
+Generasi berubah dalam transaksi yang sama pada perubahan pemasok, identitas
+pabrik, kloter, penerimaan, penggilingan, rekonsiliasi, penutupan, batch/grade,
+snapshot perhitungan, biaya, reservasi nira/rework, sumber gula, target owner,
+master, dan revisi OCR (chef/sif insights). INSERT/UPDATE/DELETE, rollback dan
+TRUNCATE ikut protokol. Trigger hanya mengubah metadata versi melalui fungsi
+terbatas; role runtime tidak diberi izin menulis generasi secara langsung.
+
+Invalidasi bersifat konservatif per tenant: perubahan pabrik lain pada tenant
+yang sama juga mengganti generasi. Key tetap terpisah per pabrik/user/peran,
+resource, seluruh filter dan kategori sintetis/resmi. Akses diperiksa ulang
+sebelum setiap hit, termasuk syarat owner untuk insights. TTL mengatur umur entri,
+bukan toleransi stale. Error tidak dicache; Redis gagal memakai data database.
+Payload read model maksimal 5 MiB; yang lebih besar dilewatkan dari cache.
+
+Terapkan migrasi bisnis sebelum OCR dan ulangi runtime grants/isolation sesuai
+prosedur deployment role terpisah. Reporting memerlukan SELECT owner_targets dan
+document_revisions untuk insights. Deploy dengan flag false dahulu; aktifkan
+setelah smoke test Redis dan database lingkungan tujuan. Rollback memakai flag
+false; metadata serta trigger dapat tetap ada. Hasil unit/fixture protokol Redis
+bukan pengukuran latensi Redis provider atau p95 produksi.

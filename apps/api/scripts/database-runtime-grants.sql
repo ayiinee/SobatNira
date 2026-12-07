@@ -46,7 +46,8 @@ BEGIN
       'factory_memberships','ai_execution_events','ai_execution_heads','ai_execution_ingest_issues','lots','suppliers','intake_records',
       'milling_records','stock_reconciliations','lot_closures','production_calculation_snapshots','production_batches',
       'batch_grade_results','juice_reservations','production_rework_reservations','production_sugar_sources',
-      'production_sugar_entries','production_inventory_state'])
+      'production_sugar_entries','production_inventory_state','owner_targets']),
+    ('sobatnira_reporting','public','SELECT',ARRAY['document_revisions'])
   ) AS grants(role_name,schema_name,permissions,relations) LOOP
     FOREACH relation IN ARRAY entry.relations LOOP
       qualified := format('%I.%I',entry.schema_name,relation);

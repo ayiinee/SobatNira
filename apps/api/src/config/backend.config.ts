@@ -25,6 +25,7 @@ export interface BackendConfig {
   factoryAssertionKey?: string;
   databasePool?: { businessMax: number; documentsMax: number; idleMs: number; connectMs: number; statementMs: number };
   redis?: { url: string };
+  productionCache?: { enabled: boolean; ttlSeconds: number; timeoutMs: number };
   catalogCache?: { enabled: boolean; ttlSeconds: number; timeoutMs: number };
   r2?: {
     endpoint: string;
@@ -153,6 +154,14 @@ export function loadConfiguration(options: ConfigOptions = {}): BackendConfig {
     enabled: catalogCacheEnabled === 'true',
     ttlSeconds: integer('CATALOG_CACHE_TTL_SECONDS', 300, 1, 3600),
     timeoutMs: integer('CATALOG_CACHE_TIMEOUT_MS', 100, 20, 1000),
+  };
+
+  const productionCacheEnabled = value('PRODUCTION_CACHE_ENABLED', 'false');
+  if (!['true', 'false'].includes(productionCacheEnabled)) invalid.push('PRODUCTION_CACHE_ENABLED');
+  config.productionCache = {
+    enabled: productionCacheEnabled === 'true',
+    ttlSeconds: integer('PRODUCTION_CACHE_TTL_SECONDS', 300, 1, 3600),
+    timeoutMs: config.catalogCache.timeoutMs,
   };
 
   if (value('BATCH_API_BASE_URL')) {
