@@ -7,6 +7,8 @@ import { assertDatabaseAuthority } from './database-authority';
 import { bindDatabasePrincipal, probeDatabasePrincipal } from '../auth/factory-principal';
 
 export interface DatabaseSession {
+  /** Memoized reads belong only to this repeatable-read, read-only transaction. */
+  readonly readOnlyMemo?: Map<string, Promise<unknown>>;
   query<T extends QueryResultRow>(text: string, values: unknown[]): Promise<QueryResult<T>>;
 }
 
@@ -88,7 +90,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       started = performance.now();
       await client.query(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
       if (this.config.factoryAssertionKey) await bindDatabasePrincipal(client,this.config.factoryAssertionKey);
-      const result = await work({ query: (sql, values) => client!.query(sql, values) });
+      const result = await work({ query: (sql, values) => client!.query(sql, values),
+        ...(readOnly ? { readOnlyMemo: new Map<string, Promise<unknown>>() } : {}) });
       await client.query('COMMIT');
       return result;
     } catch (error) {
