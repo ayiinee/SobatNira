@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sobatnira/features/pekerjaan/intake_lot_dialog.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/features/pekerjaan/review_detail_page.dart';
 import 'package:sobatnira/features/pekerjaan/pekerjaan_page.dart';
@@ -538,5 +539,189 @@ void main() {
     expect(find.text('1 laporan baru'), findsNothing);
     expect(listed, 3);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  Json field(Object value) => {'status': 'READ', 'normalized_value': value};
+
+  /// Opens a note, starts its approval and returns the bodies sent to the API.
+  Future<List<Json>> approve(
+    WidgetTester tester,
+    Json task, {
+    List<Json> lots = const [],
+  }) async {
+    final sent = <Json>[];
+    final api = ReviewApi(
+      'synthetic-token',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/review-tasks/task')) {
+          return http.Response(
+            jsonEncode({
+              'document_id': 'document',
+              'revision_id': 'revision',
+              'version': 2,
+              'media_asset_id': 'photo',
+              'status': sent.isEmpty ? 'PENDING_VALIDATION' : 'VALIDATED',
+              'actions': sent.isEmpty ? ['VALIDATE'] : [],
+              'issues': [],
+              'revisions': [],
+              ...task,
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('-lots')) {
+          return http.Response(
+            jsonEncode({'items': lots, 'next_offset': null}),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/validate')) {
+          sent.add(jsonDecode(request.body) as Json);
+          return http.Response('{"status":"VALIDATED"}', 200);
+        }
+        return http.Response('', 404);
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReviewDetailPage(api: api, taskId: 'task'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final validate = find.text('Validasi revisi ini');
+    await tester.scrollUntilVisible(validate, 150);
+    await tester.ensureVisible(validate);
+    await tester.pumpAndSettle();
+    await tester.tap(validate);
+    await tester.pumpAndSettle();
+    return sent;
+  }
+
+  testWidgets('Penerimaan terisi dari identitas kloter', (tester) async {
+    final header = {
+      'arrival_date': field('2026-09-26'),
+      'supplier_name': field('Kebun Makmur'),
+    };
+    await approve(tester, {
+      'document_type': 'TRUCK_ARRIVAL_NOTE',
+      'extraction': {'header': header},
+      'kloter': {
+        'code': 'MKM-260926-1A',
+        'arrived_at': '2026-09-26T07:32:00.000Z',
+      },
+    });
+    var dialog = tester.widget<IntakeLotDialog>(find.byType(IntakeLotDialog));
+    expect(dialog.noteCode, 'MKM-260926-1A');
+    expect(dialog.newLot!['displayCode'], 'MKM-260926-1A');
+    expect(
+      DateTime.parse('${dialog.newLot!['receivedAt']}').toUtc(),
+      DateTime.utc(2026, 9, 26, 7, 32),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await approve(tester, {
+      'document_type': 'TRUCK_ARRIVAL_NOTE',
+      'extraction': {
+        'header': {
+          ...header,
+          'kloter_code': field('K-243'),
+          'arrival_time': field('09:15'),
+        },
+      },
+      'kloter': null,
+    });
+    dialog = tester.widget<IntakeLotDialog>(find.byType(IntakeLotDialog));
+    expect(dialog.noteCode, 'K-243');
+    expect(dialog.newLot!['receivedAt'], '2026-09-26T09:15:00.000');
+  });
+
+  Json production(Map<String, num> suggestions, List<Json> milling) => {
+    'document_type': 'PRODUCTION_NOTE',
+    'extraction': {
+      'header': {'production_date': field('2026-09-01')},
+      'cane_blocks': [
+        for (final label in ['MKM-260926-1A', 'REJ-260926-1A'])
+          {
+            'cane_label': field(label),
+            'section': {'production_date': field('2026-09-27')},
+          },
+      ],
+    },
+    'juice_suggestions': suggestions,
+    'milling': milling,
+  };
+  Json booked(String label) => {
+    'cane_label': label,
+    'juice_produced_liters': '230',
+  };
+
+  testWidgets('Liter nira terisi dari ISI dan tetap dapat diubah', (
+    tester,
+  ) async {
+    final sent = await approve(
+      tester,
+      production(
+        {'MKM-260926-1A': 230, 'REJ-260926-1A': 345},
+        [booked('MKM-260926-1A')],
+      ),
+      lots: [
+        {
+          'id': 'lot-rejo',
+          'displayCode': 'REJ-260926-1A',
+          'receivedAt': '2026-09-26T01:00:00Z',
+          'supplierName': 'Kebun Rejo',
+        },
+      ],
+    );
+    expect(find.text('Penggilingan REJ-260926-1A'), findsOneWidget);
+    final liters = find.widgetWithText(
+      TextFormField,
+      'Total nira hasil giling (L)',
+    );
+    expect(
+      find.descendant(of: liters, matching: find.text('345')),
+      findsOneWidget,
+    );
+    await tester.enterText(liters, '340,5');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gunakan data penggilingan'));
+    await tester.pumpAndSettle();
+    final [mapping as Json] = sent.single['milling'] as List;
+    expect(mapping['juice_produced_liters'], '340.5');
+    expect(
+      DateTime.parse('${mapping['occurred_at']}').toLocal(),
+      DateTime(2026, 9, 27, 6),
+    );
+    // The booked kloter has no extra ISI, so nothing was asked or sent for it.
+    expect(sent.single.containsKey('juice_top_ups'), isFalse);
+  });
+
+  testWidgets('Kloter yang sudah dibukukan menawarkan tambahan nira', (
+    tester,
+  ) async {
+    final task = production(
+      {'MKM-260926-1A': 345, 'REJ-260926-1A': 230.5},
+      [booked('MKM-260926-1A'), booked('REJ-260926-1A')],
+    );
+    final sent = await approve(tester, task);
+    expect(find.text('Tambahan nira MKM-260926-1A'), findsOneWidget);
+    expect(find.text('115'), findsOneWidget);
+    await tester.tap(find.text('Tambahkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambahan nira REJ-260926-1A'), findsOneWidget);
+    expect(sent, isEmpty);
+    await tester.tap(find.text('Lewati'));
+    await tester.pumpAndSettle();
+    expect(sent.single['milling'], isEmpty);
+    expect(sent.single['juice_top_ups'], [
+      {'cane_label': 'MKM-260926-1A', 'added_liters': '115'},
+    ]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final cancelled = await approve(tester, task);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    expect(cancelled, isEmpty);
   });
 }
