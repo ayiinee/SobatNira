@@ -157,7 +157,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
              WHERE factory_id=$1 AND ocr_document_id=$2`, [work.factory_id, work.document_id]);
           const merged = mergeProduction(previous.extraction, extraction, new Set(booked.map(row => row.ocr_cane_label)));
           extraction = merged.note;
-          issues.push(...merged.issues);
+          issues = [...merged.follow(issues), ...merged.issues];
         } else {
           if (!work.explicit_new) {
             const candidates = (await sameKloterDrafts(db, work.factory_id, work.document_id, extraction)).length;
