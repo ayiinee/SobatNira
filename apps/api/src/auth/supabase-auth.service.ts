@@ -61,7 +61,15 @@ export class SupabaseAuthService {
       if (!user || typeof user.id !== 'string' || !UUID_PATTERN.test(user.id) || user.aud !== 'authenticated') {
         throw new ServiceUnavailableException('Respons autentikasi tidak sesuai kontrak.');
       }
-      return { id: user.id.toLowerCase(), ...(typeof user.email === 'string' ? { email: user.email } : {}) };
+      // Profile text is for display only; authorization still uses database memberships.
+      const metadata = user.user_metadata && typeof user.user_metadata === 'object'
+        ? user.user_metadata as Record<string, unknown> : {};
+      const displayName = [metadata.full_name, metadata.name, metadata.display_name]
+        .filter((value): value is string => typeof value === 'string')
+        .map(value => value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim())
+        .find(value => value.length > 0)?.slice(0, 120);
+      return { id: user.id.toLowerCase(), ...(typeof user.email === 'string' ? { email: user.email } : {}),
+        ...(displayName ? { displayName } : {}) };
     } catch (error) {
       if (error instanceof UnauthorizedException || error instanceof ServiceUnavailableException) throw error;
       throw new ServiceUnavailableException('Layanan autentikasi belum tersedia.');

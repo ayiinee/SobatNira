@@ -50,7 +50,20 @@ http.Response _json(Object result) => http.Response(
 );
 
 void main() {
-  testWidgets('owner Alvin sees his name and the current date on Beranda', (
+  test('account label uses profile name then email without inventing a name', () {
+    final api = ReviewApi('synthetic');
+    api.accountEmail = 'other@example.invalid';
+    expect(api.accountLabel, 'other@example.invalid');
+    api.accountDisplayName = '  Budi Santoso  ';
+    expect(api.accountLabel, 'Budi Santoso');
+    api.accountDisplayName = '   ';
+    expect(api.accountLabel, 'other@example.invalid');
+    api.accountEmail = null;
+    expect(api.accountLabel, 'Akun saya');
+    api.close();
+  });
+
+  testWidgets('verified profile name appears on Beranda and Pengaturan', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(430, 950));
@@ -61,7 +74,7 @@ void main() {
       client: MockClient((request) async {
         return switch (request.url.path) {
           '/auth/me' => _json({
-            'user': {'email': 'putu.alvin2405356@example.invalid'},
+            'user': {'email': 'akun@example.invalid', 'displayName': 'Sari Wulandari'},
             'access': [
               {..._factory('A'), 'role': 'owner'},
             ],
@@ -94,8 +107,11 @@ void main() {
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(find.text('Pak Alvin'), findsOneWidget);
     expect(find.text(formatDate(DateTime.now())), findsOneWidget);
+    expect(find.text('Sari Wulandari'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Pengaturan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sari Wulandari \u00b7 Pabrik A'), findsOneWidget);
   });
 
   testWidgets('owner reopens report reminders from Beranda after dismissal', (

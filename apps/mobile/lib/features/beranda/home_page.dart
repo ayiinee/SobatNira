@@ -157,21 +157,7 @@ class _NiraHomeState extends State<NiraHome> {
     if (mounted) widget.signOut?.call();
   }
 
-  String get _role => widget.scope?.role == 'owner' ? 'Pemilik' : 'Admin';
-
-  String get _profileName {
-    final accountName = widget.api?.accountEmail
-        ?.split('@')
-        .first
-        .toLowerCase()
-        .replaceAll(RegExp(r'[._+\s-]'), '');
-    if (widget.scope?.role == 'owner' &&
-        accountName != null &&
-        RegExp(r'^(?:bos|pak|putu)?alvin\d*$').hasMatch(accountName)) {
-      return 'Pak Alvin';
-    }
-    return _role;
-  }
+  String get _profileName => widget.api?.accountLabel ?? 'Admin Demo';
 
   String _factoryLabel(FactoryScope factory) {
     final count = widget.factories

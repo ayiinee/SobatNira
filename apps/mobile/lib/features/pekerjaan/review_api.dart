@@ -171,6 +171,13 @@ class ReviewApi {
   void Function()? onUnauthorized;
   String? accountId;
   String? accountEmail;
+  String? accountDisplayName;
+  String get accountLabel {
+    final name = accountDisplayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final email = accountEmail?.trim();
+    return email != null && email.isNotEmpty ? email : 'Akun saya';
+  }
   bool reportExportsEnabled = false;
 
   String _transferKey(FactoryScope scope, String lotId) =>
@@ -438,9 +445,15 @@ class ReviewApi {
   Future<List<FactoryScope>> factories() async {
     final response = await _productionGet(_accountPath);
     reportExportsEnabled = response['reportExportsEnabled'] == true;
+    accountDisplayName = null;
+    accountEmail = null;
+    accountId = null;
     if (response['user'] case final Json user) {
       accountId = user['id'] as String?;
       accountEmail = user['email'] as String?;
+      accountDisplayName = user['displayName'] is String
+          ? user['displayName'] as String
+          : null;
     }
     return (response['access'] as List)
         .cast<Json>()

@@ -6,6 +6,7 @@ export const UUID_PATTERN = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d
 export interface AuthUser {
   id: string;
   email?: string;
+  displayName?: string;
 }
 
 export interface FactoryAccess {
