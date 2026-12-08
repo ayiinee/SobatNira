@@ -99,8 +99,8 @@ export function createRoles({ call, download, send, sendMedia, tempDir, now = Da
         routed = await call('roles/messages', post({ phone, chat: phone, message_id: messageId, quoted_message_id: quote, text, media },
           operatorLike ? 5_000 : 14_000));
       } catch (error) {
-        // 503 means the API has this feature switched off.
-        if (operatorLike || error?.status === 503) return 'operator';
+        // 404 means the API has this feature switched off or is older; 503 is an ordinary outage.
+        if (operatorLike || error?.status === 404) return 'operator';
         return { text: '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.', sent: false };
       }
       if (routed.target === 'operator') return 'operator';

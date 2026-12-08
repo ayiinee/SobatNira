@@ -122,3 +122,15 @@ test('flag off refuses every route', options, async t => {
     assert.equal((await f.api('whatsapp-link', { as: 'owner', method, body })).status, 503, method);
   }
 });
+
+test('after the bridge token changes everyone connects again, and nothing else breaks', options, async t => {
+  const f = await rolesFixture(t);
+  await f.link('owner', OWNER);
+  const token = process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN;
+  t.after(() => { process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN = token; });
+  process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN = 'another-synthetic-token-0000000000000';
+  assert.deepEqual(await f.asAdapter(() => f.links.all()), []);
+  assert.equal((await f.api('whatsapp-link', { as: 'owner' })).body.connected, false);
+  await f.link('owner', OWNER);
+  assert.deepEqual((await f.asAdapter(() => f.links.all())).map(link => link.phone), [OWNER]);
+});

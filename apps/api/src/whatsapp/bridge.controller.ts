@@ -1,4 +1,4 @@
-import { Body, CanActivate, Controller, Get, Header, Headers, HttpCode, Injectable, Param, Post, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, CanActivate, Controller, Get, Header, Headers, HttpCode, Injectable, NotFoundException, Param, Post, StreamableFile, UseGuards } from '@nestjs/common';
 import { Public } from '../auth/auth.decorators';
 import { requireDispatchProtocol, requireUuid } from '../documents/contracts';
 import { AdapterGuard } from '../documents/ocr-documents.module';
@@ -10,7 +10,7 @@ import { Outbox } from './outbox';
 @Injectable()
 export class RolesEnabledGuard implements CanActivate {
   canActivate() {
-    if (!rolesEnabled()) throw new ServiceUnavailableException('WhatsApp untuk admin dan owner belum diaktifkan.');
+    if (!rolesEnabled()) throw new NotFoundException('WhatsApp untuk admin dan owner belum diaktifkan.');
     return true;
   }
 }

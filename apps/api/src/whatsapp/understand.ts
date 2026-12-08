@@ -68,6 +68,8 @@ function topicOf(q: string, code: string | undefined, earlier: Earlier | undefin
   if (has(/^tugas[\s.!?]*$/) || has(/\bnota\b.*\b(belum|menunggu|antre|perlu|tertahan)\b/) || has(/\b(belum|menunggu) (di)?(sahkan|periksa)\b/)) return { topic: 'TASKS' };
   if (has(/\bfoto/) || (about && has(/\b(lihat|kirim|tampilkan|minta)\b.*\b(nota|gambar)(nya)?\b/))) return { topic: 'PHOTO' };
   if (has(/\b(laporan|pdf|excel|xlsx)\b/)) return { topic: 'REPORT' };
+  // Asking a person to find out why is not a question about numbers.
+  if (has(/^tolong (di)?cek (kenapa|mengapa|kok)\b/)) return { topic: 'FORWARD' };
   if (about && has(/\b(biasanya|rata-rata|rata rata|normal(nya)?|wajar|dibanding\S*)\b|\b(kok|kenapa|mengapa)\b.*\b(lama|rendah|turun|jelek)\b/)) {
     return { topic: 'LOT_COMPARE', metric: has(/\brendemen/) ? 'rendemen' : has(/\b(grade|mutu|kualitas)/) ? 'top_grade' : 'wait' };
   }

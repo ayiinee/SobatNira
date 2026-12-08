@@ -73,8 +73,7 @@ test('the first answer reaches the owner, the second admin is told', options, as
   await f.admin.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)', [other, `sari-${other}@example.test`]);
   await f.admin.query("INSERT INTO sobatnira.tenant_memberships(tenant_id,user_id) VALUES ($1,$2)", [f.tenant, other]);
   await f.admin.query("INSERT INTO sobatnira.factory_memberships(tenant_id,factory_id,user_id,role) VALUES ($1,$2,$3,'admin')", [f.tenant, f.factory, other]);
-  const { code } = await f.links.issue({ ...f.accessOf('admin'), userId: other }, { phone: SECOND });
-  await f.links.connect(SECOND, code);
+  await f.link(other, SECOND);
   assert.match((await f.say('TERUSKAN cek gudang')).message.text, /2 admin/);
   const quotes = new Map();
   for (const row of await f.out('REQUEST')) quotes.set(row.link_id, await f.deliver(row));

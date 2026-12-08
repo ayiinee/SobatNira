@@ -134,5 +134,5 @@ test('a summary has the stock of the moment it is sent', options, async t => {
 test('switched off, the routes say so', options, async t => {
   const f = await fixture(t);
   process.env.WHATSAPP_ROLES_ENABLED = 'false';
-  assert.equal((await f.bridge('roles/outbox/claim')).status, 503);
+  assert.equal((await f.bridge('roles/outbox/claim')).status, 404);
 });

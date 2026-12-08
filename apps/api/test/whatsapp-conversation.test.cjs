@@ -140,8 +140,7 @@ test('PABRIK switches the factory and answers never mix factories', options, asy
   try {
     await f.truck(makmur, '2026-11-16T08:00:00+07:00');
     const first = await f.told({ code: MKM });
-    const { code } = await f.links.issue({ ...f.accessOf('owner'), factoryId: other }, { phone: OWNER });
-    await f.links.connect(OWNER, code);
+    await f.link('owner', OWNER, other);
     const here = await f.say(`${MKM} sampai mana`);
     assert.match(here.message.text, /^🏭 Pabrik Dua\n[\s\S]*tidak ditemukan/);
     assert.match((await f.say('sampai mana', { quote: first })).message.text, new RegExp(`^🏭 Synthetic.*\n${MKM}`));

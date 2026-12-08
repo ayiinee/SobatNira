@@ -53,15 +53,15 @@ test('answers without a saved message, and answered ones', async t => {
 });
 
 test('operator work goes on when the new route fails', async t => {
-  for (const error of [failure(500), failure(undefined)]) {
+  for (const error of [failure(500), failure(503), failure(undefined)]) {
     const f = await fixture(t, { answer: error });
     for (const text of ['STATUS', 'kirim', 'UBAH 2 HASIL 26', 'JAWAB 5', '82', '19:40']) assert.equal(await f.roles.route(f.event(text)), 'operator', text);
     assert.equal(await f.roles.route(f.event('', { media: true })), 'operator');
     assert.match((await f.roles.route(f.event('stok tebu berapa'))).text, /gangguan/);
     assert.ok(f.calls.every(([, , options]) => options.signal), 'every call has a time limit');
   }
-  // The API has the feature switched off.
-  const off = await fixture(t, { answer: failure(503) });
+  // The API has the feature switched off, or does not know it yet.
+  const off = await fixture(t, { answer: failure(404) });
   assert.equal(await off.roles.route(off.event('halo')), 'operator');
 });
 

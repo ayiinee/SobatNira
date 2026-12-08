@@ -73,8 +73,12 @@ const ACTIVE_LINK = `SELECT l.id,l.user_id AS "userId",l.tenant_id AS "tenantId"
   ${MEMBER} WHERE l.bound_at IS NOT NULL AND l.revoked_at IS NULL`;
 
 type Row = Omit<Link, 'phone' | 'quiet'> & { phone_sealed: string; quiet_start: string | null; quiet_end: string | null };
-const toLink = ({ phone_sealed, quiet_start, quiet_end, ...row }: Row): Link => ({ ...row, phone: open(phone_sealed),
-  quiet: quiet_start && quiet_end ? { start: quiet_start, end: quiet_end } : null });
+/** A number sealed with an earlier bridge token cannot be read, so its member counts as not connected. */
+const toLink = ({ phone_sealed, quiet_start, quiet_end, ...row }: Row): Link[] => {
+  let phone: string;
+  try { phone = open(phone_sealed); } catch { return []; }
+  return [{ ...row, phone, quiet: quiet_start && quiet_end ? { start: quiet_start, end: quiet_end } : null }];
+};
 
 @Injectable()
 export class WhatsAppLinks {
@@ -83,7 +87,7 @@ export class WhatsAppLinks {
   private async find(condition: string, values: unknown[], db: Pick<DatabaseSession, 'query'> = this.db) {
     secret();
     const { rows } = await db.query<Row>(`${ACTIVE_LINK} ${condition}`, values);
-    return rows.map(toLink);
+    return rows.flatMap(toLink);
   }
 
   async issue(access: FactoryAccess, input: unknown) {

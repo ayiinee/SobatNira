@@ -24,7 +24,7 @@ async function rolesFixture(t, { make = documentFixture } = {}) {
   const links = f.app.get(WhatsAppLinks);
   const link = async (as, phone, at) => {
     const { body } = await f.api('whatsapp-link', { as, method: 'POST', body: { phone }, at });
-    return links.connect(phone, body.code);
+    return asAdapter(() => links.connect(phone, body.code));
   };
   const { asService } = require('../../dist/auth/factory-principal.js');
   const asAdapter = work => asService('adapter', work);

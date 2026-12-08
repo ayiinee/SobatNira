@@ -32,6 +32,8 @@ const table = [
   ['kirim laporan minggu lalu excel', undefined, { topic: 'REPORT', format: 'xlsx', period: lastWeek }],
   ['laporan bulan ini', undefined, { topic: 'REPORT', format: 'pdf', period: thisMonth }],
   ['tolong cek', about, { topic: 'FORWARD', code: CODE, note: 'tolong cek' }],
+  ['tolong cek kenapa lama', about, { topic: 'FORWARD', code: CODE, note: 'tolong cek kenapa lama' }],
+  [`tolong dicek kok ${CODE} lama`, undefined, { topic: 'FORWARD', code: CODE, note: `tolong dicek kok ${CODE} lama` }],
   ['Tolong cek timbangannya ya', undefined, { topic: 'FORWARD', note: 'Tolong cek timbangannya ya' }],
   ['TERUSKAN cek timbangannya', undefined, { topic: 'FORWARD', note: 'cek timbangannya' }],
   ['teruskan ke admin: Cek hasil grade A', undefined, { topic: 'FORWARD', note: 'Cek hasil grade A' }],
