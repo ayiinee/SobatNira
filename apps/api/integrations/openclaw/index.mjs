@@ -1,9 +1,11 @@
-import { open, realpath } from 'node:fs/promises';
-import { isAbsolute, relative } from 'node:path';
+import { open } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute } from 'node:path';
 import { createOperatorAgent } from './operator-agent.mjs';
 import { createOwnerNarrator, createOwnerSelector, ownerReply } from './owner-agent.mjs';
 import { answerKind, answerValue, confirmed, draftList, editedText, editPath, numbered, operatorHelp, operatorInstructions,
   receipt, summary, terminal, validated } from './operator-copy.mjs';
+import { acknowledge, createRoles, createTurns, discardStaged, stagedPath } from './roles.mjs';
 
 const uuid = '[a-f0-9-]{36}';
 const command = new RegExp(`^(STATUS|KONFIRMASI|KOREKSI|JAWAB)\\s+(${uuid})\\s+(${uuid})(?:\\s+(.+))?$`, 'i');
@@ -16,10 +18,7 @@ function asPhone(input) {
 }
 
 async function attachment(root, path) {
-  const actual = await realpath(path);
-  const within = relative(await realpath(root), actual);
-  if (!within || within.startsWith('..') || isAbsolute(within)) throw new Error('MEDIA_PATH_OUTSIDE_STAGING');
-  const file = await open(actual, 'r');
+  const file = await open(await stagedPath(root, path), 'r');
   try {
     const info = await file.stat();
     if (!info.isFile() || info.size === 0 || info.size > maxBytes) throw new Error('MEDIA_SIZE');
@@ -64,16 +63,14 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     return result.json();
   };
 
-  async function persistAcknowledgement(endpoint, payload) {
-    const body = JSON.stringify(payload);
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        return await call(endpoint, {method:'POST',signal:AbortSignal.timeout(1500),
-          headers:{'Content-Type':'application/json'},body});
-      } catch (error) {
-        if (attempt === 2 || (error instanceof BridgeError && error.status < 500)) throw error;
-      }
-    }
+  const persistAcknowledgement = (endpoint, payload) => acknowledge(call, endpoint, payload);
+
+  async function download(id, claim) {
+    const result = await request(new URL(`/internal/v1/whatsapp/roles/outbox/${id}/media`, apiUrl), {
+      headers: { 'X-Internal-Service-Token': token, 'X-Claim-Token': claim }, signal: AbortSignal.timeout(6_000), redirect: 'error' });
+    const name = /filename="([\w-]+\.(?:png|jpg|pdf|xlsx))"/.exec(result.headers.get('content-disposition') ?? '')?.[1];
+    if (!result.ok || !name) throw new BridgeError('Lampiran tidak tersedia.', result.status);
+    return { name, bytes: Buffer.from(await result.arrayBuffer()) };
   }
 
   async function claimNotice(endpoint) {
@@ -346,7 +343,8 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
       if (event.media?.length && (!(error instanceof BridgeError) || error.status >= 500)) {
         return { text: '⚠️ Saya belum bisa memastikan foto ini masuk. Tunggu sebentar lalu ketik *STATUS*.' };
       }
-      return { text: error instanceof BridgeError ? error.message : '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.' };
+      return { text: error instanceof BridgeError ? error.message : '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.',
+        ...(error instanceof BridgeError && error.status === 403 && { refused: true }) };
     }
   }
   async function deliverNotice(send) {
@@ -408,7 +406,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
     await persistAcknowledgement('owner-agent/notices/complete',{reportId:notice.reportId,claim:notice.claim,receipt});
     return true;
   }
-  return { handle, status, deliverNotice, deliverReportNotice };
+  return { handle, status, deliverNotice, deliverReportNotice, call, download };
 }
 
 class BridgeError extends Error {
@@ -459,7 +457,6 @@ export default {
       executionTelemetry:process.env.AI_EXECUTION_LEDGER_ENABLED==='true',
       narrateOwnerResult, observe });
     let timer;
-    let inFlight;
     const send = async ({ to, text, replyToId }) => {
       const whatsapp = await api.runtime.channel.outbound.loadAdapter('whatsapp');
       if (!whatsapp?.sendText) throw new Error('WhatsApp outbound adapter unavailable');
@@ -469,18 +466,25 @@ export default {
       if (typeof result?.messageId !== 'string' || !result.messageId) throw new Error('WhatsApp provider receipt unavailable');
       return result.messageId;
     };
+    const sendMedia = async ({ to, text, replyToId, path, folder, onDispatch }) => {
+      const whatsapp = await api.runtime.channel.outbound.loadAdapter('whatsapp');
+      if (!whatsapp?.sendMedia) throw new Error('WhatsApp outbound adapter unavailable');
+      const result = await whatsapp.sendMedia({ cfg: api.config, accountId, to, text, replyToId, mediaUrl: path,
+        mediaLocalRoots: [folder], onPlatformSendDispatch: onDispatch, signal: AbortSignal.timeout(12_000) });
+      return result?.messageId;
+    };
+    const roles = process.env.WHATSAPP_ROLES_ENABLED === 'true' &&
+      createRoles({ call: bridge.call, download: bridge.download, send, sendMedia, tempDir: tmpdir() });
+    const turns = createTurns(async () => {
+      await bridge.deliverNotice(send).catch(() => api.logger.warn('SobatNira notice queue unavailable'));
+      if (ownerAgent && process.env.REPORT_EXPORT_ENABLED === 'true') {
+        await bridge.deliverReportNotice(send).catch(() => api.logger.warn('SobatNira report notice queue unavailable'));
+      }
+    }, roles && (() => roles.deliver().catch(() => { api.logger.warn('SobatNira roles queue unavailable'); return false; })));
     api.registerService({ id: 'sobatnira-notices', start() {
-      timer = setInterval(() => {
-        if (!inFlight) inFlight = bridge.deliverNotice(send).catch(() => api.logger.warn('SobatNira notice queue unavailable'))
-          .then(async () => {
-            if (ownerAgent && process.env.REPORT_EXPORT_ENABLED === 'true') {
-              await bridge.deliverReportNotice(send).catch(() => api.logger.warn('SobatNira report notice queue unavailable'));
-            }
-          })
-          .finally(() => { inFlight = undefined; });
-      }, 2_000);
+      timer = setInterval(turns.next, 2_000);
       timer.unref();
-    }, async stop() { clearInterval(timer); await inFlight; } });
+    }, async stop() { clearInterval(timer); await turns.idle(); } });
     api.on('reply_dispatch', async (event, context) => {
       const inbound = event.ctx;
       if ((event.originatingChannel ?? inbound.Provider) !== 'whatsapp' ||
@@ -489,17 +493,24 @@ export default {
       let queuedFinal = false;
       if (direct && event.sendPolicy === 'allow') {
         const phone = asPhone(inbound.SenderE164) ?? asPhone(inbound.SenderId);
-        const result = await bridge.handle({
+        const messageId = inbound.MessageSid ?? inbound.ProviderMessageId;
+        const body = inbound.BodyForCommands ?? inbound.RawBody ?? '';
+        // ASISTEN still belongs to the earlier owner assistant while that one is switched on.
+        const routed = roles && phone && messageId && !event.suppressUserDelivery && !(ownerAgent && /^\s*ASISTEN\b/i.test(body)) ?
+          await roles.route({ phone, messageId, quote: inbound.ReplyToId, text: body,
+            media: Boolean(inbound.media?.length || inbound.mediaStagingPending) }) : 'operator';
+        const result = routed !== 'operator' ? routed : await bridge.handle({
           senderId: phone,
           conversationId: phone,
-          messageId: inbound.MessageSid ?? inbound.ProviderMessageId,
+          messageId,
           timestamp: inbound.ProviderMessageTimestamp ?? inbound.Timestamp,
-          body: inbound.BodyForCommands ?? inbound.RawBody ?? '',
+          body,
           replyToId: inbound.ReplyToId,
           media: inbound.media,
           mediaStagingPending: inbound.mediaStagingPending,
         }, {});
-        queuedFinal = !event.suppressUserDelivery && context.dispatcher.sendFinalReply({ text: result.text });
+        if (routed !== 'operator' || (roles && result.refused)) await discardStaged(mediaDir, inbound.media);
+        queuedFinal = !event.suppressUserDelivery && Boolean(result.text) && context.dispatcher.sendFinalReply({ text: result.text });
         if (result.photoReceipt) {
           const { revisionId, duplicate, adapterStarted, eventTimestamp, acceptedAt, commitConfirmedAtMs } = result.photoReceipt;
           const dispatchedAt = Date.now();

@@ -21,9 +21,9 @@ const MEASURES: Record<string, Measure> = { WAIT: 'wait', RENDEMEN: 'rendemen', 
 export const modelFields: Record<string, string[]> = { topic: [...new Set([...TOPICS, ...INSIGHT_INTENTS])],
   metric: ['NONE', ...Object.keys(MEASURES)], period: ['NONE', ...Object.keys(PERIODS)] };
 
-type Bridge = { redact(text: string): string; interval(value: string, now: number): Period | undefined;
+type Bridge = { operatorCommand: RegExp; bareValue: RegExp; redact(text: string): string; interval(value: string, now: number): Period | undefined;
   createChoiceAgent(config: object, fields: typeof modelFields, tool: object, instruction: string): ChoiceAgent | undefined };
-const load = async (name: string) => await import(pathToFileURL(resolve(__dirname, '../../integrations/openclaw', name)).href) as Bridge;
+export const load = async (name: string) => await import(pathToFileURL(resolve(__dirname, '../../integrations/openclaw', name)).href) as Bridge;
 
 /** Undefined without a key or with an unsafe configuration; the rules work without it. */
 export async function createModel(config: object = { key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_AGENT_MODEL,

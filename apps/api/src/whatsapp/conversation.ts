@@ -10,7 +10,7 @@ import { safe } from './copy';
 import { Link, phoneNumber, WhatsAppLinks } from './links';
 import { MessageKind, Outbox } from './outbox';
 import { Requests, Work } from './requests';
-import { Ask, ChoiceAgent, createModel, Earlier, masked, understand } from './understand';
+import { Ask, ChoiceAgent, createModel, Earlier, load, masked, understand } from './understand';
 
 type Incoming = { phone: string; id: string; quote: string | null; text: string; media: boolean };
 /** `text` is sent as it is. A message is sent through the begin and result routes; null means it already was. */
@@ -24,10 +24,6 @@ const CONTEXT_MINUTES = 30;
 const QUOTE_DAYS = 30;
 /** WhatsApp cuts longer captions. */
 const CAPTION = 1000;
-// The commands of the operator bridge, strict enough to leave ordinary questions such as "kirim laporan" alone.
-const ID = '[a-f0-9-]{36}';
-const OPERATOR_COMMAND = new RegExp(`^(STATUS( \\d+)?|KIRIM|KONFIRMASI|BARU|FOTO ULANG|COBA LAGI|JENIS( (TRUK|PRODUKSI))?|JAWAB( .+)?|UBAH(?! (kabar|notif\\S*|jam tenang)\\b)( .+)?|(STATUS|KONFIRMASI|KOREKSI) ${ID} .+)$`, 'i');
-const BARE_VALUE = /^(?:\d+(?:[.,]\d+)?|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{1,2}[:.]\d{2})$/;
 /** Says nothing about what to check, so the kloter has to. */
 const CHECK_ONLY = /^tolong (di)?cek( (ya|dong|pak|bu|kak))*[.!\s]*$/i;
 const THANKS = /^(ok(e|ey|ay)?|siap|baik|sip|terima kasih|makasih|thanks?|👍|🙏)( (ya|pak|bu|kak))?[.!\s]*$/iu;
@@ -81,12 +77,13 @@ export class Conversation {
   }
 
   private async forOperator({ phone, quote }: Incoming, words: string) {
-    if (OPERATOR_COMMAND.test(words)) return true;
+    const { operatorCommand, bareValue } = await load('roles.mjs');
+    if (operatorCommand.test(words)) return true;
     if (quote && await this.intake.quotedContext(phone, phone, quote).then(() => true, error => {
       if (error instanceof HttpException && error.getStatus() === 404) return false;
       throw error;
     })) return true;
-    if (!BARE_VALUE.test(words)) return false;
+    if (!bareValue.test(words)) return false;
     const { items } = await this.intake.openDrafts(phone, phone);
     return items.some(item => item.summary_sent && item.question_id);
   }
