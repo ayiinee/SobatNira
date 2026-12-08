@@ -4,7 +4,7 @@ import { asFactoryUser } from '../auth/factory-principal';
 import { FactoryAccess } from '../auth/auth.types';
 import { Field, Note } from '../documents/contracts';
 import { Database } from '../documents/database';
-import { codeKey, sectionDate } from '../documents/kloter-links';
+import { codeKey, Queryable, sectionDate } from '../documents/kloter-links';
 import { finishDates } from '../production/batch-sources';
 
 export type Position = { code: string; lotId: string | null; documentId: string | null; supplier: string; caneKg: number;
@@ -184,18 +184,23 @@ export class FactoryStatusReader {
     return this.run(access, async db => {
       const found = (await this.kloter(db, access, now, key)).at(-1);
       if (!found) return undefined;
-      const { rows } = await db.query<{ batches: number; sugar: string | null; grades: LotTrace['grades'] | null }>(`
-        WITH b AS (SELECT id,physical_weight_kg FROM sobatnira.production_batches
-          WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3 AND NOT is_synthetic AND status='approved')
-        SELECT (SELECT count(*)::int FROM b) AS batches,(SELECT trim_scale(sum(physical_weight_kg))::text FROM b) AS sugar,
-          (SELECT jsonb_agg(g ORDER BY g->>'code') FROM (SELECT jsonb_build_object('code',r.code,'kg',trim_scale(sum(r.weight_kg))::text) AS g
-            FROM sobatnira.batch_grade_results r JOIN b ON b.id=r.batch_id GROUP BY r.code) x) AS grades`,
-      [access.tenantId, access.factoryId, found.lotId]);
       const at = (value: Date | null) => value?.toISOString() ?? null;
       return { ...visible(found), approvedAt: at(found.approvedAt), milledAt: at(found.milledAt), closedAt: at(found.closedAt),
-        batches: rows[0].batches, sugarKg: rows[0].sugar, grades: rows[0].grades ?? [] };
+        ...await lotOutput(db, access, found.lotId) };
     });
   }
+}
+
+/** Approved batches of one kloter and their sugar. */
+export async function lotOutput(db: Queryable, scope: { tenantId: string; factoryId: string }, lotId: string | null) {
+  const { rows: [row] } = await db.query<Pick<LotTrace, 'batches' | 'sugarKg' | 'grades'>>(`
+    WITH b AS (SELECT id,physical_weight_kg FROM sobatnira.production_batches
+      WHERE tenant_id=$1 AND factory_id=$2 AND lot_id=$3 AND NOT is_synthetic AND status='approved')
+    SELECT (SELECT count(*)::int FROM b) AS batches,(SELECT trim_scale(sum(physical_weight_kg))::text FROM b) AS "sugarKg",
+      COALESCE((SELECT jsonb_agg(g ORDER BY g->>'code') FROM (SELECT jsonb_build_object('code',r.code,'kg',trim_scale(sum(r.weight_kg))::text) AS g
+        FROM sobatnira.batch_grade_results r JOIN b ON b.id=r.batch_id GROUP BY r.code) x),'[]'::jsonb) AS grades`,
+  [scope.tenantId, scope.factoryId, lotId]);
+  return row;
 }
 
 function visible({ milledAt, approvedAt, closedAt, balance, activeAt, ...position }: Known): Position { return position; }

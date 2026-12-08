@@ -60,7 +60,20 @@ async function rolesFixture(t, { make = documentFixture } = {}) {
   };
   const book = async (sticker, at) => approve(await truck(sticker, at), sticker.sticker[1]);
   const milling = (lot, occurred_at) => ({ cane_label: lot.code, lot_id: lot.id, occurred_at, juice_produced_liters: '230' });
-  return { ...f, links, link, accessOf, truck, page, validate, giveBack, approve, book, milling };
+  /** Approved batches of one lot, each with its kilograms per grade. */
+  const cooked = async (lot, batches) => {
+    for (const [index, grades] of batches.entries()) {
+      const id = randomUUID(), total = Object.values(grades).reduce((sum, kg) => sum + kg, 0);
+      await f.admin.query(`INSERT INTO sobatnira.production_batches(id,tenant_id,factory_id,lot_id,code,wok_number,occurred_at,quantity_ml,
+          physical_weight_kg,status,input_hash,created_by,approved_by,approved_at)
+        VALUES ($1,$2,$3,$4,$5,$6,'2026-11-16T20:00:00+07:00',115000,$7,'approved',$8,$9,$9,now())`,
+      [id, f.tenant, f.factory, lot.id, `BATCH-${id.slice(0, 8)}`, index + 1, total, 'a'.repeat(64), f.reviewer]);
+      for (const [code, kg] of Object.entries(grades)) {
+        await f.admin.query('INSERT INTO sobatnira.batch_grade_results(batch_id,code,weight_kg,price_per_kg_rupiah) VALUES ($1,$2,$3,15000)', [id, code, kg]);
+      }
+    }
+  };
+  return { ...f, cooked, links, link, accessOf, truck, page, validate, giveBack, approve, book, milling };
 }
 
 module.exports = { ADMIN, MKM, OWNER, REJ, makmur, pageNote, rejo, rolesFixture, truckNote };

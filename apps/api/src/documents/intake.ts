@@ -13,6 +13,7 @@ import { operatorChecks } from './operator-readiness';
 import { confirmReadOutput, withOutputIssues } from './output-evidence';
 import { officialCode } from './sticker-match';
 import { enqueueReviewPush } from './review-push';
+import { noteReported } from '../whatsapp/news';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from './production-access';
 
 type Operator = { id: string; factory_id: string };
@@ -512,6 +513,8 @@ export class Intake {
         await db.query(`INSERT INTO admin_review_notifications (task_id,user_id)
           SELECT $1,user_id FROM review_memberships WHERE factory_id=$2 AND active AND role='ADMIN'`, [task.id, operator.factory_id]);
         await enqueueReviewPush(db, task.id, operator.factory_id);
+        await noteReported(db, { factoryId: operator.factory_id, documentId: doc.id, taskId: task.id, note: verified, unapproved: true,
+          at: new Date(event.provider_timestamp) });
         await audit(db, base, 'OPERATOR_CONFIRMED', operator.id, outputConfirmed.length ? { output_confirmed: outputConfirmed } : {});
         outcome = { document_id: doc.id, revision_id: base.id, task_id: task.id, operator_status: 'CONFIRMED' };
       }

@@ -18,6 +18,7 @@ import { parseStockReconciliation, StockReconciliation } from './stock-reconcili
 import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
 import { assignKloterCode, findKloter } from './kloter-code';
+import { noteReported } from '../whatsapp/news';
 import { kloterLinks } from './kloter-links';
 
 @Injectable()
@@ -383,6 +384,7 @@ export class Review {
           }) : null;
         await db.query(`UPDATE admin_review_tasks SET status='VALIDATED' WHERE id=$1`, [task.id]);
         await enqueueNotice(db, revisionId, 'ADMIN_VALIDATED');
+        await noteReported(db, { factoryId: doc.factory_id, documentId: document, taskId: task.id, note: base.extraction, unapproved: false, at: new Date() });
         await audit(db, base, 'ADMIN_VALIDATED', user, intake ? { intake_record_id: intake.id, lot_id: intake.lot_id }
           : milling ? { milling_record_ids: milling.map(({ id }) => id),
             ...(body.juice_top_ups === undefined ? {} : { juice_top_ups: body.juice_top_ups }) } : undefined);
