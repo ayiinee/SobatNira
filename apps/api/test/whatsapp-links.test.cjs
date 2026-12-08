@@ -1,18 +1,14 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const test = require('node:test');
-const { documentFixture } = require('./integration/document-fixture.cjs');
+const { ADMIN, OWNER, rolesFixture } = require('./helpers/whatsapp-flow.cjs');
 
 const options = { skip: !process.env.TEST_DATABASE_URL };
-const OWNER = '+12025550111', ADMIN = '+12025550112';
 
 async function fixture(t) {
-  process.env.WHATSAPP_ROLES_ENABLED = 'true';
   process.env.WHATSAPP_BOT_PHONE = '+12025550199';
-  t.after(() => { delete process.env.WHATSAPP_ROLES_ENABLED; delete process.env.WHATSAPP_BOT_PHONE; });
-  const f = await documentFixture(t);
-  const { WhatsAppLinks } = require('../dist/whatsapp/links.js');
-  return { ...f, links: f.app.get(WhatsAppLinks) };
+  t.after(() => { delete process.env.WHATSAPP_BOT_PHONE; });
+  return rolesFixture(t);
 }
 const issue = (f, as, phone) => f.api('whatsapp-link', { as, method: 'POST', body: { phone } });
 const refused = status => error => error.getStatus() === status;

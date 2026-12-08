@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { Client } = require('pg');
 const { documentFixture, pageNote, truckNote } = require('../integration/document-fixture.cjs');
 
 const OWNER = '+12025550111', ADMIN = '+12025550112';
@@ -11,7 +12,12 @@ const [MKM, REJ] = ['MKM-161126-1A', 'REJ-161126-1A'];
 async function rolesFixture(t, { make = documentFixture } = {}) {
   process.env.WHATSAPP_ROLES_ENABLED = 'true';
   t.after(() => { delete process.env.WHATSAPP_ROLES_ENABLED; });
+  // Numbers, queue and schedule span every factory of the database, so test files that use them take turns.
+  const turn = new Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await turn.connect();
+  await turn.query("SELECT pg_advisory_lock(hashtext('whatsapp-roles-tests'))");
   const f = await make(t);
+  t.after(() => turn.end());
   const { WhatsAppLinks } = require('../../dist/whatsapp/links.js');
   const links = f.app.get(WhatsAppLinks);
   const link = async (as, phone, at) => {
