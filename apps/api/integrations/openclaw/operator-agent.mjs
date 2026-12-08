@@ -27,6 +27,10 @@ export function createIntentAgent(config, validIntents, tool, instruction) {
   return choose && (async (text, observe) => (await choose(text, observe))?.intent);
 }
 
+/** What may leave the factory: no ids, long numbers or email addresses. */
+export const redact = text => text.slice(0, 600).replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '[ID]')
+  .replace(/\+?\d[\d(). -]{6,}\d/g, '[ANGKA]').replace(/\S+@\S+\.\S+/g, '[EMAIL]').slice(0, 300);
+
 /** Returns one allowed value for every field, or undefined. */
 export function createChoiceAgent({ key, model, fallbackModel, providers, disableReasoning = false, request = fetch },
   fields, tool, instruction) {
@@ -81,8 +85,7 @@ export function createChoiceAgent({ key, model, fallbackModel, providers, disabl
   }
 
   return async (text, observe) => {
-    const redacted = text.slice(0, 600).replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '[ID]')
-      .replace(/\+?\d[\d(). -]{6,}\d/g, '[ANGKA]').replace(/\S+@\S+\.\S+/g, '[EMAIL]').slice(0, 300);
+    const redacted = redact(text);
     if (!redacted.trim()) return undefined;
     const task=observe ? randomUUID() : undefined;
     const execute=async (selected,attempt) => {

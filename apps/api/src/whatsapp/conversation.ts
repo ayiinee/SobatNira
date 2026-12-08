@@ -1,0 +1,172 @@
+import { BadRequestException, ForbiddenException, HttpException, Injectable } from '@nestjs/common';
+import { PoolClient } from 'pg';
+import { Database } from '../documents/database';
+import { Intake } from '../documents/intake';
+import { ACTIVE_OPERATOR_FACTORY_SQL } from '../documents/production-access';
+import { object } from '../production/production.dto';
+import { Answers, Choice, Reply, replyText, starters } from './answers';
+import { safe } from './copy';
+import { Link, phoneNumber, WhatsAppLinks } from './links';
+import { MessageKind, Outbox } from './outbox';
+import { Ask, ChoiceAgent, createModel, Earlier, masked, understand } from './understand';
+
+type Incoming = { phone: string; id: string; quote: string | null; text: string; media: boolean };
+/** `text` is sent as it is. A message is sent through the begin and result routes; null means it already was. */
+export type Routed = { target: 'operator' } | { target: 'stranger' } | { target: 'chat'; text: string }
+  | { target: 'chat'; message: { id: string; claim_token: string; text: string; attachment: boolean } | null };
+type Told = { id: string; link_id: string | null; kind: MessageKind; context: Earlier; choices: Choice[]; fresh: boolean };
+type Answer = Pick<Reply, 'lines'> & Partial<Reply>;
+
+const QUESTIONS_PER_MINUTE = 20;
+const CONTEXT_MINUTES = 30;
+const QUOTE_DAYS = 30;
+/** WhatsApp cuts longer captions. */
+const CAPTION = 1000;
+// The commands of the operator bridge, strict enough to leave ordinary questions such as "kirim laporan" alone.
+const ID = '[a-f0-9-]{36}';
+const OPERATOR_COMMAND = new RegExp(`^(STATUS( \\d+)?|KIRIM|KONFIRMASI|BARU|FOTO ULANG|COBA LAGI|JENIS( (TRUK|PRODUKSI))?|JAWAB( .+)?|UBAH(?! (kabar|notif\\S*|jam tenang)\\b)( .+)?|(STATUS|KONFIRMASI|KOREKSI) ${ID} .+)$`, 'i');
+const BARE_VALUE = /^(?:\d+(?:[.,]\d+)?|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{1,2}[:.]\d{2})$/;
+const THANKS = /^(ok(e|ey|ay)?|siap|baik|sip|terima kasih|makasih|thanks?|👍|🙏)( (ya|pak|bu|kak))?[.!\s]*$/iu;
+
+function incoming(input: unknown): Incoming {
+  const body = object(input, ['phone', 'chat', 'message_id', 'quoted_message_id', 'text', 'media']);
+  const phone = phoneNumber(body.phone), id = (value: unknown) => typeof value === 'string' && !!value.trim() && value.length <= 255 ? value : null;
+  const message = id(body.message_id);
+  if (!message || typeof body.text !== 'string') throw new BadRequestException('Pesan tidak valid.');
+  // Answers go to the person, so a group or another chat never gets one.
+  if (body.chat !== phone) throw new ForbiddenException('Percakapan tidak sesuai dengan pengirim.');
+  return { phone, id: message, quote: id(body.quoted_message_id), text: body.text.slice(0, 4096).trim(), media: body.media === true };
+}
+
+@Injectable()
+export class Conversation {
+  private model?: Promise<ChoiceAgent | undefined>;
+  constructor(private readonly db: Database, private readonly links: WhatsAppLinks, private readonly answers: Answers,
+    private readonly outbox: Outbox, private readonly intake: Intake) {}
+
+  async receive(input: unknown, now = new Date()): Promise<Routed> {
+    const message = incoming(input), { phone, quote, media } = message, words = message.text.replace(/\s+/g, ' ');
+    const links = await this.links.forPhone(phone);
+    const repeated = await this.given(links, message.id);
+    if (repeated) return repeated;
+    const connect = /^SAMBUNG(?: (\S+))?$/i.exec(words);
+    if (connect && !media && (links.length || await this.links.invited(phone))) return this.connect(message, connect[1] ?? '');
+    if (/^PUTUS[.!]*$/i.test(words) && links.length) {
+      await this.links.disconnect(phone);
+      return { target: 'chat', text: 'Sambungan diputus. Anda tidak menerima kabar lagi.\nUntuk menyambung, buka Pengaturan > WhatsApp saya di aplikasi.' };
+    }
+
+    const { rows: [operator] } = await this.db.query<{ id: string }>(`SELECT o.id FROM operator_contacts o
+      WHERE o.phone_e164=$1 AND o.active AND ${ACTIVE_OPERATOR_FACTORY_SQL}`, [phone]);
+    if (operator && (media || !links.length)) return { target: 'operator' };
+    if (!links.length) return { target: 'stranger' };
+    const quoted = quote ? await this.quoted(links, operator?.id, quote, now) : undefined;
+    if (quoted && !quoted.link_id) return { target: 'operator' };
+    if (operator && !quoted && await this.forOperator(message, words)) return { target: 'operator' };
+
+    const { rows: [{ count }] } = await this.db.query<{ count: number }>(`SELECT count(*)::int AS count FROM sobatnira.whatsapp_messages
+      WHERE link_id=ANY($1::uuid[]) AND inbound_message_id IS NOT NULL AND created_at>clock_timestamp()-interval '1 minute'`, [links.map(link => link.id)]);
+    if (count >= QUESTIONS_PER_MINUTE) return { target: 'chat', text: '⏳ Terlalu banyak pesan dalam 1 menit. Tunggu sebentar lalu coba lagi.' };
+    // A quote decides the factory, also when another one is chosen for questions.
+    const link = links.find(item => item.id === quoted?.link_id) ?? links[0];
+    return this.converse(link, links, message, quoted, now);
+  }
+
+  private async forOperator({ phone, quote }: Incoming, words: string) {
+    if (OPERATOR_COMMAND.test(words)) return true;
+    if (quote && await this.intake.quotedContext(phone, phone, quote).then(() => true, error => {
+      if (error instanceof HttpException && error.getStatus() === 404) return false;
+      throw error;
+    })) return true;
+    if (!BARE_VALUE.test(words)) return false;
+    const { items } = await this.intake.openDrafts(phone, phone);
+    return items.some(item => item.summary_sent && item.question_id);
+  }
+
+  private async connect(message: Incoming, code: string): Promise<Routed> {
+    let link: Link;
+    try { link = await this.links.connect(message.phone, code); } catch (error) {
+      if (!(error instanceof HttpException) || error.getStatus() >= 500) throw error;
+      return { target: 'chat', text: `${error.message}\nBuat kode baru di aplikasi, menu Pengaturan > WhatsApp saya.` };
+    }
+    return this.respond(link, message, { lines: [`✅ Nomor ini tersambung sebagai ${link.role} di ${safe(link.factoryName)}.`,
+      'Kabar pabrik akan masuk ke sini. Balas kabar untuk bertanya, atau tulis pertanyaan kapan saja.', 'Balas PUTUS untuk berhenti.'],
+    choices: starters(link.role) });
+  }
+
+  private async converse(link: Link, links: Link[], message: Incoming, quoted: Told | undefined, now: Date): Promise<Routed> {
+    const { text } = message, several = links.length > 1;
+    const say = (answer: Answer, question?: string) => this.respond(link, message,
+      several ? { ...answer, lines: [`🏭 ${safe(link.factoryName)}`, ...answer.lines] } : answer, question);
+    if (message.media) return say({ lines: ['Foto nota dikirim dari nomor operator.', 'Daftarkan nomor ini di aplikasi bila juga dipakai operator.'] });
+    if (!text) return say({ lines: ['Saya baru bisa membaca pesan teks. Tulis pertanyaannya, ya.'] });
+
+    const digit = /^(\d{1,2})[.)]?$/.exec(text);
+    const last = quoted ?? await this.last(link, !!digit, now);
+    let ask: Ask;
+    if (digit && last?.choices.length) {
+      const picked = last.choices[Number(digit[1]) - 1];
+      if (!picked) return say({ lines: [last.choices.length === 1 ? 'Pilih angka 1, atau tulis pertanyaannya.' : `Pilih angka 1 sampai ${last.choices.length}, atau tulis pertanyaannya.`],
+        choices: last.choices });
+      ask = picked.ask;
+    } else {
+      if (THANKS.test(text)) return say({ lines: ['👍 Siap.'] });
+      const earlier = last?.fresh ? last.context : undefined;
+      this.model ??= createModel();
+      ask = await understand(text, earlier, now, await this.model);
+      if (!ask.code && !ask.documentId && earlier?.codes?.length && ['LOT', 'PHOTO', 'LOT_COMPARE'].includes(ask.topic)) {
+        return say({ lines: ['Kloter yang mana?'], choices: earlier.codes.map(code => ({ label: safe(code), ask: { ...ask, code } })) });
+      }
+    }
+    if (ask.topic === 'FACTORY') return this.factory(link, links, message, ask);
+    return say(await this.answers.reply(link, ask, now), ask.topic === 'UNKNOWN' && !digit ? await masked(text) : undefined);
+  }
+
+  private async factory(link: Link, links: Link[], message: Incoming, ask: Ask): Promise<Routed> {
+    const chosen = links.find(item => item.factoryId === ask.factoryId);
+    if (chosen) {
+      await this.links.choose(message.phone, chosen.factoryId);
+      return this.respond(chosen, message, { lines: [`🏭 Pertanyaan berikutnya tentang ${safe(chosen.factoryName)}.`] });
+    }
+    if (links.length === 1) return this.respond(link, message, { lines: [`Nomor ini hanya tersambung ke ${safe(link.factoryName)}.`] });
+    return this.respond(link, message, { lines: ['Pilih pabrik untuk pertanyaan Anda.'],
+      choices: links.map(item => ({ label: safe(item.factoryName), ask: { topic: 'FACTORY', factoryId: item.factoryId, guessed: false } })) });
+  }
+
+  /** Saves the reply before it is sent, so a lost response is delivered by the queue. `question` is kept only when nobody could answer it. */
+  private async respond(link: Link, message: Incoming, answer: Answer, question?: string): Promise<Routed> {
+    const { limits = [], choices = [], context, attachment } = answer, text = replyText({ lines: answer.lines, limits, choices });
+    const saved = await this.db.transaction(async (db: PoolClient) => {
+      const row = await this.outbox.answer(db, { tenantId: link.tenantId, factoryId: link.factoryId, linkId: link.id, kind: 'REPLY', text, context, choices,
+        attachment: text.length > CAPTION ? undefined : attachment }, message.id);
+      if (row && question) await db.query('INSERT INTO sobatnira.whatsapp_unanswered(tenant_id,factory_id,role,question) VALUES ($1,$2,$3,$4)',
+        [link.tenantId, link.factoryId, link.role, question]);
+      return row;
+    });
+    return saved ? { target: 'chat', message: saved } : await this.given([link], message.id) ?? { target: 'chat', message: null };
+  }
+
+  private async given(links: Link[], inbound: string): Promise<Routed | undefined> {
+    const { rows: [row] } = await this.db.query<{ id: string; claim_token: string | null; text: string; attachment: boolean; status: string }>(`
+      SELECT id,claim_token,text,attachment IS NOT NULL AS attachment,status FROM sobatnira.whatsapp_messages
+      WHERE link_id=ANY($1::uuid[]) AND inbound_message_id=$2`, [links.map(link => link.id), inbound]);
+    if (!row) return undefined;
+    const { claim_token, status, ...message } = row;
+    return { target: 'chat', message: status === 'SENDING' && claim_token ? { ...message, claim_token } : null };
+  }
+
+  private async quoted(links: Link[], operatorId: string | undefined, receipt: string, now: Date) {
+    const { rows: [row] } = await this.db.query<Told>(`SELECT id,link_id,kind,context,choices,sent_at>$4::timestamptz-interval '${QUOTE_DAYS} days' AS fresh
+      FROM sobatnira.whatsapp_messages WHERE provider_message_id=$1 AND (link_id=ANY($2::uuid[]) OR operator_id=$3)
+      ORDER BY sent_at DESC LIMIT 1`, [receipt, links.map(link => link.id), operatorId ?? null, now]);
+    return row && (row.fresh ? row : { ...row, choices: [] });
+  }
+
+  /** The last message of this factory. News that arrived after a question must not take away its numbers. */
+  private async last(link: Link, withChoices: boolean, now: Date) {
+    const { rows: [row] } = await this.db.query<Told>(`SELECT id,link_id,kind,context,choices,true AS fresh FROM sobatnira.whatsapp_messages
+      WHERE link_id=$1 AND status IN ('SENDING','SENT','UNKNOWN_DELIVERY') AND COALESCE(sent_at,created_at)>$2::timestamptz-interval '${CONTEXT_MINUTES} minutes'
+        AND (NOT $3 OR choices<>'[]'::jsonb) ORDER BY COALESCE(sent_at,created_at) DESC LIMIT 1`, [link.id, now, withChoices]);
+    return row as Told | undefined;
+  }
+}

@@ -22,7 +22,7 @@ export const mayAsk = (role: string, ask: Ask) => role === 'owner' || ADMIN_TOPI
 
 const choice = (label: string, topic: Topic, more: Partial<Ask> = {}): Choice => ({ label, ask: { topic, ...more, guessed: false } });
 const STOCK = choice('Stok dan posisi kloter', 'STOCK'), TASKS = choice('Nota yang menunggu diperiksa', 'TASKS');
-const starters = (role: string) => role === 'owner' ? [STOCK, choice('Ringkasan kondisi pabrik', 'BRIEFING'), choice('Pemasok dengan rendemen terbaik', 'RENDEMEN__SUPPLIER')]
+export const starters = (role: string) => role === 'owner' ? [STOCK, choice('Ringkasan kondisi pabrik', 'BRIEFING'), choice('Pemasok dengan rendemen terbaik', 'RENDEMEN__SUPPLIER')]
   : [STOCK, TASKS, choice('Atur kabar WhatsApp', 'SETTINGS')];
 const FOLLOW_UPS: Array<[string, Topic]> = [['Kenapa rendemen berubah', 'WHY_CHANGE'], ['Rendemen per pemasok', 'RENDEMEN__SUPPLIER'],
   ['Ringkasan kondisi pabrik', 'BRIEFING']];

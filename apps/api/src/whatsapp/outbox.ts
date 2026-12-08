@@ -32,6 +32,18 @@ export class Outbox {
     return id;
   }
 
+  /** The reply to one inbound message, claimed by the caller that sends it. Undefined when that message already has one. */
+  async answer(db: Queryable, row: Outgoing, inbound: string) {
+    const claim = randomUUID();
+    const { rows: [saved] } = await db.query<{ id: string }>(`INSERT INTO sobatnira.whatsapp_messages
+      (tenant_id,factory_id,link_id,kind,text,context,choices,attachment,inbound_message_id,status,attempts,claim_token,lease_until)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'SENDING',1,$10,clock_timestamp()+interval '45 seconds')
+      ON CONFLICT (link_id,inbound_message_id) DO NOTHING RETURNING id`,
+    [row.tenantId, row.factoryId, row.linkId, row.kind, row.text, JSON.stringify(row.context ?? {}), JSON.stringify(row.choices ?? []),
+      row.attachment ? JSON.stringify(row.attachment) : null, inbound, claim]);
+    return saved && { id: saved.id, claim_token: claim, text: row.text, attachment: !!row.attachment };
+  }
+
   async claim(now = new Date()) {
     await this.expire();
     const message = await this.take() ?? (await this.compose(now) ? await this.take() : undefined);

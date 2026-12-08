@@ -123,6 +123,13 @@ export class WhatsAppLinks {
     });
   }
 
+  /** Someone asked for a code for this number in the last day. */
+  async invited(phone: string) {
+    const { rowCount } = await this.db.query(`SELECT 1 FROM sobatnira.whatsapp_links
+      WHERE phone_digest=$1 AND created_at>clock_timestamp()-interval '1 day' LIMIT 1`, [digest('phone', phone)]);
+    return !!rowCount;
+  }
+
   async disconnect(phone: string) {
     await this.db.query(`UPDATE sobatnira.whatsapp_links SET revoked_at=clock_timestamp()
       WHERE phone_digest=$1 AND revoked_at IS NULL`, [digest('phone', phone)]);

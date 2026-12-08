@@ -24,6 +24,8 @@ async function rolesFixture(t, { make = documentFixture } = {}) {
     const { body } = await f.api('whatsapp-link', { as, method: 'POST', body: { phone }, at });
     return links.connect(phone, body.code);
   };
+  const { asService } = require('../../dist/auth/factory-principal.js');
+  const asAdapter = work => asService('adapter', work);
   const accessOf = role => ({ userId: role === 'owner' ? f.owner : f.reviewer, tenantId: f.tenant, tenantName: 'Synthetic blueprint tenant',
     factoryId: f.factory, factoryName: 'Synthetic factory', role });
   /** Photo and KIRIM of one receipt; the same moment for both. */
@@ -79,7 +81,7 @@ async function rolesFixture(t, { make = documentFixture } = {}) {
       }
     }
   };
-  return { ...f, cooked, links, link, accessOf, truck, page, validate, giveBack, approve, book, milling };
+  return { ...f, asAdapter, truckNote, cooked, links, link, accessOf, truck, page, validate, giveBack, approve, book, milling };
 }
 
 module.exports = { ADMIN, MKM, OWNER, REJ, makmur, pageNote, rejo, rolesFixture, truckNote };

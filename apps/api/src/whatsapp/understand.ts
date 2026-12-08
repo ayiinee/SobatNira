@@ -9,10 +9,10 @@ export type Period = { from: string; before: string };
 export type Measure = 'wait' | 'rendemen' | 'top_grade';
 export type Ask = { topic: Topic; code?: string; period?: Period; compare?: Period; metric?: Measure; format?: 'pdf' | 'xlsx'; note?: string;
   /** Only from a choice or an earlier message, never from text. */
-  documentId?: string; guessed: boolean };
+  documentId?: string; factoryId?: string; guessed: boolean };
 export type ChoiceAgent = (text: string) => Promise<Record<string, string> | undefined>;
 /** What the question follows on: the quoted message, or the last one. */
-export type Earlier = { topic?: Topic; code?: string; codes?: string[]; period?: Period };
+export type Earlier = { topic?: Topic; code?: string; codes?: string[]; period?: Period; documentId?: string };
 
 const PERIODS: Record<string, string> = { TODAY: 'hari ini', YESTERDAY: 'kemarin', THIS_WEEK: 'minggu ini', LAST_WEEK: 'minggu lalu',
   THIS_MONTH: 'bulan ini', LAST_MONTH: 'bulan lalu' };
@@ -21,7 +21,7 @@ const MEASURES: Record<string, Measure> = { WAIT: 'wait', RENDEMEN: 'rendemen', 
 export const modelFields: Record<string, string[]> = { topic: [...new Set([...TOPICS, ...INSIGHT_INTENTS])],
   metric: ['NONE', ...Object.keys(MEASURES)], period: ['NONE', ...Object.keys(PERIODS)] };
 
-type Bridge = { interval(value: string, now: number): Period | undefined;
+type Bridge = { redact(text: string): string; interval(value: string, now: number): Period | undefined;
   createChoiceAgent(config: object, fields: typeof modelFields, tool: object, instruction: string): ChoiceAgent | undefined };
 const load = async (name: string) => await import(pathToFileURL(resolve(__dirname, '../../integrations/openclaw', name)).href) as Bridge;
 
@@ -51,6 +51,10 @@ function codeIn(text: string) {
   const [match] = text.matchAll(CODE);
   return (match ? `${match[1]}-${match[2]}-${match[3]}${match[4]}` : OTHER_CODE.exec(text)?.[1])?.toUpperCase();
 }
+
+const hideCodes = (text: string) => text.replace(CODE, '[KLOTER]').replace(OTHER_CODE, 'kloter [KLOTER]');
+/** A question without kloter codes, numbers, addresses or ids. */
+export const masked = async (text: string) => (await load('operator-agent.mjs')).redact(hideCodes(text));
 
 const NAMED = /\b(kemarin|hari ini|minggu ini|minggu lalu|bulan ini|bulan lalu|\d{4}-\d{2}-\d{2})\b/;
 const PAIR = /\bbandingkan\s+(.+?)\s+(?:dan|dengan)\s+(.+?)[.!?]*$/;
@@ -98,8 +102,8 @@ export async function understand(text: string, earlier: Earlier | undefined, now
   // "kalau minggu lalu?" repeats the question for another period.
   if (topic === 'UNKNOWN' && named && PERIODIC(earlier?.topic)) topic = earlier!.topic!;
   if (topic === 'UNKNOWN' && model) {
-    const masked = plain.replace(CODE, '[KLOTER]').replace(OTHER_CODE, 'kloter [KLOTER]');
-    const choice = await model(earlier?.topic ? `${masked}\n(topik sebelumnya: ${earlier.topic})` : masked).catch(() => undefined);
+    const hidden = hideCodes(plain);
+    const choice = await model(earlier?.topic ? `${hidden}\n(topik sebelumnya: ${earlier.topic})` : hidden).catch(() => undefined);
     if (choice && choice.topic !== 'UNKNOWN') {
       guessed = true;
       topic = choice.topic;
@@ -110,7 +114,9 @@ export async function understand(text: string, earlier: Earlier | undefined, now
   if (topic === 'UNKNOWN') return { topic, guessed };
   if (PERIODIC(topic)) period ??= earlier?.period;
   const single = ['LOT', 'PHOTO', 'LOT_COMPARE', 'FORWARD'].includes(topic);
-  return defined({ topic, code: single ? code ?? earlier?.code : undefined, period, compare: topic === 'COMPARE' ? second : undefined, metric,
+  return defined({ topic, code: single ? code ?? earlier?.code : undefined,
+    // The photo belongs to the quoted message: a receipt or a production page.
+    documentId: topic === 'PHOTO' && !code ? earlier?.documentId : undefined, period, compare: topic === 'COMPARE' ? second : undefined, metric,
     format: topic === 'REPORT' ? /\b(excel|xlsx)\b/.test(q) ? 'xlsx' as const : 'pdf' as const : undefined,
     note: topic === 'FORWARD' ? plain : undefined, guessed });
 }

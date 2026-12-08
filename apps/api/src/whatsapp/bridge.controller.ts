@@ -2,6 +2,7 @@ import { Body, CanActivate, Controller, Headers, HttpCode, Injectable, Param, Po
 import { Public } from '../auth/auth.decorators';
 import { requireDispatchProtocol, requireUuid } from '../documents/contracts';
 import { AdapterGuard } from '../documents/ocr-documents.module';
+import { Conversation } from './conversation';
 import { rolesEnabled } from './links';
 import { Outbox } from './outbox';
 
@@ -18,7 +19,11 @@ export class RolesEnabledGuard implements CanActivate {
 @Controller('internal/v1/whatsapp/roles')
 @UseGuards(AdapterGuard, RolesEnabledGuard)
 export class WhatsAppBridgeController {
-  constructor(private readonly outbox: Outbox) {}
+  constructor(private readonly outbox: Outbox, private readonly conversation: Conversation) {}
+
+  @Post('messages')
+  @HttpCode(200)
+  receive(@Body() body: unknown) { return this.conversation.receive(body); }
 
   @Post('outbox/claim')
   @HttpCode(200)
