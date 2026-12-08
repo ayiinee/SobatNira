@@ -194,7 +194,7 @@ async function documentFixture(t) {
       'Content-Type': 'application/json', 'X-Sobatnira-Dispatch-Protocol': '2', ...options.headers }, body: JSON.stringify(body ?? {}) });
     return { status: response.status, body: await response.json() };
   };
-  return { app, base, token, phones, api, bridge, owner, admin, db, tenant, factory, reviewer, suppliers, requests, send, read, quoted, act, status, mobile, task, processor };
+  return { app, schema, base, token, phones, api, bridge, owner, admin, db, tenant, factory, reviewer, suppliers, requests, send, read, quoted, act, status, mobile, task, processor };
 }
 
 module.exports = { cell, documentFixture, pageNote, truckNote };
