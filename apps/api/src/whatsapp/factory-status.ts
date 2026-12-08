@@ -15,7 +15,7 @@ export type Position = { code: string; lotId: string | null; documentId: string 
   waitHours: number;
   pans: number; firstPanAt: string | null; productionDate: string | null };
 export type Amount = { kg: string; lots: number };
-export type ReviewTask = { taskId: string; documentId: string; type: string; label: string; since: string; manual: boolean };
+export type ReviewTask = { taskId: string; documentId: string; code?: string; type: string; label: string; since: string; manual: boolean };
 export type FactoryStatus = { at: string; unmilled: Amount; milled24h: Amount; lateApproved: Amount;
   pendingIn: { kg: string; notes: number }; pendingCooking: Amount; tasks: ReviewTask[]; positions: Position[] };
 export type LotTrace = Position & { approvedAt: string | null; milledAt: string | null; batches: number; sugarKg: string | null;
@@ -176,7 +176,7 @@ export class FactoryStatusReader {
       FROM admin_review_tasks t JOIN source_documents d ON d.id=t.document_id JOIN document_revisions r ON r.id=t.revision_id
       CROSS JOIN LATERAL (SELECT r.extraction->'header' AS h) x LEFT JOIN kloter_codes k ON k.document_id=d.id
       WHERE d.factory_id=$1 AND t.status IN ('PENDING_VALIDATION','MANUAL_REVIEW_REQUIRED') ORDER BY since,t.id`, [access.factoryId]);
-    return rows.map(row => ({ taskId: row.task_id, documentId: row.document_id, type: row.type, manual: row.manual, since: row.since.toISOString(),
+    return rows.map(row => ({ taskId: row.task_id, documentId: row.document_id, code: row.code ?? undefined, type: row.type, manual: row.manual, since: row.since.toISOString(),
       label: row.manual ? 'Foto yang tidak terbaca' : row.type === 'PRODUCTION_NOTE'
         ? `Halaman produksi${row.day ? ` ${shortDay(row.day)}` : ''}` : `Nota penerimaan ${row.code ?? row.supplier ?? ''}`.trim() }));
   }

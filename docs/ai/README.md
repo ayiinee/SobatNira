@@ -313,7 +313,9 @@ Kembalikan `dmPolicy` ke `"allowlist"` dengan nomor operator, hapus `WHATSAPP_RO
 - Nomor disimpan terenkripsi dengan kunci dari `WHATSAPP_ADAPTER_INTERNAL_TOKEN`. Setelah token diganti, semua admin dan owner perlu menyambungkan nomornya lagi.
 - Akses mengikuti keanggotaan pabrik yang berlaku saat pesan dikirim. Anggota yang dinonaktifkan langsung berhenti menerima pesan.
 - Kabar otomatis tidak memuat rupiah. Admin tidak dapat menanyakan margin dan analisis khusus owner.
-- Pengiriman tanpa tanda terima berstatus `UNKNOWN_DELIVERY` di `sobatnira.whatsapp_messages` dan tidak dikirim ulang.
+- Pesan yang belum sempat diserahkan ke WhatsApp, misalnya saat sambungannya putus, dicoba lagi. Pengiriman yang sudah diserahkan tetapi tanpa tanda terima berstatus `UNKNOWN_DELIVERY` di `sobatnira.whatsapp_messages` dan tidak dikirim ulang.
+- Jalur ini menggantikan perintah `ASISTEN` yang lama. Pemakai asisten lama perlu menyambungkan nomornya dari aplikasi.
+- Bila API tidak dapat dihubungi saat foto masuk, salinan foto di `mediaDir` dihapus karena pengirimnya tidak dapat diperiksa. Operator diminta memeriksa `STATUS` dan dapat mengirim ulang dari ponselnya.
 - Pertanyaan yang belum bisa dijawab disimpan tersamar selama 30 hari di `sobatnira.whatsapp_unanswered`.
 
 ## Tes komponen

@@ -12,7 +12,9 @@ export type Ask = { topic: Topic; code?: string; period?: Period; compare?: Peri
   documentId?: string; factoryId?: string; guessed: boolean };
 export type ChoiceAgent = (text: string) => Promise<Record<string, string> | undefined>;
 /** What the question follows on: the quoted message, or the last one. */
-export type Earlier = { topic?: Topic; code?: string; codes?: string[]; period?: Period; documentId?: string };
+export type Earlier = { topic?: Topic; code?: string; codes?: string[]; period?: Period; documentId?: string;
+  /** Notes without a kloter code in bundled news. */
+  documents?: Array<{ label: string; documentId: string }> };
 
 const PERIODS: Record<string, string> = { TODAY: 'hari ini', YESTERDAY: 'kemarin', THIS_WEEK: 'minggu ini', LAST_WEEK: 'minggu lalu',
   THIS_MONTH: 'bulan ini', LAST_MONTH: 'bulan lalu' };
@@ -61,7 +63,7 @@ const PAIR = /\bbandingkan\s+(.+?)\s+(?:dan|dengan)\s+(.+?)[.!?]*$/;
 
 function topicOf(q: string, code: string | undefined, earlier: Earlier | undefined): Pick<Ask, 'topic' | 'metric'> {
   const has = (pattern: RegExp) => pattern.test(q);
-  const about = !!(code ?? earlier?.code ?? earlier?.codes?.length);
+  const about = !!(code ?? earlier?.code ?? (earlier?.codes?.length || earlier?.documents?.length));
   if (has(/^(halo|hai|hi|p|assalam\S*|selamat (pagi|siang|sore|malam)|menu|bantuan|help|\?)[\s.!?]*$/) || has(/\b(bisa|boleh) (tanya|apa)\b/)) return { topic: 'HELP' };
   if (has(/^(atur|pengaturan|setelan)\b/) || has(/\b(matikan|ubah|atur) (kabar|notif\S*|jam tenang)\b/)) return { topic: 'SETTINGS' };
   if (has(/^(ganti |pilih )?pabrik[\s.!?]*$/)) return { topic: 'FACTORY' };

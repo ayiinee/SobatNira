@@ -95,6 +95,20 @@ test('closing tells the owner with sugar per grade, and again after reopening', 
   assert.deepEqual((await done()).map(entry => entry.data.updated), [false, true]);
 });
 
+test('news that cannot be saved never stops the work', options, async t => {
+  const f = await fixture(t);
+  await f.admin.query(`ALTER TABLE sobatnira.whatsapp_news ADD CONSTRAINT synthetic_failure CHECK (factory_id<>'${f.factory}') NOT VALID`);
+  try {
+    const lot = await f.book(makmur, day('08:00'));
+    const sheet = await f.page([makmur], day('20:30'));
+    await f.validate(sheet, { milling: [{ ...f.milling(lot, day('19:00')), juice_produced_liters: '0' }] });
+    await f.cooked(lot, [{ A: 410 }]);
+    const closed = await f.api(`lots/${lot.id}/closure`, { as: 'reviewer', method: 'POST', body: { synthetic: false } });
+    assert.ok(closed.status < 300, JSON.stringify(closed.body));
+  } finally { await f.admin.query('ALTER TABLE sobatnira.whatsapp_news DROP CONSTRAINT synthetic_failure'); }
+  assert.deepEqual(await f.news(), []);
+});
+
 test('a rolled back KIRIM leaves no news', options, async t => {
   const f = await fixture(t);
   const { recordNews } = require('../dist/whatsapp/news.js');

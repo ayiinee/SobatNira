@@ -25,8 +25,14 @@ async function fixture(t, { answer = {}, queue = [], file = { bytes: Buffer.from
       return { acknowledged: true };
     },
     async download() { if (file instanceof Error) throw file; return file; },
-    async send(message) { sent.push(message); if (transport.fail) throw transport.fail; return transport.receipt; },
+    async send({ onDispatch, ...message }) {
+      if (transport.offline) throw new Error('No active WhatsApp Web listener');
+      sent.push(message); onDispatch();
+      if (transport.fail) throw transport.fail;
+      return transport.receipt;
+    },
     async sendMedia({ onDispatch, ...message }) {
+      if (transport.offline) throw new Error('No active WhatsApp Web listener');
       sent.push({ ...message, name: basename(message.path), content: readFileSync(message.path, 'utf8') });
       if (!transport.beforeDispatch) onDispatch();
       if (transport.fail) { const error = transport.fail; transport.fail = null; throw error; }
@@ -90,6 +96,26 @@ test('without its picture the text still goes out', async t => {
   assert.deepEqual(readdirSync(refused.tempDir), []);
 });
 
+test('a message WhatsApp never got is reported for another attempt', async t => {
+  const f = await fixture(t, { queue: [note(), note(true), note()] });
+  f.transport.offline = true;
+  for (const kind of ['text', 'picture']) {
+    await f.roles.deliver();
+    assert.deepEqual([f.sent, f.result().outcome], [[], 'RETRY'], kind);
+  }
+  Object.assign(f.transport, { offline: false, fail: new Error('socket') });
+  await f.roles.deliver();
+  assert.equal(f.result().outcome, 'UNKNOWN_DELIVERY', 'handed over, so it may have arrived');
+});
+
+test('only commands and photos of operators have the short time limit', async t => {
+  const limits = [];
+  t.mock.method(AbortSignal, 'timeout', ms => { limits.push(ms); return new AbortController().signal; });
+  const f = await fixture(t, { answer: { target: 'chat', message: null } });
+  for (const text of ['STATUS', '2', 'stok']) await f.roles.route(f.event(text));
+  assert.deepEqual(limits, [5_000, 14_000, 14_000]);
+});
+
 test('no receipt is an uncertain delivery, and a refused begin sends nothing', async t => {
   const f = await fixture(t, { queue: [note()] });
   f.transport.receipt = undefined;
@@ -135,11 +161,12 @@ test('operator notices go first and never wait for roles messages', async () => 
 test('the plugin uses the new route only when it is switched on', async t => {
   const { default: plugin } = await import('../integrations/openclaw/index.mjs');
   const root = mkdtempSync(join(tmpdir(), 'plugin-'));
-  const names = ['SOBATNIRA_API_URL', 'WHATSAPP_ADAPTER_INTERNAL_TOKEN', 'SOBATNIRA_MODE', 'WHATSAPP_ROLES_ENABLED'], before = names.map(name => process.env[name]);
+  const names = ['SOBATNIRA_API_URL', 'WHATSAPP_ADAPTER_INTERNAL_TOKEN', 'SOBATNIRA_MODE', 'WHATSAPP_ROLES_ENABLED', 'OWNER_AGENT_ENABLED'], before = names.map(name => process.env[name]);
   t.after(() => { rmSync(root, { recursive: true, force: true }); names.forEach((name, index) => before[index] === undefined ? delete process.env[name] : process.env[name] = before[index]); });
-  Object.assign(process.env, { SOBATNIRA_API_URL: 'http://127.0.0.1', WHATSAPP_ADAPTER_INTERNAL_TOKEN: 'x'.repeat(32), SOBATNIRA_MODE: 'local' });
+  Object.assign(process.env, { SOBATNIRA_API_URL: 'http://127.0.0.1', WHATSAPP_ADAPTER_INTERNAL_TOKEN: 'x'.repeat(32), SOBATNIRA_MODE: 'local', OWNER_AGENT_ENABLED: 'true' });
   const paths = [];
-  t.mock.method(globalThis, 'fetch', async url => { paths.push(url.pathname); return Response.json(url.pathname.endsWith('roles/messages') ? { target: 'stranger' } : { items: [] }); });
+  let down = false;
+  t.mock.method(globalThis, 'fetch', async url => { if (down) throw new Error('down'); paths.push(url.pathname); return Response.json(url.pathname.endsWith('roles/messages') ? { target: 'stranger' } : { items: [] }); });
   for (const enabled of ['false', 'true']) {
     process.env.WHATSAPP_ROLES_ENABLED = enabled;
     paths.length = 0;
@@ -156,6 +183,13 @@ test('the plugin uses the new route only when it is switched on', async t => {
       await say({ BodyForCommands: '', media: [{ path: photo, contentType: 'image/jpeg' }] });
       assert.equal(existsSync(photo), false);
       assert.equal(sent.length, 1);
+      paths.length = 0;
+      await say({ BodyForCommands: 'ASISTEN stok' });
+      assert.ok(paths.length && paths.every(path => path.endsWith('roles/messages')), 'this route replaces the earlier assistant');
+      down = true;
+      writeFileSync(photo, 'x');
+      await say({ BodyForCommands: '', media: [{ path: photo, contentType: 'image/jpeg' }] });
+      assert.equal(existsSync(photo), false, 'nobody could say whose photo this is');
     }
   }
 });

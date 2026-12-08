@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Field, Note } from '../documents/contracts';
 import { findKloter } from '../documents/kloter-code';
 import { Queryable } from '../documents/kloter-links';
@@ -12,6 +13,8 @@ export type NewsData = { code?: string; lotId?: string; documentId?: string; tas
   grades?: Array<{ code: string; kg: string }>; waitHours?: number; note?: string;
   /** For a summary: what else happened in the shift. */
   done?: string[]; noReport?: boolean };
+
+type Reported = { factoryId: string; documentId: string; taskId: string; note: Note; unapproved: boolean; at: Date };
 
 /** Call inside the transaction of the event: news of a rolled back event never existed. Returns false when it is already known. */
 export async function recordNews(db: Queryable, news: { factoryId: string; kind: NewsKind; key: string; data: NewsData; occurredAt: Date }) {
@@ -31,10 +34,19 @@ export async function recordNews(db: Queryable, news: { factoryId: string; kind:
   return true;
 }
 
-/** A truck or the kloter of a production page, told at KIRIM or at an approval without one, whichever is first. */
-export async function noteReported(db: Queryable, input: { factoryId: string; documentId: string; taskId: string; note: Note;
-  unapproved: boolean; at: Date }) {
+/** News is an extra: when it cannot be saved, KIRIM, approval and closing go on without it. */
+async function beside(db: Queryable, work: () => Promise<void>) {
   if (!rolesEnabled()) return;
+  await db.query('SAVEPOINT whatsapp_news');
+  try { await work(); } catch (error) {
+    await db.query('ROLLBACK TO SAVEPOINT whatsapp_news');
+    new Logger('WhatsAppNews').warn(`Kabar WhatsApp tidak tersimpan: ${error instanceof Error ? error.name : 'Error'} ${(error as { code?: string }).code ?? ''}`.trim());
+  }
+  await db.query('RELEASE SAVEPOINT whatsapp_news');
+}
+
+/** A truck or the kloter of a production page, told at KIRIM or at an approval without one, whichever is first. */
+export const noteReported = (db: Queryable, input: Reported) => beside(db, async () => {
   const { factoryId, documentId, taskId, note, unapproved, at: occurredAt } = input;
   if (note.document_type === 'TRUCK_ARRIVAL_NOTE') {
     const kloter = await findKloter(db, documentId);
@@ -44,15 +56,15 @@ export async function noteReported(db: Queryable, input: { factoryId: string; do
       caneKg: Number(value('net_weight_kg') ?? 0), caneType: value<string>('cane_type'), brix: value<number>('brix'),
       arrivedAt: kloter?.arrived_at, estimated: kloter?.arrival_estimated, unapproved } });
   } else if (note.document_type === 'PRODUCTION_NOTE') {
-    for (const { key, code, firstPanAt, productionDate } of cookedOn(note)) {
+    // One order for everyone, so two pages with the same kloter never wait for each other.
+    for (const { key, code, firstPanAt, productionDate } of cookedOn(note).sort((a, b) => a.key < b.key ? -1 : 1)) {
       await recordNews(db, { factoryId, kind: 'COOKING', key, occurredAt, data: { code, documentId, taskId, firstPanAt, productionDate, unapproved } });
     }
   }
-}
+});
 
-export async function lotClosed(db: Queryable, scope: { tenantId: string; factoryId: string }, lotId: string,
-  closure: { closureId: string; closedAt: Date }) {
-  if (!rolesEnabled()) return;
+export const lotClosed = (db: Queryable, scope: { tenantId: string; factoryId: string }, lotId: string,
+  closure: { closureId: string; closedAt: Date }) => beside(db, async () => {
   const { rows: [lot] } = await db.query<{ code: string; cane_kg: string | null; updated: boolean }>(`SELECT
       COALESCE(l.display_code,left(l.id::text,8)) AS code,
       (SELECT sum(net_weight_kg)::text FROM sobatnira.intake_records i
@@ -63,4 +75,4 @@ export async function lotClosed(db: Queryable, scope: { tenantId: string; factor
   const { grades } = await lotOutput(db, scope, lotId);
   await recordNews(db, { factoryId: scope.factoryId, kind: 'LOT_DONE', key: closure.closureId, occurredAt: closure.closedAt,
     data: { code: lot.code, lotId, caneKg: Number(lot.cane_kg ?? 0), grades, updated: lot.updated } });
-}
+});

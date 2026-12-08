@@ -103,6 +103,37 @@ test('news that could not be sent is told later as missed', options, async t => 
   assert.match(again.text, /^🗞️ Kabar yang terlewat/);
 });
 
+test('a begun message that never reached WhatsApp is tried again', options, async t => {
+  const f = await fixture(t);
+  await f.tell('TRUCK_IN', 'a', { code: MKM });
+  const first = await f.claimAt(f.now);
+  await f.outbox.begin(first.id, first.claim_token);
+  assert.deepEqual(await f.outbox.complete(first.id, first.claim_token, { outcome: 'RETRY' }), { acknowledged: true });
+  await f.admin.query('UPDATE sobatnira.whatsapp_messages SET available_at=now() WHERE id=$1', [first.id]);
+  const second = await f.claimAt(f.now);
+  assert.equal(second.id, first.id);
+  assert.deepEqual(await f.outbox.begin(second.id, second.claim_token), { ready: true });
+});
+
+test('news about different notes keeps them apart', options, async t => {
+  const f = await fixture(t, { admin: true });
+  await f.admin.query('DELETE FROM sobatnira.whatsapp_links WHERE id=$1', [f.owns.id]);
+  const contexts = [];
+  const bundle = async (...items) => {
+    for (const [index, data] of items.entries()) await f.tell('NOTE_OLD', `${contexts.length}-${index}`, data);
+    const message = await f.claimAt(f.now);
+    const row = (await f.rows()).find(item => item.id === message.id);
+    await f.admin.query("UPDATE sobatnira.whatsapp_messages SET status='CANCELLED' WHERE id=$1", [message.id]);
+    contexts.push(row.context);
+    return row.context;
+  };
+  const page = { note: 'Halaman produksi 16 Nov', documentId: f.tenant }, photo = { note: 'Foto yang tidak terbaca', documentId: f.factory };
+  assert.deepEqual(await bundle(page, photo), { codes: [], documents: [page, photo].map(({ note: label, documentId }) => ({ label, documentId })) });
+  assert.deepEqual(await bundle({ code: MKM, documentId: f.owner }, page), { codes: [MKM], documents: [{ label: page.note, documentId: page.documentId }] });
+  assert.deepEqual(await bundle({ code: MKM, documentId: f.owner }, { code: MKM, documentId: f.factory }), { code: MKM });
+  assert.deepEqual(await bundle(page), { documentId: page.documentId });
+});
+
 test('several kloter in one message keep their codes, and muted news is dropped', options, async t => {
   const f = await fixture(t);
   await f.tell('TRUCK_IN', 'a', { code: MKM, documentId: f.tenant });

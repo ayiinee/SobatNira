@@ -68,7 +68,7 @@ export class WhatsAppSchedule implements OnModuleInit, OnModuleDestroy {
       const waitHours = (now.getTime() - Date.parse(task.since)) / HOUR;
       if (waitHours < OLD_NOTE_HOURS) continue;
       await recordNews(db, { factoryId, kind: 'NOTE_OLD', key: `${task.documentId}:${task.since}`, occurredAt: now,
-        data: { documentId: task.documentId, taskId: task.taskId, note: task.label, waitHours } });
+        data: { code: task.code, documentId: task.documentId, taskId: task.taskId, note: task.label, waitHours } });
     }
   }
 

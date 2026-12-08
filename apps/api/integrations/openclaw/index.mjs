@@ -341,10 +341,10 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         summary(await status(phone, document, result.revision_id)) };
     } catch (error) {
       if (event.media?.length && (!(error instanceof BridgeError) || error.status >= 500)) {
-        return { text: '⚠️ Saya belum bisa memastikan foto ini masuk. Tunggu sebentar lalu ketik *STATUS*.' };
+        return { text: '⚠️ Saya belum bisa memastikan foto ini masuk. Tunggu sebentar lalu ketik *STATUS*.', discard: true };
       }
       return { text: error instanceof BridgeError ? error.message : '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.',
-        ...(error instanceof BridgeError && error.status === 403 && { refused: true }) };
+        ...(error instanceof BridgeError && error.status === 403 && { discard: true }) };
     }
   }
   async function deliverNotice(send) {
@@ -457,11 +457,11 @@ export default {
       executionTelemetry:process.env.AI_EXECUTION_LEDGER_ENABLED==='true',
       narrateOwnerResult, observe });
     let timer;
-    const send = async ({ to, text, replyToId }) => {
+    const send = async ({ to, text, replyToId, onDispatch }) => {
       const whatsapp = await api.runtime.channel.outbound.loadAdapter('whatsapp');
       if (!whatsapp?.sendText) throw new Error('WhatsApp outbound adapter unavailable');
       const result = await whatsapp.sendText({
-        cfg: api.config, accountId, to, text, replyToId, signal: AbortSignal.timeout(12_000),
+        cfg: api.config, accountId, to, text, replyToId, onPlatformSendDispatch: onDispatch, signal: AbortSignal.timeout(12_000),
       });
       if (typeof result?.messageId !== 'string' || !result.messageId) throw new Error('WhatsApp provider receipt unavailable');
       return result.messageId;
@@ -495,8 +495,7 @@ export default {
         const phone = asPhone(inbound.SenderE164) ?? asPhone(inbound.SenderId);
         const messageId = inbound.MessageSid ?? inbound.ProviderMessageId;
         const body = inbound.BodyForCommands ?? inbound.RawBody ?? '';
-        // ASISTEN still belongs to the earlier owner assistant while that one is switched on.
-        const routed = roles && phone && messageId && !event.suppressUserDelivery && !(ownerAgent && /^\s*ASISTEN\b/i.test(body)) ?
+        const routed = roles && phone && messageId && !event.suppressUserDelivery ?
           await roles.route({ phone, messageId, quote: inbound.ReplyToId, text: body,
             media: Boolean(inbound.media?.length || inbound.mediaStagingPending) }) : 'operator';
         const result = routed !== 'operator' ? routed : await bridge.handle({
@@ -509,7 +508,7 @@ export default {
           media: inbound.media,
           mediaStagingPending: inbound.mediaStagingPending,
         }, {});
-        if (routed !== 'operator' || (roles && result.refused)) await discardStaged(mediaDir, inbound.media);
+        if (routed !== 'operator' || (roles && result.discard)) await discardStaged(mediaDir, inbound.media);
         queuedFinal = !event.suppressUserDelivery && Boolean(result.text) && context.dispatcher.sendFinalReply({ text: result.text });
         if (result.photoReceipt) {
           const { revisionId, duplicate, adapterStarted, eventTimestamp, acceptedAt, commitConfirmedAtMs } = result.photoReceipt;

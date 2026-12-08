@@ -28,6 +28,20 @@ const CAPTION = 1000;
 const CHECK_ONLY = /^tolong (di)?cek( (ya|dong|pak|bu|kak))*[.!\s]*$/i;
 const THANKS = /^(ok(e|ey|ay)?|siap|baik|sip|terima kasih|makasih|thanks?|👍|🙏)( (ya|pak|bu|kak))?[.!\s]*$/iu;
 
+/** The kloter or notes of earlier bundled news this question could mean; empty when it is clear without asking. */
+function candidates(ask: Ask, earlier: Earlier | undefined): Choice[] {
+  if (ask.code || ask.documentId || !(['LOT', 'PHOTO', 'LOT_COMPARE'].includes(ask.topic) ||
+    (ask.topic === 'FORWARD' && (!ask.note || CHECK_ONLY.test(ask.note))))) return [];
+  return [...(earlier?.codes ?? []).map(code => ({ label: safe(code), ask: { ...ask, code } })),
+    ...(ask.topic === 'PHOTO' ? earlier?.documents ?? [] : []).map(({ label, documentId }) => ({ label: safe(label), ask: { ...ask, documentId } }))];
+}
+
+/** Whether the question only makes sense with the earlier message. */
+async function followsUp(text: string, earlier: Earlier, now: Date) {
+  const [alone, after] = [await understand(text, undefined, now), await understand(text, earlier, now)];
+  return alone.topic !== after.topic || alone.code !== after.code || alone.documentId !== after.documentId || candidates(after, earlier).length > 0;
+}
+
 function incoming(input: unknown): Incoming {
   const body = object(input, ['phone', 'chat', 'message_id', 'quoted_message_id', 'text', 'media']);
   const phone = phoneNumber(body.phone), id = (value: unknown) => typeof value === 'string' && !!value.trim() && value.length <= 255 ? value : null;
@@ -99,7 +113,8 @@ export class Conversation {
     choices: starters(link.role) });
   }
 
-  private async converse(link: Link, links: Link[], message: Incoming, quoted: Told | undefined, now: Date): Promise<Routed> {
+  private async converse(chosen: Link, links: Link[], message: Incoming, quoted: Told | undefined, now: Date): Promise<Routed> {
+    let link = chosen;
     const { text } = message, several = links.length > 1;
     const say = (answer: Answer | Work) => this.respond(link, message, answer, several);
     if (message.media) return say({ lines: ['Foto nota dikirim dari nomor operator.', 'Daftarkan nomor ini di aplikasi bila juga dipakai operator.'] });
@@ -109,24 +124,30 @@ export class Conversation {
     if (quoted?.kind === 'REQUEST' && quoted.context.requestId && !(digit && quoted.choices[Number(digit[1]) - 1])) {
       return say(await this.requests.answer(link, quoted.context.requestId, text));
     }
-    const last = quoted ?? await this.last(link, !!digit, now);
+    const last = quoted ?? await this.last(links, !!digit, now), lastLink = links.find(item => item.id === last?.link_id) ?? link;
     const yes = /^(ya|iya|y)[.!]*$/i.test(text) && last?.choices.length === 1 ? last.choices[0] : undefined;
     let ask: Ask;
-    if (yes) ask = yes.ask;
-    else if (digit && last?.choices.length) {
+    if (yes) {
+      link = lastLink;
+      ask = yes.ask;
+    } else if (digit && last?.choices.length) {
+      link = lastLink;
       const picked = last.choices[Number(digit[1]) - 1];
       if (!picked) return say({ lines: [last.choices.length === 1 ? 'Pilih angka 1, atau tulis pertanyaannya.' : `Pilih angka 1 sampai ${last.choices.length}, atau tulis pertanyaannya.`],
         choices: last.choices });
       ask = picked.ask;
     } else {
       if (THANKS.test(text)) return say({ lines: ['👍 Siap.'] });
-      const earlier = last?.fresh ? last.context : undefined;
+      let earlier = last?.fresh ? last.context : undefined;
+      if (earlier && lastLink !== link) {
+        // A follow-up stays with the factory of the last message; a new question is about the chosen factory.
+        if (await followsUp(text, earlier, now)) link = lastLink;
+        else earlier = (await this.last([link], false, now))?.context;
+      }
       this.model ??= createModel();
       ask = await understand(text, earlier, now, await this.model);
-      if (!ask.code && !ask.documentId && earlier?.codes?.length && (['LOT', 'PHOTO', 'LOT_COMPARE'].includes(ask.topic) ||
-        (ask.topic === 'FORWARD' && (!ask.note || CHECK_ONLY.test(ask.note))))) {
-        return say({ lines: ['Kloter yang mana?'], choices: earlier.codes.map(code => ({ label: safe(code), ask: { ...ask, code } })) });
-      }
+      const choices = candidates(ask, earlier);
+      if (choices.length) return say({ lines: [choices.some(choice => choice.ask.documentId) ? 'Foto yang mana?' : 'Kloter yang mana?'], choices });
     }
     if (ask.topic === 'FACTORY') return this.factory(link, links, message, ask);
     if (ask.topic === 'FORWARD' && mayAsk(link.role, ask)) return say(await this.requests.forward(link, ask, now));
@@ -212,11 +233,11 @@ export class Conversation {
     return row && (row.fresh ? row : { ...row, choices: [] });
   }
 
-  /** The last message of this factory. News that arrived after a question must not take away its numbers. */
-  private async last(link: Link, withChoices: boolean, now: Date) {
+  /** The last message in this chat. News that arrived after a question must not take away its numbers. */
+  private async last(links: Link[], withChoices: boolean, now: Date) {
     const { rows: [row] } = await this.db.query<Told>(`SELECT id,link_id,kind,context,choices,true AS fresh FROM sobatnira.whatsapp_messages
-      WHERE link_id=$1 AND status IN ('SENDING','SENT','UNKNOWN_DELIVERY') AND COALESCE(sent_at,created_at)>$2::timestamptz-interval '${CONTEXT_MINUTES} minutes'
-        AND (NOT $3 OR choices<>'[]'::jsonb) ORDER BY COALESCE(sent_at,created_at) DESC LIMIT 1`, [link.id, now, withChoices]);
+      WHERE link_id=ANY($1::uuid[]) AND status IN ('SENDING','SENT','UNKNOWN_DELIVERY') AND COALESCE(sent_at,created_at)>$2::timestamptz-interval '${CONTEXT_MINUTES} minutes'
+        AND (NOT $3 OR choices<>'[]'::jsonb) ORDER BY COALESCE(sent_at,created_at) DESC LIMIT 1`, [links.map(link => link.id), now, withChoices]);
     return row as Told | undefined;
   }
 }

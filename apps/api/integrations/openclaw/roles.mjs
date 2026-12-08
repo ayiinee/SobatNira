@@ -57,8 +57,8 @@ export function createRoles({ call, download, send, sendMedia, tempDir, now = Da
     return 'Nomor ini belum terdaftar di SobatNira.\n• Admin atau owner: buka Pengaturan > WhatsApp saya di aplikasi.\n• Operator: minta admin pabrik mendaftarkan nomor Anda.';
   }
 
-  async function transmit({ to, text, reply_to_id: replyToId }, file) {
-    const alone = { to, text, replyToId };
+  async function transmit({ to, text, reply_to_id: replyToId }, file, onDispatch) {
+    const alone = { to, text, replyToId, onDispatch };
     if (file === undefined) return send(alone);
     const textOnly = () => send({ ...alone, text: `${text}\n\nLampiran belum bisa dikirim. Lihat di aplikasi.` });
     if (!file) return textOnly();
@@ -67,7 +67,7 @@ export function createRoles({ call, download, send, sendMedia, tempDir, now = Da
     try {
       const path = join(folder, file.name);
       await writeFile(path, file.bytes);
-      return await sendMedia({ ...alone, path, folder, onDispatch() { dispatched = true; } });
+      return await sendMedia({ ...alone, path, folder, onDispatch() { dispatched = true; onDispatch(); } });
     } catch (error) {
       // Once handed to WhatsApp it may have arrived, so it is not sent a second time.
       if (dispatched) throw error;
@@ -82,22 +82,25 @@ export function createRoles({ call, download, send, sendMedia, tempDir, now = Da
     const file = message.attachment ? await download(id, claim_token).catch(() => null) : undefined;
     const { ready } = await call(`roles/outbox/${id}/begin`, post({ claim_token }, 3_000));
     if (!ready) return;
-    let receipt;
-    try { receipt = await transmit(message, file); } catch { /* Without a receipt the delivery stays uncertain. */ }
+    let receipt, outcome = 'UNKNOWN_DELIVERY', dispatched = false;
+    try { receipt = await transmit(message, file, () => { dispatched = true; }); } catch {
+      // Never handed to WhatsApp, for instance while it is disconnected, so it can safely go out later.
+      if (!dispatched) outcome = 'RETRY';
+    }
     const sent = typeof receipt === 'string' && receipt.trim() !== '' && receipt.length <= 255;
     await acknowledge(call, `roles/outbox/${id}/result`,
-      { claim_token, outcome: sent ? 'SENT' : 'UNKNOWN_DELIVERY', provider_message_id: sent ? receipt : undefined });
+      { claim_token, outcome: sent ? 'SENT' : outcome, provider_message_id: sent ? receipt : undefined });
   }
 
   return {
     stranger,
     async route({ phone, messageId, quote = null, text, media = false }) {
       const words = text.trim().replace(/\s+/g, ' ');
-      const operatorLike = media || operatorCommand.test(words) || bareValue.test(words);
+      const command = media || operatorCommand.test(words), operatorLike = command || bareValue.test(words);
       let routed;
       try {
         routed = await call('roles/messages', post({ phone, chat: phone, message_id: messageId, quoted_message_id: quote, text, media },
-          operatorLike ? 5_000 : 14_000));
+          command ? 5_000 : 14_000));
       } catch (error) {
         // 404 means the API has this feature switched off or is older; 503 is an ordinary outage.
         if (operatorLike || error?.status === 404) return 'operator';

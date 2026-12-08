@@ -25,7 +25,7 @@ async function chats(t, f) {
   const record = (message, more) => { sent.push({ id: `wa-${randomUUID()}`, to: message.to, text: message.text, replyTo: message.replyToId, ...more }); return { messageId: sent.at(-1).id }; };
   plugin.register({ config: {}, pluginConfig: { accountId: 'work', mediaDir }, logger: { info() {}, warn(text) { warnings.push(text); } },
     registerService(value) { service = value; }, on(name, callback) { if (name === 'reply_dispatch') dispatch = callback; },
-    runtime: { channel: { outbound: { loadAdapter: async () => ({ sendText: async message => record(message),
+    runtime: { channel: { outbound: { loadAdapter: async () => ({ sendText: async message => { message.onPlatformSendDispatch?.(); return record(message); },
       async sendMedia(message) { message.onPlatformSendDispatch(); return record(message, { path: message.mediaUrl, file: readFileSync(message.mediaUrl) }); } }) } } } });
   t.after(async () => {
     await service.stop();

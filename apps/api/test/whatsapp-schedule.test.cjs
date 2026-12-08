@@ -29,8 +29,8 @@ test('a note is old after two hours, once per round', options, async t => {
   assert.deepEqual(await f.news('NOTE_OLD'), []);
   await f.tick(later(125), later(130), later(600));
   const [item, ...rest] = await f.news('NOTE_OLD');
-  assert.deepEqual([rest, item.receivers, item.data.documentId, item.data.note, Math.floor(item.data.waitHours)],
-    [[], 1, target.document_id, `Nota penerimaan ${MKM}`, 2]);
+  assert.deepEqual([rest, item.receivers, item.data.code, item.data.documentId, item.data.note, Math.floor(item.data.waitHours)],
+    [[], 1, MKM, target.document_id, `Nota penerimaan ${MKM}`, 2]);
   await f.giveBack(target);
   const { rows: [current] } = await f.db.query('SELECT current_revision_id AS revision_id FROM source_documents WHERE id=$1', [target.document_id]);
   assert.equal((await f.act({ ...target, ...current }, 'CONFIRM', {}, { at: day('08:40') })).status, 200);

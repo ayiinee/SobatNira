@@ -160,8 +160,11 @@ export class Outbox {
           done: summary.data.done, noReport: summary.data.noReport }) };
     }
     const codes = [...new Set(items.flatMap(item => item.data.code ?? []))];
+    const ids = new Set(items.flatMap(item => item.data.documentId ?? []));
+    const documents = items.flatMap(({ data: { code, documentId, note } }) => code || !documentId ? [] : { label: note ?? 'Nota', documentId });
     // Two pieces of news about one kloter are still about that kloter.
-    const context = codes.length > 1 ? { codes } : { code: codes[0], documentId: items[0].data.documentId };
+    const context = codes.length + documents.length > 1 ? { codes, ...documents.length && { documents } }
+      : { code: codes[0], documentId: ids.size === 1 ? [...ids][0] : undefined };
     return { kind: 'NEWS' as const, context, text: mode === 'SINGLE' ? newsText(items[0], o) : bundleText(items, { ...o, missed: mode === 'MISSED' }) };
   }
 
@@ -178,6 +181,7 @@ export class Outbox {
     return { ready: rowCount === 1 };
   }
 
+  /** RETRY means WhatsApp certainly never got the message, also after begin. */
   async complete(id: string, claim: string, result: { outcome?: unknown; provider_message_id?: unknown }) {
     const { outcome, provider_message_id: receipt } = result;
     if (typeof outcome !== 'string' || !['SENT', 'RETRY', 'CANCELLED', 'UNKNOWN_DELIVERY'].includes(outcome) ||
@@ -186,10 +190,9 @@ export class Outbox {
     }
     const { rows: [row] } = await this.db.query<{ status: string; link_id: string | null; kind: MessageKind }>(`
       UPDATE sobatnira.whatsapp_messages m SET
-        status=CASE WHEN $3='RETRY' THEN CASE WHEN m.dispatch_claim IS NOT NULL THEN 'UNKNOWN_DELIVERY'
-          WHEN m.attempts>=${LAST_ATTEMPT} THEN 'FAILED' ELSE 'QUEUED' END ELSE $3 END,
+        status=CASE WHEN $3='RETRY' THEN CASE WHEN m.attempts>=${LAST_ATTEMPT} THEN 'FAILED' ELSE 'QUEUED' END ELSE $3 END,
         available_at=clock_timestamp()+least(power(4,m.attempts),3600)*interval '1 second',claim_token=NULL,lease_until=NULL,
-        dispatch_claim=CASE WHEN $3='CANCELLED' THEN NULL ELSE COALESCE(m.dispatch_claim,CASE WHEN $3='UNKNOWN_DELIVERY' THEN $2::uuid END) END,
+        dispatch_claim=CASE WHEN $3 IN ('CANCELLED','RETRY') THEN NULL ELSE COALESCE(m.dispatch_claim,CASE WHEN $3='UNKNOWN_DELIVERY' THEN $2::uuid END) END,
         provider_message_id=$4,sent_at=CASE WHEN $3='SENT' THEN clock_timestamp() END
       WHERE m.id=$1 AND ((m.claim_token=$2 AND m.status='SENDING' AND ($3<>'SENT' OR m.dispatch_claim=$2))
         OR (m.dispatch_claim=$2 AND m.status='UNKNOWN_DELIVERY' AND $3='SENT'))

@@ -58,6 +58,20 @@ test('a reply to bundled news asks which kloter, and the number answers', option
   assert.equal(photo.message.attachment, true);
 });
 
+test('a reply to several old notes asks which photo', options, async t => {
+  const f = await fixture(t);
+  const a = await f.truck(makmur, '2026-11-16T08:00:00+07:00'), b = await f.truck(rejo, '2026-11-16T09:00:00+07:00');
+  const quote = await f.told({ codes: [MKM], documents: [{ label: 'Halaman produksi 16 Nov', documentId: b.document_id }] });
+  const which = await f.say('lihat fotonya', { quote });
+  assert.equal(which.message.text, `Foto yang mana?\n\n1. ${MKM}\n2. Halaman produksi 16 Nov`);
+  const receipt = await f.sent(which);
+  const shown = async text => {
+    const { message } = await f.say(text, { quote: receipt });
+    return (await f.admin.query('SELECT attachment FROM sobatnira.whatsapp_messages WHERE id=$1', [message.id])).rows[0].attachment?.documentId;
+  };
+  assert.deepEqual([await shown('1'), await shown('2')], [a.document_id, b.document_id]);
+});
+
 test('an unquoted follow-up works for 30 minutes', options, async t => {
   const f = await fixture(t);
   await f.truck(makmur, '2026-11-16T08:00:00+07:00');
@@ -149,6 +163,13 @@ test('PABRIK switches the factory and answers never mix factories', options, asy
     await f.sent(menu);
     assert.match((await f.say('2')).message.text, /Synthetic/);
     assert.match((await f.say(`${MKM} sampai mana`)).message.text, /Kebun Makmur/);
+
+    // Pabrik Dua is chosen and has an older menu; the conversation goes on about the first factory.
+    await f.links.choose(OWNER, other);
+    await f.sent(await f.say('menu'));
+    await f.sent(await f.say('sampai mana', { quote: first }));
+    for (const text of ['1', 'lihat fotonya', 'teruskan ke admin']) assert.match((await f.say(text)).message.text, /^🏭 Synthetic/, text);
+    assert.match((await f.say('stok')).message.text, /^🏭 Pabrik Dua/, 'a new question is about the chosen factory');
   } finally {
     for (const table of ['whatsapp_unanswered', 'whatsapp_messages', 'whatsapp_links', 'factory_memberships']) await f.admin.query(`DELETE FROM sobatnira.${table} WHERE factory_id=$1`, [other]);
     await f.admin.query('DELETE FROM sobatnira.factories WHERE id=$1', [other]);
