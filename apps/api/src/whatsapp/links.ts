@@ -149,6 +149,15 @@ export class WhatsAppLinks {
     return (await this.find('AND l.id=$1', [linkId]))[0];
   }
 
+  /** The link its member uses now; connecting again makes a new one. */
+  async current(linkId: string): Promise<Link | undefined> {
+    return (await this.find('AND (l.factory_id,l.user_id)=(SELECT o.factory_id,o.user_id FROM sobatnira.whatsapp_links o WHERE o.id=$1)', [linkId]))[0];
+  }
+
+  admins({ tenantId, factoryId }: Pick<FactoryAccess, 'tenantId' | 'factoryId'>) {
+    return this.find("AND (l.tenant_id,l.factory_id)=($1,$2) AND fm.role='admin' ORDER BY l.id", [tenantId, factoryId]);
+  }
+
   all() { return this.find('ORDER BY l.factory_id,l.id', []); }
 
   private mine(access: FactoryAccess) {

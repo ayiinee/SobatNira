@@ -9,6 +9,7 @@ import { FactoryStatus, FactoryStatusReader } from './factory-status';
 import { Link, rolesEnabled, WhatsAppLinks } from './links';
 import { recordNews } from './news';
 import { Outbox } from './outbox';
+import { Requests } from './requests';
 
 const HOUR = 3_600_000, MINUTE = 60_000;
 /** Used while the owner has no target for waiting time. */
@@ -26,7 +27,7 @@ export class WhatsAppSchedule implements OnModuleInit, OnModuleDestroy {
   private poller?: AdaptivePoller;
 
   constructor(private readonly db: Database, private readonly links: WhatsAppLinks, private readonly status: FactoryStatusReader,
-    private readonly outbox: Outbox) {}
+    private readonly outbox: Outbox, private readonly requests: Requests) {}
 
   onModuleInit() {
     if (!rolesEnabled() || process.env.DOCUMENT_WORKER_ENABLED !== 'true') return;
@@ -54,6 +55,7 @@ export class WhatsAppSchedule implements OnModuleInit, OnModuleDestroy {
       const { rows: [{ locked }] } = await db.query<{ locked: boolean }>('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked',
         [`whatsapp-schedule:${access.factoryId}`]);
       if (!locked) return;
+      await this.requests.overdue(db, access, now);
       await this.oldNotes(db, access, status, now);
       await this.waitingCane(db, access, status, now);
       const reported = await this.missingReport(db, access, status, now);

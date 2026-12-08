@@ -4,17 +4,18 @@ import { Database } from '../documents/database';
 import { Intake } from '../documents/intake';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from '../documents/production-access';
 import { object } from '../production/production.dto';
-import { Answers, Choice, Reply, replyText, starters } from './answers';
+import { Answers, Choice, mayAsk, Reply, replyText, starters } from './answers';
 import { safe } from './copy';
 import { Link, phoneNumber, WhatsAppLinks } from './links';
 import { MessageKind, Outbox } from './outbox';
+import { Requests, Work } from './requests';
 import { Ask, ChoiceAgent, createModel, Earlier, masked, understand } from './understand';
 
 type Incoming = { phone: string; id: string; quote: string | null; text: string; media: boolean };
 /** `text` is sent as it is. A message is sent through the begin and result routes; null means it already was. */
 export type Routed = { target: 'operator' } | { target: 'stranger' } | { target: 'chat'; text: string }
   | { target: 'chat'; message: { id: string; claim_token: string; text: string; attachment: boolean } | null };
-type Told = { id: string; link_id: string | null; kind: MessageKind; context: Earlier; choices: Choice[]; fresh: boolean };
+type Told = { id: string; link_id: string | null; kind: MessageKind; context: Earlier & { requestId?: string }; choices: Choice[]; fresh: boolean };
 type Answer = Pick<Reply, 'lines'> & Partial<Reply>;
 
 const QUESTIONS_PER_MINUTE = 20;
@@ -26,6 +27,8 @@ const CAPTION = 1000;
 const ID = '[a-f0-9-]{36}';
 const OPERATOR_COMMAND = new RegExp(`^(STATUS( \\d+)?|KIRIM|KONFIRMASI|BARU|FOTO ULANG|COBA LAGI|JENIS( (TRUK|PRODUKSI))?|JAWAB( .+)?|UBAH(?! (kabar|notif\\S*|jam tenang)\\b)( .+)?|(STATUS|KONFIRMASI|KOREKSI) ${ID} .+)$`, 'i');
 const BARE_VALUE = /^(?:\d+(?:[.,]\d+)?|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{1,2}[:.]\d{2})$/;
+/** Says nothing about what to check, so the kloter has to. */
+const CHECK_ONLY = /^tolong (di)?cek( (ya|dong|pak|bu|kak))*[.!\s]*$/i;
 const THANKS = /^(ok(e|ey|ay)?|siap|baik|sip|terima kasih|makasih|thanks?|👍|🙏)( (ya|pak|bu|kak))?[.!\s]*$/iu;
 
 function incoming(input: unknown): Incoming {
@@ -38,11 +41,14 @@ function incoming(input: unknown): Incoming {
   return { phone, id: message, quote: id(body.quoted_message_id), text: body.text.slice(0, 4096).trim(), media: body.media === true };
 }
 
+/** Another delivery of the same message was faster; undo what this one did. */
+class AlreadyAnswered extends Error {}
+
 @Injectable()
 export class Conversation {
   private model?: Promise<ChoiceAgent | undefined>;
   constructor(private readonly db: Database, private readonly links: WhatsAppLinks, private readonly answers: Answers,
-    private readonly outbox: Outbox, private readonly intake: Intake) {}
+    private readonly outbox: Outbox, private readonly intake: Intake, private readonly requests: Requests) {}
 
   async receive(input: unknown, now = new Date()): Promise<Routed> {
     const message = incoming(input), { phone, quote, media } = message, words = message.text.replace(/\s+/g, ' ');
@@ -96,15 +102,19 @@ export class Conversation {
 
   private async converse(link: Link, links: Link[], message: Incoming, quoted: Told | undefined, now: Date): Promise<Routed> {
     const { text } = message, several = links.length > 1;
-    const say = (answer: Answer, question?: string) => this.respond(link, message,
-      several ? { ...answer, lines: [`🏭 ${safe(link.factoryName)}`, ...answer.lines] } : answer, question);
+    const say = (answer: Answer | Work) => this.respond(link, message, answer, several);
     if (message.media) return say({ lines: ['Foto nota dikirim dari nomor operator.', 'Daftarkan nomor ini di aplikasi bila juga dipakai operator.'] });
     if (!text) return say({ lines: ['Saya baru bisa membaca pesan teks. Tulis pertanyaannya, ya.'] });
 
     const digit = /^(\d{1,2})[.)]?$/.exec(text);
+    if (quoted?.kind === 'REQUEST' && quoted.context.requestId && !(digit && quoted.choices[Number(digit[1]) - 1])) {
+      return say(await this.requests.answer(link, quoted.context.requestId, text));
+    }
     const last = quoted ?? await this.last(link, !!digit, now);
+    const yes = /^(ya|iya|y)[.!]*$/i.test(text) && last?.choices.length === 1 ? last.choices[0] : undefined;
     let ask: Ask;
-    if (digit && last?.choices.length) {
+    if (yes) ask = yes.ask;
+    else if (digit && last?.choices.length) {
       const picked = last.choices[Number(digit[1]) - 1];
       if (!picked) return say({ lines: [last.choices.length === 1 ? 'Pilih angka 1, atau tulis pertanyaannya.' : `Pilih angka 1 sampai ${last.choices.length}, atau tulis pertanyaannya.`],
         choices: last.choices });
@@ -114,12 +124,22 @@ export class Conversation {
       const earlier = last?.fresh ? last.context : undefined;
       this.model ??= createModel();
       ask = await understand(text, earlier, now, await this.model);
-      if (!ask.code && !ask.documentId && earlier?.codes?.length && ['LOT', 'PHOTO', 'LOT_COMPARE'].includes(ask.topic)) {
+      if (!ask.code && !ask.documentId && earlier?.codes?.length && (['LOT', 'PHOTO', 'LOT_COMPARE'].includes(ask.topic) ||
+        (ask.topic === 'FORWARD' && (!ask.note || CHECK_ONLY.test(ask.note))))) {
         return say({ lines: ['Kloter yang mana?'], choices: earlier.codes.map(code => ({ label: safe(code), ask: { ...ask, code } })) });
       }
     }
     if (ask.topic === 'FACTORY') return this.factory(link, links, message, ask);
-    return say(await this.answers.reply(link, ask, now), ask.topic === 'UNKNOWN' && !digit ? await masked(text) : undefined);
+    if (ask.topic === 'FORWARD' && mayAsk(link.role, ask)) return say(await this.requests.forward(link, ask, now));
+    const reply = await this.answers.reply(link, ask, now);
+    if (ask.topic !== 'UNKNOWN' || digit) return say(reply);
+    if (await this.requests.waiting(link)) return say({ lines: ['Untuk menjawab owner: Balas pesan permintaan itu, supaya jawabannya sampai.'] });
+    const question = await masked(text);
+    return say(async db => {
+      if (question.trim()) await db.query('INSERT INTO sobatnira.whatsapp_unanswered(tenant_id,factory_id,role,question) VALUES ($1,$2,$3,$4)',
+        [link.tenantId, link.factoryId, link.role, question]);
+      return reply;
+    });
   }
 
   private async factory(link: Link, links: Link[], message: Incoming, ask: Ask): Promise<Routed> {
@@ -133,15 +153,17 @@ export class Conversation {
       choices: links.map(item => ({ label: safe(item.factoryName), ask: { topic: 'FACTORY', factoryId: item.factoryId, guessed: false } })) });
   }
 
-  /** Saves the reply before it is sent, so a lost response is delivered by the queue. `question` is kept only when nobody could answer it. */
-  private async respond(link: Link, message: Incoming, answer: Answer, question?: string): Promise<Routed> {
-    const { limits = [], choices = [], context, attachment } = answer, text = replyText({ lines: answer.lines, limits, choices });
+  /** Saves the reply before it is sent, so a lost response is delivered by the queue. */
+  private async respond(link: Link, message: Incoming, answer: Answer | Work, named = false): Promise<Routed> {
     const saved = await this.db.transaction(async (db: PoolClient) => {
+      const { lines, limits = [], choices = [], context, attachment } = typeof answer === 'function' ? await answer(db) : answer;
+      const text = replyText({ lines: named ? [`🏭 ${safe(link.factoryName)}`, ...lines] : lines, limits, choices });
       const row = await this.outbox.answer(db, { tenantId: link.tenantId, factoryId: link.factoryId, linkId: link.id, kind: 'REPLY', text, context, choices,
         attachment: text.length > CAPTION ? undefined : attachment }, message.id);
-      if (row && question) await db.query('INSERT INTO sobatnira.whatsapp_unanswered(tenant_id,factory_id,role,question) VALUES ($1,$2,$3,$4)',
-        [link.tenantId, link.factoryId, link.role, question]);
+      if (!row) throw new AlreadyAnswered();
       return row;
+    }).catch(error => {
+      if (!(error instanceof AlreadyAnswered)) throw error;
     });
     return saved ? { target: 'chat', message: saved } : await this.given([link], message.id) ?? { target: 'chat', message: null };
   }

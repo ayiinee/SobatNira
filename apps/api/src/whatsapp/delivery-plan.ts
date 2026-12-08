@@ -32,6 +32,16 @@ export function inQuiet(quiet: Link['quiet'], at: Date) {
 /** The end of the quiet hours `at` falls in, or `at` itself. */
 export const afterQuiet = (quiet: Link['quiet'], at: Date) => quiet && inQuiet(quiet, at) ? next(at, minutes(quiet.end)) : at;
 
+/** The moment when this much time outside quiet hours has passed. */
+export function afterWaking(quiet: Link['quiet'], from: Date, duration: number) {
+  for (let at = afterQuiet(quiet, from); ; at = afterQuiet(quiet, at)) {
+    const night = quiet ? next(at, minutes(quiet.start)).getTime() : Infinity;
+    if (night - at.getTime() >= duration) return new Date(at.getTime() + duration);
+    duration -= night - at.getTime();
+    at = new Date(night);
+  }
+}
+
 /** The latest shift end at or before `at`. */
 export function shiftEnd(at: Date) {
   const ends = [-1, 0].flatMap(day => SHIFT_ENDS.map(minute => dayStart(at) + day * DAY + minute * MINUTE));
