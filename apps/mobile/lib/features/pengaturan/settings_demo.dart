@@ -137,6 +137,7 @@ enum SettingSection {
   identity,
   facilities,
   operators,
+  whatsapp,
   shifts,
   access,
   retention,
@@ -174,6 +175,12 @@ const factoryEntries = [
     'Pegawai & WhatsApp',
     'Tambah nomor operator dan penugasan',
     'people',
+  ),
+  SettingEntry(
+    SettingSection.whatsapp,
+    'WhatsApp saya',
+    'Sambungkan nomor dan pilih kabar',
+    'chat',
   ),
   SettingEntry(
     SettingSection.shifts,

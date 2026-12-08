@@ -34,6 +34,7 @@ import '../pengaturan/pengaturan_page.dart';
 import '../pengaturan/connected_settings_page.dart';
 import '../pengaturan/production_masters_page.dart';
 import '../pengaturan/settings_demo.dart';
+import '../pengaturan/whatsapp_page.dart';
 import '../pengaturan/harga_biaya_page.dart';
 import '../pengaturan/connected_expenses_page.dart';
 import '../../sobatnira_ui.dart';
@@ -317,6 +318,7 @@ class _NiraHomeState extends State<NiraHome> {
                       SettingSection.identity ||
                       SettingSection.facilities ||
                       SettingSection.operators ||
+                      SettingSection.whatsapp ||
                       SettingSection.grades => true,
                       SettingSection.access ||
                       SettingSection.retention ||
@@ -405,6 +407,11 @@ class _NiraHomeState extends State<NiraHome> {
                 key: ValueKey(synthetic),
                 production: live,
                 fromSettings: true,
+                onNavigate: _navigate,
+              ),
+              SettingSection.whatsapp => WhatsAppPage(
+                api: live.api,
+                scope: live.scope,
                 onNavigate: _navigate,
               ),
               _ => ConnectedSettingsPage(
