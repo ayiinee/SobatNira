@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { OcrDocumentsModule } from '../documents/ocr-documents.module';
+import { ProductionModule } from '../production/production.module';
+import { Answers } from './answers';
 import { WhatsAppBridgeController } from './bridge.controller';
 import { FactoryStatusReader } from './factory-status';
 import { WhatsAppLinks } from './links';
@@ -9,8 +11,8 @@ import { Outbox } from './outbox';
 import { WhatsAppSchedule } from './schedule';
 
 @Module({
-  imports: [DatabaseModule, OcrDocumentsModule],
+  imports: [DatabaseModule, OcrDocumentsModule, ProductionModule],
   controllers: [WhatsAppBridgeController, WhatsAppLinksController],
-  providers: [FactoryStatusReader, Outbox, WhatsAppLinks, WhatsAppSchedule],
+  providers: [Answers, FactoryStatusReader, Outbox, WhatsAppLinks, WhatsAppSchedule],
 })
 export class WhatsAppModule {}

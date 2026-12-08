@@ -7,7 +7,9 @@ const TOPICS = ['STOCK', 'LOT', 'PHOTO', 'TASKS', 'LOT_COMPARE', 'PRODUCTION', '
 export type Topic = string;
 export type Period = { from: string; before: string };
 export type Measure = 'wait' | 'rendemen' | 'top_grade';
-export type Ask = { topic: Topic; code?: string; period?: Period; compare?: Period; metric?: Measure; format?: 'pdf' | 'xlsx'; note?: string; guessed: boolean };
+export type Ask = { topic: Topic; code?: string; period?: Period; compare?: Period; metric?: Measure; format?: 'pdf' | 'xlsx'; note?: string;
+  /** Only from a choice or an earlier message, never from text. */
+  documentId?: string; guessed: boolean };
 export type ChoiceAgent = (text: string) => Promise<Record<string, string> | undefined>;
 /** What the question follows on: the quoted message, or the last one. */
 export type Earlier = { topic?: Topic; code?: string; codes?: string[]; period?: Period };

@@ -19,7 +19,9 @@ export type ReviewTask = { taskId: string; documentId: string; type: string; lab
 export type FactoryStatus = { at: string; unmilled: Amount; milled24h: Amount; lateApproved: Amount;
   pendingIn: { kg: string; notes: number }; pendingCooking: Amount; tasks: ReviewTask[]; positions: Position[] };
 export type LotTrace = Position & { approvedAt: string | null; milledAt: string | null; batches: number; sugarKg: string | null;
-  grades: Array<{ code: string; kg: string }>; closedAt: string | null };
+  grades: Array<{ code: string; kg: string }>; closedAt: string | null;
+  /** The newest production page that names it. */
+  pageId: string | null };
 
 const HOUR = 3_600_000;
 /** A milled kloter that nobody closes leaves the list after this many days without milling or pages. */
@@ -71,7 +73,7 @@ type LotRow = { id: string; code: string | null; kloter: string | null; document
   balance: string; arrived_at: Date; approved_at: Date; milled_at: Date | null; pans: number | null; closed_at: Date | null };
 type ReceiptRow = { document_id: string; code: string; arrived_at: Date; header: Record<string, Field> };
 type PageRow = { document_id: string; extraction: Note; approved: boolean; created_at: Date };
-type Known = Position & { milledAt: Date | null; approvedAt: Date | null; closedAt: Date | null; balance: number; activeAt: number };
+type Known = Position & { milledAt: Date | null; approvedAt: Date | null; closedAt: Date | null; balance: number; activeAt: number; pageId: string | null };
 
 @Injectable()
 export class FactoryStatusReader {
@@ -107,10 +109,11 @@ export class FactoryStatusReader {
     const { rows: pages } = await db.query<PageRow>(`SELECT d.id AS document_id,x.extraction,x.approved,x.created_at
       FROM source_documents d ${REPORTED} WHERE d.factory_id=$1 AND d.document_type='PRODUCTION_NOTE'
         AND ($2 OR x.created_at>$3::timestamptz-make_interval(days=>${PAGE_DAYS}))`, [access.factoryId, key !== null, now]);
-    const cooked = new Map<string, Cooked & { reportedAt: number }>();
+    const cooked = new Map<string, Cooked & { reportedAt: number; pageId: string }>();
     for (const page of pages) for (const item of cookedOn(page.extraction)) {
       const before = cooked.get(item.key);
-      cooked.set(item.key, { ...join(before, item), reportedAt: Math.max(before?.reportedAt ?? 0, page.created_at.getTime()) });
+      const at = page.created_at.getTime(), newer = !before || at >= before.reportedAt;
+      cooked.set(item.key, { ...join(before, item), reportedAt: newer ? at : before.reportedAt, pageId: newer ? page.document_id : before.pageId });
     }
     const position = (base: Pick<Known, 'code' | 'lotId' | 'documentId' | 'supplier' | 'caneKg' | 'balance' | 'approvedAt' | 'closedAt' | 'milledAt'>,
       keys: string[], arrived: Date, pans: number): Known => {
@@ -121,7 +124,7 @@ export class FactoryStatusReader {
       return { ...base, stage, unapproved: stage === 'PENDING' || (stage === 'COOKING' && !base.milledAt), arrivedAt: arrived.toISOString(),
         waitHours: Math.max(0, Math.round((until.getTime() - arrived.getTime()) / HOUR * 10) / 10),
         pans: Math.max(page?.pans ?? 0, pans), firstPanAt: page?.firstPanAt ?? null, productionDate: page?.productionDate ?? null,
-        activeAt: Math.max(page?.reportedAt ?? 0, base.milledAt?.getTime() ?? 0) };
+        pageId: page?.pageId ?? null, activeAt: Math.max(page?.reportedAt ?? 0, base.milledAt?.getTime() ?? 0) };
     };
     return [...lots.map(lot => position({ code: lot.code ?? lot.kloter ?? lot.id.slice(0, 8), lotId: lot.id, documentId: lot.document_id,
       supplier: lot.supplier, caneKg: Number(lot.cane_kg), balance: Number(lot.balance), approvedAt: lot.approved_at, closedAt: lot.closed_at,
@@ -185,7 +188,7 @@ export class FactoryStatusReader {
       const found = (await this.kloter(db, access, now, key)).at(-1);
       if (!found) return undefined;
       const at = (value: Date | null) => value?.toISOString() ?? null;
-      return { ...visible(found), approvedAt: at(found.approvedAt), milledAt: at(found.milledAt), closedAt: at(found.closedAt),
+      return { ...visible(found), approvedAt: at(found.approvedAt), milledAt: at(found.milledAt), closedAt: at(found.closedAt), pageId: found.pageId,
         ...await lotOutput(db, access, found.lotId) };
     });
   }
@@ -203,7 +206,7 @@ export async function lotOutput(db: Queryable, scope: { tenantId: string; factor
   return row;
 }
 
-function visible({ milledAt, approvedAt, closedAt, balance, activeAt, ...position }: Known): Position { return position; }
+function visible({ milledAt, approvedAt, closedAt, balance, activeAt, pageId, ...position }: Known): Position { return position; }
 
 /** "16 Nov" for a calendar day. */
 export const shortDay = (day: string) => new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${day}T00:00:00Z`));
