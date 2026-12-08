@@ -25,7 +25,8 @@ BEGIN
         THEN ARRAY['adapter','media','export','push','ocr_worker']
       WHEN rel.ns='sobatnira' AND rel.name IN ('intake_records','milling_records','suppliers') THEN ARRAY['ocr_worker']
       WHEN rel.ns='sobatnira' AND rel.name='lots' THEN ARRAY['adapter','ocr_worker']
-      WHEN rel.ns='sobatnira' AND rel.name='owner_agent_sessions' THEN ARRAY['adapter']
+      WHEN rel.ns='sobatnira' AND rel.name IN ('owner_agent_sessions','whatsapp_links','whatsapp_news',
+        'whatsapp_deliveries','whatsapp_messages','whatsapp_requests','whatsapp_unanswered') THEN ARRAY['adapter']
       WHEN rel.ns='sobatnira' AND rel.name IN ('report_exports','report_export_notices','ai_business_outbox')
         THEN ARRAY['adapter','export']
       WHEN rel.ns='public' AND rel.name IN ('source_documents','admin_review_tasks','review_memberships')

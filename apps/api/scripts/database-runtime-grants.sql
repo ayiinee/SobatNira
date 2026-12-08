@@ -17,8 +17,9 @@ BEGIN
       'suppliers','lots','intake_documents','intake_records',
       'milling_documents','juice_reservations','lot_closures','cane_types','lot_production_costs',
       'owner_agent_sessions','report_exports','report_export_notices','production_cost_corrections',
-      'production_inventory_state','production_sugar_sources','production_rework_reservations']),
-    ('sobatnira_app','sobatnira','SELECT, INSERT, UPDATE, DELETE',ARRAY['owner_targets']),
+      'production_inventory_state','production_sugar_sources','production_rework_reservations',
+      'whatsapp_links','whatsapp_news','whatsapp_deliveries','whatsapp_messages','whatsapp_requests']),
+    ('sobatnira_app','sobatnira','SELECT, INSERT, UPDATE, DELETE',ARRAY['owner_targets','whatsapp_unanswered']),
     ('sobatnira_app','sobatnira','SELECT, INSERT',ARRAY[
       'production_audit_events','intake_document_revisions','sugarcane_stock_movements',
       'intake_document_events','intake_evidence','milling_document_revisions','milling_records',

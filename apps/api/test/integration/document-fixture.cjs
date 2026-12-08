@@ -61,36 +61,17 @@ async function documentFixture(t) {
   const connection = new URL(process.env.TEST_DATABASE_URL);
   connection.searchParams.set('options', `-c search_path=${schema}`);
   const folder = await promisify(mkdtemp)(join(tmpdir(), 'sobatnira-blueprint-'));
-  const token = 'synthetic-adapter-test';
+  const token = 'synthetic-adapter-test-token-0000000';
   Object.assign(process.env, { DATABASE_URL: connection.toString(), DOCUMENT_WORKER_ENABLED: 'false', DOCUMENT_MEDIA_DIR: folder,
     WHATSAPP_ADAPTER_INTERNAL_TOKEN: token, AI_SERVICE_INTERNAL_TOKEN: 'synthetic-ai-test', SUPABASE_ANON_KEY: 'synthetic-key' });
-  const app = await createApplication({ envFile: false, env: { LOG_LEVEL: 'silent', DATABASE_URL: process.env.DATABASE_URL } });
-  const db = app.get(Database);
-  await db.migrate();
-  const [tenant, factory, reviewer] = Array.from({ length: 3 }, () => randomUUID());
-  await admin.query("INSERT INTO auth.users(id,aud,role,email) VALUES ($1,'authenticated','authenticated',$2)", [reviewer, `${reviewer}@example.invalid`]);
-  await admin.query("INSERT INTO sobatnira.tenants(id,name) VALUES ($1,'Synthetic blueprint tenant')", [tenant]);
-  await admin.query("INSERT INTO sobatnira.factories(id,tenant_id,name) VALUES ($1,$2,'Synthetic factory')", [factory, tenant]);
-  await admin.query('INSERT INTO sobatnira.tenant_memberships(tenant_id,user_id) VALUES ($1,$2)', [tenant, reviewer]);
-  await admin.query("INSERT INTO sobatnira.factory_memberships(tenant_id,factory_id,user_id,role) VALUES ($1,$2,$3,'admin')", [tenant, factory, reviewer]);
-  await db.query("INSERT INTO review_memberships (user_id,factory_id,role) VALUES ($1,$2,'ADMIN')", [reviewer, factory]);
-  const phones = ['+12025550101', '+12025550102'];
-  for (const [index, phone] of phones.entries()) {
-    await db.query('INSERT INTO operator_contacts (factory_id,display_name,phone_e164,active) VALUES ($1,$2,$3,true)',
-      [factory, `Operator ${index + 1}`, phone]);
-  }
-  const suppliers = {};
-  for (const name of ['Kebun Makmur', 'Kebun Mukmin', 'Kebun Rejo']) {
-    suppliers[name] = randomUUID();
-    await admin.query('INSERT INTO sobatnira.suppliers(id,tenant_id,name) VALUES ($1,$2,$3)', [suppliers[name], tenant, name]);
-  }
-
+  const [tenant, factory, reviewer, owner] = Array.from({ length: 4 }, () => randomUUID());
   const notes = [], requests = [];
-  await app.listen(0, '127.0.0.1');
-  const base = await app.getUrl();
+  let base;
   const upstream = createServer(async (request, response) => {
     if (request.url === '/auth/v1/user') {
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: reviewer }));
+      // Any user id can be the token; 'reviewer' and 'owner' are the two people of the fixture.
+      const bearer = request.headers.authorization.slice('Bearer '.length);
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: { reviewer, owner }[bearer] ?? bearer, aud: 'authenticated' }));
       return;
     }
     const chunks = [];
@@ -114,17 +95,45 @@ async function documentFixture(t) {
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   process.env.AI_SERVICE_BASE_URL = process.env.SUPABASE_URL = `http://127.0.0.1:${upstream.address().port}`;
+  const app = await createApplication({ envFile: false, env: { LOG_LEVEL: 'silent', DATABASE_URL: process.env.DATABASE_URL,
+    SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: 'synthetic-key' } });
+  const db = app.get(Database);
+  await db.migrate();
+  for (const user of [reviewer, owner]) {
+    await admin.query("INSERT INTO auth.users(id,aud,role,email) VALUES ($1,'authenticated','authenticated',$2)", [user, `${user}@example.invalid`]);
+  }
+  await admin.query("INSERT INTO sobatnira.tenants(id,name) VALUES ($1,'Synthetic blueprint tenant')", [tenant]);
+  await admin.query("INSERT INTO sobatnira.factories(id,tenant_id,name) VALUES ($1,$2,'Synthetic factory')", [factory, tenant]);
+  for (const [user, role] of [[reviewer, 'admin'], [owner, 'owner']]) {
+    await admin.query('INSERT INTO sobatnira.tenant_memberships(tenant_id,user_id) VALUES ($1,$2)', [tenant, user]);
+    await admin.query('INSERT INTO sobatnira.factory_memberships(tenant_id,factory_id,user_id,role) VALUES ($1,$2,$3,$4)', [tenant, factory, user, role]);
+  }
+  await db.query("INSERT INTO review_memberships (user_id,factory_id,role) VALUES ($1,$2,'ADMIN')", [reviewer, factory]);
+  const phones = ['+12025550101', '+12025550102'];
+  for (const [index, phone] of phones.entries()) {
+    await db.query('INSERT INTO operator_contacts (factory_id,display_name,phone_e164,active) VALUES ($1,$2,$3,true)',
+      [factory, `Operator ${index + 1}`, phone]);
+  }
+  const suppliers = {};
+  for (const name of ['Kebun Makmur', 'Kebun Mukmin', 'Kebun Rejo']) {
+    suppliers[name] = randomUUID();
+    await admin.query('INSERT INTO sobatnira.suppliers(id,tenant_id,name) VALUES ($1,$2,$3)', [suppliers[name], tenant, name]);
+  }
+
+  await app.listen(0, '127.0.0.1');
+  base = await app.getUrl();
 
   t.after(async () => {
     await app.close();
     await new Promise(done => upstream.close(done));
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
     await admin.query('BEGIN');
-    for (const table of ['stock_reconciliations', 'production_audit_events', 'juice_reservations', 'sugarcane_stock_movements',
+    for (const table of ['whatsapp_unanswered', 'whatsapp_requests', 'whatsapp_deliveries', 'whatsapp_messages', 'whatsapp_news',
+      'whatsapp_links', 'stock_reconciliations', 'production_audit_events', 'juice_reservations', 'sugarcane_stock_movements',
       'juice_stock_movements', 'milling_records', 'lot_closures', 'intake_records', 'lots', 'suppliers', 'factory_memberships',
       'tenant_memberships', 'factories']) await admin.query(`DELETE FROM sobatnira.${table} WHERE tenant_id=$1`, [tenant]);
     await admin.query('DELETE FROM sobatnira.tenants WHERE id=$1', [tenant]);
-    await admin.query('DELETE FROM auth.users WHERE id=$1', [reviewer]);
+    await admin.query('DELETE FROM auth.users WHERE id=ANY($1)', [[reviewer, owner]]);
     await admin.query('COMMIT');
     await admin.end();
     rmSync(folder, { recursive: true, force: true });
@@ -172,7 +181,20 @@ async function documentFixture(t) {
     const { body } = await mobile('review-tasks?status=PENDING_VALIDATION&page_size=100');
     return body.items.find(item => item.document_id === target.document_id);
   };
-  return { admin, db, tenant, factory, reviewer, suppliers, requests, send, read, quoted, act, status, mobile, task, processor };
+  // Business routes of the app, as one of the two people.
+  const api = async (path, { as = 'reviewer', method = 'GET', body, at = factory } = {}) => {
+    const response = await fetch(`${base}/tenants/${tenant}/factories/${at}/${path}`, { method, headers: { Authorization: `Bearer ${as}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+    const content = await response.text();
+    return { status: response.status, body: content ? JSON.parse(content) : null };
+  };
+  // Routes the WhatsApp bridge calls.
+  const bridge = async (path, body, options = {}) => {
+    const response = await fetch(`${base}/internal/v1/whatsapp/${path}`, { method: 'POST', headers: { 'X-Internal-Service-Token': token,
+      'Content-Type': 'application/json', 'X-Sobatnira-Dispatch-Protocol': '2', ...options.headers }, body: JSON.stringify(body ?? {}) });
+    return { status: response.status, body: await response.json() };
+  };
+  return { app, base, token, phones, api, bridge, owner, admin, db, tenant, factory, reviewer, suppliers, requests, send, read, quoted, act, status, mobile, task, processor };
 }
 
 module.exports = { cell, documentFixture, pageNote, truckNote };
