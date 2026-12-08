@@ -1,7 +1,8 @@
-import { Body, CanActivate, Controller, Headers, HttpCode, Injectable, Param, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { Body, CanActivate, Controller, Get, Header, Headers, HttpCode, Injectable, Param, Post, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
 import { Public } from '../auth/auth.decorators';
 import { requireDispatchProtocol, requireUuid } from '../documents/contracts';
 import { AdapterGuard } from '../documents/ocr-documents.module';
+import { Attachments } from './attachments';
 import { Conversation } from './conversation';
 import { rolesEnabled } from './links';
 import { Outbox } from './outbox';
@@ -19,7 +20,8 @@ export class RolesEnabledGuard implements CanActivate {
 @Controller('internal/v1/whatsapp/roles')
 @UseGuards(AdapterGuard, RolesEnabledGuard)
 export class WhatsAppBridgeController {
-  constructor(private readonly outbox: Outbox, private readonly conversation: Conversation) {}
+  constructor(private readonly outbox: Outbox, private readonly conversation: Conversation,
+    private readonly attachments: Attachments) {}
 
   @Post('messages')
   @HttpCode(200)
@@ -30,6 +32,13 @@ export class WhatsAppBridgeController {
   claim(@Headers('x-sobatnira-dispatch-protocol') version?: string) {
     requireDispatchProtocol(version);
     return this.outbox.claim();
+  }
+
+  @Get('outbox/:id/media')
+  @Header('Cache-Control', 'private, no-store')
+  async media(@Param('id') id: string, @Headers('x-claim-token') claim?: string) {
+    const { bytes, type, name } = await this.attachments.read(requireUuid(id), requireUuid(claim));
+    return new StreamableFile(bytes, { type, length: bytes.length, disposition: `attachment; filename="${name}"` });
   }
 
   @Post('outbox/:id/begin')

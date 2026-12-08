@@ -130,7 +130,7 @@ async function documentFixture(t) {
     await admin.query('BEGIN');
     await admin.query(`DELETE FROM sobatnira.batch_grade_results WHERE batch_id IN
       (SELECT id FROM sobatnira.production_batches WHERE tenant_id=$1)`, [tenant]);
-    for (const table of ['owner_targets', 'production_batches', 'whatsapp_unanswered', 'whatsapp_requests', 'whatsapp_deliveries', 'whatsapp_messages', 'whatsapp_news',
+    for (const table of ['report_exports', 'owner_targets', 'production_batches', 'whatsapp_unanswered', 'whatsapp_requests', 'whatsapp_deliveries', 'whatsapp_messages', 'whatsapp_news',
       'whatsapp_links', 'stock_reconciliations', 'production_audit_events', 'juice_reservations', 'sugarcane_stock_movements',
       'juice_stock_movements', 'milling_records', 'lot_closures', 'intake_records', 'lots', 'suppliers', 'factory_memberships',
       'tenant_memberships', 'factories']) await admin.query(`DELETE FROM sobatnira.${table} WHERE tenant_id=$1`, [tenant]);

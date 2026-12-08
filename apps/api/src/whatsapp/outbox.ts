@@ -4,6 +4,8 @@ import { PoolClient } from 'pg';
 import { Database } from '../documents/database';
 import { Queryable } from '../documents/kloter-links';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from '../documents/production-access';
+import { Attachment } from './answers';
+import { Attachments } from './attachments';
 import { bundleText, newsText, summaryText } from './copy';
 import { Pending, planDelivery, shiftName } from './delivery-plan';
 import { FactoryStatusReader } from './factory-status';
@@ -12,7 +14,8 @@ import { Link, WhatsAppLinks } from './links';
 export type MessageKind = 'NEWS' | 'SUMMARY' | 'REPLY' | 'REQUEST' | 'REQUEST_ANSWER' | 'OPERATOR_REMINDER';
 export type Outgoing = { tenantId: string; factoryId: string; linkId?: string; operatorId?: string; kind: MessageKind; text: string;
   context?: object; choices?: object[]; attachment?: object; availableAt?: Date };
-type Claimed = { id: string; link_id: string | null; operator_id: string | null; text: string; attachment: object | null; inbound_message_id: string | null };
+type Claimed = { id: string; link_id: string | null; operator_id: string | null; text: string; attachment: Attachment | null;
+  inbound_message_id: string | null; attempts: number; created_at: Date };
 
 // A request must not get lost in a long outage; news is told again in a new message instead.
 const LAST_ATTEMPT = `CASE WHEN m.kind IN ('REQUEST','REQUEST_ANSWER') THEN 12 ELSE 5 END`;
@@ -21,7 +24,8 @@ const LAST_ATTEMPT = `CASE WHEN m.kind IN ('REQUEST','REQUEST_ANSWER') THEN 12 E
 @Injectable()
 export class Outbox {
   private readonly logger = new Logger(Outbox.name);
-  constructor(private readonly db: Database, private readonly links: WhatsAppLinks, private readonly status: FactoryStatusReader) {}
+  constructor(private readonly db: Database, private readonly links: WhatsAppLinks, private readonly status: FactoryStatusReader,
+    private readonly attachments: Attachments) {}
 
   async enqueue(db: Queryable, row: Outgoing) {
     const { rows: [{ id }] } = await db.query<{ id: string }>(`INSERT INTO sobatnira.whatsapp_messages
@@ -76,12 +80,22 @@ export class Outbox {
           ORDER BY m.available_at,m.id LIMIT 1 FOR UPDATE SKIP LOCKED
         ) UPDATE sobatnira.whatsapp_messages m SET status='SENDING',attempts=m.attempts+1,claim_token=$1,dispatch_claim=NULL,
           lease_until=clock_timestamp()+interval '45 seconds' FROM pick WHERE m.id=pick.id
-        RETURNING m.id,m.link_id,m.operator_id,m.text,m.attachment,m.inbound_message_id`, [claim]);
+        RETURNING m.id,m.link_id,m.operator_id,m.text,m.attachment,m.inbound_message_id,m.attempts,m.created_at`, [claim]);
       if (!row) return undefined;
       const to = await this.receiver(row);
-      if (to) return { id: row.id, claim_token: claim, to, text: row.text, reply_to_id: row.inbound_message_id, attachment: !!row.attachment };
-      await this.cancel(row.id, claim);
+      if (!to) { await this.cancel(row.id, claim); continue; }
+      const ready = row.link_id && row.attachment ? await this.attachments.settle(row.link_id, row.attachment, Date.now() - row.created_at.getTime(), row.attempts) : 'READY';
+      if (ready === 'WAIT') { await this.postpone(row.id, claim); continue; }
+      const { text } = ready === 'READY' ? row : ready;
+      if (ready !== 'READY') await this.db.query('UPDATE sobatnira.whatsapp_messages SET text=$3,attachment=NULL,choices=\'[]\' WHERE id=$1 AND claim_token=$2', [row.id, claim, text]);
+      return { id: row.id, claim_token: claim, to, text, reply_to_id: row.inbound_message_id, attachment: ready === 'READY' && !!row.attachment };
     }
+  }
+
+  /** The report is still being made; waiting is not a failed attempt. */
+  private postpone(id: string, claim: string) {
+    return this.db.query(`UPDATE sobatnira.whatsapp_messages SET status='QUEUED',attempts=attempts-1,claim_token=NULL,lease_until=NULL,
+      available_at=clock_timestamp()+interval '5 seconds' WHERE id=$1 AND claim_token=$2 AND status='SENDING'`, [id, claim]);
   }
 
   /** The number, while the receiver still has access. */

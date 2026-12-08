@@ -4,7 +4,8 @@ import { Database } from '../documents/database';
 import { Intake } from '../documents/intake';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from '../documents/production-access';
 import { object } from '../production/production.dto';
-import { Answers, Choice, mayAsk, Reply, replyText, starters } from './answers';
+import { Answers, Choice, last30, mayAsk, periodName, Reply, replyText, starters } from './answers';
+import { Attachments, reportsEnabled } from './attachments';
 import { safe } from './copy';
 import { Link, phoneNumber, WhatsAppLinks } from './links';
 import { MessageKind, Outbox } from './outbox';
@@ -48,7 +49,8 @@ class AlreadyAnswered extends Error {}
 export class Conversation {
   private model?: Promise<ChoiceAgent | undefined>;
   constructor(private readonly db: Database, private readonly links: WhatsAppLinks, private readonly answers: Answers,
-    private readonly outbox: Outbox, private readonly intake: Intake, private readonly requests: Requests) {}
+    private readonly outbox: Outbox, private readonly intake: Intake, private readonly requests: Requests,
+    private readonly attachments: Attachments) {}
 
   async receive(input: unknown, now = new Date()): Promise<Routed> {
     const message = incoming(input), { phone, quote, media } = message, words = message.text.replace(/\s+/g, ' ');
@@ -131,7 +133,11 @@ export class Conversation {
     }
     if (ask.topic === 'FACTORY') return this.factory(link, links, message, ask);
     if (ask.topic === 'FORWARD' && mayAsk(link.role, ask)) return say(await this.requests.forward(link, ask, now));
-    const reply = await this.answers.reply(link, ask, now);
+    if (ask.topic === 'REPORT' && mayAsk(link.role, ask)) return say(this.report(link, ask, message.id, now));
+    let reply: Answer = await this.answers.reply(link, ask, now);
+    if (reply.attachment?.kind === 'photo' && !await this.attachments.photo(link, reply.attachment.documentId)) {
+      reply = { ...reply, lines: ['Foto nota ini tidak tersedia.'], attachment: undefined };
+    }
     if (ask.topic !== 'UNKNOWN' || digit) return say(reply);
     if (await this.requests.waiting(link)) return say({ lines: ['Untuk menjawab owner: Balas pesan permintaan itu, supaya jawabannya sampai.'] });
     const question = await masked(text);
@@ -140,6 +146,25 @@ export class Conversation {
         [link.tenantId, link.factoryId, link.role, question]);
       return reply;
     });
+  }
+
+  /** The file is its own message, which the queue holds until the export is ready. */
+  private report(link: Link, ask: Ask, messageId: string, now: Date): Answer | Work {
+    if (!reportsEnabled()) return { lines: ['Laporan lewat WhatsApp belum aktif.', 'Buka menu Laporan di aplikasi.'] };
+    const period = ask.period ?? last30(now), name = periodName(ask.period), format = ask.format ?? 'pdf', other = format === 'pdf' ? 'xlsx' : 'pdf';
+    const label = (kind: typeof format) => kind === 'pdf' ? 'PDF' : 'Excel';
+    return async db => {
+      let reportId: string;
+      try { reportId = await this.attachments.request(link, messageId, period); } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        return { lines: [safe(error.message, 200)] };
+      }
+      const choices: Choice[] = [{ label: `Kirim versi ${label(other)}`, ask: { topic: 'REPORT', period, format: other, guessed: false } }];
+      const context = { topic: 'REPORT', period };
+      await this.outbox.enqueue(db, { tenantId: link.tenantId, factoryId: link.factoryId, linkId: link.id, kind: 'REPLY', context, choices,
+        text: replyText({ lines: [`📄 Laporan produksi ${name}`], limits: [], choices }), attachment: { kind: 'report', reportId, format }, availableAt: new Date(Date.now() + 3000) });
+      return { context, lines: [`Laporan ${name} sedang disiapkan.`, `Berkas ${label(format)} saya kirim ke sini.`] };
+    };
   }
 
   private async factory(link: Link, links: Link[], message: Incoming, ask: Ask): Promise<Routed> {
@@ -156,6 +181,12 @@ export class Conversation {
   /** Saves the reply before it is sent, so a lost response is delivered by the queue. */
   private async respond(link: Link, message: Incoming, answer: Answer | Work, named = false): Promise<Routed> {
     const saved = await this.db.transaction(async (db: PoolClient) => {
+      if (typeof answer === 'function') {
+        // Two deliveries of one message take turns, so the second sees the reply of the first.
+        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`whatsapp-inbound:${link.id}:${message.id}`]);
+        const { rowCount } = await db.query('SELECT 1 FROM sobatnira.whatsapp_messages WHERE link_id=$1 AND inbound_message_id=$2', [link.id, message.id]);
+        if (rowCount) throw new AlreadyAnswered();
+      }
       const { lines, limits = [], choices = [], context, attachment } = typeof answer === 'function' ? await answer(db) : answer;
       const text = replyText({ lines: named ? [`🏭 ${safe(link.factoryName)}`, ...lines] : lines, limits, choices });
       const row = await this.outbox.answer(db, { tenantId: link.tenantId, factoryId: link.factoryId, linkId: link.id, kind: 'REPLY', text, context, choices,

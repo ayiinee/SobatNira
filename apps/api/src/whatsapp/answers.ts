@@ -5,6 +5,7 @@ import { OwnerAssistant } from '../production/assistant';
 import { answerInsight, INSIGHT_INTENTS, InsightChart } from '../production/assistant-insight';
 import { Insights } from '../production/insights';
 import { breakdown, gradePrices, kpis, LotFact } from '../production/insights-metrics';
+import { reportsEnabled } from './attachments';
 import { clock, dayOf, hours, kg, number, safe, stockText, tasksText } from './copy';
 import { FactoryStatusReader, LotTrace, shortDay } from './factory-status';
 import { Ask, Measure, Period, Topic } from './understand';
@@ -37,8 +38,8 @@ const titleOf = (topic: Topic) => {
   return `${MEASURES[measure]} per ${GROUPS[group]}`;
 };
 
-const last30 = (now: Date): Period => ({ from: new Date(now.getTime() - 30 * DAY).toISOString(), before: now.toISOString() });
-function periodName(period: Period | undefined) {
+export const last30 = (now: Date): Period => ({ from: new Date(now.getTime() - 30 * DAY).toISOString(), before: now.toISOString() });
+export function periodName(period: Period | undefined) {
   if (!period) return '30 hari terakhir';
   const [from, to] = [dayOf(period.from), dayOf(new Date(Date.parse(period.before) - 1))];
   return from === to ? from : `${from} – ${to}`;
@@ -91,7 +92,8 @@ export class Answers {
         context: { period: range, ...ask.compare && { compare: ask.compare } } });
       const chart = topic === 'PRODUCTION' ? answerInsight('SUGAR__DAY', await this.insights.report(access, range) as never).chart : undefined;
       return { lines: answer.split('\n').slice(0, LINES).map(line => safe(line, 400)), limits: limitations, ...chartOf(chart, 'Gula per hari', name),
-        choices: [...topic === 'PRODUCTION' ? [choice('Bandingkan dengan periode sebelumnya', 'COMPARE', ask.period && { period })] : [], ...followUps(topic, ask.period)] };
+        choices: [...topic === 'PRODUCTION' ? [choice('Bandingkan dengan periode sebelumnya', 'COMPARE', ask.period && { period }),
+          ...reportsEnabled() ? [choice('Kirim laporan PDF', 'REPORT', { format: 'pdf', ...ask.period && { period } })] : []] : [], ...followUps(topic, ask.period)].slice(0, 3) };
     }
     if (topic !== 'UNKNOWN' && INSIGHT_INTENTS.includes(topic)) {
       const reply = answerInsight(topic, await this.insights.report(access, range) as never);

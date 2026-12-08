@@ -16,6 +16,8 @@ async function rolesFixture(t, { make = documentFixture } = {}) {
   const turn = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   await turn.connect();
   await turn.query("SELECT pg_advisory_lock(hashtext('whatsapp-roles-tests'))");
+  // Numbers left behind by an interrupted run.
+  await turn.query('UPDATE sobatnira.whatsapp_links SET revoked_at=now() WHERE revoked_at IS NULL');
   const f = await make(t);
   t.after(() => turn.end());
   const { WhatsAppLinks } = require('../../dist/whatsapp/links.js');
