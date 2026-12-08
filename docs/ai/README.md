@@ -230,7 +230,7 @@ Jalankan gateway, NestJS dan FastAPI pada host yang sama untuk memakai alamat lo
    openclaw plugins install --link --no-enable ./apps/api/integrations/openclaw
    ```
 
-   Terapkan bagian relevan dari [contoh konfigurasi OpenClaw](openclaw.example.json) ke `<state-dir>/openclaw.json`. State directory bawaan berada di `~/.openclaw`. Ganti nomor contoh dengan nomor operator terdaftar, isi `mediaDir` dengan path absolut `<state-dir>/media`, dan pertahankan entri lain yang dipakai gateway di `plugins.allow`. Gunakan `openclaw channels login --channel whatsapp --account sobatnira` dan pindai QR dari **Perangkat tertaut** pada nomor WhatsApp SobatNira.
+   Terapkan bagian relevan dari [contoh konfigurasi OpenClaw](openclaw.example.json) ke `<state-dir>/openclaw.json`. State directory bawaan berada di `~/.openclaw`. Contoh itu membuka DM untuk semua nomor dan hanya sesuai bila [WhatsApp untuk admin dan owner](#whatsapp-untuk-admin-dan-owner) aktif. Jika tidak, gunakan `"dmPolicy": "allowlist"` dan isi `allowFrom` dengan nomor operator terdaftar. Isi `mediaDir` dengan path absolut `<state-dir>/media`, dan pertahankan entri lain yang dipakai gateway di `plugins.allow`. Gunakan `openclaw channels login --channel whatsapp --account sobatnira` dan pindai QR dari **Perangkat tertaut** pada nomor WhatsApp SobatNira.
 
    Berikan `SOBATNIRA_MODE`, `SOBATNIRA_API_URL`, `SOBATNIRA_WHATSAPP_ACCOUNT_ID`, `WHATSAPP_ADAPTER_INTERNAL_TOKEN`, serta pengaturan `OPENROUTER_*` dari langkah 1 melalui lingkungan proses gateway atau file privat `<state-dir>/.env`. Jika gateway memakai autentikasi token, isi `OPENCLAW_GATEWAY_TOKEN` dengan nilai acak terpisah. Jalankan `openclaw config validate` untuk memeriksa contoh konfigurasi. Pada `openclaw plugins inspect sobatnira-intake --runtime`, pastikan status `loaded` dengan hook `reply_dispatch` dan layanan `sobatnira-notices`. Pertahankan `agents.defaults.heartbeat.every` bernilai `"0m"` dari contoh: heartbeat menjalankan agent bawaan OpenClaw tanpa kanal WhatsApp, sehingga plugin tidak dapat memblokirnya dan agent tersebut bisa membalas operator. Jalankan `openclaw gateway` dan periksa `openclaw channels status --probe`. Akun `sobatnira` harus terhubung dan plugin harus aktif. [Pairing WhatsApp](https://docs.openclaw.ai/channels/whatsapp), [hook pesan](https://docs.openclaw.ai/plugins/hooks/messages), [lingkungan gateway](https://docs.openclaw.ai/help/environment).
 
@@ -284,6 +284,37 @@ Admin dan owner dengan membership aktif dapat mengelola operator pada pabrik yan
 Nomor terikat pada satu pabrik. Untuk mengganti nomor operator, tambahkan kontak dengan nomor baru lalu nonaktifkan kontak lama. Setelah dinonaktifkan, pengiriman nota baru dari nomor tersebut ditolak. Foto, dokumen, dan riwayat yang sudah tersimpan tetap tersedia melalui alur yang berwenang.
 
 Sebelum menggunakan API ini, terapkan migration OCR `006_operator_management_audit.sql` dengan `npm run db:migrate:ocr` dari `apps/api` dengan konfigurasi database tujuan. Untuk mode terhubung, perbarui juga allowlist OpenClaw agar nomor aktif baru dapat mengirim pesan ke gateway.
+
+## WhatsApp untuk admin dan owner
+
+Admin dan owner menyambungkan nomornya dari **Pengaturan > WhatsApp saya**. Setelah itu mereka menerima kabar pabrik dan dapat bertanya di chat yang sama. Owner dapat meminta grafik, foto nota, serta laporan PDF atau Excel, dan meneruskan permintaan ke admin. Alasan dan aturannya ada di [desain WhatsApp untuk admin dan owner](../superpowers/specs/2026-12-09-whatsapp-admin-owner-design.md).
+
+Model hanya memilih topik, ukuran, dan periode dari teks yang sudah disamarkan. NestJS menghitung angka dan menyusun jawabannya. Tanpa `OPENROUTER_API_KEY` di proses API, pertanyaan tetap dikenali dengan aturan kata.
+
+### Mengaktifkan
+
+Urutan ini menjaga alur operator tetap berjalan di setiap langkah.
+
+1. Terapkan migration produksi sampai `046_whatsapp_roles.sql`. Bila role database dipisah, jalankan lagi `scripts/database-runtime-grants.sql`. Bila isolasi pabrik aktif, jalankan juga `scripts/database-factory-isolation.sql`.
+2. Pasang versi API yang baru dengan `WHATSAPP_ROLES_ENABLED=true`, `WHATSAPP_BOT_PHONE` berisi nomor bot, dan `DOCUMENT_WORKER_ENABLED=true`. Worker itu juga menjalankan jadwal rangkuman. Laporan PDF dan Excel membutuhkan `REPORT_EXPORT_ENABLED=true`.
+3. Perbarui plugin intake dan tambahkan `WHATSAPP_ROLES_ENABLED=true` di lingkungan gateway, lalu mulai ulang gateway. Pastikan operator masih dapat mengirim foto dan **KIRIM**.
+4. Terakhir, ubah kebijakan DM akun `sobatnira` menjadi `"dmPolicy": "open"` dengan `"allowFrom": ["*"]` seperti pada [contoh konfigurasi](openclaw.example.json). Biarkan `groupPolicy` bernilai `"disabled"`.
+
+Lakukan langkah 4 hanya bila langkah 3 sudah berjalan. Plugin versi baru membalas nomor tak dikenal paling banyak sekali dalam 24 jam dan menghapus fotonya dari `mediaDir`. Tanpa flag di gateway, kedua perlindungan itu tidak aktif.
+
+Sesudah pemasangan, sambungkan satu owner dan satu admin, kirim nota uji sebagai operator, lalu periksa kabar, grafik, dan foto di ponsel. Tes otomatis memakai pengirim tiruan, sehingga pengiriman gambar melalui gateway perlu dibuktikan di langkah ini.
+
+### Mematikan
+
+Kembalikan `dmPolicy` ke `"allowlist"` dengan nomor operator, hapus `WHATSAPP_ROLES_ENABLED` dari gateway, lalu ubah nilainya menjadi `false` di API. Alur operator tidak berubah. Sambungan nomor tetap tersimpan dan berlaku lagi bila fitur diaktifkan. Kabar yang belum terkirim menunggu di antrean.
+
+### Yang perlu diketahui pengelola
+
+- Nomor disimpan terenkripsi dengan kunci dari `WHATSAPP_ADAPTER_INTERNAL_TOKEN`. Setelah token diganti, semua admin dan owner perlu menyambungkan nomornya lagi.
+- Akses mengikuti keanggotaan pabrik yang berlaku saat pesan dikirim. Anggota yang dinonaktifkan langsung berhenti menerima pesan.
+- Kabar otomatis tidak memuat rupiah. Admin tidak dapat menanyakan margin dan analisis khusus owner.
+- Pengiriman tanpa tanda terima berstatus `UNKNOWN_DELIVERY` di `sobatnira.whatsapp_messages` dan tidak dikirim ulang.
+- Pertanyaan yang belum bisa dijawab disimpan tersamar selama 30 hari di `sobatnira.whatsapp_unanswered`.
 
 ## Tes komponen
 

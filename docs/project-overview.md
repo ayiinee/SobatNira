@@ -30,6 +30,8 @@ Kontrak dan kriteria penerimaan terperinci tersedia di paket PRD internal tim.
 
 [Laporan produksi terhubung](mobile-production-reports.md) menjelaskan ringkasan, rincian grade/batch dan ekspor PDF dari snapshot produksi. [Panduan intake AI](ai/README.md) menjelaskan setup bridge OpenClaw/Baileys, database, serta smoke test dari WhatsApp melalui Pekerjaan, Detail Kloter, Detail Batch, dan Laporan di `lib/main.dart`.
 
+Admin dan owner dapat menerima kabar pabrik serta menanyakan stok, posisi kloter, dan analisis melalui WhatsApp. Fitur ini mati secara bawaan. Lihat [WhatsApp untuk admin dan owner](ai/README.md#whatsapp-untuk-admin-dan-owner).
+
 Pengesahan nota truk di Pekerjaan mencatat penerimaan resmi dan stok tebu per kloter. ID kloter dibuat sistem saat operator mengirim nota penerimaan, lalu nota tempel di halaman produksi dicocokkan dengan nota itu. Saat mengesahkan nota produksi, peninjau memeriksa kloter, volume nira yang disarankan dari jumlah ISI, dan waktu penggilingan. Halaman yang sama dapat difoto lagi; hanya kloter dan baris baru yang dibukukan. NestJS membukukan debit tebu dan kredit nira dari revisi yang disahkan. Lihat [penerimaan dari nota OCR](backend-intake-documents.md#penerimaan-dari-nota-ocr) dan [alur penggilingan](backend-milling-documents.md).
 
 ## Menggunakan acuan tim
