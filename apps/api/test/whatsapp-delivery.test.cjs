@@ -124,13 +124,16 @@ test('the summary adds only what there is', () => {
   const full = summaryText(status({ tasks: [task], lateApproved: { kg: '500', lots: 1 },
     positions: Array.from({ length: 11 }, (_, index) => position(`KBN-081226-${index + 1}A`, index ? 'WAITING' : 'PENDING', { waitHours: 20 - index, unapproved: !index })) }),
   { role: 'admin', shift: 'malam', held: [truck('7', at('23:15', 8))], done: ['REJ-081226-1A'], noReport: true });
+  const forOwner = summaryText(status(), { ...owner, shift: 'malam', held: [], done: ['REJ-081226-1A'], noReport: true });
   assert.match(full, /Baru disahkan: 500 kg \(1 kloter\)/);
   assert.match(full, /1 nota menunggu diperiksa, paling lama 3 jam/);
   assert.match(full, /menunggu pengesahan, 20 jam/);
   assert.match(full, /\ndan 3 lainnya/);
   assert.match(full, /Kabar sejak pesan terakhir\n• 23\.15 Tebu masuk SRY-091226-7A/);
   assert.match(full, /Selesai: REJ-081226-1A/);
-  assert.match(full, /Belum ada foto halaman produksi pada sif ini/);
+  assert.match(forOwner, /Belum ada foto halaman produksi pada sif ini/);
+  assert.doesNotMatch(forOwner, /Selesai:/);
+  assert.doesNotMatch(full, /Belum ada foto/);
   assert.match(stockText(status()), /^🌾 Stok tebu, 9 Des 14\.00\n\nStok tebu resmi/);
   assert.match(tasksText(status({ tasks: [task, { ...task, manual: true, label: 'Foto yang tidak terbaca' }] })),
     /^📝 2 nota menunggu diperiksa\n• Halaman produksi 9 Des, 3 jam\n• Foto yang tidak terbaca, 3 jam, perlu diisi manual/);

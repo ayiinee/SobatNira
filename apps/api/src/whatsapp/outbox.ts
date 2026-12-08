@@ -44,6 +44,9 @@ export class Outbox {
         WHERE status='SENDING' AND lease_until<=clock_timestamp() AND dispatch_claim IS NOT NULL`);
       await db.query(`UPDATE sobatnira.whatsapp_messages m SET status='FAILED',claim_token=NULL,lease_until=NULL
         WHERE m.status='SENDING' AND m.lease_until<=clock_timestamp() AND m.attempts>=${LAST_ATTEMPT}`);
+      // A reminder is about the current shift only.
+      await db.query(`UPDATE sobatnira.whatsapp_messages SET status='CANCELLED' WHERE kind='OPERATOR_REMINDER'
+        AND status='QUEUED' AND created_at<clock_timestamp()-interval '1 hour'`);
       // News that certainly did not go out waits for its next message, for one day.
       await db.query(`UPDATE sobatnira.whatsapp_deliveries d SET message_id=NULL
         FROM sobatnira.whatsapp_messages m, sobatnira.whatsapp_news n

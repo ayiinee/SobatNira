@@ -6,10 +6,11 @@ import { FactoryStatusReader } from './factory-status';
 import { WhatsAppLinks } from './links';
 import { WhatsAppLinksController } from './links.controller';
 import { Outbox } from './outbox';
+import { WhatsAppSchedule } from './schedule';
 
 @Module({
   imports: [DatabaseModule, OcrDocumentsModule],
   controllers: [WhatsAppBridgeController, WhatsAppLinksController],
-  providers: [FactoryStatusReader, Outbox, WhatsAppLinks],
+  providers: [FactoryStatusReader, Outbox, WhatsAppLinks, WhatsAppSchedule],
 })
 export class WhatsAppModule {}

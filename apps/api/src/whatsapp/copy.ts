@@ -110,13 +110,15 @@ function stockLines(status: FactoryStatus): string[] {
 
 export function summaryText(status: FactoryStatus, o: CopyOptions & { shift: 'pagi' | 'siang' | 'malam'; held: Pending[]; done?: string[]; noReport?: boolean }) {
   const lines = [`🏭 Rangkuman sif ${o.shift}, ${dayOf(status.at)}`, ...o.factoryName ? [safe(o.factoryName)] : [], ...stockLines(status)];
-  // The owner already had the finished kloter as news of their own; an admin has not.
+  // Each role reads here what only the other one got as news.
   const shift = [...o.role === 'admin' && o.done?.length ? [`• Selesai: ${o.done.slice(0, LISTED).map(code => safe(code)).join(', ')}`] : [],
-    ...o.noReport ? ['• Belum ada foto halaman produksi pada sif ini'] : []];
+    ...o.role === 'owner' && o.noReport ? ['• Belum ada foto halaman produksi pada sif ini'] : []];
   if (shift.length) lines.push('', 'Selama sif', ...shift);
   if (o.held.length) lines.push('', 'Kabar sejak pesan terakhir', ...list(o.held.map(line)));
   return lines.join('\n');
 }
+
+export const photoReminder = (shift: string, end: Date) => `📋 Foto halaman produksi sif ${shift} belum masuk.\n👉 Kirim foto halaman terbaru sebelum pukul ${clock(end)}.`;
 
 export const stockText = (status: FactoryStatus) => [`🌾 Stok tebu, ${dayOf(status.at)} ${clock(status.at)}`, ...stockLines(status)].join('\n');
 
