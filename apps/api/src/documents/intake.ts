@@ -5,7 +5,7 @@ import { DocumentType, Field, fields, Inbound, Issue, Note, requireUuid, UUID } 
 import { Database } from './database';
 import { MediaStorage } from './media';
 import { correctField, initializeProductionBatchIds, joinSections } from './revisions';
-import { assignKloterCode, findKloter } from './kloter-code';
+import { assignKloterCode, assignMissingCodes, findKloter } from './kloter-code';
 import { codeKey, kloterLinks } from './kloter-links';
 import { closeClarifications, describeQuestion, openClarifications, Question } from './clarifications';
 import { enqueueNotice } from './notices';
@@ -236,6 +236,7 @@ export class Intake {
         return { pending: { factoryId: operator.factory_id, key, documentId: docId, revisionId: previous?.id } };
       }
       if (prepared.key !== key) throw new ConflictException('Foto berubah; ulangi pengiriman.');
+      await assignMissingCodes(db, operator.factory_id);
       if (prepared.documentId !== docId) throw new ConflictException('Rujukan dokumen berubah selama upload; ulangi pengiriman.');
       if (!docId) {
         const { rows: [document] } = await db.query(`INSERT INTO source_documents (factory_id) VALUES ($1) RETURNING id`, [operator.factory_id]);

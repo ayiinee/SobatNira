@@ -105,3 +105,19 @@ export async function assignKloterCode(db: Queryable, input: { documentId: strin
   [input.documentId, input.factoryId, `${stem}${delivery}${letter}`, key, input.receiptDate, at, estimated, input.operatorId]);
   return (await findKloter(db, input.documentId))!;
 }
+
+/** Receipts confirmed before kloter codes existed, and not booked yet, get theirs before a photo can need them. */
+export async function assignMissingCodes(db: Queryable, factoryId: string) {
+  const { rows } = await db.query<{ documentId: string; supplier: string; receiptDate: string; operatorId: string; confirmedAt: Date }>(`
+    SELECT d.id AS "documentId",h->'supplier_name'->>'normalized_value' AS supplier,h->'arrival_date'->>'normalized_value' AS "receiptDate",
+      c.operator_id AS "operatorId",c.confirmed_at AS "confirmedAt"
+    FROM source_documents d JOIN document_revisions r ON r.id=d.current_revision_id CROSS JOIN LATERAL (SELECT r.extraction->'header' AS h) x
+    JOIN LATERAL (SELECT o.operator_id,o.confirmed_at FROM operator_confirmations o JOIN document_revisions v ON v.id=o.revision_id
+      WHERE v.document_id=d.id ORDER BY v.version DESC LIMIT 1) c ON true
+    WHERE d.factory_id=$1 AND d.document_type='TRUCK_ARRIVAL_NOTE' AND r.operator_status<>'PENDING'
+      AND h->'supplier_name'->>'status'='READ' AND h->'arrival_date'->>'status'='READ' AND h->'kloter_code'->>'status' IS DISTINCT FROM 'READ'
+      AND NOT EXISTS (SELECT 1 FROM kloter_codes k WHERE k.document_id=d.id)
+      AND NOT EXISTS (SELECT 1 FROM admin_review_tasks t WHERE t.document_id=d.id AND t.status='VALIDATED')
+    ORDER BY c.confirmed_at`, [factoryId]);
+  for (const row of rows) await assignKloterCode(db, { factoryId, ...row });
+}

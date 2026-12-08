@@ -325,12 +325,13 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
           }
           continue;
         }
-        final section = blocks[index]['section'] as Json?;
-        final produced = DateTime.tryParse(
-          read(section?['production_date'] as Json?) ??
-              read(header['production_date'] as Json?) ??
-              '',
-        );
+        // A blank day continues the day of the section above it.
+        final days = [
+          header,
+          for (final block in blocks.take(index + 1))
+            block['section'] as Json? ?? const {},
+        ].map((part) => read(part['production_date'] as Json?)).nonNulls;
+        final produced = DateTime.tryParse(days.lastOrNull ?? '');
         final mapping = await showDialog<Json>(
           context: context,
           builder: (context) => IntakeLotDialog(

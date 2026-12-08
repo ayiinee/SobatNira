@@ -37,7 +37,7 @@ BEGIN
       'admin_review_tasks','admin_review_notifications','whatsapp_notices','media_uploads']),
     ('sobatnira_app','public','SELECT, INSERT(installation_id,user_id,task_id,registration_id)',ARRAY['review_push_deliveries']),
     ('sobatnira_app','public','SELECT, INSERT, UPDATE',ARRAY['review_push_installations']),
-    ('sobatnira_ocr','sobatnira','SELECT',ARRAY['milling_records','factories','intake_records','suppliers']),
+    ('sobatnira_ocr','sobatnira','SELECT',ARRAY['milling_records','factories','intake_records','suppliers','lots']),
     ('sobatnira_ocr','public','SELECT',ARRAY['document_submissions','media_assets','document_approvals','kloter_codes']),
     ('sobatnira_ocr','public','SELECT, UPDATE',ARRAY['document_jobs','document_revisions','source_documents']),
     ('sobatnira_ocr','public','INSERT',ARRAY['admin_review_tasks']),

@@ -644,7 +644,12 @@ void main() {
         for (final label in ['MKM-260926-1A', 'REJ-260926-1A'])
           {
             'cane_label': field(label),
-            'section': {'production_date': field('2026-09-27')},
+            // A blank day continues the day of the section above it.
+            'section': {
+              'production_date': label.startsWith('MKM')
+                  ? field('2026-09-27')
+                  : {'status': 'BLANK', 'normalized_value': null},
+            },
           },
       ],
     },

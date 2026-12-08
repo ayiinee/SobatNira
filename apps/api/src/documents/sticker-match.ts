@@ -1,5 +1,5 @@
 import { Field, Issue, Note } from './contracts';
-import { assignKloterCode, nearlySameSupplier, supplierKey } from './kloter-code';
+import { nearlySameSupplier, supplierKey } from './kloter-code';
 import { codeKey, jakartaDay, Queryable, sectionDate } from './kloter-links';
 import { joinSections } from './revisions';
 
@@ -60,26 +60,18 @@ export async function resolveStickers(db: Queryable, factoryId: string, note: No
   const blocks = note.cane_blocks as Block[];
   const open = (block: Block) => !!block.sticker && read(block.cane_label) === null;
   if (!blocks.some(open)) return issues;
-  const { rows } = await db.query<Receipt & { operator_id?: string; confirmed_at?: Date }>(`SELECT d.id AS document_id,h->'arrival_date'->>'normalized_value' AS receipt_date,
+  const { rows } = await db.query<Receipt>(`SELECT d.id AS document_id,h->'arrival_date'->>'normalized_value' AS receipt_date,
       COALESCE(k.code,CASE WHEN h->'kloter_code'->>'status'='READ' AND r.operator_status<>'PENDING'
-        THEN h->'kloter_code'->>'normalized_value' END,l.display_code) AS code,c.operator_id,c.confirmed_at,
+        THEN h->'kloter_code'->>'normalized_value' END,l.display_code) AS code,
       h->'supplier_name'->>'normalized_value' AS supplier,(h->'net_weight_kg'->>'normalized_value')::float8 AS net_weight_kg,
       h->'cane_type'->>'normalized_value' AS cane_type,(h->'brix'->>'normalized_value')::float8 AS brix
     FROM source_documents d JOIN document_revisions r ON r.id=d.current_revision_id
     CROSS JOIN LATERAL (SELECT r.extraction->'header' AS h) x LEFT JOIN kloter_codes k ON k.document_id=d.id
     LEFT JOIN sobatnira.intake_records i ON i.factory_id=d.factory_id AND i.ocr_document_id=d.id
     LEFT JOIN sobatnira.lots l ON l.tenant_id=i.tenant_id AND l.factory_id=i.factory_id AND l.id=i.lot_id
-    LEFT JOIN LATERAL (SELECT o.operator_id,o.confirmed_at FROM operator_confirmations o JOIN document_revisions v ON v.id=o.revision_id
-      WHERE v.document_id=d.id AND r.operator_status<>'PENDING' ORDER BY v.version DESC LIMIT 1) c ON true
     WHERE d.factory_id=$1 AND d.document_type='TRUCK_ARRIVAL_NOTE' AND (k.code IS NOT NULL OR r.operator_status='PENDING'
-        OR h->'kloter_code'->>'status'='READ' OR l.display_code IS NOT NULL OR c.confirmed_at IS NOT NULL)
+        OR h->'kloter_code'->>'status'='READ' OR l.display_code IS NOT NULL)
       AND h->'arrival_date'->>'status'='READ' AND h->'supplier_name'->>'status'='READ'`, [factoryId]);
-  // Receipts confirmed before kloter codes existed get theirs when a page needs them.
-  for (const row of rows) {
-    if (row.code || !row.operator_id || !row.confirmed_at) continue;
-    row.code = (await assignKloterCode(db, { documentId: row.document_id, factoryId, operatorId: row.operator_id,
-      supplier: row.supplier, receiptDate: row.receipt_date, confirmedAt: row.confirmed_at })).code;
-  }
   const matches = blocks.map((block, index) => {
     if (!block.sticker || !open(block)) return null;
     const day = Date.parse(String(sectionDate(note, index) ?? jakartaDay(new Date())));
