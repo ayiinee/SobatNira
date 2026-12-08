@@ -9,7 +9,9 @@ export type NewsData = { code?: string; lotId?: string; documentId?: string; tas
   /** The receipt is of another day, so only the date of arrival is known. */
   estimated?: boolean;
   firstPanAt?: string | null; productionDate?: string | null; unapproved?: boolean; updated?: boolean;
-  grades?: Array<{ code: string; kg: string }>; waitHours?: number; note?: string };
+  grades?: Array<{ code: string; kg: string }>; waitHours?: number; note?: string;
+  /** For a summary: what else happened in the shift. */
+  done?: string[]; noReport?: boolean };
 
 /** Call inside the transaction of the event: news of a rolled back event never existed. Returns false when it is already known. */
 export async function recordNews(db: Queryable, news: { factoryId: string; kind: NewsKind; key: string; data: NewsData; occurredAt: Date }) {
