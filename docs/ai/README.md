@@ -295,7 +295,7 @@ Model hanya memilih topik, ukuran, dan periode dari teks yang sudah disamarkan. 
 
 Urutan ini menjaga alur operator tetap berjalan di setiap langkah.
 
-1. Terapkan migration produksi sampai `046_whatsapp_roles.sql`. Bila role database dipisah, jalankan lagi `scripts/database-runtime-grants.sql`. Bila isolasi pabrik aktif, jalankan juga `scripts/database-factory-isolation.sql`.
+1. Terapkan migration produksi sampai `047_platform_admins.sql`. Bila role database dipisah, jalankan lagi `scripts/database-runtime-grants.sql`. Bila isolasi pabrik aktif, jalankan juga `scripts/database-factory-isolation.sql`.
 2. Pasang versi API yang baru dengan `WHATSAPP_ROLES_ENABLED=true`, `WHATSAPP_BOT_PHONE` berisi nomor bot, dan `DOCUMENT_WORKER_ENABLED=true`. Worker itu juga menjalankan jadwal rangkuman. Laporan PDF dan Excel membutuhkan `REPORT_EXPORT_ENABLED=true`.
 3. Perbarui plugin intake dan tambahkan `WHATSAPP_ROLES_ENABLED=true` di lingkungan gateway, lalu mulai ulang gateway. Pastikan operator masih dapat mengirim foto dan **KIRIM**.
 4. Terakhir, ubah kebijakan DM akun `sobatnira` menjadi `"dmPolicy": "open"` dengan `"allowFrom": ["*"]` seperti pada [contoh konfigurasi](openclaw.example.json). Biarkan `groupPolicy` bernilai `"disabled"`.

@@ -39,4 +39,4 @@ Pembatas laju 120 permintaan per 60 detik per superadmin disimpan di memori, jad
 ## Tes
 
 - `cd apps/admin && npm test && npm run build`
-- `cd apps/api && npm run test:platform-db` (perlu `TEST_DATABASE_URL` ke database lokal sintetis)
+- `cd apps/api && npm run test:platform-db` (memakai `DATABASE_URL` dari env atau `.env` root. Arahkan ke PostgreSQL loopback lokal yang sudah dimigrasi, bukan database bersama. Tes menolak host selain `127.0.0.1`, `localhost`, atau `[::1]`)
