@@ -30,7 +30,7 @@ export class AccessGuard implements CanActivate {
       if ((devRole !== 'admin' && devRole !== 'owner') || !policy.roles.includes(devRole)) {
         throw new ForbiddenException('Role tidak memiliki akses.');
       }
-      request.authUser = { id: headers['x-dev-user-id'] };
+      request.authUser = { id: headers['x-dev-user-id'], aal: 'aal1' };
       request.factoryAccess = { userId: headers['x-dev-user-id'], tenantId: headers['x-dev-tenant-id'], tenantName: 'Development', factoryId: headers['x-dev-factory-id'], factoryName: 'Development', role: devRole };
       return true;
     }
