@@ -28,6 +28,7 @@ export function MfaVerifyPage({ onDone }: { onDone: () => void }) {
       </label>
       {error && <p role="alert">{error}</p>}
       <button>Verifikasi</button>
+      <button type="button" onClick={() => void supabase.auth.signOut()}>Keluar</button>
     </form>
   );
 }

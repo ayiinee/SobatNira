@@ -1,20 +1,21 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase } from './supabase';
-
-type Enrollment = { id: string; qr: string; secret: string };
+import { startTotpEnrollment, type Enrollment } from './totp-enrollment';
 
 export function MfaEnrollPage({ onDone }: { onDone: () => void }) {
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // StrictMode runs the effect twice; share one enrollment so the second run cannot orphan a factor.
+  const started = useRef<Promise<Enrollment> | null>(null);
 
   useEffect(() => {
     let active = true;
-    supabase.auth.mfa.enroll({ factorType: 'totp' }).then(({ data, error }) => {
-      if (!active) return;
-      if (error || !data) setError('Gagal memulai pendaftaran MFA.');
-      else setEnrollment({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
-    });
+    started.current ??= startTotpEnrollment(supabase.auth.mfa);
+    started.current.then(
+      (result) => active && setEnrollment(result),
+      () => active && setError('Gagal memulai pendaftaran MFA.'),
+    );
     return () => {
       active = false;
     };
@@ -41,6 +42,7 @@ export function MfaEnrollPage({ onDone }: { onDone: () => void }) {
       </label>
       {error && <p role="alert">{error}</p>}
       <button disabled={!enrollment}>Verifikasi</button>
+      <button type="button" onClick={() => void supabase.auth.signOut()}>Keluar</button>
     </form>
   );
 }
