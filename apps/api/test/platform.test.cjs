@@ -4,6 +4,7 @@ const { createServer } = require('node:http');
 const test = require('node:test');
 const { createApplication } = require('../dist/application');
 const { PlatformRepository } = require('../dist/platform/platform.repository');
+const { PlatformRateLimiter } = require('../dist/platform/platform-rate-limit');
 
 const SUPER = '40000000-0000-4000-8000-000000000001';
 const OWNER = '30000000-0000-4000-8000-000000000001';
@@ -12,7 +13,7 @@ const jwt = (payload) => ['{"alg":"HS256"}', JSON.stringify(payload), 'sig']
 const AAL2 = jwt({ aal: 'aal2' });
 const AAL1 = jwt({ aal: 'aal1' });
 
-async function fixture(t, environment) {
+async function fixture(t, environment, limiter) {
   const users = { 'owner-token': OWNER, [AAL1]: SUPER, [AAL2]: SUPER };
   const authServer = createServer((req, res) => {
     const id = users[req.headers.authorization?.replace(/^Bearer /, '')];
@@ -29,6 +30,10 @@ async function fixture(t, environment) {
   const repository = app.get(PlatformRepository);
   const state = { calls: 0, access: { userId: SUPER, role: 'superadmin' } };
   repository.findPlatformAccess = async () => { state.calls++; return state.access; };
+  if (limiter) {
+    const real = app.get(PlatformRateLimiter);
+    real.take = limiter.take.bind(limiter);
+  }
   await app.listen(0, '127.0.0.1');
   const base = await app.getUrl();
   t.after(async () => {
@@ -62,8 +67,13 @@ test('platform/me returns the superadmin and rechecks the database every request
   }
   assert.equal(f.state.calls, 2);
   f.state.access = undefined;
-  assert.equal((await f.request(AAL2)).status, 403);
+  const denied = await f.request(AAL2);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).message, 'Akses superadmin tidak diizinkan.');
   assert.equal(f.state.calls, 3);
+  f.state.access = { userId: SUPER, role: 'unknown-role' };
+  assert.equal((await f.request(AAL2)).status, 403);
+  assert.equal(f.state.calls, 4);
 });
 
 test('x-dev-* headers never reach platform routes', async (t) => {
@@ -73,4 +83,22 @@ test('x-dev-* headers never reach platform routes', async (t) => {
     'x-dev-factory-id': '20000000-0000-4000-8000-000000000001', 'x-dev-role': 'owner' });
   assert.equal(response.status, 401);
   assert.equal(f.state.calls, 0);
+});
+
+test('PlatformRateLimiter allows limit per window per key', () => {
+  let t = 0;
+  const limiter = new PlatformRateLimiter(2, 1000, () => t);
+  assert.deepEqual([limiter.take('u'), limiter.take('u'), limiter.take('u')], [true, true, false]);
+  assert.equal(limiter.take('other'), true);
+  t += 1000;
+  assert.equal(limiter.take('u'), true);
+});
+
+test('platform/me returns 429 when the limiter is exhausted', async (t) => {
+  const f = await fixture(t, undefined, new PlatformRateLimiter(2, 60000));
+  assert.equal((await f.request(AAL2)).status, 200);
+  assert.equal((await f.request(AAL2)).status, 200);
+  const limited = await f.request(AAL2);
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).message, 'Terlalu banyak permintaan. Coba lagi sebentar.');
 });

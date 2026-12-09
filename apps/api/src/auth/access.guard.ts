@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AccessRepository } from './access.repository';
 import { ACCESS_POLICY, AccessPolicy } from './auth.decorators';
@@ -7,6 +7,7 @@ import { SupabaseAuthService } from './supabase-auth.service';
 import { BACKEND_CONFIG, BackendConfig } from '../config/backend.config';
 import { verifiedUser } from './factory-principal';
 import { PlatformRepository } from '../platform/platform.repository';
+import { PlatformRateLimiter } from '../platform/platform-rate-limit';
 import { PLATFORM_ROLE_MODULES } from '../platform/platform.types';
 
 @Injectable()
@@ -16,6 +17,7 @@ export class AccessGuard implements CanActivate {
     private readonly auth: SupabaseAuthService,
     private readonly access: AccessRepository,
     private readonly platform: PlatformRepository,
+    private readonly platformLimiter: PlatformRateLimiter,
     @Inject(BACKEND_CONFIG) private readonly config: BackendConfig,
   ) {}
 
@@ -49,6 +51,9 @@ export class AccessGuard implements CanActivate {
       if (!platformAccess) throw new ForbiddenException('Akses superadmin tidak diizinkan.');
       if (!PLATFORM_ROLE_MODULES[platformAccess.role]?.includes(policy.module)) {
         throw new ForbiddenException('Akses modul superadmin tidak diizinkan.');
+      }
+      if (!this.platformLimiter.take(platformAccess.userId)) {
+        throw new HttpException('Terlalu banyak permintaan. Coba lagi sebentar.', 429);
       }
       request.platformAccess = platformAccess;
       return true;
