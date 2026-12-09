@@ -100,6 +100,29 @@ jobs:
             --workdir /workspace/apps/api node:24-bookworm-slim \
             bash -ec 'node --test --test-concurrency=1 test/integration/*database.test.cjs test/integration/report-pagination.test.cjs test/integration/database-pool.test.cjs'
 
+  admin:
+    name: Admin test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/admin
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/admin/package-lock.json
+      - name: Install admin dependencies
+        run: npm ci
+      - name: Test admin app
+        run: npm test
+      - name: Build admin app
+        run: npm run build
+
   ai:
     name: FastAPI unit tests
     runs-on: ubuntu-latest

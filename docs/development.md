@@ -152,6 +152,8 @@ Modul [penggilingan dari nota hasil gabungan](backend-milling-documents.md) mema
 
 Gunakan [kontrak nira dan penutupan kloter](backend-juice-and-closure.md) untuk adapter Backend B. Jalankan `npm run test:juice-db` setelah migrasi untuk memeriksa reservasi, transfer, dan penutupan dengan fixture Backend B.
 
+Aplikasi web superadmin (`apps/admin`) dijalankan dengan `npm run dev` dan diuji dengan `npm test`; lihat [dashboard superadmin](admin-dashboard.md).
+
 **1. FastAPI** dari akar repo.
 
 ```sh
