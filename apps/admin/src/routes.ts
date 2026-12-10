@@ -1,0 +1,45 @@
+import { useSyncExternalStore } from 'react';
+
+export type Route =
+  | { name: 'tenants' }
+  | { name: 'tenant'; id: string }
+  | { name: 'adoption' }
+  | { name: 'ai-quality' }
+  | { name: 'system' }
+  | { name: 'audit' };
+
+const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'system', 'audit'] as const;
+
+export function parseRoute(hash: string): Route {
+  const [head, id] = hash.replace(/^#\/?/, '').split('/');
+  if (head === 'tenants' && id) return { name: 'tenant', id };
+  const name = SIMPLE.find((n) => n === head);
+  return { name: name ?? 'tenants' } as Route;
+}
+
+export function routeHref(route: Route): string {
+  return route.name === 'tenant' ? `#/tenants/${route.id}` : `#/${route.name}`;
+}
+
+const subscribe = (cb: () => void) => {
+  window.addEventListener('hashchange', cb);
+  return () => window.removeEventListener('hashchange', cb);
+};
+
+export function useRoute(): Route {
+  const hash = useSyncExternalStore(subscribe, () => location.hash);
+  return parseRoute(hash);
+}
+
+export const NAV_AREAS: { label: string; items: { module: string; route: Route; label: string }[] }[] = [
+  { label: 'Pelanggan', items: [
+    { module: 'tenants', route: { name: 'tenants' }, label: 'Tenant & pabrik' },
+    { module: 'adoption', route: { name: 'adoption' }, label: 'Adopsi' },
+  ] },
+  { label: 'Operasional', items: [
+    { module: 'ai-quality', route: { name: 'ai-quality' }, label: 'Kualitas AI' },
+    { module: 'system', route: { name: 'system' }, label: 'Status sistem' },
+  ] },
+  { label: 'Keamanan', items: [{ module: 'audit', route: { name: 'audit' }, label: 'Log audit' }] },
+  { label: 'Bisnis', items: [] },
+];

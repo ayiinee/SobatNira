@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { fetchPlatformMe, PlatformAccessError } from './api/platform';
+import { apiErrorMessage } from './api/client';
+import { fetchPlatformMe } from './api/platform';
 import { LoginPage } from './auth/LoginPage';
 import { MfaEnrollPage } from './auth/MfaEnrollPage';
 import { MfaVerifyPage } from './auth/MfaVerifyPage';
 import { nextAuthStep, type AuthLevel, type AuthStep } from './auth/auth-step';
 import { supabase } from './auth/supabase';
+import { Shell } from './layout/Shell';
+import { useRoute } from './routes';
 
 type AuthState = { step: AuthStep; token: string | null; email: string | null };
 
@@ -55,26 +58,26 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
 
   if (me.isPending) return <p>Memuat…</p>;
   if (me.isError) {
-    const denied = me.error instanceof PlatformAccessError && me.error.status === 403;
     return (
       <div>
-        <p role="alert">{denied ? 'Akun ini tidak memiliki akses superadmin.' : 'Gagal memuat data. Coba lagi nanti.'}</p>
+        <p role="alert">{apiErrorMessage(me.error)}</p>
         <button onClick={signOut}>Keluar</button>
       </div>
     );
   }
   return (
-    <div>
-      <h1>SobatNira Superadmin</h1>
-      <p>{email} ({me.data.role})</p>
-      <nav>
-        <ul>
-          {me.data.modules.map((m) => (
-            <li key={m}>{m}</li>
-          ))}
-        </ul>
-      </nav>
-      <button onClick={signOut}>Keluar</button>
-    </div>
+    <Shell me={me.data} email={email}>
+      <Page />
+    </Shell>
   );
+}
+
+// Placeholders; Tasks 6-7 replace these with real pages.
+const TITLES = {
+  tenants: 'Tenant & pabrik', tenant: 'Detail tenant', adoption: 'Adopsi',
+  'ai-quality': 'Kualitas AI', system: 'Status sistem', audit: 'Log audit',
+};
+
+function Page() {
+  return <h2>{TITLES[useRoute().name]}</h2>;
 }
