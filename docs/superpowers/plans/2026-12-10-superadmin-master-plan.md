@@ -5,7 +5,7 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
 Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
-Rencana rinci berikutnya: Fase 3 (belum ditulis).
+Rencana rinci berikutnya: Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
 
 ## Cara memakai dokumen ini
 
@@ -161,6 +161,8 @@ Rencana rinci: [superadmin-phase2-metering](2026-12-10-superadmin-phase2-meterin
 ## Fase 3. Kelola
 
 Hasil: onboarding, paket, dan kuota berjalan tanpa SQL manual.
+
+Rencana rinci: [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
 
 ### Cakupan dan model data
 
