@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { apiErrorMessage, platformGet, platformSend } from '../api/client';
 import type { CostRate, Costs, Page, Tenant } from '../api/types';
 import { DataTable } from '../components/DataTable';
-import { fmtDate, fmtMonth, fmtNumber, fmtRupiah } from '../lib/format';
+import { fmtDate, fmtMonth, fmtNumber, fmtRupiah, fmtUnitRupiah } from '../lib/format';
 
 const KINDS: [kind: string, label: string][] = [
   ['PHOTO', 'Foto'], ['OCR_PAGE', 'Halaman OCR'], ['GEMINI_CALL', 'Panggilan Gemini'],
@@ -103,7 +103,7 @@ function Rates({ token }: { token: string }) {
         empty="Belum ada tarif."
         columns={[
           { id: 'kind', header: 'Jenis', accessorFn: (r) => label(r.kind) },
-          { id: 'unit', header: 'Tarif per unit', accessorFn: (r) => r.unitCost, cell: (c) => fmtRupiah(c.row.original.unitCost) },
+          { id: 'unit', header: 'Tarif per unit', accessorFn: (r) => r.unitCost, cell: (c) => fmtUnitRupiah(c.row.original.unitCost) },
           { id: 'from', header: 'Berlaku sejak', accessorFn: (r) => r.effectiveFrom },
           { id: 'by', header: 'Dibuat', accessorFn: (r) => r.createdAt, cell: (c) => fmtDate(c.row.original.createdAt) },
           { id: 'current', header: 'Status', accessorFn: (r) => (r.current ? 'Berlaku' : '') },

@@ -30,3 +30,7 @@ export const fmtMonth = (month: string): string =>
 // Money arrives as a decimal string (or null) so no float math happens before display.
 export const fmtRupiah = (v: string | null): string =>
   v === null ? DASH : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 2 }).format(Number(v));
+
+// Per-unit rates are numeric(18,6): keep up to 6 digits so sub-rupiah rates stay visible.
+export const fmtUnitRupiah = (v: string | null): string =>
+  v === null ? DASH : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 6 }).format(Number(v));

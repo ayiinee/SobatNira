@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fmtMonth, fmtRupiah, fmtDate, fmtNumber, fmtPercent, share } from './format';
+import { fmtMonth, fmtRupiah, fmtUnitRupiah, fmtDate, fmtNumber, fmtPercent, share } from './format';
 
 test('format helpers show a dash for missing values', () => {
   expect(fmtPercent(null)).toBe('—');
@@ -19,4 +19,10 @@ test('fmtMonth and fmtRupiah', () => {
   expect(fmtMonth('2026-11')).toBe('November 2026');
   expect(fmtRupiah('353.00').replace(/\s/g, '')).toBe('Rp353,00');
   expect(fmtRupiah(null)).toBe('—');
+});
+
+test('fmtUnitRupiah keeps sub-rupiah precision', () => {
+  expect(fmtUnitRupiah('0.002000').replace(/\s/g, '')).toBe('Rp0,002');
+  expect(fmtUnitRupiah('100.000000').replace(/\s/g, '')).toBe('Rp100');
+  expect(fmtUnitRupiah(null)).toBe('—');
 });
