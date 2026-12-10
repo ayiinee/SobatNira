@@ -140,7 +140,6 @@ class _ManualNoteFormState extends State<ManualNoteForm> {
           _field('header.brix', 'Brix', numeric: true),
           _field('header.net_weight_kg', 'Berat bersih (kg)', numeric: true),
           _field('header.cane_type', 'Jenis tebu'),
-          _field('header.receiving_operator', 'Operator pada nota'),
         ],
         TextFormField(
           readOnly: widget.saving,

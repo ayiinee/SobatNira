@@ -1,0 +1,142 @@
+# Dashboard superadmin
+
+`apps/admin` adalah aplikasi web (React + Vite) untuk superadmin platform. Fase 0 mencakup login, pendaftaran atau verifikasi TOTP, dan `GET /platform/me`. Fase 1 menambahkan halaman pemantauan (lihat di bawah). Desain lengkap ada di [spesifikasi dashboard superadmin](superpowers/specs/2026-12-10-superadmin-dashboard-design.md).
+
+## Menambah superadmin
+
+Akun harus sudah ada di `auth.users`. Jalankan SQL ini sebagai pemilik database, bukan lewat aplikasi.
+
+```sql
+INSERT INTO sobatnira.platform_admins(user_id) VALUES ('<uuid dari auth.users>');
+```
+
+- Akun superadmin tidak boleh menjadi anggota aktif pabrik. API menolak akun yang memenuhi keduanya.
+- Sesi wajib `aal2`: pengguna harus mendaftarkan TOTP pada login pertama, lalu memverifikasinya di setiap sesi. Tanpa MFA, kebijakan `platform` menolak permintaan.
+- Untuk mencabut akses, set `is_active = false` pada barisnya.
+
+## Konfigurasi build
+
+Atur variabel berikut saat build (contoh di `apps/admin/.env.example`). Dua variabel terakhir opsional.
+
+| Variabel | Isi |
+| --- | --- |
+| `VITE_API_BASE_URL` | URL dasar API NestJS |
+| `VITE_SUPABASE_URL` | URL proyek Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Kunci publishable Supabase |
+| `VITE_RAILWAY_URL` | Tautan `Railway` di halaman Status sistem (kosong = tidak tampil) |
+| `VITE_SENTRY_URL` | Tautan `Sentry` di halaman Status sistem (kosong = tidak tampil) |
+
+Jangan pernah mengisi secret atau kunci `service_role` di build admin. Semua variabel `VITE_*` masuk ke bundel yang dikirim ke browser.
+
+## Halaman Fase 1
+
+Semua halaman hanya-baca (`GET /platform/...`), dijaga `@PlatformOnly(<modul>)`.
+
+| Halaman | Modul | Isi |
+| --- | --- | --- |
+| Tenant & pabrik | `tenants`, `users` | Daftar tenant, detail pabrik, anggota dan operator (nomor ditampilkan `+62•••1234`). |
+| Adopsi | `adoption` | Funnel foto, draf, revisi admin, nota disahkan; median waktu sah; ekspor laporan; pabrik tidak aktif. |
+| Kualitas AI | `ai-quality` | Akurasi ekstraksi, kegagalan OCR, latensi, fallback Gemini, foto per nota, field paling sering dikoreksi. |
+| Status sistem | `system` | Koneksi layanan, antrean OCR/WhatsApp/laporan, kegagalan terakhir. Dimuat ulang tiap 60 detik; API menyimpan hasil 30 detik. |
+| Log audit | `audit` | Aksi superadmin dengan filter rentang dan tenant, paginasi `Muat lagi`. |
+
+Respons tidak pernah memuat `extraction`, `envelope`, isi nota, nomor telepon utuh, angka produksi, atau margin.
+
+## Arti metrik
+
+- Nota disahkan = baris `public.document_approvals`. "Pertama kali disahkan" = `MIN(approved_at)` per `document_id`. Pabrik nota = `public.source_documents.factory_id`. Data `intake_documents` tidak dipakai.
+- Ekspor laporan lewat agen owner = `sobatnira.report_exports` dengan `delivery_target IS NOT NULL`.
+- Latensi OCR = `(envelope->'processing'->>'duration_ms')::int`. Fallback Gemini = `(envelope->'processing'->>'reread_attempts')::int > 0`. Keduanya dari `public.extraction_attempts` dengan `envelope IS NOT NULL`. Percobaan gagal = `error_code IS NOT NULL`.
+- `% tanpa koreksi` = nota disahkan tanpa koreksi admin maupun operator dibagi nota disahkan. `Gagal OCR` = percobaan gagal dibagi seluruh percobaan.
+- Rentang tanggal: `from`/`to` berformat `YYYY-MM-DD`, batas hari Asia/Jakarta, `to` inklusif. Default 30 hari terakhir. Maksimal 180 hari; selain itu API menjawab 400 `Rentang tanggal tidak valid.`
+- Paginasi: `limit` default 50, maksimal 100; `cursor` opak; respons `{ items, nextCursor }`, `nextCursor` null di halaman terakhir.
+- Angka tanpa data ditampilkan `—`.
+
+## Ambang
+
+Disimpan di `sobatnira.platform_settings`. Sampai layar ubah tersedia di Fase 3, ubah lewat SQL sebagai pemilik database.
+
+| Kunci | Default | Arti |
+| --- | --- | --- |
+| `inactive_factory_days` | 3 | Pabrik tanpa nota sah selama sekian hari ditandai tidak aktif. |
+| `photos_per_note_alarm` | 4 | Rata-rata foto per nota di atas angka ini memicu peringatan. |
+| `stuck_job_minutes` | 15 | Job di antrean lebih lama dari ini dihitung macet. |
+
+```sql
+UPDATE sobatnira.platform_settings SET value = '5'::jsonb, updated_at = now() WHERE key = 'photos_per_note_alarm';
+```
+
+## Deploy Fase 1
+
+Urutan wajib:
+
+1. `npm run db:migrate` di `apps/api` (migrasi bisnis termasuk 048 dan 049).
+2. Bila memakai role runtime terpisah, jalankan ulang `apps/api/scripts/database-runtime-grants.sql`.
+3. Deploy API.
+4. Build dan deploy admin.
+
+Catatan indeks: migrasi 048 membuat indeks `document_approvals(document_id, approved_at)` hanya bila tabel OCR sudah ada. Di lingkungan baru yang menjalankan migrasi bisnis sebelum runner OCR, buat manual setelah runner OCR selesai:
+
+```sql
+CREATE INDEX IF NOT EXISTS document_approvals_document_approved_idx
+  ON public.document_approvals(document_id, approved_at);
+```
+
+## Deploy
+
+Build dengan `npm run build` dari `apps/admin`, lalu sajikan folder `dist/` sebagai situs statis. Atur SPA fallback agar semua rute yang tidak cocok dengan file mengembalikan `index.html`.
+
+Tambahkan domain admin ke `CORS_ORIGINS` di API. CORS bukan batas keamanan; yang melindungi data adalah kebijakan `platform` (token Supabase, `aal2`, baris aktif di `platform_admins`, bukan anggota pabrik).
+
+## Batasan saat ini
+
+Celah Fase 1: kesehatan worker dan bridge WhatsApp hanya terlihat lewat angka antrean (queued/stuck/lastSentAt), belum ada heartbeat tersendiri.
+
+Pembatas laju 120 permintaan per 60 detik per superadmin disimpan di memori, jadi berlaku per instance API. Pindahkan ke penyimpanan bersama jika API berjalan lebih dari satu instance.
+
+## Tes
+
+- `cd apps/admin && npm test && npm run build`
+- `cd apps/api && npm run test:platform-db` (memakai `DATABASE_URL` dari env atau `.env` root. Arahkan ke PostgreSQL loopback lokal yang sudah dimigrasi, bukan database bersama. Tes menolak host selain `127.0.0.1`, `localhost`, atau `[::1]`)
+
+## Metering dan biaya (Fase 2)
+
+Event pemakaian (`sobatnira.usage_events`) diturunkan dari tabel sumber oleh job penyapuan, bukan disisipkan di jalur intake. Mengulang job, webhook, atau pengesahan yang sama tidak menggandakan event karena kunci idempotensi diambil dari id baris sumber.
+
+| Kind | Kunci idempotensi | Quantity | Waktu kejadian | Sumber |
+|---|---|---|---|---|
+| `NOTE_APPROVED` | `note:<document_id>` | 1 | `MIN(approved_at)` per dokumen | `public.document_approvals` join `public.source_documents` |
+| `AI_REPORT` | `report:<export_id>` | 1 | `created_at` | `sobatnira.report_exports` dengan `delivery_target IS NOT NULL` |
+| `PHOTO` | `photo:<submission_id>` | 1 | `created_at` | `public.document_submissions` |
+| `OCR_PAGE` | `ocr:<attempt_id>` | 1 | `completed_at` | `public.extraction_attempts` dengan `envelope IS NOT NULL` |
+| `GEMINI_CALL` | `gemini:<attempt_id>` | nilai terbesar dari `processing.reread_attempts` dan `processing.token_usage.responses_measured` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
+| `GEMINI_TOKENS` | `tokens:<attempt_id>` | `processing.token_usage.total_tokens` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
+| `WHATSAPP_MESSAGE` | `wa:<message_id>` | 1 | `sent_at` | `sobatnira.whatsapp_messages` dengan `status='SENT'` |
+| `WHATSAPP_MESSAGE` | `notice:<notice_id>:<provider_message_id>` | 1 | `available_at` | `public.whatsapp_notices` dengan `status='SENT'` |
+| `STORAGE_GB_DAY` | `storage:<factory_id>:<YYYY-MM-DD Jakarta>` | `SUM(size_bytes)/1e9` | `now()` | `public.media_assets` per pabrik, satu per hari |
+
+Angka di envelope hanya dibaca bila bertipe number JSON. Envelope yang rusak hanya menghasilkan `OCR_PAGE` dan tidak menghentikan penyapuan. Section vision melaporkan `reread_attempts=1` padahal memanggil Gemini sekali per potongan, karena itu `GEMINI_CALL` juga memakai `responses_measured`. Notifikasi yang dikirim ulang memakai id baris yang sama, jadi kuncinya menyertakan `provider_message_id` agar setiap kiriman terhitung.
+
+Kuota: `NOTE_APPROVED` dan `AI_REPORT`. Biaya: `PHOTO`, `OCR_PAGE`, `GEMINI_CALL`, `GEMINI_TOKENS`, `WHATSAPP_MESSAGE`, `STORAGE_GB_DAY`.
+
+Biaya event = `quantity x unit_cost` dari tarif dengan `effective_from` terbesar yang tidak melewati tanggal kejadian (zona Jakarta). Tarif tidak pernah ditimpa: menyimpan ulang `(kind, effective_from)` yang sama ditolak 409, dan koreksi dilakukan dengan baris bertanggal baru. Ubah tarif dicatat di audit (`COST_RATE_SET`).
+
+### Mengaktifkan penyapuan
+
+Set `USAGE_CAPTURE_ENABLED=true` di environment API. Putaran pertama melakukan backfill penuh dari data historis (kecuali storage). Putaran berikutnya menyapu sejak 2 hari sebelum `created_at` event terakhir, jadi job yang mati lebih lama tidak kehilangan event.
+
+Halaman Pemakaian menampilkan "Penyapuan pemakaian belum berjalan." hanya untuk bulan berjalan, bila rollup terakhir (`max(refreshed_at)` di `sobatnira.usage_monthly`, semua pabrik) kosong atau lebih tua dari 30 menit.
+
+### Urutan deploy Fase 2
+
+1. Migrasi 050 dan 051 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API dengan `USAGE_CAPTURE_ENABLED=true`.
+4. Build dan deploy admin.
+
+### Keterbatasan Fase 2
+
+- Event muncul paling lambat sekitar 10 menit setelah kejadian.
+- Storage hanya mencakup foto (`media_assets`): satu snapshot per hari kalender Jakarta, tanpa histori. Ukuran PDF laporan tidak dihitung.
+- Notifikasi `whatsapp_notices` tidak punya `created_at`, jadi waktu kejadiannya memakai `available_at`.
+- Tarif kosong sampai keputusan tarif provider. Kind tanpa tarif ditampilkan sebagai "Tarif belum diisi" dan tidak dihitung ke total biaya.

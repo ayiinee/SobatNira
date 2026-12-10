@@ -14,7 +14,7 @@ export function requireDispatchProtocol(version: string | undefined) {
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type DocumentType = 'TRUCK_ARRIVAL_NOTE' | 'PRODUCTION_NOTE' | 'UNKNOWN';
 export type Evidence = { asset_id: string; coordinate_space: string; bbox: number[]; page_index?: number | null };
-export type Issue = { code: string; severity: 'INFO' | 'WARNING' | 'ERROR' | 'BLOCKER'; message: string; field_path?: string; candidates?: unknown };
+export type Issue = { code: string; severity: 'INFO' | 'WARNING' | 'ERROR' | 'BLOCKER'; message: string; field_path?: string; candidates?: unknown; receipts?: unknown };
 export type Field = {
   raw_value: string | null;
   normalized_value: string | number | boolean | null;
@@ -105,12 +105,23 @@ export function readEnvelope(value: unknown, ids: {
   return value;
 }
 
+export const WEIGHT_FIELDS: ReadonlySet<string> = new Set(['net_weight_kg', 'isi_kg', 'isi_previous_kg', 'tambah_kg', 'hasil_kg']);
+
+const OPTIONAL_FIELDS = new Set(['brix', 'gamping', 'isi_kg', 'isi_previous_kg', 'tambah_kg', 'shift', 'chef',
+  'vehicle_number', 'receiving_operator']);
+// An unclear optional field is marked in the summary; it never holds back KIRIM or the admin's approval.
+// The day of a section decides when its kloter was cooked. Sticker cells only serve to find the kloter, which is asked once as cane_label.
+export function optionalField(path: string) {
+  if (path.endsWith('.section.production_date')) return false;
+  return /\.(?:sticker|section)\./.test(path) || OPTIONAL_FIELDS.has(path.split('.').at(-1)!);
+}
+
 export function validNote(value: unknown, type: DocumentType): value is Note {
   if (!(type === 'TRUCK_ARRIVAL_NOTE' ? truck(value) : type === 'PRODUCTION_NOTE' && production(value))) return false;
   const note = value as Note;
   return note.schema_version === SCHEMA_VERSION && fields(note).every(([path, field]) => {
     const key = path.split('.').at(-1);
-    const weight = key === 'net_weight_kg' || key === 'isi_kg' || key === 'hasil_kg';
+    const weight = WEIGHT_FIELDS.has(key!);
     return (!weight || (field.unit === 'kg' && (field.normalized_value === null ||
       (typeof field.normalized_value === 'number' && Number.isFinite(field.normalized_value) && field.normalized_value >= 0)))) &&
       (key !== 'brix' || field.unit === null);

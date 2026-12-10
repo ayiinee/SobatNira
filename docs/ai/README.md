@@ -141,6 +141,8 @@ Gunakan `--smoke` untuk menguji foto ambigu dan foto ulang. Mode `--smoke` mence
 
 Untuk menguji sampai antrean **Pekerjaan** dengan PaddleOCR CPU lokal tanpa membuka Flutter, jalankan `npm run local:stack -- --ocr-smoke` dari `apps/api` memakai database pengembangan sintetis. Perintah memeriksa foto truk, dua revisi produksi, penolakan konfirmasi saat klarifikasi masih terbuka, penolakan format angka ambigu, foto ulang, dan tinjauan manual. Layanan yang dimulai oleh perintah ini ditutup setelah tes selesai.
 
+Untuk menguji alur halaman produksi, jalankan `npm run local:stack -- --page-smoke` dengan database sintetis kosong. Perintah mengirim tiga nota penerimaan, lalu halaman yang sama dua kali, dan mengesahkan semuanya lewat API. Hasil yang diharapkan: tiga kloter, satu halaman, dan dua penggilingan baru pada pengesahan kedua.
+
 Jika ringkasan menyatakan template belum terbaca, operator dapat membalas ringkasan otomatis yang aktif dengan `JENIS TRUK` atau `JENIS PRODUKSI`. SobatNira mencoba membaca ulang foto asli dengan jenis nota tersebut sebagai petunjuk. Pilihan berlaku sekali per foto. Foto yang tetap tidak terbaca tersedia untuk tinjauan manual di antrean Pekerjaan.
 
 ### Notifikasi Pekerjaan di Android
@@ -154,8 +156,11 @@ Antrean memakai satu pengiriman per tugas dan instalasi, dengan maksimal tiga pe
 ### Percakapan operator
 
 - Balasan **“Foto diterima. Sedang membaca nota…”** dikirim setelah API menyimpan foto dan pekerjaan OCR. Gunakan **STATUS** untuk cek progres. Jika ada beberapa nota dalam satu chat, balas foto atau ringkasan nota yang dimaksud dengan **STATUS**.
-- Balas pesan otomatis yang memuat pertanyaan dengan **JAWAB** diikuti nilai pada nota. Gunakan `1250` untuk berat 1.250 kg dan `12,5` untuk desimal. Bot mengirim ringkasan revisi terbaru setelah koreksi. Balas **KONFIRMASI** hanya ketika data pada ringkasan terbaru sudah sesuai.
-- Untuk revisi nota produksi, kirim foto dengan membalas pesan nota yang terverifikasi di percakapan itu. Jika bot meminta pilihan, tandai foto dengan **REVISI <ID>** dari daftar yang tampil, atau **BARU** untuk nota baru.
+- Balas pesan otomatis yang memuat pertanyaan dengan **JAWAB** diikuti nilai pada nota. Gunakan `1250` atau `1.250` untuk berat truk 1.250 kg dan `12,5` untuk desimal. Bot mengirim ringkasan revisi terbaru setelah koreksi. Balas **KONFIRMASI** hanya ketika data pada ringkasan terbaru sudah sesuai.
+- **KIRIM** pada nota penerimaan membuat ID kloter. Balasannya memuat isi yang perlu disalin ke nota tempel. ID tidak wajib ditulis.
+- Halaman produksi yang sama dapat difoto lagi tanpa membalas pesan lama. Bot mengenali halaman dari nota tempel dan menampilkan hanya yang baru. Jika tidak ada yang baru, bot menyatakan semuanya sudah tercatat.
+- Pertanyaan nota tempel dapat dijawab dengan nomor pilihan atau ID kloter.
+- Jika halaman yang dilanjutkan belum pasti, kirim foto dengan membalas pesan nota yang terverifikasi di percakapan itu. Jika bot meminta pilihan, tandai foto dengan **REVISI <ID>** dari daftar yang tampil, atau **BARU** untuk nota baru.
 - `workflow_status` dan `can_confirm` pada status internal menunjukkan tahap dan kesiapan operator. `pending_question` merujuk pada pertanyaan aktif. Tanda terima pengiriman mengikat pertanyaan ke pesan WhatsApp yang menampilkannya. **STATUS** dapat meminta pengiriman ulang jika pengiriman gagal atau ringkasan lama belum menyimpan ikatan pertanyaan.
 - Jalankan `npm run db:migrate:ocr` sebelum memperbarui API dan plugin OpenClaw bersama-sama. Migrasi tambahan mempertahankan tanda terima lama. Untuk draf yang dibuat sebelumnya, pertanyaan wajib dilengkapi sewaktu operator memeriksa status.
 
@@ -225,7 +230,7 @@ Jalankan gateway, NestJS dan FastAPI pada host yang sama untuk memakai alamat lo
    openclaw plugins install --link --no-enable ./apps/api/integrations/openclaw
    ```
 
-   Terapkan bagian relevan dari [contoh konfigurasi OpenClaw](openclaw.example.json) ke `<state-dir>/openclaw.json`. State directory bawaan berada di `~/.openclaw`. Ganti nomor contoh dengan nomor operator terdaftar, isi `mediaDir` dengan path absolut `<state-dir>/media`, dan pertahankan entri lain yang dipakai gateway di `plugins.allow`. Gunakan `openclaw channels login --channel whatsapp --account sobatnira` dan pindai QR dari **Perangkat tertaut** pada nomor WhatsApp SobatNira.
+   Terapkan bagian relevan dari [contoh konfigurasi OpenClaw](openclaw.example.json) ke `<state-dir>/openclaw.json`. State directory bawaan berada di `~/.openclaw`. Contoh itu membuka DM untuk semua nomor dan hanya sesuai bila [WhatsApp untuk admin dan owner](#whatsapp-untuk-admin-dan-owner) aktif. Jika tidak, gunakan `"dmPolicy": "allowlist"` dan isi `allowFrom` dengan nomor operator terdaftar. Isi `mediaDir` dengan path absolut `<state-dir>/media`, dan pertahankan entri lain yang dipakai gateway di `plugins.allow`. Gunakan `openclaw channels login --channel whatsapp --account sobatnira` dan pindai QR dari **Perangkat tertaut** pada nomor WhatsApp SobatNira.
 
    Berikan `SOBATNIRA_MODE`, `SOBATNIRA_API_URL`, `SOBATNIRA_WHATSAPP_ACCOUNT_ID`, `WHATSAPP_ADAPTER_INTERNAL_TOKEN`, serta pengaturan `OPENROUTER_*` dari langkah 1 melalui lingkungan proses gateway atau file privat `<state-dir>/.env`. Jika gateway memakai autentikasi token, isi `OPENCLAW_GATEWAY_TOKEN` dengan nilai acak terpisah. Jalankan `openclaw config validate` untuk memeriksa contoh konfigurasi. Pada `openclaw plugins inspect sobatnira-intake --runtime`, pastikan status `loaded` dengan hook `reply_dispatch` dan layanan `sobatnira-notices`. Pertahankan `agents.defaults.heartbeat.every` bernilai `"0m"` dari contoh: heartbeat menjalankan agent bawaan OpenClaw tanpa kanal WhatsApp, sehingga plugin tidak dapat memblokirnya dan agent tersebut bisa membalas operator. Jalankan `openclaw gateway` dan periksa `openclaw channels status --probe`. Akun `sobatnira` harus terhubung dan plugin harus aktif. [Pairing WhatsApp](https://docs.openclaw.ai/channels/whatsapp), [hook pesan](https://docs.openclaw.ai/plugins/hooks/messages), [lingkungan gateway](https://docs.openclaw.ai/help/environment).
 
@@ -279,6 +284,39 @@ Admin dan owner dengan membership aktif dapat mengelola operator pada pabrik yan
 Nomor terikat pada satu pabrik. Untuk mengganti nomor operator, tambahkan kontak dengan nomor baru lalu nonaktifkan kontak lama. Setelah dinonaktifkan, pengiriman nota baru dari nomor tersebut ditolak. Foto, dokumen, dan riwayat yang sudah tersimpan tetap tersedia melalui alur yang berwenang.
 
 Sebelum menggunakan API ini, terapkan migration OCR `006_operator_management_audit.sql` dengan `npm run db:migrate:ocr` dari `apps/api` dengan konfigurasi database tujuan. Untuk mode terhubung, perbarui juga allowlist OpenClaw agar nomor aktif baru dapat mengirim pesan ke gateway.
+
+## WhatsApp untuk admin dan owner
+
+Admin dan owner menyambungkan nomornya dari **Pengaturan > WhatsApp saya**. Setelah itu mereka menerima kabar pabrik dan dapat bertanya di chat yang sama. Owner dapat meminta grafik, foto nota, serta laporan PDF atau Excel, dan meneruskan permintaan ke admin. Alasan dan aturannya ada di [desain WhatsApp untuk admin dan owner](../superpowers/specs/2026-12-09-whatsapp-admin-owner-design.md).
+
+Model hanya memilih topik, ukuran, dan periode dari teks yang sudah disamarkan. NestJS menghitung angka dan menyusun jawabannya. Tanpa `OPENROUTER_API_KEY` di proses API, pertanyaan tetap dikenali dengan aturan kata.
+
+### Mengaktifkan
+
+Urutan ini menjaga alur operator tetap berjalan di setiap langkah.
+
+1. Terapkan migration produksi sampai `047_platform_admins.sql`. Bila role database dipisah, jalankan lagi `scripts/database-runtime-grants.sql`. Bila isolasi pabrik aktif, jalankan juga `scripts/database-factory-isolation.sql`.
+2. Pasang versi API yang baru dengan `WHATSAPP_ROLES_ENABLED=true`, `WHATSAPP_BOT_PHONE` berisi nomor bot, dan `DOCUMENT_WORKER_ENABLED=true`. Worker itu juga menjalankan jadwal rangkuman. Laporan PDF dan Excel membutuhkan `REPORT_EXPORT_ENABLED=true`.
+3. Perbarui plugin intake dan tambahkan `WHATSAPP_ROLES_ENABLED=true` di lingkungan gateway, lalu mulai ulang gateway. Pastikan operator masih dapat mengirim foto dan **KIRIM**.
+4. Terakhir, ubah kebijakan DM akun `sobatnira` menjadi `"dmPolicy": "open"` dengan `"allowFrom": ["*"]` seperti pada [contoh konfigurasi](openclaw.example.json). Biarkan `groupPolicy` bernilai `"disabled"`.
+
+Lakukan langkah 4 hanya bila langkah 3 sudah berjalan. Plugin versi baru membalas nomor tak dikenal paling banyak sekali dalam 24 jam dan menghapus fotonya dari `mediaDir`. Tanpa flag di gateway, kedua perlindungan itu tidak aktif.
+
+Sesudah pemasangan, sambungkan satu owner dan satu admin, kirim nota uji sebagai operator, lalu periksa kabar, grafik, dan foto di ponsel. Tes otomatis memakai pengirim tiruan, sehingga pengiriman gambar melalui gateway perlu dibuktikan di langkah ini.
+
+### Mematikan
+
+Kembalikan `dmPolicy` ke `"allowlist"` dengan nomor operator, hapus `WHATSAPP_ROLES_ENABLED` dari gateway, lalu ubah nilainya menjadi `false` di API. Alur operator tidak berubah. Sambungan nomor tetap tersimpan dan berlaku lagi bila fitur diaktifkan. Kabar yang belum terkirim menunggu di antrean.
+
+### Yang perlu diketahui pengelola
+
+- Nomor disimpan terenkripsi dengan kunci dari `WHATSAPP_ADAPTER_INTERNAL_TOKEN`. Setelah token diganti, semua admin dan owner perlu menyambungkan nomornya lagi.
+- Akses mengikuti keanggotaan pabrik yang berlaku saat pesan dikirim. Anggota yang dinonaktifkan langsung berhenti menerima pesan.
+- Kabar otomatis tidak memuat rupiah. Admin tidak dapat menanyakan margin dan analisis khusus owner.
+- Pesan yang belum sempat diserahkan ke WhatsApp, misalnya saat sambungannya putus, dicoba lagi. Pengiriman yang sudah diserahkan tetapi tanpa tanda terima berstatus `UNKNOWN_DELIVERY` di `sobatnira.whatsapp_messages` dan tidak dikirim ulang.
+- Jalur ini menggantikan perintah `ASISTEN` yang lama. Pemakai asisten lama perlu menyambungkan nomornya dari aplikasi.
+- Bila API tidak dapat dihubungi saat foto masuk, salinan foto di `mediaDir` dihapus karena pengirimnya tidak dapat diperiksa. Operator diminta memeriksa `STATUS` dan dapat mengirim ulang dari ponselnya.
+- Pertanyaan yang belum bisa dijawab disimpan tersamar selama 30 hari di `sobatnira.whatsapp_unanswered`.
 
 ## Tes komponen
 

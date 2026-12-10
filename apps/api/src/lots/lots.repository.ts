@@ -69,7 +69,7 @@ function summaryJoins(synthetic: '$5' | 'true' | 'false', page = false) {
       LEFT JOIN LATERAL (SELECT revision_id,created_at FROM sobatnira.stock_reconciliations
         WHERE intake_record_id=i.id ORDER BY revision_version DESC LIMIT 1) ic ON true
       LEFT JOIN LATERAL (SELECT revision_id,created_at,quantity_after FROM sobatnira.stock_reconciliations
-        WHERE milling_record_id=m.id ORDER BY revision_version DESC LIMIT 1) mc ON true
+        WHERE milling_record_id=m.id ORDER BY created_at DESC LIMIT 1) mc ON true
       LEFT JOIN sobatnira.lot_closures c ON (c.tenant_id,c.factory_id,c.lot_id) = ${scope}
         AND c.is_synthetic = ${synthetic} AND c.reopened_at IS NULL`;
 }

@@ -23,8 +23,10 @@ BEGIN
       WHEN rel.ns='sobatnira' AND rel.name='factories' THEN ARRAY['adapter','media','export','push','ocr_worker','reconcile']
       WHEN rel.ns='sobatnira' AND rel.name IN ('tenants','factory_memberships','tenant_memberships')
         THEN ARRAY['adapter','media','export','push','ocr_worker']
-      WHEN rel.ns='sobatnira' AND rel.name IN ('intake_records','milling_records') THEN ARRAY['ocr_worker']
-      WHEN rel.ns='sobatnira' AND rel.name='owner_agent_sessions' THEN ARRAY['adapter']
+      WHEN rel.ns='sobatnira' AND rel.name IN ('intake_records','milling_records','suppliers') THEN ARRAY['ocr_worker']
+      WHEN rel.ns='sobatnira' AND rel.name='lots' THEN ARRAY['adapter','ocr_worker']
+      WHEN rel.ns='sobatnira' AND rel.name IN ('owner_agent_sessions','whatsapp_links','whatsapp_news',
+        'whatsapp_deliveries','whatsapp_messages','whatsapp_requests','whatsapp_unanswered') THEN ARRAY['adapter']
       WHEN rel.ns='sobatnira' AND rel.name IN ('report_exports','report_export_notices','ai_business_outbox')
         THEN ARRAY['adapter','export']
       WHEN rel.ns='public' AND rel.name IN ('source_documents','admin_review_tasks','review_memberships')
@@ -36,7 +38,7 @@ BEGIN
       WHEN rel.ns='sobatnira' AND rel.name='retention_holds' THEN ARRAY['export','reconcile']
       WHEN rel.ns='public' AND rel.name IN ('document_submissions','document_revisions','document_jobs')
         THEN ARRAY['adapter','ocr_worker','media']
-      WHEN rel.ns='public' AND rel.name IN ('extraction_attempts','clarification_requests','audit_events','whatsapp_notices')
+      WHEN rel.ns='public' AND rel.name IN ('extraction_attempts','clarification_requests','audit_events','whatsapp_notices','kloter_codes')
         THEN ARRAY['adapter','ocr_worker']
       WHEN rel.ns='public' AND rel.name IN ('review_push_installations','review_push_deliveries','admin_review_notifications')
         THEN ARRAY['adapter','push']

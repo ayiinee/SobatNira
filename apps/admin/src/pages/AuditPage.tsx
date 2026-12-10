@@ -1,0 +1,53 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { apiErrorMessage, platformGet } from '../api/client';
+import type { AuditEntry, Page } from '../api/types';
+import { DataTable } from '../components/DataTable';
+import { presetRange, RangePicker, type DateRange } from '../components/RangePicker';
+import { fmtDate } from '../lib/format';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function AuditPage({ token }: { token: string }) {
+  const [range, setRange] = useState<DateRange>(() => presetRange(30));
+  const [tenantInput, setTenantInput] = useState('');
+  const tenant = tenantInput.trim();
+  const invalid = tenant !== '' && !UUID.test(tenant); // the API answers 400 for a non-UUID tenantId
+  const q = useInfiniteQuery({
+    queryKey: ['audit', range, tenant, token],
+    queryFn: ({ pageParam }) => platformGet<Page<AuditEntry>>('/platform/audit', token,
+      { from: range.from, to: range.to, tenantId: tenant || undefined, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !invalid,
+    retry: false,
+  });
+  const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <div>
+      <h2>Log audit</h2>
+      <RangePicker value={range} onChange={setRange} />
+      <label>ID tenant (opsional)
+        <input value={tenantInput} onChange={(e) => setTenantInput(e.target.value)} placeholder="UUID tenant" />
+      </label>
+      {invalid && <p role="alert">ID tenant harus berupa UUID.</p>}
+      {!invalid && (q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : (
+        <>
+          <DataTable<AuditEntry>
+            rows={rows}
+            csvName={`audit-${range.from}_${range.to}.csv`}
+            empty="Belum ada catatan audit pada rentang ini."
+            columns={[
+              { id: 'action', header: 'Aksi', accessorFn: (a) => a.action },
+              { id: 'actor', header: 'Pelaku', accessorFn: (a) => a.actorEmail ?? '—' },
+              { id: 'target', header: 'Target', accessorFn: (a) => a.targetFactoryId ?? a.targetTenantId ?? '—' },
+              { id: 'reason', header: 'Alasan', accessorFn: (a) => a.reason ?? '—' },
+              { id: 'at', header: 'Waktu', accessorFn: (a) => a.createdAt, cell: (c) => fmtDate(c.getValue<string>()) },
+            ]}
+          />
+          {q.hasNextPage && <button onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>Muat lagi</button>}
+        </>
+      ))}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import { IncomingHttpHeaders } from 'node:http';
+import { PlatformAccess } from '../platform/platform.types';
 
 export type FactoryRole = 'admin' | 'owner';
 export const UUID_PATTERN = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
@@ -6,6 +7,7 @@ export const UUID_PATTERN = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d
 export interface AuthUser {
   id: string;
   email?: string;
+  aal: 'aal1' | 'aal2';
 }
 
 export interface FactoryAccess {
@@ -22,4 +24,5 @@ export interface SecurityRequest {
   params: Record<string, string | undefined>;
   authUser?: AuthUser;
   factoryAccess?: FactoryAccess;
+  platformAccess?: PlatformAccess;
 }
