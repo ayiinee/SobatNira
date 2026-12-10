@@ -4,7 +4,7 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana Fase 0 yang sudah selesai: [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md).
 
 ## Cara memakai dokumen ini
 
@@ -58,9 +58,11 @@ Sisa sebelum dipakai:
 - Tambahkan domain admin ke `CORS_ORIGINS` di Railway.
 - Catatan kecil yang ditunda: header `Retry-After` pada 429, pesan 401/429 khusus di UI, langkah grants di `docs/admin-dashboard.md`, race dua tab saat daftar TOTP.
 
-## Fase 1. Pantau
+## Fase 1. Pantau (selesai)
 
 Hasil: kondisi pilot terlihat dari data yang sudah ada. Tidak ada tabel bisnis baru dan tidak ada aksi tulis.
+
+Catatan penyelesaian (10 Desember 2026): migrasi 048 dan 049 sudah diterapkan. Definisi yang dipertajam saat implementasi: job dianggap tertahan bila `QUEUED` melewati `stuck_job_minutes` atau lease `PROCESSING`/`SENDING` sudah habis; draf di funnel adopsi dihitung per dokumen. Kesehatan worker dan bridge WhatsApp baru terlihat lewat angka antrean.
 
 Rencana rinci: [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md).
 
