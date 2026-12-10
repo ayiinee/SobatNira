@@ -11,6 +11,7 @@ import { Shell } from './layout/Shell';
 import { AdoptionPage } from './pages/AdoptionPage';
 import { AiQualityPage } from './pages/AiQualityPage';
 import { AuditPage } from './pages/AuditPage';
+import { CostsPage } from './pages/CostsPage';
 import { UsagePage } from './pages/UsagePage';
 import { SystemPage } from './pages/SystemPage';
 import { TenantDetailPage } from './pages/TenantDetailPage';
@@ -87,7 +88,7 @@ function Page({ token }: { token: string }) {
     case 'adoption': return <AdoptionPage token={token} />;
     case 'ai-quality': return <AiQualityPage token={token} />;
     case 'usage': return <UsagePage token={token} />;
-    case 'costs': return <h2>Biaya</h2>; // Task 6 fills this.
+    case 'costs': return <CostsPage token={token} />;
     case 'system': return <SystemPage token={token} />;
     case 'audit': return <AuditPage token={token} />;
   }

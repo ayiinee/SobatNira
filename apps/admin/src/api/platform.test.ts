@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchPlatformMe, PlatformAccessError } from './platform';
-import { apiErrorMessage, platformGet } from './client';
+import { apiErrorMessage, platformGet, platformSend } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,5 +36,26 @@ describe('apiErrorMessage 400', () => {
   it('memakai teks umum bila message bukan string', async () => {
     expect(await run('{"message":["a"]}')).toBe('Permintaan tidak valid.');
     expect(await run('bukan json')).toBe('Permintaan tidak valid.');
+  });
+});
+
+describe('platformSend', () => {
+  it('mengirim PUT JSON dengan bearer token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(platformSend('PUT', '/platform/cost-rates', 'tok', { kind: 'PHOTO' }, 'http://api.test')).resolves.toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://api.test/platform/cost-rates');
+    expect(init.method).toBe('PUT');
+    expect(init.headers['Content-Type']).toBe('application/json');
+    expect(init.headers.Authorization).toBe('Bearer tok');
+    expect(init.body).toBe('{"kind":"PHOTO"}');
+  });
+
+  it('menampilkan pesan 409 dari API', async () => {
+    const msg = 'Tarif untuk jenis dan tanggal itu sudah ada.';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: msg }), { status: 409 })));
+    const err = await platformSend('PUT', '/platform/cost-rates', 'tok', {}, 'http://api.test').catch((e) => e);
+    expect(apiErrorMessage(err)).toBe(msg);
   });
 });

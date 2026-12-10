@@ -98,3 +98,41 @@ Pembatas laju 120 permintaan per 60 detik per superadmin disimpan di memori, jad
 
 - `cd apps/admin && npm test && npm run build`
 - `cd apps/api && npm run test:platform-db` (memakai `DATABASE_URL` dari env atau `.env` root. Arahkan ke PostgreSQL loopback lokal yang sudah dimigrasi, bukan database bersama. Tes menolak host selain `127.0.0.1`, `localhost`, atau `[::1]`)
+
+## Metering dan biaya (Fase 2)
+
+Event pemakaian (`sobatnira.usage_events`) diturunkan dari tabel sumber oleh job penyapuan, bukan disisipkan di jalur intake. Mengulang job, webhook, atau pengesahan yang sama tidak menggandakan event karena kunci idempotensi diambil dari id baris sumber.
+
+| Kind | Kunci idempotensi | Quantity | Waktu kejadian | Sumber |
+|---|---|---|---|---|
+| `NOTE_APPROVED` | `note:<document_id>` | 1 | `MIN(approved_at)` per dokumen | `public.document_approvals` join `public.source_documents` |
+| `AI_REPORT` | `report:<export_id>` | 1 | `created_at` | `sobatnira.report_exports` dengan `delivery_target IS NOT NULL` |
+| `PHOTO` | `photo:<submission_id>` | 1 | `created_at` | `public.document_submissions` |
+| `OCR_PAGE` | `ocr:<attempt_id>` | 1 | `completed_at` | `public.extraction_attempts` dengan `envelope IS NOT NULL` |
+| `GEMINI_CALL` | `gemini:<attempt_id>` | `processing.reread_attempts` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
+| `GEMINI_TOKENS` | `tokens:<attempt_id>` | `processing.token_usage.total_tokens` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
+| `WHATSAPP_MESSAGE` | `wa:<message_id>` | 1 | `sent_at` | `sobatnira.whatsapp_messages` dengan `status='SENT'` |
+| `WHATSAPP_MESSAGE` | `notice:<notice_id>` | 1 | `available_at` | `public.whatsapp_notices` dengan `status='SENT'` |
+| `STORAGE_GB_DAY` | `storage:<factory_id>:<YYYY-MM-DD Jakarta>` | `SUM(size_bytes)/1e9` | `now()` | `public.media_assets` per pabrik, satu per hari |
+
+Kuota: `NOTE_APPROVED` dan `AI_REPORT`. Biaya: `PHOTO`, `OCR_PAGE`, `GEMINI_CALL`, `GEMINI_TOKENS`, `WHATSAPP_MESSAGE`, `STORAGE_GB_DAY`.
+
+Biaya event = `quantity x unit_cost` dari tarif dengan `effective_from` terbesar yang tidak melewati tanggal kejadian (zona Jakarta). Tarif tidak pernah ditimpa: menyimpan ulang `(kind, effective_from)` yang sama ditolak 409, dan koreksi dilakukan dengan baris bertanggal baru. Ubah tarif dicatat di audit (`COST_RATE_SET`).
+
+### Mengaktifkan penyapuan
+
+Set `USAGE_CAPTURE_ENABLED=true` di environment API. Putaran pertama melakukan backfill penuh dari data historis (kecuali storage).
+
+### Urutan deploy Fase 2
+
+1. Migrasi 050 dan 051 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API dengan `USAGE_CAPTURE_ENABLED=true`.
+4. Build dan deploy admin.
+
+### Keterbatasan Fase 2
+
+- Event muncul paling lambat sekitar 10 menit setelah kejadian.
+- Storage hanya mencakup foto (`media_assets`): satu snapshot per hari kalender Jakarta, tanpa histori. Ukuran PDF laporan tidak dihitung.
+- Notifikasi `whatsapp_notices` tidak punya `created_at`, jadi waktu kejadiannya memakai `available_at`.
+- Tarif kosong sampai keputusan tarif provider. Kind tanpa tarif ditampilkan sebagai "Tarif belum diisi" dan tidak dihitung ke total biaya.
