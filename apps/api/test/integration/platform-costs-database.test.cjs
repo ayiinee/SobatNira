@@ -58,7 +58,11 @@ test('usage reads the monthly rollup with a six-month trend', { skip }, async ()
   assert.equal(u.items.find((i) => i.kind === 'NOTE_APPROVED').quantity, 2);
   assert.equal(u.trend.filter((t) => t.month === '2026-11' && t.kind === 'PHOTO')[0].quantity, 3);
   assert.ok(u.trend.every((t) => t.month >= '2026-06' && t.month <= '2026-11'));
-  assert.ok(u.capturedAt);
+  // capturedAt is the last rollup of any factory, so a factory with no usage still sees the sweep time.
+  const [{ at }] = await rows(`SELECT to_jsonb(max(refreshed_at)) #>> '{}' AS at FROM sobatnira.usage_monthly`);
+  assert.equal(u.capturedAt, at);
+  const other = await json(`SELECT sobatnira.platform_usage(gen_random_uuid(), '2024-01-01') AS j`);
+  assert.equal(other.capturedAt, at);
 });
 
 test('rates keep history and audit every change', { skip }, async () => {

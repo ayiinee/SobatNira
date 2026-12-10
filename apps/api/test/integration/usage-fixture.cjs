@@ -64,11 +64,11 @@ async function buildUsageFixture(client) {
   await message(M2, 'QUEUED', null);
 
   // Notices carry no created_at column; available_at is their event time (see migration 050).
-  const notice = (id, revisionId, status, at) => client.query(`INSERT INTO whatsapp_notices(id, revision_id, kind, status, available_at)
-    VALUES ($1, $2, 'OCR_RESULT', $3, $4)`, [id, revisionId, status, at]);
-  await notice(N1, d1r1, 'SENT', '2026-11-12T02:00Z');
-  await notice(N2, d2r1, 'FAILED', '2026-11-12T03:00Z');
-  return ids;
+  const notice = (id, revisionId, status, at, receipt) => client.query(`INSERT INTO whatsapp_notices(id, revision_id, kind, status,
+    available_at, provider_message_id) VALUES ($1, $2, 'OCR_RESULT', $3, $4, $5)`, [id, revisionId, status, at, receipt]);
+  await notice(N1, d1r1, 'SENT', '2026-11-12T02:00Z', 'synthetic-wamid-n1');
+  await notice(N2, d2r1, 'FAILED', '2026-11-12T03:00Z', null);
+  return { ...ids, N1, d1r2, attempt };
 }
 
 module.exports = { buildUsageFixture };

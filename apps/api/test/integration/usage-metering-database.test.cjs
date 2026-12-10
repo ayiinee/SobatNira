@@ -69,6 +69,36 @@ test('capture and rollup are idempotent', { skip }, async () => {
   assert.deepEqual(photos, { quantity: 3, events: 3 }); // D2's photo at 2026-10-31T17:30Z is November 1 00:30 WIB
 });
 
+test('Gemini calls take the larger of rereads and measured responses', { skip }, async () => {
+  // Section vision reports one reread but makes one Gemini call per crop.
+  await ids.attempt(ids.d1r2, 'COMPLETED', { processing: { reread_attempts: 1,
+    token_usage: { total_tokens: 90, responses_measured: 3 } } }, null, '2026-11-04T03:00Z');
+  await one('SELECT sobatnira.platform_usage_capture(NULL)');
+  const calls = await rows(`SELECT quantity::float AS qty FROM sobatnira.usage_events
+    WHERE factory_id=$1 AND kind='GEMINI_CALL' ORDER BY occurred_at`, [ids.F1]);
+  assert.deepEqual(calls.map((r) => r.qty), [2, 3]);
+});
+
+test('a malformed envelope yields only its OCR page and never aborts the sweep', { skip }, async () => {
+  await ids.attempt(ids.d1r2, 'COMPLETED', { processing: { reread_attempts: 'x',
+    token_usage: { total_tokens: 'oops' } } }, null, '2026-11-04T04:00Z');
+  const { n } = await one('SELECT sobatnira.platform_usage_capture(NULL) AS n');
+  assert.ok(n >= 10);
+  const bad = await rows(`SELECT e.kind FROM sobatnira.usage_events e JOIN public.extraction_attempts x
+    ON e.source_ref->>'attemptId' = x.id::text WHERE x.completed_at='2026-11-04T04:00Z'`);
+  assert.deepEqual(bad.map((r) => r.kind), ['OCR_PAGE']);
+});
+
+test('a re-sent notice counts as a new WhatsApp message', { skip }, async () => {
+  await one('SELECT sobatnira.platform_usage_capture(NULL)');
+  // The notice queue re-sends by reusing the row; only the provider receipt changes.
+  await client.query(`UPDATE whatsapp_notices SET provider_message_id='synthetic-wamid-n1-resend' WHERE id=$1`, [ids.N1]);
+  assert.equal((await one('SELECT sobatnira.platform_usage_capture(NULL) AS n')).n, 1);
+  const keys = await rows(`SELECT idempotency_key FROM sobatnira.usage_events WHERE source_ref->>'noticeId'=$1 ORDER BY 1`, [ids.N1]);
+  assert.deepEqual(keys.map((r) => r.idempotency_key),
+    [`notice:${ids.N1}:synthetic-wamid-n1`, `notice:${ids.N1}:synthetic-wamid-n1-resend`]);
+});
+
 test('capture survives missing OCR tables', { skip }, async () => {
   const { R1, M1 } = ids;
   await client.query('SAVEPOINT absent');

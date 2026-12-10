@@ -109,11 +109,13 @@ Event pemakaian (`sobatnira.usage_events`) diturunkan dari tabel sumber oleh job
 | `AI_REPORT` | `report:<export_id>` | 1 | `created_at` | `sobatnira.report_exports` dengan `delivery_target IS NOT NULL` |
 | `PHOTO` | `photo:<submission_id>` | 1 | `created_at` | `public.document_submissions` |
 | `OCR_PAGE` | `ocr:<attempt_id>` | 1 | `completed_at` | `public.extraction_attempts` dengan `envelope IS NOT NULL` |
-| `GEMINI_CALL` | `gemini:<attempt_id>` | `processing.reread_attempts` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
+| `GEMINI_CALL` | `gemini:<attempt_id>` | nilai terbesar dari `processing.reread_attempts` dan `processing.token_usage.responses_measured` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
 | `GEMINI_TOKENS` | `tokens:<attempt_id>` | `processing.token_usage.total_tokens` (hanya bila > 0) | `completed_at` | sama dengan `OCR_PAGE` |
 | `WHATSAPP_MESSAGE` | `wa:<message_id>` | 1 | `sent_at` | `sobatnira.whatsapp_messages` dengan `status='SENT'` |
-| `WHATSAPP_MESSAGE` | `notice:<notice_id>` | 1 | `available_at` | `public.whatsapp_notices` dengan `status='SENT'` |
+| `WHATSAPP_MESSAGE` | `notice:<notice_id>:<provider_message_id>` | 1 | `available_at` | `public.whatsapp_notices` dengan `status='SENT'` |
 | `STORAGE_GB_DAY` | `storage:<factory_id>:<YYYY-MM-DD Jakarta>` | `SUM(size_bytes)/1e9` | `now()` | `public.media_assets` per pabrik, satu per hari |
+
+Angka di envelope hanya dibaca bila bertipe number JSON. Envelope yang rusak hanya menghasilkan `OCR_PAGE` dan tidak menghentikan penyapuan. Section vision melaporkan `reread_attempts=1` padahal memanggil Gemini sekali per potongan, karena itu `GEMINI_CALL` juga memakai `responses_measured`. Notifikasi yang dikirim ulang memakai id baris yang sama, jadi kuncinya menyertakan `provider_message_id` agar setiap kiriman terhitung.
 
 Kuota: `NOTE_APPROVED` dan `AI_REPORT`. Biaya: `PHOTO`, `OCR_PAGE`, `GEMINI_CALL`, `GEMINI_TOKENS`, `WHATSAPP_MESSAGE`, `STORAGE_GB_DAY`.
 
@@ -121,7 +123,9 @@ Biaya event = `quantity x unit_cost` dari tarif dengan `effective_from` terbesar
 
 ### Mengaktifkan penyapuan
 
-Set `USAGE_CAPTURE_ENABLED=true` di environment API. Putaran pertama melakukan backfill penuh dari data historis (kecuali storage).
+Set `USAGE_CAPTURE_ENABLED=true` di environment API. Putaran pertama melakukan backfill penuh dari data historis (kecuali storage). Putaran berikutnya menyapu sejak 2 hari sebelum `created_at` event terakhir, jadi job yang mati lebih lama tidak kehilangan event.
+
+Halaman Pemakaian menampilkan "Penyapuan pemakaian belum berjalan." hanya untuk bulan berjalan, bila rollup terakhir (`max(refreshed_at)` di `sobatnira.usage_monthly`, semua pabrik) kosong atau lebih tua dari 30 menit.
 
 ### Urutan deploy Fase 2
 

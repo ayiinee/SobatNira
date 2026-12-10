@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fmtMonth, fmtRupiah, fmtUnitRupiah, fmtDate, fmtNumber, fmtPercent, share } from './format';
+import { fmtMonth, fmtRupiah, fmtUnitRupiah, fmtDate, fmtNumber, fmtPercent, normalizeDecimal, share } from './format';
 
 test('format helpers show a dash for missing values', () => {
   expect(fmtPercent(null)).toBe('—');
@@ -25,4 +25,10 @@ test('fmtUnitRupiah keeps sub-rupiah precision', () => {
   expect(fmtUnitRupiah('0.002000').replace(/\s/g, '')).toBe('Rp0,002');
   expect(fmtUnitRupiah('100.000000').replace(/\s/g, '')).toBe('Rp100');
   expect(fmtUnitRupiah(null)).toBe('—');
+});
+
+test('normalizeDecimal accepts a comma decimal and trims', () => {
+  expect(normalizeDecimal(' 0,25 ')).toBe('0.25');
+  expect(normalizeDecimal('0.25')).toBe('0.25');
+  expect(normalizeDecimal('100')).toBe('100');
 });

@@ -92,7 +92,9 @@ export function UsagePage({ token }: { token: string }) {
 }
 
 function Body({ data }: { data: Usage }) {
-  const stale = !data.capturedAt || Date.now() - new Date(data.capturedAt).getTime() > STALE_MS;
+  // Past months are final, so only the current month can be stale.
+  const stale = data.month === currentMonth()
+    && (!data.capturedAt || Date.now() - new Date(data.capturedAt).getTime() > STALE_MS);
   return (
     <>
       {stale

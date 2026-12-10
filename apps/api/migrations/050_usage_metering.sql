@@ -91,7 +91,9 @@ BEGIN
     v_total := v_total + v_n;
   END IF;
 
-  -- One page per attempt with an envelope; Gemini calls (rereads) and tokens only when above zero.
+  -- One page per attempt with an envelope; Gemini calls and tokens only when above zero. Section vision makes one
+  -- call per crop but reports reread_attempts=1, so calls = the larger of rereads and measured responses. Every
+  -- envelope number is read only when it is a JSON number, so one malformed envelope cannot abort the sweep.
   IF to_regclass('public.extraction_attempts') IS NOT NULL AND to_regclass('public.document_jobs') IS NOT NULL
      AND to_regclass('public.document_revisions') IS NOT NULL AND to_regclass('public.source_documents') IS NOT NULL THEN
     EXECUTE $q$
@@ -100,10 +102,16 @@ BEGIN
       FROM public.extraction_attempts x JOIN public.document_jobs j ON j.id=x.job_id
       JOIN public.document_revisions r ON r.id=j.revision_id JOIN public.source_documents d ON d.id=r.document_id
       JOIN sobatnira.factories f ON f.id=d.factory_id
+      CROSS JOIN LATERAL (SELECT x.envelope->'processing' p) e
       CROSS JOIN LATERAL (VALUES
         ('OCR_PAGE', 'ocr:', 1::numeric),
-        ('GEMINI_CALL', 'gemini:', (x.envelope->'processing'->>'reread_attempts')::int::numeric),
-        ('GEMINI_TOKENS', 'tokens:', (x.envelope->'processing'->'token_usage'->>'total_tokens')::numeric)
+        ('GEMINI_CALL', 'gemini:', GREATEST(
+          CASE WHEN jsonb_typeof(e.p->'reread_attempts')='number' THEN (e.p->>'reread_attempts')::numeric END,
+          CASE WHEN jsonb_typeof(e.p->'token_usage'->'responses_measured')='number'
+            THEN (e.p->'token_usage'->>'responses_measured')::numeric END)),
+        ('GEMINI_TOKENS', 'tokens:',
+          CASE WHEN jsonb_typeof(e.p->'token_usage'->'total_tokens')='number'
+            THEN (e.p->'token_usage'->>'total_tokens')::numeric END)
       ) v(kind, prefix, qty)
       WHERE x.envelope IS NOT NULL AND v.qty > 0 AND ($1::timestamptz IS NULL OR x.completed_at >= $1)
       ON CONFLICT (idempotency_key) DO NOTHING
@@ -121,12 +129,14 @@ BEGIN
   v_total := v_total + v_n;
 
   -- shortcut: whatsapp_notices has no created_at or sent timestamp, so available_at (last scheduled send) stands in;
-  -- switch to a real sent_at if the OCR runner ever adds one.
+  -- switch to a real sent_at if the OCR runner ever adds one. A re-queued notice reuses its row id, so the key also
+  -- carries the provider message id to count each send.
   IF to_regclass('public.whatsapp_notices') IS NOT NULL AND to_regclass('public.document_revisions') IS NOT NULL
      AND to_regclass('public.source_documents') IS NOT NULL THEN
     EXECUTE $q$
       INSERT INTO sobatnira.usage_events(tenant_id, factory_id, kind, quantity, idempotency_key, occurred_at, source_ref)
-      SELECT f.tenant_id, f.id, 'WHATSAPP_MESSAGE', 1, 'notice:' || n.id, n.available_at, jsonb_build_object('noticeId', n.id)
+      SELECT f.tenant_id, f.id, 'WHATSAPP_MESSAGE', 1, 'notice:' || n.id || ':' || COALESCE(n.provider_message_id, ''),
+        n.available_at, jsonb_build_object('noticeId', n.id)
       FROM public.whatsapp_notices n JOIN public.document_revisions r ON r.id=n.revision_id
       JOIN public.source_documents d ON d.id=r.document_id JOIN sobatnira.factories f ON f.id=d.factory_id
       WHERE n.status='SENT' AND ($1::timestamptz IS NULL OR n.available_at >= $1)

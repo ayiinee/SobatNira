@@ -13,23 +13,30 @@ function fakeDb({ fail, empty, calls = [] } = {}) {
   } }) };
 }
 
-test('tick swallows database failures', async () => {
-  const service = new UsageCaptureService(fakeDb({ fail: new Error('relation "sobatnira.usage_events" does not exist') }));
+test('tick swallows database failures and logs their code and message', async () => {
+  const failure = Object.assign(new Error('relation "sobatnira.usage_events" does not exist'), { code: '42P01' });
+  const service = new UsageCaptureService(fakeDb({ fail: failure }));
+  const warnings = [];
+  service.logger.warn = (entry) => warnings.push(entry);
   assert.equal(await service.tick(), null);
+  assert.deepEqual(warnings, [{ event: 'usage_capture_failed', code: '42P01', message: failure.message }]);
 });
 
-test('tick backfills when usage_events is empty and sweeps two days otherwise', async () => {
+test('tick backfills when usage_events is empty and otherwise sweeps from two days before the last event', async () => {
   const calls = [];
   const service = new UsageCaptureService(fakeDb({ empty: true, calls }));
   assert.deepEqual(await service.tick(), { captured: 3, rolledUp: 3 });
   assert.equal(calls.find((c) => /platform_usage_capture/.test(c.text)).values[0], null);
   assert.equal(calls.find((c) => /platform_usage_rollup/.test(c.text)).values[0], null);
   const probe = calls.find((c) => /usage_events/.test(c.text)).text;
-  assert.match(probe, /NOT EXISTS \(SELECT 1 FROM sobatnira\.usage_events\)/);
-  assert.match(probe, /now\(\) - interval '2 days'/);
+  assert.match(probe, /max\(created_at\) - interval '2 days'/);
+  assert.match(probe, /FROM sobatnira\.usage_events/);
+  assert.doesNotMatch(probe, /now\(\)/);
   const filled = [];
   await new UsageCaptureService(fakeDb({ calls: filled })).tick();
-  assert.ok(filled.find((c) => /platform_usage_capture/.test(c.text)).values[0] instanceof Date);
+  const since = filled.find((c) => /platform_usage_capture/.test(c.text)).values[0];
+  assert.ok(since instanceof Date);
+  assert.equal(filled.find((c) => /platform_usage_rollup/.test(c.text)).values[0], since);
 });
 
 test('onModuleInit stays idle unless enabled', async () => {

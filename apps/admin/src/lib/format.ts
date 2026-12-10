@@ -27,10 +27,14 @@ export const share = (part: number, total: number): number | null => (total === 
 export const fmtMonth = (month: string): string =>
   new Date(`${month}-01T00:00:00Z`).toLocaleString('id-ID', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 
-// Money arrives as a decimal string (or null) so no float math happens before display.
+// Money arrives as a decimal string (or null); Intl formats it via Number, so values beyond ~15 significant digits
+// lose precision in display only.
 export const fmtRupiah = (v: string | null): string =>
   v === null ? DASH : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 2 }).format(Number(v));
 
 // Per-unit rates are numeric(18,6): keep up to 6 digits so sub-rupiah rates stay visible.
 export const fmtUnitRupiah = (v: string | null): string =>
   v === null ? DASH : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 6 }).format(Number(v));
+
+// Rate input typed the Indonesian way ("0,25") is sent as the API's dot decimal ("0.25").
+export const normalizeDecimal = (v: string): string => v.trim().replace(',', '.');

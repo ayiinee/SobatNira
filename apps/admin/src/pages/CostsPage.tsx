@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { apiErrorMessage, platformGet, platformSend } from '../api/client';
 import type { CostRate, Costs, Page, Tenant } from '../api/types';
 import { DataTable } from '../components/DataTable';
-import { fmtDate, fmtMonth, fmtNumber, fmtRupiah, fmtUnitRupiah } from '../lib/format';
+import { fmtDate, fmtMonth, fmtNumber, fmtRupiah, fmtUnitRupiah, normalizeDecimal } from '../lib/format';
 
 const KINDS: [kind: string, label: string][] = [
   ['PHOTO', 'Foto'], ['OCR_PAGE', 'Halaman OCR'], ['GEMINI_CALL', 'Panggilan Gemini'],
@@ -83,7 +83,7 @@ function Rates({ token }: { token: string }) {
     retry: false,
   });
   const save = useMutation({
-    mutationFn: () => platformSend('PUT', '/platform/cost-rates', token, { kind, unitCost, effectiveFrom, reason }),
+    mutationFn: () => platformSend('PUT', '/platform/cost-rates', token, { kind, unitCost: normalizeDecimal(unitCost), effectiveFrom, reason }),
     onSuccess: async () => {
       setUnitCost(''); setReason('');
       await Promise.all([qc.invalidateQueries({ queryKey: ['cost-rates'] }), qc.invalidateQueries({ queryKey: ['costs'] })]);
@@ -91,7 +91,7 @@ function Rates({ token }: { token: string }) {
   });
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (window.confirm(`Simpan tarif ${label(kind)} Rp ${unitCost} per unit, berlaku ${effectiveFrom}? Tarif tidak dapat diubah, hanya ditambah baris baru.`)) save.mutate();
+    if (window.confirm(`Simpan tarif ${label(kind)} Rp ${normalizeDecimal(unitCost)} per unit, berlaku ${effectiveFrom}? Tarif tidak dapat diubah, hanya ditambah baris baru.`)) save.mutate();
   };
   return (
     <section>

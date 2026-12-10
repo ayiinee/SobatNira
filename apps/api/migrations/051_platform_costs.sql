@@ -8,8 +8,8 @@ DECLARE
   v_month date := date_trunc('month', p_month)::date;
 BEGIN
   RETURN jsonb_build_object(
-    'capturedAt', (SELECT max(e.created_at) FROM sobatnira.usage_events e
-      WHERE p_factory IS NULL OR e.factory_id=p_factory),
+    -- Last sweep of any factory: the rollup rewrites every row from p_since's month on each sweep.
+    'capturedAt', (SELECT max(m.refreshed_at) FROM sobatnira.usage_monthly m),
     'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('factoryId', x.factory_id, 'factoryName', x.factory_name,
         'tenantId', x.tenant_id, 'tenantName', x.tenant_name, 'kind', x.kind, 'quantity', x.quantity, 'events', x.events)
         ORDER BY x.tenant_name, x.factory_name, x.kind)

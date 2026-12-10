@@ -29,10 +29,10 @@ export class UsageCaptureService implements OnModuleInit, OnModuleDestroy {
   async tick(): Promise<{ captured: number; rolledUp: number } | null> {
     try {
       const result = await asService('reconcile', () => this.db.transaction(async tx => {
-        // NULL since = first-run backfill of all history.
+        // Window reaches back from the last recorded event, so a job outage of any length loses nothing;
+        // an empty table gives NULL since = first-run backfill of all history.
         const { rows: [{ since }] } = await tx.query<{ since: Date | null }>(
-          `SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM sobatnira.usage_events) THEN NULL
-            ELSE now() - interval '2 days' END AS since`, []);
+          `SELECT max(created_at) - interval '2 days' AS since FROM sobatnira.usage_events`, []);
         const { rows: [c] } = await tx.query<{ n: number }>(
           'SELECT sobatnira.platform_usage_capture($1::timestamptz) AS n', [since]);
         const { rows: [r] } = await tx.query<{ n: number }>(
@@ -41,8 +41,9 @@ export class UsageCaptureService implements OnModuleInit, OnModuleDestroy {
       }));
       if (result.captured > 0) this.logger.log({ event: 'usage_capture', ...result });
       return result;
-    } catch {
-      this.logger.warn({ event: 'usage_capture_failed' });
+    } catch (error) {
+      const { code, message } = error as { code?: string; message?: string };
+      this.logger.warn({ event: 'usage_capture_failed', code, message });
       return null;
     }
   }
