@@ -71,9 +71,11 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
     const requestId = randomUUID();
     const task = await this.db.transaction(async (db) => {
       const { rows: [job] } = await db.query<Job>(`WITH candidate AS (
-        SELECT id,CASE WHEN status='PROCESSING' THEN lease_until ELSE available_at END AS eligible_at
-        FROM document_jobs WHERE (status='QUEUED' AND available_at<=now()) OR
-          (status='PROCESSING' AND lease_until<=now()) ORDER BY available_at LIMIT 1 FOR UPDATE SKIP LOCKED
+        SELECT j.id,CASE WHEN j.status='PROCESSING' THEN j.lease_until ELSE j.available_at END AS eligible_at
+        FROM document_jobs j JOIN document_revisions r ON r.id=j.revision_id JOIN source_documents d ON d.id=r.document_id
+        JOIN sobatnira.factories f ON f.id=d.factory_id JOIN sobatnira.tenants t ON t.id=f.tenant_id
+        WHERE ((j.status='QUEUED' AND j.available_at<=now()) OR (j.status='PROCESSING' AND j.lease_until<=now()))
+          AND f.is_active AND t.is_active ORDER BY j.available_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED
         ) UPDATE document_jobs j SET status='PROCESSING',attempts=j.attempts+1,lease_until=now()+$2*interval '1 millisecond',
           claim_token=$1,execution_request_id=$3
           FROM candidate WHERE j.id=candidate.id RETURNING j.*,candidate.eligible_at`, [randomUUID(), LEASE, requestId]);
