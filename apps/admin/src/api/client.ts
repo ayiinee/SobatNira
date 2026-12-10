@@ -38,8 +38,8 @@ export async function platformSend<T>(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    // 400, 404 and 409 carry a message meant for the user (e.g. a duplicate rate).
-    const data = res.status === 400 || res.status === 404 || res.status === 409 ? await res.json().catch(() => null) : null;
+    // 400, 404, 409 and 503 carry a message meant for the user (e.g. a duplicate rate).
+    const data = res.status === 400 || res.status === 404 || res.status === 409 || res.status === 503 ? await res.json().catch(() => null) : null;
     throw new PlatformAccessError(res.status, typeof data?.message === 'string' ? data.message : undefined);
   }
   return res.json();
@@ -51,6 +51,7 @@ export function apiErrorMessage(err: unknown): string {
   if (status === 400) return (err as PlatformAccessError).detail ?? 'Permintaan tidak valid.';
   if (status === 409) return (err as PlatformAccessError).detail ?? 'Data sudah ada.';
   if (status === 404) return (err as PlatformAccessError).detail ?? 'Data tidak ditemukan.';
+  if (status === 503) return (err as PlatformAccessError).detail ?? 'Layanan belum tersedia. Coba lagi nanti.';
   if (status === 401) return 'Sesi berakhir. Silakan masuk lagi.';
   if (status === 403) return 'Akun ini tidak memiliki akses superadmin.';
   if (status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar.';

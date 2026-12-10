@@ -74,4 +74,11 @@ describe('platformSend', () => {
     const err = await platformSend('POST', '/platform/tenants/x/suspend', 'tok', {}, { baseUrl: 'http://api.test' }).catch((e) => e);
     expect(apiErrorMessage(err)).toBe(msg);
   });
+
+  it('platformSend surfaces 503 message', async () => {
+    const msg = 'Pendaftaran akun baru belum diaktifkan. Gunakan akun Auth yang sudah ada.';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: msg }), { status: 503 })));
+    const err = await platformSend('POST', '/platform/invitations', 'tok', {}, { baseUrl: 'http://api.test' }).catch((e) => e);
+    expect(apiErrorMessage(err)).toBe(msg);
+  });
 });
