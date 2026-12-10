@@ -18,7 +18,6 @@ const _arrival = <_Mapping>[
   ),
   (label: 'Berat bersih', field: 'net_weight_kg', unit: 'kg', note: null),
   (label: 'Jenis tebu', field: 'cane_type', unit: 'Kode', note: null),
-  (label: 'Operator', field: 'receiving_operator', unit: 'Teks', note: null),
   (
     label: 'Label tebu',
     field: 'cane_tag_reference',
@@ -50,6 +49,7 @@ const _production = <_Mapping>[
   (label: 'Jam turun', field: 'jam_turun', unit: 'Waktu', note: null),
   (label: 'Grade', field: 'grade', unit: 'Kode', note: null),
   (label: 'Hasil', field: 'hasil_kg', unit: 'kg', note: null),
+  (label: 'Tambah', field: 'tambah_kg', unit: 'kg', note: null),
 ];
 
 class SettingsFormsPage extends StatefulWidget {

@@ -52,13 +52,14 @@ class OcrTest(TestCase):
         without_vehicle = [tokens[0], tokens[2], token("TANGGAL: 26-09-2026", .1, .5)]
         self.assertIsNone(extract(without_vehicle, "synthetic", "1.0.0", "1.0.0", document_type_hint="TRUCK_ARRIVAL_NOTE"))
 
-    def test_field_photos_keep_kloter_code_inline_labels_and_tilted_tables(self):
+    def test_field_photos_keep_inline_labels_and_tilted_tables(self):
         data = json.loads((Path(__file__).parent / "fixtures" / "whatsapp-field-tokens.json").read_text(encoding="utf-8"))
         read = {name: extract([Token(text, confidence, tuple(box)) for text, confidence, box in data[name]],
                               "asset", "1.0.0", "1.0.0") for name in ("truck", "production", "production_tilted")}
         truck = read["truck"]["header"]
         SCHEMAS["truck-arrival-note"].validate(read["truck"])
-        self.assertEqual((truck["kloter_code"]["normalized_value"], truck["arrival_time"]["normalized_value"]), ("K-243", "06:55"))
+        # The factory receipt has no such cells: the system makes the kloter ID, arrival time and operator.
+        self.assertFalse({"kloter_code", "arrival_time", "receiving_operator"} & truck.keys())
         self.assertEqual(truck["net_weight_kg"]["normalized_value"], 1245)
         for name, (day, code, results) in {"production": ("2026-11-16", "K-243", [23, 25, 28]),
                                            "production_tilted": ("2026-11-17", "K-245", [25, 24, 23])}.items():
@@ -181,7 +182,7 @@ class OcrTest(TestCase):
     def test_serves_truck_with_evidence_and_preserves_provider_disagreement(self):
         tokens = [token(text, 0.1, 0.05 + index * 0.08) for index, text in enumerate([
             "TANGGAL: 16-11-2026", "PENGIRIM: PEMASOK DEMO", "NO. KENDARAAN: TEST-001",
-            "BRIX: 12,5", "BERAT BERSIH: 1.250", "JENIS TEBU: BL", "OPERATOR: PETUGAS DEMO",
+            "BRIX: 12,5", "BERAT BERSIH: 1.25O", "JENIS TEBU: BL", "OPERATOR: PETUGAS DEMO",
         ])]
         env = {"AI_SERVICE_INTERNAL_TOKEN": self.headers["X-Internal-Service-Token"],
                "GEMINI_API_KEY": "test-key", "GEMINI_VISION_MODEL": "test-model"}
@@ -211,17 +212,17 @@ class OcrTest(TestCase):
         SCHEMAS["extraction-envelope"].validate(data)
         self.assertEqual(len(data["processing"]["raw_ocr"]), len(tokens))
         weight = data["extraction"]["header"]["net_weight_kg"]
-        self.assertEqual(weight["raw_value"], "1.250")
+        self.assertEqual(weight["raw_value"], "1.25O")
         self.assertIsNone(weight["normalized_value"])
         self.assertEqual(weight["status"], "AMBIGUOUS")
         self.assertEqual(weight["unit"], "kg")
         self.assertEqual(weight["evidence"][0]["asset_id"], self.request["image"]["asset_id"])
-        self.assertEqual([item["value"] for item in weight["alternatives"]], ["1.250", "1251"])
+        self.assertEqual([item["value"] for item in weight["alternatives"]], ["1.25O", "1251"])
         self.assertEqual(data["extraction"]["header"]["brix"]["normalized_value"], 12.5)
         self.assertIsNone(data["extraction"]["header"]["brix"]["unit"])
         self.assertEqual(limited.status_code, 200)
         rate_limited = limited.json()
-        self.assertEqual(rate_limited["extraction"]["header"]["net_weight_kg"]["raw_value"], "1.250")
+        self.assertEqual(rate_limited["extraction"]["header"]["net_weight_kg"]["raw_value"], "1.25O")
         self.assertEqual(rate_limited["extraction"]["header"]["net_weight_kg"]["status"], "AMBIGUOUS")
         self.assertNotIn("token_usage", rate_limited["processing"])
         self.assertIn("VISION_UNAVAILABLE", [issue["code"] for issue in rate_limited["issues"]])

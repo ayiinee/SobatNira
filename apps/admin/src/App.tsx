@@ -1,0 +1,95 @@
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
+import { apiErrorMessage } from './api/client';
+import { fetchPlatformMe } from './api/platform';
+import { LoginPage } from './auth/LoginPage';
+import { MfaEnrollPage } from './auth/MfaEnrollPage';
+import { MfaVerifyPage } from './auth/MfaVerifyPage';
+import { nextAuthStep, type AuthLevel, type AuthStep } from './auth/auth-step';
+import { supabase } from './auth/supabase';
+import { Shell } from './layout/Shell';
+import { AdoptionPage } from './pages/AdoptionPage';
+import { AiQualityPage } from './pages/AiQualityPage';
+import { AuditPage } from './pages/AuditPage';
+import { CostsPage } from './pages/CostsPage';
+import { UsagePage } from './pages/UsagePage';
+import { SystemPage } from './pages/SystemPage';
+import { TenantDetailPage } from './pages/TenantDetailPage';
+import { TenantsPage } from './pages/TenantsPage';
+import { useRoute } from './routes';
+
+type AuthState = { step: AuthStep; token: string | null; email: string | null };
+
+export function App() {
+  const [state, setState] = useState<AuthState | null>(null);
+
+  const refresh = useCallback(async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    setState({
+      step: nextAuthStep({
+        hasSession: !!session,
+        currentLevel: (aal?.currentLevel ?? null) as AuthLevel,
+        nextLevel: (aal?.nextLevel ?? null) as AuthLevel,
+      }),
+      token: session?.access_token ?? null,
+      email: session?.user.email ?? null,
+    });
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const { data } = supabase.auth.onAuthStateChange(() => void refresh());
+    return () => data.subscription.unsubscribe();
+  }, [refresh]);
+
+  if (!state) return <p>Memuat…</p>;
+  switch (state.step) {
+    case 'login':
+      return <LoginPage />;
+    case 'enroll-mfa':
+      return <MfaEnrollPage onDone={refresh} />;
+    case 'verify-mfa':
+      return <MfaVerifyPage onDone={refresh} />;
+    case 'ready':
+      return <Dashboard token={state.token!} email={state.email} />;
+  }
+}
+
+function Dashboard({ token, email }: { token: string; email: string | null }) {
+  const me = useQuery({
+    queryKey: ['platform-me', token],
+    queryFn: () => fetchPlatformMe(token),
+    retry: false,
+  });
+  const signOut = () => void supabase.auth.signOut();
+
+  if (me.isPending) return <p>Memuat…</p>;
+  if (me.isError) {
+    return (
+      <div>
+        <p role="alert">{apiErrorMessage(me.error)}</p>
+        <button onClick={signOut}>Keluar</button>
+      </div>
+    );
+  }
+  return (
+    <Shell me={me.data} email={email}>
+      <Page token={token} />
+    </Shell>
+  );
+}
+
+function Page({ token }: { token: string }) {
+  const route = useRoute();
+  switch (route.name) {
+    case 'tenants': return <TenantsPage token={token} />;
+    case 'tenant': return <TenantDetailPage token={token} id={route.id} />;
+    case 'adoption': return <AdoptionPage token={token} />;
+    case 'ai-quality': return <AiQualityPage token={token} />;
+    case 'usage': return <UsagePage token={token} />;
+    case 'costs': return <CostsPage token={token} />;
+    case 'system': return <SystemPage token={token} />;
+    case 'audit': return <AuditPage token={token} />;
+  }
+}

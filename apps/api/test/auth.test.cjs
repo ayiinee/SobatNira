@@ -7,7 +7,7 @@ const { NestFactory } = require('@nestjs/core');
 const { createApplication } = require('../dist/application');
 const { AppModule } = require('../dist/app.module');
 const { AccessRepository } = require('../dist/auth/access.repository');
-const { SupabaseAuthService } = require('../dist/auth/supabase-auth.service');
+const { SupabaseAuthService, sessionAssuranceLevel } = require('../dist/auth/supabase-auth.service');
 
 const TENANT_A = '10000000-0000-4000-8000-000000000001';
 const TENANT_B = '10000000-0000-4000-8000-000000000002';
@@ -115,6 +115,7 @@ test('me returns verified identity, memberships, and the server export setting',
   const result = await response.json();
   assert.equal(result.user.id, ADMIN);
   assert.equal(result.user.displayName, 'Sari Wulandari');
+  assert.equal(result.user.aal, 'aal1');
   assert.equal(result.access.find((m) => m.factoryId === FACTORY_A).role, 'admin');
   assert.ok(result.access.every((m) => m.userId === ADMIN));
   assert.equal(result.user.user_metadata, undefined);
@@ -242,4 +243,15 @@ test('synthetic demo remains available for development and is disabled in produc
   await app.listen(0, '127.0.0.1');
   assert.equal((await fetch(`${await app.getUrl()}/health`)).status, 200);
   assert.equal((await fetch(`${await app.getUrl()}/demo/draft`)).status, 404);
+});
+
+const jwt = (payload) => ['{"alg":"HS256"}', JSON.stringify(payload), 'sig']
+  .map((part, i) => i < 2 ? Buffer.from(part).toString('base64url') : part).join('.');
+
+test('session assurance level reads aal only from a JWT payload and defaults to aal1', () => {
+  assert.equal(sessionAssuranceLevel(jwt({ aal: 'aal2' })), 'aal2');
+  assert.equal(sessionAssuranceLevel(jwt({ aal: 'aal1' })), 'aal1');
+  assert.equal(sessionAssuranceLevel(jwt({})), 'aal1');
+  assert.equal(sessionAssuranceLevel('owner-token'), 'aal1');
+  assert.equal(sessionAssuranceLevel('a.!!!.c'), 'aal1');
 });

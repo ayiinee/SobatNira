@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AccessRepository } from './access.repository';
 import { ACCESS_POLICY, AccessPolicy } from './auth.decorators';
@@ -6,6 +6,9 @@ import { SecurityRequest, UUID_PATTERN } from './auth.types';
 import { SupabaseAuthService } from './supabase-auth.service';
 import { BACKEND_CONFIG, BackendConfig } from '../config/backend.config';
 import { verifiedUser } from './factory-principal';
+import { PlatformRepository } from '../platform/platform.repository';
+import { PlatformRateLimiter } from '../platform/platform-rate-limit';
+import { PLATFORM_ROLE_MODULES } from '../platform/platform.types';
 
 @Injectable()
 export class AccessGuard implements CanActivate {
@@ -13,6 +16,8 @@ export class AccessGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly auth: SupabaseAuthService,
     private readonly access: AccessRepository,
+    private readonly platform: PlatformRepository,
+    private readonly platformLimiter: PlatformRateLimiter,
     @Inject(BACKEND_CONFIG) private readonly config: BackendConfig,
   ) {}
 
@@ -30,7 +35,7 @@ export class AccessGuard implements CanActivate {
       if ((devRole !== 'admin' && devRole !== 'owner') || !policy.roles.includes(devRole)) {
         throw new ForbiddenException('Role tidak memiliki akses.');
       }
-      request.authUser = { id: headers['x-dev-user-id'] };
+      request.authUser = { id: headers['x-dev-user-id'], aal: 'aal1' };
       request.factoryAccess = { userId: headers['x-dev-user-id'], tenantId: headers['x-dev-tenant-id'], tenantName: 'Development', factoryId: headers['x-dev-factory-id'], factoryName: 'Development', role: devRole };
       return true;
     }
@@ -40,6 +45,19 @@ export class AccessGuard implements CanActivate {
     request.authUser = await this.auth.verifyAccessToken(match[1]);
     verifiedUser(request.authUser.id);
     if (policy?.kind === 'identity') return true;
+    if (policy?.kind === 'platform') {
+      if (request.authUser.aal !== 'aal2') throw new ForbiddenException('Sesi superadmin memerlukan verifikasi MFA.');
+      const platformAccess = await this.platform.findPlatformAccess(request.authUser.id);
+      if (!platformAccess) throw new ForbiddenException('Akses superadmin tidak diizinkan.');
+      if (!PLATFORM_ROLE_MODULES[platformAccess.role]?.includes(policy.module)) {
+        throw new ForbiddenException('Akses modul superadmin tidak diizinkan.');
+      }
+      if (!this.platformLimiter.take(platformAccess.userId)) {
+        throw new HttpException('Terlalu banyak permintaan. Coba lagi sebentar.', 429);
+      }
+      request.platformAccess = platformAccess;
+      return true;
+    }
     // Fail closed for new routes until their access policy is explicitly declared.
     if (policy?.kind !== 'factory' || policy.roles.length === 0) {
       throw new ForbiddenException('Kebijakan akses endpoint belum ditetapkan.');

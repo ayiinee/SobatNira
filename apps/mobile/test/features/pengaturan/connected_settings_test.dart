@@ -82,6 +82,13 @@ Future<void> _openApp(
             {'userId': 'akun-nonaktif-A', 'role': 'admin', 'isActive': false},
           ],
         }),
+        _ when uri.path.endsWith('/whatsapp-link') => _json({
+          'connected': false,
+          'phone': null,
+          'muted': [],
+          'quiet': null,
+          'kinds': ['TRUCK_IN'],
+        }),
         _ when uri.path.endsWith('/sugar') => _json({
           'active': false,
           'sources': [],
@@ -297,6 +304,19 @@ void main() {
       requests.where((uri) => uri.path.contains('/factories/B/memberships')),
       isEmpty,
     );
+  });
+
+  testWidgets('owner dan admin bisa membuka WhatsApp saya', (tester) async {
+    await _openApp(tester, (_) => null);
+    await _tap(tester, _menu('Pengaturan'));
+    await _tap(tester, _menu('WhatsApp saya'));
+    expect(find.text('Sambungkan'), findsOneWidget);
+    await _tap(tester, _menu('Beranda'));
+    await _tap(tester, find.byTooltip('Pilih pabrik'));
+    await _tap(tester, find.text('Pabrik B'));
+    await _tap(tester, _menu('Pengaturan'));
+    await _tap(tester, _menu('WhatsApp saya'));
+    expect(find.text('Sambungkan'), findsOneWidget);
   });
 
   testWidgets('semua kode grade terbaca pada layar sempit dengan teks besar', (

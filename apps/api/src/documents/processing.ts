@@ -2,14 +2,18 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { randomUUID } from 'node:crypto';
 import { SCHEMA_VERSION, DocumentType, Envelope, Issue, Note, readEnvelope } from './contracts';
 import { OcrWorkerDatabase } from './database';
-import { audit, operatorTypeHint, Revision, sameKloterDrafts } from './intake';
-import { initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
+import { audit, operatorTypeHint, Revision } from './intake';
+import { hasNews, initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
+import { attachToSheet, bookedLabels, PAGE_CONTINUED } from './sheet-attach';
 import { attachIntakeCandidates } from './lot-candidates';
+import { resolveStickers } from './sticker-match';
 import { openClarifications } from './clarifications';
 import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
 import { AdaptivePoller, documentPollSettings } from './adaptive-poller';
 import { bindPhotoOutput, withOutputIssues } from './output-evidence';
+import { resolveSupplier } from './kloter-code';
+import { jakartaDay } from './kloter-links';
 import { asService } from '../auth/factory-principal';
 
 type Job = { id: string; revision_id: string; attempts: number; claim_token: string; eligible_at: Date };
@@ -136,34 +140,49 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
         extraction = null;
         status = 'MANUAL_REVIEW_REQUIRED';
       }
+      if (extraction?.document_type === 'TRUCK_ARRIVAL_NOTE') issues.push(...await resolveSupplier(db, work.factory_id, extraction));
       if (extraction?.document_type === 'PRODUCTION_NOTE') {
         bindPhotoOutput(extraction, result?.processing.row_output_geometry, {
           revision_id: work.id, submission_id: work.submission_id, source_asset_id: work.media_asset_id,
           source_sha256: work.sha256,
         }, result?.processing.source_sha256);
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`production:${work.factory_id}`]);
-        const { rows: [previous] } = await db.query<{ extraction: Note }>(`SELECT r.extraction FROM document_revisions r
+        issues = await resolveStickers(db, work.factory_id, extraction, issues);
+        const { rows: [previous] } = await db.query<{ extraction: Note; recorded: boolean }>(`SELECT r.extraction,
+            r.operator_status<>'PENDING' AS recorded FROM document_revisions r
           WHERE r.document_id=$1 AND r.version<$2 AND r.extraction->>'document_type'='PRODUCTION_NOTE'
             AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'severity'='BLOCKER')
           ORDER BY r.version DESC LIMIT 1`, [work.document_id, work.version]);
         if (previous) {
-          const { rows: booked } = await db.query<{ ocr_cane_label: string }>(
-            `SELECT ocr_cane_label FROM sobatnira.milling_records
-             WHERE factory_id=$1 AND ocr_document_id=$2`, [work.factory_id, work.document_id]);
-          const merged = mergeProduction(previous.extraction, extraction, new Set(booked.map(row => row.ocr_cane_label)));
+          const merged = mergeProduction(previous.extraction, extraction, await bookedLabels(db, work.factory_id, work.document_id));
           extraction = merged.note;
-          issues.push(...merged.issues);
+          issues = await resolveStickers(db, work.factory_id, extraction, [...merged.follow(issues), ...merged.issues,
+            ...(previous.recorded && hasNews(merged.issues) ? [PAGE_CONTINUED] : [])]);
         } else {
-          if (!work.explicit_new) {
-            const candidates = (await sameKloterDrafts(db, work.factory_id, work.document_id, extraction)).length;
-            if (candidates) issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
+          const sheet = work.explicit_new || issues.some(issue => issue.severity === 'BLOCKER') ? null
+            : await attachToSheet(db, work, extraction, issues);
+          if (sheet?.outcome === 'NOTHING_NEW') {
+            issues = [{ code: 'SHEET_ALREADY_RECORDED', severity: 'INFO', message: 'Semua isi foto ini sudah tercatat.' }];
+            await db.query('UPDATE source_documents SET document_type=$2 WHERE id=$1', [work.document_id, extraction.document_type]);
+            // The page already holds these rows; a second copy would count as another page with the same kloter.
+            extraction = null;
+            status = 'EXTRACTED';
+          } else if (sheet?.outcome === 'ATTACHED') {
+            work.document_id = sheet.documentId;
+            work.version = sheet.version;
+            extraction = sheet.note;
+            issues = await resolveStickers(db, work.factory_id, extraction, sheet.issues);
+          } else {
+            if (sheet?.outcome === 'ASK') issues.push({ code: 'DOCUMENT_REFERENCE_REQUIRED', severity: 'BLOCKER',
               message: 'Tentukan apakah foto ini dokumen baru atau revisi dari dokumen yang sudah ada.' });
+            if (issues.some(issue => issue.severity === 'BLOCKER')) resetProductionReferences(extraction);
+            else initializeProductionBatchIds(extraction);
           }
-          if (issues.some(issue => issue.severity === 'BLOCKER')) resetProductionReferences(extraction);
-          else initializeProductionBatchIds(extraction);
         }
-        issues.push(...await attachIntakeCandidates(db, work.factory_id, extraction));
-        issues = withOutputIssues(extraction, issues, work.submission_id);
+        if (extraction) {
+          issues.push(...await attachIntakeCandidates(db, work.factory_id, extraction));
+          issues = withOutputIssues(extraction, issues, work.submission_id);
+        }
       }
       const checks = extraction && operatorChecks(extraction, issues);
       if (checks && (checks.questions.size || checks.documentBlocked)) status = 'NEEDS_CLARIFICATION';
@@ -204,7 +223,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
       headers: { 'Content-Type': 'application/json', 'X-Internal-Service-Token': token },
       body: JSON.stringify({ request_id: ids.request_id, document_id: ids.document_id, submission_id: ids.submission_id,
         revision_id: ids.revision_id, factory_id: work.factory_id, schema_version: SCHEMA_VERSION, template_version: '1.0.0',
-        document_type_hint: work.document_type_hint,
+        document_type_hint: work.document_type_hint, captured_on: jakartaDay(work.created_at),
         ...(this.db.factoryIsolation && process.env.AI_EXECUTION_LEDGER_ENABLED==='true'
           ? {options:{checkpoint_gemini:true}} : {}),
         image: { asset_id: work.media_asset_id, object_key: work.object_key, mime_type: work.mime_type,

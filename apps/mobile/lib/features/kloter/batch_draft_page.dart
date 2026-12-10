@@ -150,10 +150,10 @@ class _BatchDraftState extends State<BatchDraftPage> {
       _physical.text = '${candidate['physicalWeightKg'] ?? ''}';
       _grade.text = '${candidate['grade'] ?? ''}';
       final finish = candidate['finishTime'];
-      if (finish is String &&
-          DateTime.tryParse(finish) != null &&
-          finish.contains('T')) {
-        _time.text = finish;
+      final day = candidate['finishDate'];
+      final time = day is String ? '${day}T$finish' : '$finish';
+      if (time.contains('T') && DateTime.tryParse(time) != null) {
+        _time.text = time;
       }
     });
   }

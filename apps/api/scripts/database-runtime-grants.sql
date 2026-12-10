@@ -17,8 +17,9 @@ BEGIN
       'suppliers','lots','intake_documents','intake_records',
       'milling_documents','juice_reservations','lot_closures','cane_types','lot_production_costs',
       'owner_agent_sessions','report_exports','report_export_notices','production_cost_corrections',
-      'production_inventory_state','production_sugar_sources','production_rework_reservations']),
-    ('sobatnira_app','sobatnira','SELECT, INSERT, UPDATE, DELETE',ARRAY['owner_targets']),
+      'production_inventory_state','production_sugar_sources','production_rework_reservations',
+      'whatsapp_links','whatsapp_news','whatsapp_deliveries','whatsapp_messages','whatsapp_requests']),
+    ('sobatnira_app','sobatnira','SELECT, INSERT, UPDATE, DELETE',ARRAY['owner_targets','whatsapp_unanswered']),
     ('sobatnira_app','sobatnira','SELECT, INSERT',ARRAY[
       'production_audit_events','intake_document_revisions','sugarcane_stock_movements',
       'intake_document_events','intake_evidence','milling_document_revisions','milling_records',
@@ -30,14 +31,15 @@ BEGIN
     ('sobatnira_app','sobatnira','INSERT, SELECT(event_id)',ARRAY['ai_business_outbox']),
     ('sobatnira_app','public','SELECT',ARRAY['sobatnira_migrations','extraction_attempts']),
     ('sobatnira_app','public','SELECT, INSERT',ARRAY['media_assets','document_submissions',
-      'operator_confirmations','document_approvals','mobile_review_actions','audit_events','operator_contact_events']),
+      'operator_confirmations','document_approvals','mobile_review_actions','audit_events','operator_contact_events',
+      'kloter_codes']),
     ('sobatnira_app','public','SELECT, INSERT, UPDATE',ARRAY['operator_contacts','review_memberships',
       'whatsapp_inbound_messages','source_documents','document_revisions','document_jobs','clarification_requests',
       'admin_review_tasks','admin_review_notifications','whatsapp_notices','media_uploads']),
     ('sobatnira_app','public','SELECT, INSERT(installation_id,user_id,task_id,registration_id)',ARRAY['review_push_deliveries']),
     ('sobatnira_app','public','SELECT, INSERT, UPDATE',ARRAY['review_push_installations']),
-    ('sobatnira_ocr','sobatnira','SELECT',ARRAY['milling_records','factories','intake_records']),
-    ('sobatnira_ocr','public','SELECT',ARRAY['document_submissions','media_assets','document_approvals']),
+    ('sobatnira_ocr','sobatnira','SELECT',ARRAY['milling_records','factories','intake_records','suppliers','lots']),
+    ('sobatnira_ocr','public','SELECT',ARRAY['document_submissions','media_assets','document_approvals','kloter_codes']),
     ('sobatnira_ocr','public','SELECT, UPDATE',ARRAY['document_jobs','document_revisions','source_documents']),
     ('sobatnira_ocr','public','INSERT',ARRAY['admin_review_tasks']),
     ('sobatnira_ocr','public','INSERT, SELECT(document_id,revision_id,action,details)',ARRAY['audit_events']),
@@ -96,6 +98,7 @@ GRANT UPDATE (document_type) ON public.source_documents TO sobatnira_ocr;
 REVOKE UPDATE ON public.document_jobs FROM sobatnira_ocr;
 GRANT EXECUTE ON FUNCTION public.review_push_claim(uuid),public.review_push_begin(text,uuid,uuid,uuid,uuid),
   public.review_push_finish(text,uuid,uuid,uuid,uuid,text,text),public.review_push_revoke(text,uuid) TO sobatnira_app;
+GRANT EXECUTE ON FUNCTION public.attach_photo_to_sheet(uuid,uuid) TO sobatnira_ocr;
 GRANT UPDATE (status,attempts,available_at,lease_until,claim_token,execution_request_id) ON public.document_jobs TO sobatnira_ocr;
 DROP POLICY authority_sobatnira_ocr ON public.document_revisions;
 DROP POLICY IF EXISTS authority_sobatnira_ocr_read ON public.document_revisions;
@@ -131,7 +134,15 @@ GRANT EXECUTE ON FUNCTION sobatnira.api_lock_batch(uuid,uuid,uuid,uuid,boolean),
   sobatnira.api_finish_batch_correction(uuid,uuid,uuid,uuid,uuid,integer,text),
   sobatnira.collect_ai_execution_events(integer),sobatnira.record_ai_observation(jsonb),
   sobatnira.record_gemini_observation(uuid,uuid,uuid,uuid,uuid,int,text,int,text),
-  sobatnira.lookup_admin_invitee(uuid,uuid,uuid,text)
+  sobatnira.lookup_admin_invitee(uuid,uuid,uuid,text),
+  sobatnira.platform_access(uuid),sobatnira.record_platform_audit(uuid,text,uuid,uuid,text,jsonb),
+  sobatnira.platform_setting_int(text),sobatnira.platform_tenants(timestamptz,uuid,int),sobatnira.platform_tenant(uuid),
+  sobatnira.platform_factory_users(uuid),sobatnira.platform_audit(uuid,timestamptz,timestamptz,bigint,int),
+  sobatnira.platform_adoption(timestamptz,timestamptz),sobatnira.platform_ai_quality(timestamptz,timestamptz,text),
+  sobatnira.platform_queues(),
+  sobatnira.platform_usage_capture(timestamptz),sobatnira.platform_usage_rollup(timestamptz),
+  sobatnira.platform_usage(uuid,date),sobatnira.platform_costs(uuid,date),sobatnira.platform_cost_rates(),
+  sobatnira.platform_set_cost_rate(uuid,text,numeric,date,text)
 TO sobatnira_app;
 
 -- Cutover activation authority (business migration 040). Only the activation runner group may call the

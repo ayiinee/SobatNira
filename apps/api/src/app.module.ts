@@ -12,6 +12,8 @@ import { DocumentsModule } from './documents/documents.module';
 import { OcrDocumentsModule } from './documents/ocr-documents.module';
 import { MillingModule } from './milling/milling.module';
 import { JuiceModule } from './juice/juice.module';
+import { WhatsAppModule } from './whatsapp/whatsapp.module';
+import { PlatformModule } from './platform/platform.module';
 import { HttpMeasurements } from './metrics/http-measurements';
 
 let configuredBackendConfig: BackendConfig | undefined;
@@ -51,7 +53,7 @@ class AppController {
   // Keep direct NestFactory.create(AppModule) useful for local fixture tests.
   imports: [
     { module: BackendConfigModule, providers: [{ provide: BACKEND_CONFIG, useFactory: () => configuredBackendConfig ?? loadConfiguration() }], exports: [BACKEND_CONFIG] } as DynamicModule,
-    AuthModule, ProductionModule, DocumentsModule, OcrDocumentsModule, MillingModule, JuiceModule, BatchesModule, ProductionMastersModule, EconomicsModule, ReportingModule,
+    AuthModule, ProductionModule, DocumentsModule, OcrDocumentsModule, MillingModule, JuiceModule, BatchesModule, ProductionMastersModule, EconomicsModule, ReportingModule, WhatsAppModule, PlatformModule,
   ],
   controllers: [AppController],
   providers: [HttpMeasurements],
@@ -73,6 +75,8 @@ export class AppModule {
         ProductionMastersModule,
         EconomicsModule,
         ReportingModule,
+        WhatsAppModule,
+        PlatformModule,
       ],
       controllers: [AppController],
     };

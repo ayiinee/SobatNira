@@ -1,16 +1,19 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PoolClient, QueryResult, QueryResultRow } from 'pg';
-import { DocumentType, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
+import { DocumentType, Field, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
 import { Database } from './database';
 import { MediaStorage } from './media';
-import { correctField, initializeProductionBatchIds } from './revisions';
+import { correctField, initializeProductionBatchIds, joinSections } from './revisions';
+import { assignKloterCode, assignMissingCodes, findKloter } from './kloter-code';
 import { codeKey, kloterLinks } from './kloter-links';
 import { closeClarifications, describeQuestion, openClarifications, Question } from './clarifications';
 import { enqueueNotice } from './notices';
 import { operatorChecks } from './operator-readiness';
 import { confirmReadOutput, withOutputIssues } from './output-evidence';
+import { officialCode } from './sticker-match';
 import { enqueueReviewPush } from './review-push';
+import { noteReported } from '../whatsapp/news';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from './production-access';
 
 type Operator = { id: string; factory_id: string };
@@ -58,6 +61,7 @@ function workflowStatus(revision: Revision, reviewStatus: string | null, canConf
       reviewStatus === 'RETURNED_FOR_CORRECTION') return reviewStatus;
   if (revision.processing_status === 'QUEUED' || revision.processing_status === 'PROCESSING') return revision.processing_status;
   if (revision.processing_status === 'FAILED_FINAL') return 'FAILED_FINAL';
+  if (revision.issues.some(({ code }) => code === 'SHEET_ALREADY_RECORDED')) return 'ALREADY_RECORDED';
   if (!revision.extraction) return 'MANUAL_REVIEW_REQUIRED';
   if (followUp) return 'RETURNED_FOR_CORRECTION';
   return canConfirm ? 'READY_TO_CONFIRM' : 'NEEDS_CLARIFICATION';
@@ -69,7 +73,9 @@ export async function audit(db: PoolClient, revision: Revision, action: string, 
 }
 
 export async function editRevision(db: PoolClient, base: Revision, next: Note, path: string, source: 'OPERATOR' | 'ADMIN') {
-  const issues = withOutputIssues(next, base.issues.filter((issue) => issue.field_path !== path), base.submission_id);
+  const kept = base.issues.filter((issue) => issue.field_path !== path);
+  // An operator can still take back a wrong kloter: their sections are joined by KIRIM.
+  const issues = withOutputIssues(next, source === 'ADMIN' ? joinSections(next, kept) : kept, base.submission_id);
   const checks = operatorChecks(next, issues);
   const { rows: [revision] } = await db.query<Revision>(`INSERT INTO document_revisions
     (document_id, submission_id, parent_revision_id, version, processing_status, operator_status, extraction, issues)
@@ -84,19 +90,25 @@ export async function editRevision(db: PoolClient, base: Revision, next: Note, p
 
 type Query = { query<T extends QueryResultRow = QueryResultRow>(sql: string, args?: unknown[]): Promise<QueryResult<T>> };
 
-// Other production notes in the factory with a kloter code also written on this note. A kloter is cooked on one
+// Other production notes in the factory with a kloter code or sticker also written on this note. A kloter is cooked on one
 // sheet, so a later photo with the same code is a follow-up or a duplicate even when the first note is validated.
 export async function sameKloterDrafts(db: Query, factoryId: string, documentId: string, note: Note | null) {
-  const codes = (note?.cane_blocks as Array<{ cane_label: { status: string; normalized_value: unknown } }> | undefined ?? [])
-    .flatMap(block => block.cane_label.status === 'READ' ? [codeKey(block.cane_label.normalized_value)] : []).filter(Boolean);
-  if (!codes.length) return [];
+  const blocks = note?.cane_blocks as Array<{ cane_label: Field; sticker?: Record<string, Field> }> | undefined ?? [];
+  const value = (field?: Field) => field?.status === 'READ' ? field.normalized_value : null;
+  const codes = blocks.map(block => codeKey(value(block.cane_label))).filter(Boolean);
+  // A sticker without a known receipt is still recognised by its own date and weight.
+  const stickers = blocks.flatMap(({ sticker }) => value(sticker?.receipt_date) && value(sticker?.net_weight_kg)
+    ? [`${value(sticker!.receipt_date)} ${value(sticker!.net_weight_kg)}`] : []);
+  if (!codes.length && !stickers.length) return [];
   const { rows } = await db.query<{ id: string }>(`SELECT d.id FROM source_documents d
-    JOIN document_revisions r ON r.id=d.current_revision_id
-    WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE' AND r.extraction IS NOT NULL
-      AND NOT EXISTS (SELECT FROM jsonb_array_elements(r.issues) i WHERE i->>'code'='DOCUMENT_REFERENCE_REQUIRED')
+    JOIN LATERAL (SELECT u.extraction FROM document_revisions u WHERE u.document_id=d.id AND u.extraction IS NOT NULL
+      AND NOT EXISTS (SELECT FROM jsonb_array_elements(u.issues) i WHERE i->>'severity'='BLOCKER')
+      ORDER BY u.version DESC LIMIT 1) r ON true
+    WHERE d.factory_id=$1 AND d.id<>$2 AND d.document_type='PRODUCTION_NOTE'
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.extraction->'cane_blocks') b
-        WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[]))
-    ORDER BY d.created_at DESC,d.id LIMIT 5`, [factoryId, documentId, codes]);
+        WHERE upper(regexp_replace(b #>> '{cane_label,normalized_value}','[^[:alnum:]]','','g'))=ANY($3::text[])
+          OR concat_ws(' ',b #>> '{sticker,receipt_date,normalized_value}',b #>> '{sticker,net_weight_kg,normalized_value}')=ANY($4::text[]))
+    ORDER BY d.created_at DESC,d.id LIMIT 5`, [factoryId, documentId, codes, stickers]);
   return rows.map(({ id }) => id);
 }
 
@@ -225,6 +237,7 @@ export class Intake {
         return { pending: { factoryId: operator.factory_id, key, documentId: docId, revisionId: previous?.id } };
       }
       if (prepared.key !== key) throw new ConflictException('Foto berubah; ulangi pengiriman.');
+      await assignMissingCodes(db, operator.factory_id);
       if (prepared.documentId !== docId) throw new ConflictException('Rujukan dokumen berubah selama upload; ulangi pengiriman.');
       if (!docId) {
         const { rows: [document] } = await db.query(`INSERT INTO source_documents (factory_id) VALUES ($1) RETURNING id`, [operator.factory_id]);
@@ -300,6 +313,7 @@ export class Intake {
       notice_retry_available: !unknown_notice &&
         (failed_notice || Boolean(question && sent_questions.length && !sent_questions.includes(question.id))),
       photo_retake_allowed: !['VALIDATED','PENDING_VALIDATION'].includes(review_status ?? '') && canRetake(revision),
+      kloter: await findKloter(this.db, documentId),
       kloter_links: await kloterLinks(this.db, factory_id, documentId, extraction),
       booked_lots: review_status === 'VALIDATED' ? await this.bookedLots(documentId) : [] };
     if (!revision.issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED')) return result;
@@ -464,7 +478,8 @@ export class Intake {
           if (!question || question.field_path !== checks.questions.keys().next().value) throw new ConflictException('STALE_QUESTION');
         }
         const path = question?.field_path ?? action.field_path!;
-        const corrected = correctField(base.extraction, path, action.value, 'OPERATOR_CORRECTION', base.submission_id);
+        const value = path.endsWith('.cane_label') ? await officialCode(db, operator.factory_id, action.value) : action.value;
+        const corrected = correctField(base.extraction, path, value, 'OPERATOR_CORRECTION', base.submission_id);
         if (operatorChecks(corrected, base.issues.filter(issue => issue.field_path !== path), base.submission_id).questions.has(path)) {
           throw new BadRequestException('OPERATOR_ANSWER_INVALID');
         }
@@ -480,17 +495,26 @@ export class Intake {
         if (checks.questions.size) throw new ConflictException('OPERATOR_CLARIFICATION_REQUIRED');
         await db.query(`INSERT INTO operator_confirmations (revision_id, operator_id, inbound_message_id) VALUES ($1,$2,$3)`,
           [base.id, operator.id, inbound.id]);
+        if (base.extraction.document_type === 'TRUCK_ARRIVAL_NOTE') {
+          const header = base.extraction.header as Record<string, Field>;
+          await assignKloterCode(db, { documentId: doc.id, factoryId: operator.factory_id, operatorId: operator.id,
+            supplier: String(header.supplier_name.normalized_value), receiptDate: String(header.arrival_date.normalized_value),
+            confirmedAt: new Date(event.provider_timestamp) });
+        }
         // KIRIM after the full summary verifies its clear GRADE/HASIL cells; the values themselves are unchanged.
         const verified = structuredClone(base.extraction);
+        const issues = joinSections(verified, base.issues);
         const outputConfirmed = confirmReadOutput(verified, base.submission_id);
         await db.query(`UPDATE document_revisions SET operator_status='CONFIRMED',extraction=$2,issues=$3 WHERE id=$1`,
-          [base.id, json(verified), json(withOutputIssues(verified, base.issues, base.submission_id))]);
+          [base.id, json(verified), json(withOutputIssues(verified, issues, base.submission_id))]);
         await closeClarifications(db, base.id);
         const { rows: [task] } = await db.query(`INSERT INTO admin_review_tasks (document_id, revision_id) VALUES ($1,$2) RETURNING id`,
           [doc.id, base.id]);
         await db.query(`INSERT INTO admin_review_notifications (task_id,user_id)
           SELECT $1,user_id FROM review_memberships WHERE factory_id=$2 AND active AND role='ADMIN'`, [task.id, operator.factory_id]);
         await enqueueReviewPush(db, task.id, operator.factory_id);
+        await noteReported(db, { factoryId: operator.factory_id, documentId: doc.id, taskId: task.id, note: verified, unapproved: true,
+          at: new Date(event.provider_timestamp) });
         await audit(db, base, 'OPERATOR_CONFIRMED', operator.id, outputConfirmed.length ? { output_confirmed: outputConfirmed } : {});
         outcome = { document_id: doc.id, revision_id: base.id, task_id: task.id, operator_status: 'CONFIRMED' };
       }

@@ -107,7 +107,8 @@ class PengaturanPage extends StatelessWidget {
   Widget _row(SettingEntry entry, BuildContext context) {
     final callbacks = onConnectedEntry;
     if (callbacks == null) {
-      if (entry.section == SettingSection.retention) {
+      if (entry.section == SettingSection.retention ||
+          entry.section == SettingSection.whatsapp) {
         return const SizedBox.shrink();
       }
       return _menuRow(
@@ -214,6 +215,7 @@ class _SettingIcon extends StatelessWidget {
     final icon = switch (name) {
       'facilities' => Icons.precision_manufacturing,
       'people' => Icons.groups,
+      'chat' => Icons.chat,
       'schedule' => Icons.watch_later,
       'security' => Icons.admin_panel_settings,
       'rule' => Icons.fact_check,

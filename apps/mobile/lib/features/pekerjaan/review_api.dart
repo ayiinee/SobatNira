@@ -1009,6 +1009,29 @@ class ReviewApi {
     );
   }
 
+  /// The caller's own WhatsApp number; each method answers with its new state, POST with a code.
+  Future<Json> whatsappLink(
+    FactoryScope scope, {
+    String method = 'GET',
+    Json? body,
+  }) {
+    final request = http.Request(
+      method,
+      Uri.parse(
+        baseUrl,
+      ).replace(pathSegments: ['', ...scope._base, 'whatsapp-link']),
+    );
+    request.headers.addAll(_headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    return _json(
+      _client.send(request).then(http.Response.fromStream),
+      expectedStatus: method == 'POST' ? 201 : 200,
+    );
+  }
+
   Future<Json> writeProduction(
     List<String> path,
     Json values, {

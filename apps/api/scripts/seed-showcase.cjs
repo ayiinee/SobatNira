@@ -78,17 +78,23 @@ function dataset() {
 }
 
 function noteSpecs(lot) {
+  // Chef and shift vary so the owner insight workspace has real groups to compare.
+  const shift = lot.date.endsWith('0') || lot.date.endsWith('5') ? 'Siang' : 'Pagi';
+  const chef = ['Indra', 'Yudi', 'Eko'][[...lot.code].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3];
+  const rows = lot.batches.map(batch => ({
+    wok: batch.wok, brix: String(lot.brix), isi: batch.contentsKg, lime: batch.lime.replace(' wadah', ''),
+    time: batch.time, grade: batch.grade, hasil: batch.weight,
+  }));
+  const day = lot.date.split('-').reverse().join('-');
   return [{
-    name: lot.code + '-kedatangan', type: 'truck', date: lot.date, supplier: lot.supplier,
-    vehicle: lot.vehicle, brix: lot.brix, weight: lot.caneKg, cane_type: lot.caneType, operator: 'Operator Pabrik',
+    name: lot.code + '-kedatangan', type: 'truck', date: day, supplier: lot.supplier,
+    vehicle: lot.vehicle, brix: lot.brix, weight: lot.caneKg, cane_type: lot.caneType,
   }, {
-    // Chef and shift vary so the owner insight workspace has real groups to compare.
-    name: lot.code + '-produksi', type: 'production', date: lot.date,
-    shift: lot.date.endsWith('0') || lot.date.endsWith('5') ? 'Siang' : 'Pagi',
-    chef: ['Indra', 'Yudi', 'Eko'][[...lot.code].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3],
-    label: lot.supplier, rows: lot.batches.map(batch => ({
-      wok: batch.wok, brix: String(lot.brix), isi: batch.contentsKg, lime: batch.lime,
-      time: batch.time, grade: batch.grade, hasil: batch.weight,
+    // A printed section holds five rows; a longer kloter continues in the next one under the same sticker.
+    name: lot.code + '-produksi', type: 'production_page', shift, chef,
+    sections: Array.from({ length: Math.ceil(rows.length / 5) }, (_, index) => ({
+      date: day.slice(0, 5).replace('-', '/'), shift, chef, rows: rows.slice(index * 5, index * 5 + 5),
+      sticker: { date: day, supplier: lot.supplier, brix: lot.brix, cane_type: lot.caneType, weight: lot.caneKg },
     })),
   }];
 }
@@ -152,7 +158,7 @@ async function reviewNote(client, review, user, lot, spec, values, approval, fol
     [document,revision,'PRESENTATION_FIXTURE_IMPORTED',{ source, dataset: namespace, source_sha256: digest },received]);
   const draft = await review.change(user,document,'MANUAL_ENTRY',id(spec.name + ':draft'),{
     revision_id: revision, expected_version: 1, document_type: type, values,
-    note: 'Transkripsi arsip nota November 2026.', ...(spec.rows ? { rows_per_block: [spec.rows.length] } : {}),
+    note: 'Transkripsi arsip nota November 2026.', ...(spec.sections ? { rows_per_block: [sum(spec.sections, section => section.rows.length)] } : {}),
   });
   const approved = await review.change(user,document,'VALIDATE',id(spec.name + ':approval'),{
     revision_id: draft.revision_id, expected_version: draft.version, decision: 'VALIDATED', ...approval,
@@ -177,7 +183,7 @@ async function importLot(client, services, access, lot, folder, media) {
   const [truck, production] = noteSpecs(lot);
   await reviewNote(client,services.review,access.userId,lot,truck,{
     'header.arrival_date': lot.date, 'header.supplier_name': lot.supplier, 'header.vehicle_number': truck.vehicle,
-    'header.brix': lot.brix, 'header.net_weight_kg': lot.caneKg, 'header.cane_type': lot.caneType, 'header.receiving_operator': truck.operator,
+    'header.brix': lot.brix, 'header.net_weight_kg': lot.caneKg, 'header.cane_type': lot.caneType,
   },{ lot_id: lotId, supplier_id: supplier },folder,media);
   const values = { 'header.production_date': lot.date, 'header.shift': production.shift,
     'header.chef': production.chef, 'cane_blocks.0.cane_label': lot.supplier };

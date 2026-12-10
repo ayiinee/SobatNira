@@ -4,6 +4,7 @@ import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseService, DatabaseSession } from '../database/database.service';
 import { found, scopeValues } from '../production/production.dto';
 import { queryPage } from '../production/production.repository';
+import { lotClosed } from '../whatsapp/news';
 import { ClosureCheckService } from './closure-check.service';
 import { parseClosureHistory, parseReopen } from './juice.dto';
 import { JuiceRepository } from './juice.repository';
@@ -80,6 +81,7 @@ export class LotClosureService {
       const closure = (await tx.query<Closure>(`INSERT INTO sobatnira.lot_closures
         (tenant_id, factory_id, lot_id, is_synthetic, closed_by) VALUES ($1, $2, $3, $4, $5)
         RETURNING ${closureColumns}`, [...values, access.userId])).rows[0];
+      if (!synthetic) await lotClosed(tx, access, lotId, closure);
       return { lotId, synthetic, status: 'closed', ...closure };
     });
   }

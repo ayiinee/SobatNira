@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { fields, requireUuid, UUID } from './contracts';
+import { PoolClient } from 'pg';
+import { Field, fields, Note, optionalField, requireUuid, UUID } from './contracts';
+import { blocksApproval } from './operator-readiness';
+import { officialCode } from './sticker-match';
 import { parsePage, timestamp } from '../production/production.dto';
 import { Database } from './database';
 import { audit, editRevision, Revision } from './intake';
@@ -9,11 +12,13 @@ import { manualNote } from './manual-note';
 import { enqueueNotice } from './notices';
 import { supabaseKey } from './config';
 import { PostedIntake, TruckIntake } from './truck-intake';
-import { ProductionMilling } from './production-milling';
+import { juiceSuggestions, ProductionMilling } from './production-milling';
 import { ACTIVE_REVIEW_ACCESS_SQL, requireProductionAccess } from './production-access';
 import { parseStockReconciliation, StockReconciliation } from './stock-reconciliation';
 import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
+import { assignKloterCode, findKloter } from './kloter-code';
+import { noteReported } from '../whatsapp/news';
 import { kloterLinks } from './kloter-links';
 
 @Injectable()
@@ -178,14 +183,18 @@ export class Review {
         intake = result.rows[0] ?? null;
       }
       const milling = task.document_type === 'PRODUCTION_NOTE'
-        ? await this.productionMilling.posted(db, task.factory_id, task.document_id, task.version) : [];
+        ? await this.productionMilling.posted(db, task.factory_id, task.document_id, task.version, task.extraction) : [];
+      const suggestions = task.extraction ? juiceSuggestions(task.extraction) : {};
+      // The recorded total also holds what other sheets brought to the same kloter.
+      for (const { cane_label, other_sheets_liters } of milling) if (cane_label in suggestions) suggestions[cane_label] += other_sheets_liters;
       const reconciliations = await this.stockReconciliation.history(db, task.factory_id, task.document_id, task.version);
       const { submission_id, ...detail } = task;
       const issues = task.status === 'PENDING_VALIDATION' && task.extraction
         ? withOutputIssues(task.extraction, task.issues, submission_id) : task.issues;
       const links = task.status === 'PENDING_VALIDATION' ? await kloterLinks(db, task.factory_id, task.document_id, task.extraction) : [];
       return { ...detail, issues, revisions: history, operator_confirmation: history.find((row) => row.confirmed_at) ?? null,
-        intake, milling, reconciliations, audit: auditTrail, kloter_links: links,
+        intake, milling, reconciliations, audit: auditTrail, kloter: await findKloter(db, task.document_id), kloter_links: links,
+        juice_suggestions: suggestions,
         actions: task.current_revision_id !== task.revision_id ? [] : task.status === 'PENDING_VALIDATION'
           ? ['CORRECT', 'VALIDATE', 'RETURN'] : task.status === 'MANUAL_REVIEW_REQUIRED' ? ['MANUAL_ENTRY', 'RETURN']
             : task.status === 'VALIDATED' && (intake || milling.length) ? ['RECONCILE'] : [] };
@@ -249,6 +258,17 @@ export class Review {
     return record as { object_key: string; mime_type: string; sha256: string; size_bytes: number; tenant_id: string; factory_id: string };
   }
 
+  /** A receipt the admin fills in has no KIRIM; it gets its kloter code once the date and sender are known. */
+  private async identify(db: PoolClient, doc: { id: string; factory_id: string }, submissionId: string, note: Note) {
+    if (note.document_type !== 'TRUCK_ARRIVAL_NOTE') return;
+    const { arrival_date: date, supplier_name: supplier } = note.header as Record<string, Field>;
+    if (date.status !== 'READ' || supplier.status !== 'READ') return;
+    const { rows: [sent] } = await db.query<{ operator_id: string }>(`SELECT m.operator_id FROM document_submissions s
+      JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id WHERE s.id=$1`, [submissionId]);
+    await assignKloterCode(db, { documentId: doc.id, factoryId: doc.factory_id, operatorId: sent.operator_id,
+      supplier: String(supplier.normalized_value), receiptDate: String(date.normalized_value), confirmedAt: new Date() });
+  }
+
   async change(user: string, document: string, action: 'CORRECT' | 'VALIDATE' | 'RETURN' | 'MANUAL_ENTRY' | 'RECONCILE', key: string | undefined,
     body: Record<string, unknown> | undefined) {
     if (!body || !key || !/^[A-Za-z0-9_-]{12,128}$/.test(key) || !Number.isSafeInteger(body.expected_version)) {
@@ -260,7 +280,8 @@ export class Review {
     const fingerprint = createHash('sha256').update(JSON.stringify([document, action, revisionId, body.expected_version,
       body.field_path, body.value, body.decision, body.reason_code, body.comment, body.request_operator_follow_up, body.note,
       ...(action === 'MANUAL_ENTRY' ? [body.document_type, body.values, body.rows_per_block] : []), ...lotSelection,
-      ...(body.milling === undefined ? [] : [body.milling]), ...(reconciliation ? [reconciliation] : [])])).digest('hex');
+      ...(body.milling === undefined ? [] : [body.milling]),
+      ...(body.juice_top_ups === undefined ? [] : [{ juice_top_ups: body.juice_top_ups }]), ...(reconciliation ? [reconciliation] : [])])).digest('hex');
     return this.db.transaction(async (db) => {
       const { rows: [doc] } = await db.query(`SELECT d.* FROM source_documents d
         JOIN review_memberships a ON a.factory_id=d.factory_id AND a.user_id=$1 AND a.active AND ${ACTIVE_REVIEW_ACCESS_SQL}
@@ -314,24 +335,27 @@ export class Review {
         const revision = await editRevision(db, { ...base, issues: [] }, note, '', 'ADMIN');
         await db.query('UPDATE source_documents SET document_type=$2 WHERE id=$1', [document, note.document_type]);
         await db.query(`UPDATE admin_review_tasks SET revision_id=$2,status='PENDING_VALIDATION' WHERE id=$1`, [task.id, revision.id]);
+        await this.identify(db, doc, revision.submission_id, note);
         await audit(db, revision, 'ADMIN_MANUAL_DRAFT', user, { note: body.note.trim(), source_revision_id: base.id });
         outcome = { revision_id: revision.id, version: revision.version, status: 'PENDING_VALIDATION' };
       } else if (action === 'CORRECT') {
         if (!base.extraction || typeof body.field_path !== 'string') throw new BadRequestException('Field koreksi wajib');
-        const edited = correctField(base.extraction, body.field_path, body.value, 'ADMIN_CORRECTION', base.submission_id);
+        const value = body.field_path.endsWith('.cane_label') ? await officialCode(db, doc.factory_id, body.value) : body.value;
+        const edited = correctField(base.extraction, body.field_path, value, 'ADMIN_CORRECTION', base.submission_id);
         const revision = await editRevision(db, base, edited, body.field_path, 'ADMIN');
         await db.query('UPDATE admin_review_tasks SET revision_id=$2 WHERE id=$1', [task.id, revision.id]);
+        await this.identify(db, doc, base.submission_id, edited);
         const previous = fields(base.extraction).find(([path]) => path === body.field_path)?.[1];
         await audit(db, revision, 'ADMIN_CORRECTED', user, { field_path: body.field_path,
-          previous_revision_id: base.id, before: previous?.normalized_value ?? null, after: body.value });
+          previous_revision_id: base.id, before: previous?.normalized_value ?? null, after: value });
         outcome = { revision_id: revision.id, version: revision.version, status: 'PENDING_VALIDATION' };
       } else if (action === 'VALIDATE') {
         if (body.decision !== 'VALIDATED' || (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > 1000))) {
           throw new BadRequestException('Keputusan validasi tidak valid');
         }
         if (!base.extraction || withOutputIssues(base.extraction, base.issues, base.submission_id)
-          .some(({ severity }) => ['ERROR', 'BLOCKER'].includes(severity)) ||
-            fields(base.extraction).some(([, field]) => ['AMBIGUOUS','ILLEGIBLE'].includes(field.status)) ||
+          .some(blocksApproval) ||
+            fields(base.extraction).some(([path, field]) => ['AMBIGUOUS','ILLEGIBLE'].includes(field.status) && !optionalField(path)) ||
             !fields(base.extraction).some(([, field]) => field.status === 'READ' && field.normalized_value !== null)) {
           throw new ConflictException('Selesaikan konflik hasil ekstraksi sebelum validasi');
         }
@@ -356,12 +380,14 @@ export class Review {
         const milling = doc.document_type === 'PRODUCTION_NOTE'
           ? await this.productionMilling.post(db, {
             documentId: document, revisionId, version: base.version, userId: user, factoryId: doc.factory_id,
-            note: base.extraction, mappings: body.milling,
+            note: base.extraction, mappings: body.milling, topUps: body.juice_top_ups,
           }) : null;
         await db.query(`UPDATE admin_review_tasks SET status='VALIDATED' WHERE id=$1`, [task.id]);
         await enqueueNotice(db, revisionId, 'ADMIN_VALIDATED');
+        await noteReported(db, { factoryId: doc.factory_id, documentId: document, taskId: task.id, note: base.extraction, unapproved: false, at: new Date() });
         await audit(db, base, 'ADMIN_VALIDATED', user, intake ? { intake_record_id: intake.id, lot_id: intake.lot_id }
-          : milling ? { milling_record_ids: milling.map(({ id }) => id) } : undefined);
+          : milling ? { milling_record_ids: milling.map(({ id }) => id),
+            ...(body.juice_top_ups === undefined ? {} : { juice_top_ups: body.juice_top_ups }) } : undefined);
         outcome = { revision_id: revisionId, version: base.version, status: 'VALIDATED',
           ...(intake ? { intake } : {}), ...(milling ? { milling } : {}) };
       } else {
