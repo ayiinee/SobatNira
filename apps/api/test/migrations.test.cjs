@@ -1,20 +1,13 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { readdirSync } = require('node:fs');
-const { resolve } = require('node:path');
-
-test('new migrations do not add collisions beyond the existing legacy migration names', () => {
-  const legacy = {
-    '001': ['001_access.sql', '001_b1_production.sql'],
-    '011': ['011_b1_kg_compat.sql', '011_ocr_truck_intake.sql'],
-    '012': ['012_atomic_batch_nira.sql', '012_ocr_milling_source.sql'],
-    '013': ['013_ocr_milling_labels.sql', '013_sugar_stock_kg_compat.sql'],
-  };
-  for (const directory of ['migrations', 'migrations/ocr']) {
-    const files = readdirSync(resolve(__dirname, '..', directory)).filter(name => /^\d+_.*\.sql$/.test(name));
-    const groups = {};
-    for (const file of files) (groups[file.split('_')[0]] ??= []).push(file);
-    const duplicates = Object.fromEntries(Object.entries(groups).filter(([, names]) => names.length > 1).map(([number, names]) => [number, names.sort()]));
-    assert.deepEqual(duplicates, directory === 'migrations' ? legacy : {}, directory + ': new ordinal collision');
-  }
+const test=require('node:test'),assert=require('node:assert/strict');
+const {businessMigrationSources,ocrMigrationFiles,ocrMigrationSource}=require('../dist/database/migration-sources');
+const {validateMigrationOrdinals}=require('../dist/database/migration-ordinals');
+test('released merged migration identities stay unchanged; new collisions are rejected',async()=>{
+ const business=businessMigrationSources();
+ const ocr=[];for(const name of await ocrMigrationFiles())ocr.push({name,...await ocrMigrationSource(name)});
+ for(const [kind,sources,pinned] of [['business',business,'045_production_read_cache.sql'],['ocr',ocr,'016_production_read_cache.sql']]) {
+  assert.doesNotThrow(()=>validateMigrationOrdinals(kind,sources));
+  assert.throws(()=>validateMigrationOrdinals(kind,[...sources,{name:'999_first.sql',checksum:'a'},{name:'999_second.sql',checksum:'b'}]),/Unexpected migration ordinal collision/);
+  assert.throws(()=>validateMigrationOrdinals(kind,sources.map(s=>s.name===pinned?{...s,checksum:'changed'}:s)),/Released migration identity changed/);
+  assert.throws(()=>validateMigrationOrdinals(kind,sources.filter(s=>s.name!==pinned)),/Released migration identity changed/);
+ }
 });
