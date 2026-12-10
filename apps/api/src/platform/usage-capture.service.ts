@@ -3,6 +3,18 @@ import { asService } from '../auth/factory-principal';
 import { DatabaseService } from '../database/database.service';
 
 const TEN_MINUTES = 600_000;
+const JAKARTA_OFFSET = 7 * 3_600_000;
+
+/** First day of every Jakarta month from `since` to now; backfill (no since) covers only the current month. */
+export function quotaMonths(since: Date | null, now = new Date()): string[] {
+  const at = (d: Date) => { const j = new Date(d.getTime() + JAKARTA_OFFSET); return j.getUTCFullYear() * 12 + j.getUTCMonth(); };
+  const last = at(now);
+  const months: string[] = [];
+  for (let m = since ? at(since) : last; m <= last; m++) {
+    months.push(`${Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}-01`);
+  }
+  return months;
+}
 
 @Injectable()
 export class UsageCaptureService implements OnModuleInit, OnModuleDestroy {
@@ -37,10 +49,20 @@ export class UsageCaptureService implements OnModuleInit, OnModuleDestroy {
           'SELECT sobatnira.platform_usage_capture($1::timestamptz) AS n', [since]);
         const { rows: [r] } = await tx.query<{ n: number }>(
           'SELECT sobatnira.platform_usage_rollup($1::timestamptz) AS n', [since]);
-        return { captured: Number(c.n), rolledUp: Number(r.n) };
+        return { captured: Number(c.n), rolledUp: Number(r.n), since };
       }));
-      if (result.captured > 0) this.logger.log({ event: 'usage_capture', ...result });
-      return result;
+      // Separate transaction: a failing evaluation must not undo the capture above.
+      try {
+        await this.db.transaction(async tx => {
+          for (const month of quotaMonths(result.since)) await tx.query('SELECT sobatnira.platform_quota_evaluate($1::date) AS n', [month]);
+        });
+      } catch (error) {
+        const { code, message } = error as { code?: string; message?: string };
+        this.logger.warn({ event: 'usage_capture_failed', code, message });
+      }
+      const { since: _since, ...counts } = result;
+      if (counts.captured > 0) this.logger.log({ event: 'usage_capture', ...counts });
+      return counts;
     } catch (error) {
       const { code, message } = error as { code?: string; message?: string };
       this.logger.warn({ event: 'usage_capture_failed', code, message });

@@ -12,6 +12,10 @@ import { AdoptionPage } from './pages/AdoptionPage';
 import { AiQualityPage } from './pages/AiQualityPage';
 import { AuditPage } from './pages/AuditPage';
 import { CostsPage } from './pages/CostsPage';
+import { InvoicesPage } from './pages/InvoicesPage';
+import { PlansPage } from './pages/PlansPage';
+import { QuotaPage } from './pages/QuotaPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { UsagePage } from './pages/UsagePage';
 import { SystemPage } from './pages/SystemPage';
 import { TenantDetailPage } from './pages/TenantDetailPage';
@@ -75,20 +79,24 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
   }
   return (
     <Shell me={me.data} email={email}>
-      <Page token={token} />
+      <Page token={token} modules={me.data.modules} />
     </Shell>
   );
 }
 
-function Page({ token }: { token: string }) {
+function Page({ token, modules }: { token: string; modules: string[] }) {
   const route = useRoute();
   switch (route.name) {
-    case 'tenants': return <TenantsPage token={token} />;
-    case 'tenant': return <TenantDetailPage token={token} id={route.id} />;
+    case 'tenants': return <TenantsPage token={token} modules={modules} />;
+    case 'tenant': return <TenantDetailPage token={token} id={route.id} modules={modules} />;
     case 'adoption': return <AdoptionPage token={token} />;
     case 'ai-quality': return <AiQualityPage token={token} />;
     case 'usage': return <UsagePage token={token} />;
     case 'costs': return <CostsPage token={token} />;
+    case 'plans': return <PlansPage token={token} />;
+    case 'quota': return <QuotaPage token={token} />;
+    case 'invoices': return <InvoicesPage token={token} />;
+    case 'settings': return <SettingsPage token={token} />;
     case 'system': return <SystemPage token={token} />;
     case 'audit': return <AuditPage token={token} />;
   }

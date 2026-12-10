@@ -55,6 +55,8 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         reason === 'MARK_NEW_UNAVAILABLE' ? 'Foto ini tidak sedang menunggu pilihan nota baru. Ketik *STATUS* untuk langkah berikutnya.' :
         reason === 'OPERATOR_ANSWER_INVALID' || reason === 'Field atau nilai koreksi tidak valid' ?
           '⚠️ Nilainya belum sesuai format. Ketik *STATUS* untuk melihat contoh.' :
+        reason === 'AI_REPORT_QUOTA_EXHAUSTED' ?
+          'Kuota laporan AI bulan ini sudah terpakai. Laporan baru bisa dibuat lagi bulan depan atau setelah paket ditambah.' :
         result.status === 409 ? '🔄 Nota ini baru saja berubah. Ketik *STATUS* untuk ringkasan terbaru.' :
         result.status < 500 ? '⚠️ Pesan belum bisa diproses. Periksa lagi lalu coba ulang.' :
           '🔌 SobatNira sedang gangguan sebentar. Coba lagi dalam 1 menit.';

@@ -38,7 +38,7 @@ BEGIN
       'admin_review_tasks','admin_review_notifications','whatsapp_notices','media_uploads']),
     ('sobatnira_app','public','SELECT, INSERT(installation_id,user_id,task_id,registration_id)',ARRAY['review_push_deliveries']),
     ('sobatnira_app','public','SELECT, INSERT, UPDATE',ARRAY['review_push_installations']),
-    ('sobatnira_ocr','sobatnira','SELECT',ARRAY['milling_records','factories','intake_records','suppliers','lots']),
+    ('sobatnira_ocr','sobatnira','SELECT',ARRAY['milling_records','tenants','factories','intake_records','suppliers','lots']),
     ('sobatnira_ocr','public','SELECT',ARRAY['document_submissions','media_assets','document_approvals','kloter_codes']),
     ('sobatnira_ocr','public','SELECT, UPDATE',ARRAY['document_jobs','document_revisions','source_documents']),
     ('sobatnira_ocr','public','INSERT',ARRAY['admin_review_tasks']),
@@ -142,7 +142,21 @@ GRANT EXECUTE ON FUNCTION sobatnira.api_lock_batch(uuid,uuid,uuid,uuid,boolean),
   sobatnira.platform_queues(),
   sobatnira.platform_usage_capture(timestamptz),sobatnira.platform_usage_rollup(timestamptz),
   sobatnira.platform_usage(uuid,date),sobatnira.platform_costs(uuid,date),sobatnira.platform_cost_rates(),
-  sobatnira.platform_set_cost_rate(uuid,text,numeric,date,text)
+  sobatnira.platform_set_cost_rate(uuid,text,numeric,date,text),
+  sobatnira.platform_request_lookup(uuid,uuid,text,text),sobatnira.platform_find_auth_user(text),
+  sobatnira.platform_create_tenant(uuid,uuid,text,text,text),
+  sobatnira.platform_create_factory(uuid,uuid,text,uuid,text,text),
+  sobatnira.platform_set_tenant_active(uuid,uuid,text,uuid,boolean,text),
+  sobatnira.platform_set_factory_active(uuid,uuid,text,uuid,boolean,text),
+  sobatnira.platform_add_member(uuid,uuid,text,uuid,uuid,text,boolean,text),
+  sobatnira.platform_set_member_active(uuid,uuid,text,uuid,uuid,boolean,text),
+  sobatnira.platform_plans(),sobatnira.platform_quota(date),sobatnira.factory_quota(uuid,uuid,date),
+  sobatnira.ai_report_quota_left(uuid,uuid),sobatnira.platform_invoices(date,uuid),sobatnira.platform_settings_list(),
+  sobatnira.platform_save_plan(uuid,uuid,text,uuid,text,text,int,int,numeric,numeric,boolean,text),
+  sobatnira.platform_subscribe_factory(uuid,uuid,text,uuid,uuid,text,date,date,text),
+  sobatnira.platform_create_invoice(uuid,uuid,text,uuid,date,numeric,text,text),
+  sobatnira.platform_update_invoice(uuid,uuid,text,uuid,text,numeric,text,timestamptz,text),
+  sobatnira.platform_set_setting(uuid,uuid,text,text,jsonb,text),sobatnira.platform_quota_evaluate(date)
 TO sobatnira_app;
 
 -- Cutover activation authority (business migration 040). Only the activation runner group may call the

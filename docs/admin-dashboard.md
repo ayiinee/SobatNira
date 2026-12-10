@@ -140,3 +140,58 @@ Halaman Pemakaian menampilkan "Penyapuan pemakaian belum berjalan." hanya untuk 
 - Storage hanya mencakup foto (`media_assets`): satu snapshot per hari kalender Jakarta, tanpa histori. Ukuran PDF laporan tidak dihitung.
 - Notifikasi `whatsapp_notices` tidak punya `created_at`, jadi waktu kejadiannya memakai `available_at`.
 - Tarif kosong sampai keputusan tarif provider. Kind tanpa tarif ditampilkan sebagai "Tarif belum diisi" dan tidak dihitung ke total biaya.
+
+## Kelola tenant dan anggota (Fase 3A)
+
+Halaman Tenant memuat tombol tulis untuk modul `tenants` (tenant, pabrik, suspend) dan `users` (undangan, membership). Tombol disembunyikan bila modul tidak ada di `me.modules`. Setiap aksi tulis mengirim header `Idempotency-Key`: satu kunci per dialog yang dibuka, dipakai ulang saat mengulang setelah gagal.
+
+### Alur onboarding
+
+1. Buat tenant ("Tenant baru").
+2. Tambah pabrik di halaman detail tenant.
+3. Undang owner pabrik (email, peran `owner`).
+4. Owner menerima email undangan, lalu login di aplikasi Flutter.
+
+Hasil undangan: "Undangan terkirim." untuk akun baru, atau "Akun sudah ada; akses ditambahkan." untuk akun Auth yang sudah ada. Permintaan ulang dengan kunci yang sama selalu dilaporkan sebagai "Akun sudah ada; akses ditambahkan." karena status kirim email tidak disimpan.
+
+### Konfigurasi undangan (API)
+
+- `PLATFORM_INVITES_ENABLED=true` mengizinkan pembuatan akun Auth baru lewat undangan. Tanpa ini, hanya akun Auth yang sudah ada yang bisa ditambahkan (503 untuk email baru).
+- `SUPABASE_ADMIN_INVITE_REDIRECT_URL` adalah URL tujuan tautan di email undangan.
+
+### Arti suspend
+
+Suspend hanya mengubah `is_active` pada tenant atau pabrik. Jalur yang berhenti: intake WhatsApp, review, route pabrik, agen owner, pengiriman laporan, tautan WhatsApp, dan klaim job OCR. Data tetap: membership, sesi agen, tautan WhatsApp, nota, dan laporan tidak dihapus atau dicabut, jadi "Aktifkan" memulihkan semuanya. Alasan wajib untuk suspend tenant/pabrik dan nonaktifkan anggota. Operator tidak dikelola di sini.
+
+### Urutan rilis Fase 3A
+
+1. Migrasi 052 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API (atur variabel undangan di atas).
+4. Build dan deploy admin.
+
+## Paket, kuota, dan tagihan (Fase 3B)
+
+Halaman Bisnis › Paket, Kuota, Tagihan memakai modul `plans`. Halaman Operasional › Pengaturan memakai modul `system`. Detail tenant menampilkan "Paket: <nama> (<status>)" per pabrik dengan aksi "Atur paket". Semua aksi tulis mengirim `Idempotency-Key` seperti Fase 3A.
+
+### Arti langganan berjalan dan kuota
+
+- Langganan berjalan adalah langganan yang tanggalnya mencakup hari ini (untuk bulan lampau: hari terakhir bulan itu), termasuk langganan yang sudah diakhiri oleh pergantian paket; bila tumpang tindih, pengaturan terbaru yang berlaku. Satu pabrik punya paling banyak satu langganan terbuka; mengatur paket baru mengakhiri langganan lama sehari sebelum langganan baru mulai.
+- Pabrik tanpa langganan berjalan tidak punya batas: tanpa peringatan, overage, atau penolakan laporan.
+- Kuota nota dihitung dari `usage_monthly` (tertinggal paling lama sekitar 10 menit). Kuota laporan AI dihitung langsung dari `report_exports` yang diminta lewat agen owner (`delivery_target` terisi); ekspor dari Flutter dan jalur WhatsApp roles tidak dihitung dan tidak dibatasi.
+- Ambang peringatan pertama ada di setting `quota_warning_percent` (default 80, rentang 50–99). Ambang kedua tetap 100. Level "Hampir habis" mulai di ambang pertama, "Terlampaui" mulai di 100%.
+- Overage adalah nota di atas kuota. Jumlah awal tagihan = harga bulanan + overage × harga nota lebih, dan dapat diubah sebelum tagihan terbit.
+- Batas keras hanya berlaku untuk laporan AI agen owner; bila kuota habis, agen menolak laporan baru. Intake nota tidak pernah diblokir oleh kuota, paket, atau tagihan.
+- Paket tidak diisi otomatis. Harga dan kuota masih keputusan terbuka, jadi tabel paket kosong sampai superadmin membuatnya.
+
+### Tagihan manual
+
+Tagihan dicatat manual, tanpa payment gateway. Alur status: `DRAFT` → `ISSUED` → `PAID`, atau `VOID` dari `DRAFT`/`ISSUED`. Jumlah hanya bisa diubah saat `DRAFT`. Tanggal bayar hanya dikirim saat menandai lunas. Nomor tagihan berbentuk `SN-<YYYYMM>-<5 digit>`.
+
+### Urutan rilis Fase 3B
+
+1. Migrasi 053 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Build dan deploy admin.
+5. Rilis APK Flutter (endpoint kuota owner).

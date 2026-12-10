@@ -20,7 +20,7 @@ export function Shell({ me, email, children }: { me: PlatformMe; email: string |
                 {items.length === 0 ? <p className="muted">Segera hadir</p> : (
                   <ul>
                     {items.map((i) => (
-                      <li key={i.module}>
+                      <li key={i.route.name}>
                         <a href={routeHref(i.route)} aria-current={current === i.route.name ? 'page' : undefined}>{i.label}</a>
                       </li>
                     ))}

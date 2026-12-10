@@ -17,6 +17,6 @@ import { SupabaseAuthService } from './supabase-auth.service';
     { provide: PlatformRateLimiter, useFactory: () => new PlatformRateLimiter(120, 60_000) },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
-  exports: [AccessRepository, PlatformRepository, PlatformRateLimiter],
+  exports: [SupabaseAuthService, AccessRepository, PlatformRepository, PlatformRateLimiter],
 })
 export class AuthModule {}
