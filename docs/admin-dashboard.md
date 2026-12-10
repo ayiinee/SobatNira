@@ -140,3 +140,32 @@ Halaman Pemakaian menampilkan "Penyapuan pemakaian belum berjalan." hanya untuk 
 - Storage hanya mencakup foto (`media_assets`): satu snapshot per hari kalender Jakarta, tanpa histori. Ukuran PDF laporan tidak dihitung.
 - Notifikasi `whatsapp_notices` tidak punya `created_at`, jadi waktu kejadiannya memakai `available_at`.
 - Tarif kosong sampai keputusan tarif provider. Kind tanpa tarif ditampilkan sebagai "Tarif belum diisi" dan tidak dihitung ke total biaya.
+
+## Kelola tenant dan anggota (Fase 3A)
+
+Halaman Tenant memuat tombol tulis untuk modul `tenants` (tenant, pabrik, suspend) dan `users` (undangan, membership). Tombol disembunyikan bila modul tidak ada di `me.modules`. Setiap aksi tulis mengirim header `Idempotency-Key`: satu kunci per dialog yang dibuka, dipakai ulang saat mengulang setelah gagal.
+
+### Alur onboarding
+
+1. Buat tenant ("Tenant baru").
+2. Tambah pabrik di halaman detail tenant.
+3. Undang owner pabrik (email, peran `owner`).
+4. Owner menerima email undangan, lalu login di aplikasi Flutter.
+
+Hasil undangan: "Undangan terkirim." untuk akun baru, atau "Akun sudah ada; akses ditambahkan." untuk akun Auth yang sudah ada. Permintaan ulang dengan kunci yang sama selalu dilaporkan sebagai "Akun sudah ada; akses ditambahkan." karena status kirim email tidak disimpan.
+
+### Konfigurasi undangan (API)
+
+- `PLATFORM_INVITES_ENABLED=true` mengizinkan pembuatan akun Auth baru lewat undangan. Tanpa ini, hanya akun Auth yang sudah ada yang bisa ditambahkan (503 untuk email baru).
+- `SUPABASE_ADMIN_INVITE_REDIRECT_URL` adalah URL tujuan tautan di email undangan.
+
+### Arti suspend
+
+Suspend hanya mengubah `is_active` pada tenant atau pabrik. Jalur yang berhenti: intake WhatsApp, review, route pabrik, agen owner, pengiriman laporan, tautan WhatsApp, dan klaim job OCR. Data tetap: membership, sesi agen, tautan WhatsApp, nota, dan laporan tidak dihapus atau dicabut, jadi "Aktifkan" memulihkan semuanya. Alasan wajib untuk suspend tenant/pabrik dan nonaktifkan anggota. Operator tidak dikelola di sini.
+
+### Urutan rilis Fase 3A
+
+1. Migrasi 052 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API (atur variabel undangan di atas).
+4. Build dan deploy admin.

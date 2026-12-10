@@ -75,16 +75,16 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
   }
   return (
     <Shell me={me.data} email={email}>
-      <Page token={token} />
+      <Page token={token} modules={me.data.modules} />
     </Shell>
   );
 }
 
-function Page({ token }: { token: string }) {
+function Page({ token, modules }: { token: string; modules: string[] }) {
   const route = useRoute();
   switch (route.name) {
-    case 'tenants': return <TenantsPage token={token} />;
-    case 'tenant': return <TenantDetailPage token={token} id={route.id} />;
+    case 'tenants': return <TenantsPage token={token} modules={modules} />;
+    case 'tenant': return <TenantDetailPage token={token} id={route.id} modules={modules} />;
     case 'adoption': return <AdoptionPage token={token} />;
     case 'ai-quality': return <AiQualityPage token={token} />;
     case 'usage': return <UsagePage token={token} />;

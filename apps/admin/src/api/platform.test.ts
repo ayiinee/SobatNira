@@ -43,7 +43,7 @@ describe('platformSend', () => {
   it('mengirim PUT JSON dengan bearer token', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(platformSend('PUT', '/platform/cost-rates', 'tok', { kind: 'PHOTO' }, 'http://api.test')).resolves.toEqual({ ok: true });
+    await expect(platformSend('PUT', '/platform/cost-rates', 'tok', { kind: 'PHOTO' }, { baseUrl: 'http://api.test' })).resolves.toEqual({ ok: true });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://api.test/platform/cost-rates');
     expect(init.method).toBe('PUT');
@@ -55,7 +55,23 @@ describe('platformSend', () => {
   it('menampilkan pesan 409 dari API', async () => {
     const msg = 'Tarif untuk jenis dan tanggal itu sudah ada.';
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: msg }), { status: 409 })));
-    const err = await platformSend('PUT', '/platform/cost-rates', 'tok', {}, 'http://api.test').catch((e) => e);
+    const err = await platformSend('PUT', '/platform/cost-rates', 'tok', {}, { baseUrl: 'http://api.test' }).catch((e) => e);
+    expect(apiErrorMessage(err)).toBe(msg);
+  });
+
+  it('platformSend POST sends Idempotency-Key header when given', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await platformSend('POST', '/platform/tenants', 'tok', { name: 'A' }, { idempotencyKey: 'k-1', baseUrl: 'http://api.test' });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.method).toBe('POST');
+    expect(init.headers['Idempotency-Key']).toBe('k-1');
+  });
+
+  it('platformSend surfaces 404 message', async () => {
+    const msg = 'Tenant tidak ditemukan.';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ message: msg }), { status: 404 })));
+    const err = await platformSend('POST', '/platform/tenants/x/suspend', 'tok', {}, { baseUrl: 'http://api.test' }).catch((e) => e);
     expect(apiErrorMessage(err)).toBe(msg);
   });
 });
