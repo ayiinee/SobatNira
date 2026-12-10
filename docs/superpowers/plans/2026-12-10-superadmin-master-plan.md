@@ -5,7 +5,7 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
 Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
-Rencana rinci berikutnya: Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
+Rencana rinci berikutnya: Fase 4 (belum ditulis).
 
 ## Cara memakai dokumen ini
 
@@ -158,9 +158,11 @@ Rencana rinci: [superadmin-phase2-metering](2026-12-10-superadmin-phase2-meterin
 - Mematikan tabel `usage_events` (simulasi gagal tulis) tidak menghentikan intake.
 - Perubahan kontrak `apps/ai` diverifikasi dengan data sintetis dari intake sampai `usage_events`.
 
-## Fase 3. Kelola
+## Fase 3. Kelola (selesai)
 
 Hasil: onboarding, paket, dan kuota berjalan tanpa SQL manual.
+
+Catatan penyelesaian (10 Desember 2026): migrasi 052 dan 053 sudah diterapkan. Penyimpangan yang disetujui: langganan berjalan ditentukan dari rentang tanggal, sehingga langganan yang diakhiri karena ganti paket tetap berlaku di tanggalnya sendiri, dan baris terbaru menang bila tumpang tindih. Respons kuota memuat `notesLevel` dan `aiLevel` selain `level` gabungan. Semua route tulis mengembalikan 200. Undangan akun baru aktif hanya dengan `PLATFORM_INVITES_ENABLED=true`.
 
 Rencana rinci: [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
 
