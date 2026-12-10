@@ -8,6 +8,9 @@ import { MfaVerifyPage } from './auth/MfaVerifyPage';
 import { nextAuthStep, type AuthLevel, type AuthStep } from './auth/auth-step';
 import { supabase } from './auth/supabase';
 import { Shell } from './layout/Shell';
+import { AdoptionPage } from './pages/AdoptionPage';
+import { TenantDetailPage } from './pages/TenantDetailPage';
+import { TenantsPage } from './pages/TenantsPage';
 import { useRoute } from './routes';
 
 type AuthState = { step: AuthStep; token: string | null; email: string | null };
@@ -67,17 +70,20 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
   }
   return (
     <Shell me={me.data} email={email}>
-      <Page />
+      <Page token={token} />
     </Shell>
   );
 }
 
-// Placeholders; Tasks 6-7 replace these with real pages.
-const TITLES = {
-  tenants: 'Tenant & pabrik', tenant: 'Detail tenant', adoption: 'Adopsi',
-  'ai-quality': 'Kualitas AI', system: 'Status sistem', audit: 'Log audit',
-};
+// Placeholders for pages Task 7 replaces.
+const TITLES = { 'ai-quality': 'Kualitas AI', system: 'Status sistem', audit: 'Log audit' };
 
-function Page() {
-  return <h2>{TITLES[useRoute().name]}</h2>;
+function Page({ token }: { token: string }) {
+  const route = useRoute();
+  switch (route.name) {
+    case 'tenants': return <TenantsPage token={token} />;
+    case 'tenant': return <TenantDetailPage token={token} id={route.id} />;
+    case 'adoption': return <AdoptionPage token={token} />;
+    default: return <h2>{TITLES[route.name]}</h2>;
+  }
 }
