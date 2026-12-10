@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/batch_detail_page.dart';
@@ -15,16 +14,11 @@ import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import '../../support/inter_font.dart';
 import '../../support/large_report_fixture.dart';
 
 void main() {
-  setUpAll(() async {
-    final font = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      font.addFont(rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'));
-    }
-    await font.load();
-  });
+  setUpAll(loadInterTestFont);
   for (final width in [320.0, 430.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('large API data across pages at $width and text $scale', (
@@ -84,11 +78,20 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: name);
+          final scroll = find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          );
           if (tab != null) {
-            final target = find.text(tab).first;
-            await tester.ensureVisible(target);
+            final target = find.text(tab);
+            if (tester.any(target)) {
+              await tester.ensureVisible(target.first);
+            } else {
+              await tester.scrollUntilVisible(target, 150, scrollable: scroll);
+            }
             await tester.pumpAndSettle();
-            await tester.tap(target);
+            await tester.tap(target.first);
             await tester.pumpAndSettle();
           }
           if (expandRecap) {
@@ -116,14 +119,9 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(toggle);
             await tester.pumpAndSettle();
-            expect(find.text('Grade'), findsOneWidget);
+            expect(find.text('Grade dan berat'), findsOneWidget);
             expect(find.byType(Table), findsNothing);
           }
-          final scroll = find.byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          );
           for (var i = 0; i < 5 && scroll.evaluate().isNotEmpty; i++) {
             final state = tester.state<ScrollableState>(scroll.first);
             if (state.position.pixels >= state.position.maxScrollExtent) break;
@@ -209,16 +207,7 @@ void main() {
         for (final tab in ['Tebu masuk', 'Penggilingan']) {
           await audit(
             'process-$tab',
-            KloterProcessPage(
-              kloter: lot,
-              demo: demo,
-              onNavigate: (_) {},
-              loadStock: () async => {
-                'onHandMl': '1234567890123456',
-                'reservedMl': '123456789',
-                'availableMl': '1234567766666667',
-              },
-            ),
+            KloterProcessPage(kloter: lot, demo: demo, onNavigate: (_) {}),
             tab: tab,
           );
         }
@@ -246,7 +235,6 @@ void main() {
                 ],
                 totalWeight: '1.234.567,125 kg',
                 value: 'Rp900.719.925.474.099.312.345',
-                physicalWeight: '1.234.567,125 kg',
                 caneWeight: '12.345.678,901234 kg',
               ),
             ),

@@ -248,6 +248,7 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
       );
     }
     return NiraPageScaffold(
+      detailHeader: widget.selectSupplier,
       title: Text(title),
       body: SafeArea(
         child: ListView(

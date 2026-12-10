@@ -206,7 +206,7 @@ class ConnectedReports extends ChangeNotifier {
           result['totals'] is! Map) {
         throw const FormatException('Laporan tidak lengkap.');
       }
-      if (synthetic && range == null) {
+      if (synthetic && range == null && dimensions.isEmpty) {
         _latestSyntheticReceipt = _latestReceipt(result);
       }
       filter = effective;
@@ -275,7 +275,7 @@ class ConnectedReports extends ChangeNotifier {
   PrintableReport printable(PrintableReportKind kind) => PrintableReport(
     kind: kind,
     factory: scope.factoryName,
-    period: period,
+    dateRange: filter?.range,
     synthetic: synthetic,
     connected: true,
     provisional: provisional,
@@ -361,6 +361,7 @@ class ConnectedReports extends ChangeNotifier {
             ],
             marginTotalOverride: amount('productionMarginRupiah', money: true),
             batchCountOverride: totals['batchCount'] as int?,
+            marginInScope: !narrow,
           ),
   );
 

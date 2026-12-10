@@ -226,11 +226,20 @@ test('production master data and lot HTTP flows enforce scope, filters and atomi
     assert.equal(renamed.body.isActive, false);
     assert.equal((await request(root + '/lots', 'POST', lotInput)).status, 400);
     assert.equal((await request(root + '/lots/' + lot.id)).status, 200);
-    const changed = await request(root + '/lots/' + lot.id, 'PATCH', { displayCode: null, receivedAt: '2026-11-16T09:00:00+07:00' });
+    const changed = await request(root + '/lots/' + lot.id, 'PATCH', {
+      version: lot.version, displayCode: null, receivedAt: '2026-11-16T09:00:00+07:00',
+    });
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
     assert.equal(changed.body.displayCode, null);
     assert.equal(changed.body.receivedAt, '2026-11-16T02:00:00.000Z');
-    assert.equal((await request(root + '/lots/' + lot.id, 'PATCH', { supplierId: randomUUID() })).status, 404);
+    assert.equal(changed.body.version, lot.version + 1);
+    const stale = await request(root + '/lots/' + lot.id, 'PATCH', { version: lot.version, displayCode: 'STALE' });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'LOT_VERSION_CONFLICT');
+    assert.equal((await request(root + '/lots/' + lot.id)).body.displayCode, null);
+    assert.equal((await request(root + '/lots/' + lot.id, 'PATCH', {
+      version: changed.body.version, supplierId: randomUUID(),
+    })).status, 404);
 
     const history = await request(root + '/suppliers/' + supplier.id + '/history');
     assert.equal(history.status, 200, JSON.stringify(history.body));
@@ -240,7 +249,11 @@ test('production master data and lot HTTP flows enforce scope, filters and atomi
     assert.equal(update.before.name, supplier.name);
     assert.equal(update.after.name, 'Pemasok Sintetis Baru');
     assert.equal((await request(scope(tenantA, factoryB) + '/suppliers/' + supplier.id + '/history')).body.total, 0);
-    assert.equal((await request(root + '/lots/' + lot.id + '/history')).body.total, 2);
+    const lotHistory = (await request(root + '/lots/' + lot.id + '/history')).body;
+    assert.equal(lotHistory.total, 2);
+    assert.equal(lotHistory.items[0].actorId, user);
+    assert.ok(Number.isFinite(Date.parse(lotHistory.items[0].occurredAt)));
+    assert.equal(lotHistory.items[0].after.version, changed.body.version);
     assert.equal((await request(scope(tenantA, factoryB) + '/lots/' + lot.id + '/history')).status, 404);
 
     // Failure to persist audit must roll back the entity change in the same statement.

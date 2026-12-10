@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../sobatnira_ui.dart';
 import 'page_header.dart';
 
-/// The same title, back action and content width used by the demo detail pages.
+/// A page frame with optional navigation and the outlined detail header.
 class NiraPageScaffold extends StatelessWidget {
   const NiraPageScaffold({
     required this.title,
@@ -12,6 +12,7 @@ class NiraPageScaffold extends StatelessWidget {
     this.actionsWidth,
     this.onNavigate,
     this.tab = NiraTab.kloter,
+    this.detailHeader = false,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class NiraPageScaffold extends StatelessWidget {
   final double? actionsWidth;
   final ValueChanged<NiraTab>? onNavigate;
   final NiraTab tab;
+  final bool detailHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +36,7 @@ class NiraPageScaffold extends StatelessWidget {
           title: title,
           actions: actions,
           actionsWidth: actionsWidth,
+          outlinedBack: detailHeader,
         ),
         Expanded(
           child: MediaQuery.removePadding(
@@ -62,13 +65,21 @@ class NiraPageScaffold extends StatelessWidget {
     if (onNavigate case final navigate?) {
       return NiraScaffold(tab: tab, onNavigate: navigate, body: themedContent);
     }
+    final short =
+        MediaQuery.sizeOf(context).height -
+            MediaQuery.viewPaddingOf(context).vertical <
+        500;
+    final topGap = detailHeader ? (short ? NiraSpace.xs : NiraSpace.md) : 0.0;
     return Scaffold(
       backgroundColor: niraPaper,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: niraMaxContentWidth),
-            child: themedContent,
+            child: Padding(
+              padding: EdgeInsets.only(top: topGap),
+              child: themedContent,
+            ),
           ),
         ),
       ),

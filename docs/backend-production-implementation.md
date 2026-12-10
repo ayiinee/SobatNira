@@ -108,7 +108,9 @@ npx.cmd --yes @railway/cli run --no-local -- node apps/api/scripts/seed-flutter-
 
 ## Flutter
 
-Pada build terhubung, login dan pilih pabrik. Sahkan nota di **Pekerjaan** dan buka **Detail Kloter** untuk melihat referensi dokumen serta menambah batch. **Detail Batch** memakai tab Ringkasan, Masak, dan Grade. Admin dapat mencatat biaya dan melanjutkan reservasi, pengesahan atau pembatalan draf. Dari Beranda atau Laporan, buka **Laba** atau **Rekap**. Aktifkan **Tampilkan data contoh** untuk membaca seed sintetis.
+Pada build terhubung, login dan pilih pabrik. Sahkan nota di **Pekerjaan** dan buka **Detail Kloter** untuk melihat referensi dokumen serta batch yang sudah tersimpan. **Detail Batch** memakai tab Ringkasan, Masak, dan Grade. Admin dapat mencatat biaya dan melanjutkan reservasi, pengesahan atau pembatalan draf. Dari Beranda atau Laporan, buka **Laba** atau **Rekap**. Aktifkan **Tampilkan data contoh** untuk membaca seed sintetis.
+
+Pengesahan Nota Produksi saat ini menyimpan penggilingan, rincian baris nota dan saldo nira. Jalur pembuatan batch manual melalui Flutter dihapus. Pembentukan draf batch otomatis dari baris nota masih perlu diimplementasikan. Untuk pengujian lokal, fixture menyiapkan draf melalui kontrak API di atas sebelum admin memprosesnya di **Detail Batch**.
 
 Layar memakai komponen laporan dengan pemilih periode, kartu total hijau, rincian pemasok/kloter/tanggal/margin, pagination 5 item, Cetak laporan dan Simpan PDF. Total menggunakan string eksak dari backend. Identitas kloter UUID dipakai agar kode tampilan sama tidak menghilangkan baris. Tanggal API dipertahankan, termasuk bulan di luar Oktober. Cetak/PDF memuat seluruh data snapshot yang dimuat, bukan hanya halaman aktif.
 

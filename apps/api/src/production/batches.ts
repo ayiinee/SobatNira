@@ -175,7 +175,9 @@ export class Batches {
               WHERE (c.tenant_id,c.factory_id,c.lot_id)=(b.tenant_id,b.factory_id,b.lot_id)) AS "costSaved",
             COALESCE((SELECT jsonb_agg(jsonb_build_object('requestId',r.request_id,
               'originLotId',r.origin_lot_id,'lotCode',COALESCE(l.display_code,l.id::text),
-              'quantityMl',trim_scale(r.quantity_ml)::text,'state',r.state) ORDER BY r.created_at,r.request_id)
+              'quantityMl',trim_scale(r.quantity_ml)::text,'state',r.state,
+              'createdAt',r.created_at,'createdBy',r.created_by,'confirmedAt',r.confirmed_at,'confirmedBy',r.confirmed_by,
+              'finalizedAt',r.finalized_at,'finalizedBy',r.finalized_by) ORDER BY r.created_at,r.request_id)
               FROM sobatnira.juice_reservations r JOIN sobatnira.lots l
                 ON (l.tenant_id,l.factory_id,l.id)=(r.tenant_id,r.factory_id,r.origin_lot_id)
               WHERE (r.tenant_id,r.factory_id,r.batch_id,r.lot_id,r.is_synthetic)

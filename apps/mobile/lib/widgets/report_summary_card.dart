@@ -10,6 +10,9 @@ class ReportSummaryCard extends StatelessWidget {
     required this.title,
     required this.value,
     required this.factoryName,
+    this.period,
+    this.periodSemantics,
+    this.coverage,
     this.note,
     this.action,
     this.synthetic = false,
@@ -19,6 +22,9 @@ class ReportSummaryCard extends StatelessWidget {
   final String title;
   final String value;
   final String factoryName;
+  final String? period;
+  final String? periodSemantics;
+  final String? coverage;
   final String? note;
   final Widget? action;
   final bool synthetic;
@@ -76,6 +82,8 @@ class ReportSummaryCard extends StatelessWidget {
                                     weight: FontWeight.w700,
                                   ),
                                 ),
+                                if (coverage case final text?)
+                                  Text(text, style: label),
                                 if (note case final text?)
                                   Text(text, style: label),
                               ],
@@ -109,7 +117,31 @@ class ReportSummaryCard extends StatelessWidget {
                             Flexible(child: Text('Nama pabrik', style: label)),
                           ],
                         ),
-                        Text(factoryName, style: label),
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: period == null ? 0 : 16 + NiraSpace.xs,
+                          ),
+                          child: Text(factoryName, style: label),
+                        ),
+                        if (period case final text?)
+                          Row(
+                            spacing: NiraSpace.xs,
+                            children: [
+                              const Icon(
+                                Icons.calendar_month_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              Flexible(
+                                child: Text(
+                                  text,
+                                  style: label,
+                                  semanticsLabel:
+                                      'Periode laporan, ${periodSemantics ?? text}',
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),

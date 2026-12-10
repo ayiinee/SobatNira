@@ -563,9 +563,9 @@ class ReviewApi {
     FactoryScope scope,
     String lotId, {
     int offset = 0,
+    int limit = 20,
     bool synthetic = false,
   }) async {
-    const pageSize = 20;
     final path = [...scope._base, 'production', 'batches'];
     try {
       return await _productionGet(
@@ -573,7 +573,7 @@ class ReviewApi {
         query: {
           'lotId': lotId,
           'synthetic': '$synthetic',
-          'limit': '$pageSize',
+          'limit': '$limit',
           'offset': '$offset',
         },
       );
@@ -585,11 +585,7 @@ class ReviewApi {
     const scanSize = 100;
     final matches = <Json>[];
     var skipped = 0;
-    for (
-      var scanOffset = 0;
-      matches.length < pageSize;
-      scanOffset += scanSize
-    ) {
+    for (var scanOffset = 0; matches.length < limit; scanOffset += scanSize) {
       final page = await _productionGet(
         path,
         query: {'limit': '$scanSize', 'offset': '$scanOffset'},
@@ -604,11 +600,11 @@ class ReviewApi {
           continue;
         }
         matches.add(row);
-        if (matches.length == pageSize) break;
+        if (matches.length == limit) break;
       }
       if (rows.length < scanSize) break;
     }
-    return {'items': matches, 'limit': pageSize, 'offset': offset};
+    return {'items': matches, 'limit': limit, 'offset': offset};
   }
 
   Future<Json> factoryBatch(FactoryScope scope, String batchId) =>
@@ -656,12 +652,6 @@ class ReviewApi {
     expectedStatus: 200,
   );
 
-  Future<Json> createBatch(FactoryScope scope, Json draft) =>
-      writeProduction([...scope._base, 'production', 'batches'], draft);
-
-  Future<Json> batchSources(FactoryScope scope, String lotId) => _productionGet(
-    [...scope._base, 'production', 'lots', lotId, 'batch-sources'],
-  );
   Future<Json?> lotCosts(FactoryScope scope, String lotId) async {
     try {
       return await _productionGet([
@@ -1073,6 +1063,12 @@ class ReviewApi {
 
   Future<Json> saveLot(FactoryScope scope, Json values, {String? id}) =>
       _productionWrite(scope._lots, values, id: id);
+
+  Future<Json> lotHistory(FactoryScope scope, String lotId, {int offset = 0}) =>
+      _productionGet(
+        [...scope._lots, lotId, 'history'],
+        query: {'limit': '20', 'offset': '$offset'},
+      );
 
   Future<Json> lotClosure(
     FactoryScope scope,

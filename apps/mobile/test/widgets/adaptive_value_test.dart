@@ -1,21 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
 import 'package:sobatnira/widgets/summary_card.dart';
 import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart';
+import '../support/inter_font.dart';
 
 void main() {
-  setUpAll(() async {
-    final font = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      font.addFont(rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'));
-    }
-    await font.load();
-  });
+  setUpAll(loadInterTestFont);
 
   test(
     'abbreviation preserves signs and units without converting exact decimals',
@@ -225,7 +219,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Margin Produksi: $value'), findsOneWidget);
-    await tester.tap(find.byType(NiraValue));
+    tester.semantics.tap(find.semantics.byLabel('Margin Produksi: $value'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<SelectableText>(find.byType(SelectableText)).data,

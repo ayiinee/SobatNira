@@ -41,6 +41,18 @@ class JuiceApi {
         {},
         expectedStatus: 200,
       );
+  Future<Json> confirm(FactoryScope scope, String lotId, String requestId) =>
+      api.writeProduction(
+        [
+          ...scope.lotsPath(lotId),
+          'juice',
+          'reservations',
+          requestId,
+          'confirm',
+        ],
+        {},
+        expectedStatus: 200,
+      );
 }
 
 class ClosureApi {

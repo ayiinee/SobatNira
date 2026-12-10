@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../widgets/nira_loading.dart';
@@ -8,7 +10,6 @@ import 'batch_detail_page.dart';
 import 'demo_production.dart';
 import 'juice_volume.dart';
 import 'batch_juice_reservation_page.dart';
-import 'batch_draft_page.dart';
 import 'sugar_stock_page.dart';
 import 'kloter_detail_widgets.dart';
 import 'kloter_detail_page.dart';
@@ -29,7 +30,6 @@ class OfficialLotBatches extends StatefulWidget {
     this.kloter,
     required this.onOpenPekerjaan,
     required this.millingRevision,
-    required this.canCreate,
     required this.onNavigate,
     required this.onChanged,
     required this.reportLink,
@@ -45,7 +45,6 @@ class OfficialLotBatches extends StatefulWidget {
   final DemoKloter? kloter;
   final VoidCallback onOpenPekerjaan;
   final String? millingRevision;
-  final bool canCreate;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback onChanged;
   final Future<void> Function([String? batchId]) reportLink;
@@ -55,12 +54,14 @@ class OfficialLotBatches extends StatefulWidget {
 }
 
 class _OfficialLotBatchesState extends State<OfficialLotBatches> {
+  static const _pageSize = 20;
   int _offset = 0;
   late Future<Json> _result = _load();
   Future<Json> _load() => widget.api.factoryBatches(
     widget.scope,
     widget.lotId,
     offset: _offset,
+    limit: _pageSize + 1,
     synthetic: widget.synthetic,
   );
 
@@ -71,28 +72,10 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
     });
   }
 
-  Future<void> _create() async {
-    final created = await Navigator.of(context).push<Json>(
-      MaterialPageRoute(
-        builder: (_) => BatchDraftPage(
-          api: widget.api,
-          scope: widget.scope,
-          lotId: widget.lotId,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (created != null) {
-      await _open(created, created: true);
-    } else {
-      _reload();
-    }
-  }
-
-  Future<void> _open(Json batch, {bool created = false}) async {
+  Future<void> _open(Json batch) async {
     final api = widget.api;
     final scope = widget.scope;
-    var changed = created;
+    var changed = false;
     var returned = false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -152,19 +135,27 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           ],
         );
       }
-      final batches = (snapshot.requireData['items'] as List).cast<Json>();
+      final rows = (snapshot.requireData['items'] as List).cast<Json>();
+      final hasMore = rows.length > _pageSize;
+      final batches = rows.take(_pageSize).toList();
       bool needsReview(Json batch) =>
-          batch['status'] == 'draft' || batch['hasCorrection'] == true;
+          batch['status'] != 'cancelled' &&
+          (batch['status'] == 'draft' || batch['hasCorrection'] == true);
       final pendingCount = batches.where(needsReview).length;
-      final paginated = _offset > 0 || batches.length == 20;
+      final cancelledCount = batches
+          .where((batch) => batch['status'] == 'cancelled')
+          .length;
+      final paginated = _offset > 0 || hasMore;
       final emptyKloter = batches.isEmpty && _offset == 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: NiraSpace.md,
         children: [
           KloterBatchHeading(
-            empty: emptyKloter,
-            pendingCount: batches.isEmpty ? null : pendingCount,
+            empty: batches.isEmpty,
+            pendingCount: pendingCount,
+            validatedCount: batches.length - pendingCount - cancelledCount,
+            cancelledCount: cancelledCount,
             paginated: paginated,
           ),
           if (emptyKloter)
@@ -174,7 +165,6 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
               'Belum ada batch di halaman ini.',
               style: niraText(NiraType.body, color: niraLeaf),
             ),
-          if (widget.canCreate) DocumentLink('Tambah batch', _create),
           for (final batch in batches)
             KloterBatchTile(
               title: batch['code'] as String,
@@ -187,17 +177,17 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
             ),
           if (paginated)
             NiraPagination(
-              page: _offset ~/ 20 + 1,
+              page: _offset ~/ _pageSize + 1,
               onPrevious: _offset == 0
                   ? null
                   : () {
-                      _offset -= 20;
+                      _offset -= _pageSize;
                       _reload();
                     },
-              onNext: batches.length < 20
+              onNext: !hasMore
                   ? null
                   : () {
-                      _offset += 20;
+                      _offset += _pageSize;
                       _reload();
                     },
             ),
@@ -244,15 +234,36 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
   late final String _id = widget.initial['id'] as String;
   late final String _lot = widget.initial['lot_id'] as String;
   late Future<_BatchRead> _detail = _load();
-  late final _photo = widget.millingRevision == null
-      ? null
-      : widget.api
-            .approvedPhoto(
-              widget.scope,
-              widget.millingRevision!,
-              variant: 'preview',
-            )
-            .then((photo) => photo, onError: (Object _) => null);
+  final _photos = <String, Future<Uint8List?>>{};
+  Future<Uint8List?> _preview(String revision) => _photos.putIfAbsent(
+    revision,
+    () =>
+        widget.api.approvedPhoto(widget.scope, revision, variant: 'preview')
+          ..ignore(),
+  );
+
+  void _retryPhoto(String revision) {
+    setState(() {
+      _photos.remove(revision);
+    });
+  }
+
+  Widget _photoStatus(String message, {String? retryRevision}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(message, style: niraText(NiraType.body, weight: FontWeight.w600)),
+      if (retryRevision case final revision?)
+        TextButton(
+          onPressed: () => _retryPhoto(revision),
+          child: const Text('Coba lagi memuat foto'),
+        ),
+      TextButton(
+        onPressed: widget.onOpenPekerjaan,
+        child: const Text('Lihat nota di Pekerjaan'),
+      ),
+    ],
+  );
+
   bool _busy = false;
   ({String id, String reason, String? closureId})? _openingCorrection;
   String? _error;
@@ -331,9 +342,10 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
   }) async {
     if (_busy) return;
     if (confirmation != null) {
-      final accepted = await showDialog<bool>(
-        context: context,
+      final accepted = await showBatchActionDialog<bool>(
+        context,
         builder: (dialog) => AlertDialog(
+          shape: batchDialogShape,
           content: Text(confirmation),
           actions: [
             TextButton(
@@ -413,6 +425,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
       message: closureId == null
           ? 'Stok dan laporan tetap memakai data sah terakhir sampai koreksi divalidasi.'
           : 'Kloter akan dibuka kembali dan masuk Perlu ditinjau. Stok dan laporan tetap memakai data sah terakhir sampai koreksi divalidasi.',
+      batchConfirmation: true,
     );
     if (!mounted || result == null) return;
     _openingCorrection = null;
@@ -488,41 +501,51 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     );
   }
 
-  List<Widget> _correctionActions(Json correction, bool editable) {
+  BatchGradeCorrection _correctionGrade(Json correction, bool editable) {
     final data = correction['proposed_data'] as Json;
     final grades = (data['grades'] as List).cast<Json>();
-    return [
-      for (final grade in grades)
-        ListTile(
-          title: Text('Grade ${grade['code']}'),
-          subtitle: Text(
-            '${reportNumber(grade['weightKg'])} kg · ${reportMoney(grade['pricePerKgRupiah'])}/kg',
+    return (
+      proposedPhysicalWeight: _weight(data['physicalWeightKg']),
+      rows: [
+        for (final grade in grades)
+          (
+            grade: _detailGrade(grade),
+            edit: editable
+                ? () => _editCorrection(correction, selectedGrade: grade)
+                : null,
           ),
-          onTap: editable
-              ? () => _editCorrection(correction, selectedGrade: grade)
-              : null,
-        ),
-      if (editable) ...[
-        if (grades.isEmpty)
-          TextButton(
-            onPressed: () => _editCorrection(correction),
-            child: const Text('Pilih grade dan hasil'),
-          ),
-        TextButton(
-          onPressed: () => _finishCorrection(correction, discard: true),
-          child: const Text('Buang draf koreksi'),
-        ),
       ],
-    ];
+      actions: [
+        if (editable) ...[
+          if (grades.isEmpty)
+            TextButton(
+              onPressed: () => _editCorrection(correction),
+              child: const Text('Pilih grade dan hasil'),
+            ),
+          TextButton(
+            onPressed: () => _finishCorrection(correction, discard: true),
+            child: const Text('Buang draf koreksi'),
+          ),
+        ],
+      ],
+    );
   }
 
-  BatchDetailData _data(Json batch, Json? correction) {
+  BatchDetailGrade _detailGrade(Json grade) => (
+    code: grade['code'] as String,
+    weight: grade['weightKg'] == null ? '—' : reportNumber(grade['weightKg']),
+    price: grade['pricePerKgRupiah'] == null
+        ? '—'
+        : reportMoney(grade['pricePerKgRupiah']),
+  );
+
+  String _weight(Object? value) =>
+      value == null ? '—' : '${reportNumber(value)} kg';
+
+  BatchDetailData _data(Json batch) {
     final date = DateTime.parse(batch['occurred_at'] as String).toLocal();
     final juice =
         '${reportNumber(millilitersToLiters(batch['quantity_ml'] as String))} L';
-    final proposed = correction?['proposed_data'] as Json?;
-    final physical =
-        '${reportNumber(proposed?['physicalWeightKg'] ?? batch['physical_weight_kg'])} kg';
     final grades = (batch['grades'] as List? ?? const []).cast<Json>();
     return (
       summary: [
@@ -533,7 +556,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               ? '—'
               : formatQuantity(widget.kloter!.brix, '°Bx'),
         ),
-        DemoField('Hasil timbang', physical),
+        DemoField('Hasil timbang', _weight(batch['physical_weight_kg'])),
       ],
       cooking: [
         DemoField('Tanggal masak', formatDate(date)),
@@ -552,21 +575,11 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               : formatQuantity(widget.kloter!.brix, '°Bx'),
         ),
       ],
-      grades: [
-        for (final grade in grades)
-          (
-            code: grade['code'] as String,
-            weight: reportNumber(grade['weightKg']),
-            price: reportMoney(grade['pricePerKgRupiah']),
-          ),
-      ],
-      totalWeight: batch['finalSugarKg'] == null
-          ? '—'
-          : '${reportNumber(batch['finalSugarKg'])} kg',
+      grades: grades.map(_detailGrade).toList(),
+      totalWeight: _weight(batch['finalSugarKg']),
       value: batch['exactValueRupiah'] == null
           ? '—'
           : reportMoney(batch['exactValueRupiah']),
-      physicalWeight: physical,
       caneWeight: widget.caneWeight,
     );
   }
@@ -587,20 +600,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           ],
         ),
       ],
-      if (batch['kind'] is String)
-        DocumentLink(
-          'Asal hasil dan riwayat rework',
-          () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => BatchTracePage(
-                api: widget.api,
-                scope: widget.scope,
-                batchId: _id,
-                batchCode: widget.initial['code'] as String,
-              ),
-            ),
-          ),
-        ),
       if (batch['source_document_id'] != null)
         NiraOutline(
           ExpansionTile(
@@ -657,7 +656,8 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           costSaved ? 'Edit biaya kloter' : 'Isi biaya kloter',
           _costs,
         ),
-        if (costSaved && remaining != '0')
+        if (costSaved ||
+            (batch['reservations'] as List? ?? const []).isNotEmpty)
           NiraButton('Reservasi nira', () async {
             await Navigator.of(context).push<void>(
               MaterialPageRoute(
@@ -678,7 +678,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
             in (batch['reservations'] as List? ?? const []).cast<Json>())
           Text(
             '${source['lotCode']}: ${millilitersToLiters(source['quantityMl'] as String)} L · '
-            '${juiceReservationStatus(source['state'])}',
+            '${juiceReservationStatus(source['state'], confirmed: source['confirmedAt'] != null)}',
           ),
         TextButton(
           onPressed: () => _run(
@@ -722,7 +722,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         (_, false, _, _, _, _, _) => 'Rincian batch belum tersedia.',
         (_, _, 'owner', _, _, _, _) =>
           'Hanya admin yang dapat memvalidasi batch.',
-        (_, _, _, true, _, _, _) => 'Data contoh hanya dapat dilihat.',
+        (_, _, _, true, _, _, _) => 'Batch ini hanya dapat dilihat.',
         (_, _, _, _, true, _, _) =>
           'Buka kembali kloter sebelum memvalidasi batch.',
         (_, _, _, _, _, false, _) =>
@@ -732,35 +732,41 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         _ => null,
       };
       final canApprove = pending && validationBlock == null && !_busy;
+      final hasBatchAction = (pending && !legacy) || (approved && canCorrect);
+      final refreshing = current != null && !ready && !snapshot.hasError;
       final batch = legacy ? {...widget.initial, ...?reportedBatch} : current;
+      final sourceRevision =
+          (batch?['source_revision_id'] ?? widget.initial['source_revision_id'])
+              as String?;
+      final revision = sourceRevision ?? widget.millingRevision;
       return BatchDetailPage.official(
         officialTitle: widget.initial['code'] as String,
         kloterCode: widget.kloterCode,
         officialReviewed: approved,
         officialNotice: _notice,
         officialCancelled: status == 'cancelled',
-        officialData: batch == null ? null : _data(batch, correction),
-        officialDocument: widget.onOpenPekerjaan,
-        officialPreview: ApprovedDocumentPreview(
-          batch: true,
-          photo: _photo,
-          loadOriginal: widget.millingRevision == null
-              ? null
-              : () => widget.api.approvedPhoto(
-                  widget.scope,
-                  widget.millingRevision!,
-                ),
-          fallback: DocumentLink(
-            'Foto nota produksi di Pekerjaan',
-            widget.onOpenPekerjaan,
-          ),
-        ),
-        officialEditWeight: correction != null && canCorrect
-            ? () => _editCorrection(correction)
-            : null,
-        officialGradeActions: correction == null
+        officialData: batch == null ? null : _data(batch),
+        officialPhotoTitle: sourceRevision == null && revision != null
+            ? 'Foto nota penggilingan'
+            : 'Foto nota pemasakan',
+        officialPreview: batch == null
             ? null
-            : _correctionActions(correction, canCorrect),
+            : ApprovedDocumentPreview(
+                batch: true,
+                photo: revision == null ? null : _preview(revision),
+                loadOriginal: revision == null
+                    ? null
+                    : () => widget.api.approvedPhoto(widget.scope, revision),
+                compactFallback: true,
+                errorFallback: _photoStatus(
+                  'Foto belum dapat dimuat',
+                  retryRevision: revision,
+                ),
+                fallback: _photoStatus('Foto belum tersedia'),
+              ),
+        officialGradeCorrection: correction == null
+            ? null
+            : _correctionGrade(correction, canCorrect),
         officialActions: current != null
             ? _actions(current)
             : [
@@ -785,12 +791,12 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
             : const LinearProgressIndicator(
                 semanticsLabel: 'Memuat data batch',
               ),
-        officialAction: approved || (pending && !legacy) || _error != null
+        officialAction: hasBatchAction || _busy || refreshing || _error != null
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_busy || (current != null && !ready))
+                  if (_busy || refreshing)
                     const LinearProgressIndicator(
                       semanticsLabel: 'Memperbarui batch',
                     ),
@@ -807,15 +813,11 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
                       validationBlock,
                       style: niraText(NiraType.caption, color: niraLeaf),
                     ),
-                  if (approved || (pending && !legacy))
+                  if (hasBatchAction)
                     BatchReviewActions(
                       batchNumber: widget.initial['wok_number'] as int,
                       batchCode: widget.initial['code'] as String,
-                      label: correction != null
-                          ? 'Validasi ulang'
-                          : approved
-                          ? 'Batch tervalidasi'
-                          : 'Validasi',
+                      label: correction != null ? 'Validasi ulang' : 'Validasi',
                       verified: approved && correction == null,
                       enabled: correction != null ? canCorrect : canApprove,
                       onCorrection: canCorrect && correction == null
@@ -953,17 +955,28 @@ Future<Json?> _form(
   Future<Json> Function(List<String>) save, {
   String? message,
   Future<String> Function()? reloadOnConflict,
-}) => showDialog<Json>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) => _ProductionForm(
+  bool batchConfirmation = false,
+}) {
+  Widget builder(BuildContext _) => _ProductionForm(
     title: title,
     fields: fields,
     save: save,
     message: message,
     reloadOnConflict: reloadOnConflict,
-  ),
-);
+    batchConfirmation: batchConfirmation,
+  );
+  return batchConfirmation
+      ? showBatchActionDialog<Json>(
+          context,
+          barrierDismissible: false,
+          builder: builder,
+        )
+      : showDialog<Json>(
+          context: context,
+          barrierDismissible: false,
+          builder: builder,
+        );
+}
 
 class _ProductionForm extends StatefulWidget {
   const _ProductionForm({
@@ -972,12 +985,14 @@ class _ProductionForm extends StatefulWidget {
     required this.save,
     this.message,
     this.reloadOnConflict,
+    this.batchConfirmation = false,
   });
   final String title;
   final List<_Field> fields;
   final Future<Json> Function(List<String>) save;
   final String? message;
   final Future<String> Function()? reloadOnConflict;
+  final bool batchConfirmation;
 
   @override
   State<_ProductionForm> createState() => _ProductionFormState();
@@ -1089,6 +1104,7 @@ class _ProductionFormState extends State<_ProductionForm> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: AlertDialog(
+      shape: widget.batchConfirmation ? batchDialogShape : null,
       title: Text(widget.title),
       content: SizedBox(
         width: 350,

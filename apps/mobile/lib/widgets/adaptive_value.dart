@@ -97,6 +97,7 @@ class NiraValue extends StatelessWidget {
     this.value, {
     required this.style,
     this.label,
+    this.semanticValue,
     this.abbreviate = true,
     this.revealOnTap = true,
     this.alignment = Alignment.centerLeft,
@@ -105,6 +106,7 @@ class NiraValue extends StatelessWidget {
 
   final String value;
   final String? label;
+  final String? semanticValue;
   final TextStyle style;
   final bool abbreviate;
   final bool revealOnTap;
@@ -142,6 +144,7 @@ class NiraValue extends StatelessWidget {
         final changed = display != value || scroll;
         final text = Text(
           display,
+          semanticsLabel: semanticValue,
           maxLines: 1,
           softWrap: false,
           style: valueStyle,
@@ -167,33 +170,34 @@ class NiraValue extends StatelessWidget {
         );
         if (!changed) return child;
         if (!revealOnTap) return Tooltip(message: value, child: child);
+
+        void openFullValue() {
+          showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(label ?? 'Nilai lengkap'),
+              content: SingleChildScrollView(
+                child: SelectableText(value, style: niraText(NiraType.section)),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Tutup'),
+                ),
+              ],
+            ),
+          );
+        }
+
         return Semantics(
-          label: '${label == null ? '' : '$label: '}$value',
+          container: true,
+          label: '${label == null ? '' : '$label: '}${semanticValue ?? value}',
           button: true,
+          onTap: openFullValue,
           excludeSemantics: true,
           child: Tooltip(
             message: value,
-            child: InkWell(
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text(label ?? 'Nilai lengkap'),
-                  content: SingleChildScrollView(
-                    child: SelectableText(
-                      value,
-                      style: niraText(NiraType.section),
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Tutup'),
-                    ),
-                  ],
-                ),
-              ),
-              child: child,
-            ),
+            child: InkWell(onTap: openFullValue, child: child),
           ),
         );
       },

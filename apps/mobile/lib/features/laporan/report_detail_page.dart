@@ -171,7 +171,7 @@ class ReportDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => NiraScaffold(
     tab: NiraTab.laporan,
-    topGap: NiraSpace.xs,
+    topGap: officialLot == null ? NiraSpace.xs : NiraSpace.md,
     onNavigate: onNavigate,
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
