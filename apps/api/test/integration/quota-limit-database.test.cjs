@@ -91,7 +91,7 @@ test('GET quota returns the shape for the owner and 403 for an admin', () =>
 test('two concurrent targeted requests with 1 quota left produce exactly one report and one AI_REPORT_QUOTA_EXHAUSTED', () =>
   withReports(async ({ owner, reports, subscribe, f }) => {
     await subscribe(1);
-    // PGlite serializes sessions, so also pin the lock order: lock, quota check, insert, all in one transaction.
+    // PGlite serializes sessions, so also pin the lock order: lock, key lookup, quota check, insert, all in one transaction.
     const db = f.app.get(DatabaseService), seen = [], transaction = db.transaction.bind(db);
     db.transaction = (work) => transaction((tx) => work({ query: (text, values) => { seen.push(text); return tx.query(text, values); } }));
     const results = await Promise.allSettled([
@@ -101,5 +101,14 @@ test('two concurrent targeted requests with 1 quota left produce exactly one rep
     const { rows: [count] } = await f.client.query('SELECT count(*)::int AS n FROM sobatnira.report_exports WHERE factory_id=$1', [f.ids.factory]);
     assert.equal(count.n, 1);
     const order = seen.map((q) => /pg_advisory_xact_lock/.test(q) ? 'lock' : /ai_report_quota_left/.test(q) ? 'quota' : /INSERT INTO sobatnira.report_exports/.test(q) ? 'insert' : 'other');
-    assert.deepEqual(order.slice(0, 3), ['lock', 'quota', 'insert']);
+    assert.deepEqual(order.slice(0, 4), ['lock', 'other', 'quota', 'insert']);
+  }, true));
+
+test('two concurrent targeted requests with the same key and 1 quota left both return the same report', () =>
+  withReports(async ({ owner, reports, subscribe }) => {
+    await subscribe(1);
+    const key = randomUUID();
+    const results = await Promise.allSettled([reports.request(owner, key, payload, target(1)), reports.request(owner, key, payload, target(1))]);
+    assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'fulfilled'], JSON.stringify(results));
+    assert.equal(results[0].value.id, results[1].value.id);
   }, true));

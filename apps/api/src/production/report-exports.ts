@@ -84,8 +84,9 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
       ...(job.status === 'READY' && !expired ? { formats } : {}) };
   }
 
-  private async forActor(access: FactoryAccess, field: 'id' | 'idempotency_key', value: string) {
-    const { rows: [job] } = await this.db.query<Job>(`WITH ${FACTORY_SCOPE_CTE}
+  private async forActor(access: FactoryAccess, field: 'id' | 'idempotency_key', value: string,
+    db: Pick<DatabaseSession, 'query'> = this.db) {
+    const { rows: [job] } = await db.query<Job>(`WITH ${FACTORY_SCOPE_CTE}
       SELECT r.* FROM sobatnira.report_exports r JOIN authorized_scope a
       ON (r.tenant_id,r.factory_id,r.requested_by)=(a."tenantId",a."factoryId",a."userId")
       WHERE a.role IN ('admin','owner') AND r.${field}=$4`, [...scopeValues(access), value]);
@@ -115,7 +116,10 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
     if (Buffer.byteLength(snapshot) > 5 * 1024 * 1024) throw new BadRequestException('Persempit periode laporan.');
     const job = target ? await this.db.transaction(async tx => {
       // ai_report_quota_left is a plain read: the lock makes concurrent targeted requests of one factory check and insert in turn.
-      await tx.query('SELECT pg_advisory_xact_lock(1397637710, hashtext($1::text))', [access.factoryId]);
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('sobatnira:report-quota:' || $1::text, 0))", [access.factoryId]);
+      // A same-key request that won the lock already stored its report: return it, never refuse for the quota it used.
+      const existing = await this.forActor(access, 'idempotency_key', idempotencyKey, tx);
+      if (existing) return existing;
       await this.requireQuota(tx, access);
       return this.insert(tx, access, idempotencyKey, hash, snapshot, target);
     }) : await this.insert(this.db, access, idempotencyKey, hash, snapshot);
@@ -137,7 +141,7 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
       SELECT "tenantId","factoryId","userId",$4,$5,$6,$7 FROM authorized_scope WHERE role IN ('admin','owner')
       ON CONFLICT DO NOTHING RETURNING *`,
     [...scopeValues(access), idempotencyKey, hash, snapshot, target ? sealReportTarget(target) : null]);
-    return inserted ?? await this.forActor(access, 'idempotency_key', idempotencyKey);
+    return inserted ?? await this.forActor(access, 'idempotency_key', idempotencyKey, db);
   }
 
   async status(access: FactoryAccess, id: string) {
