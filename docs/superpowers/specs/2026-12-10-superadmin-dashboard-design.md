@@ -1,6 +1,6 @@
 # Desain dashboard superadmin SobatNira
 
-Status: draf untuk disetujui. Disusun dari sesi brainstorming 9–10 Desember 2026.
+Status: disetujui 10 Desember 2026. Disusun dari sesi brainstorming 9–10 Desember 2026. Turunan finalnya: [PRD final dan rencana induk](../plans/2026-12-10-superadmin-master-plan.md).
 
 ## Maksud dan alasan
 
