@@ -6,7 +6,7 @@ import { AccessRepository } from '../auth/access.repository';
 import { CurrentFactory, FactoryRoles } from '../auth/auth.decorators';
 import { FactoryAccess } from '../auth/auth.types';
 import { FACTORY_SCOPE_CTE } from '../auth/access.sql';
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService, DatabaseSession } from '../database/database.service';
 import { assertR2Privacy, MediaStorage } from '../documents/media';
 import { reportSelection } from './production-report';
 import { loadConfiguration } from '../config/backend.config';
@@ -108,17 +108,36 @@ export class ReportExports implements OnModuleInit, OnModuleDestroy {
       if (previous.input_hash !== hash) throw new ConflictException('Kunci sudah dipakai untuk permintaan lain.');
       return this.publicStatus(previous);
     }
+    // Only owner-agent reports (with a delivery target) are limited. Early refusal skips the snapshot; the check is
+    // repeated under a per-factory lock together with the insert.
+    if (target) await this.requireQuota(this.db, access);
     const snapshot = JSON.stringify(await this.batches.productionReport(access, payload, 500));
     if (Buffer.byteLength(snapshot) > 5 * 1024 * 1024) throw new BadRequestException('Persempit periode laporan.');
-    const { rows: [inserted] } = await this.db.query<Job>(`WITH ${FACTORY_SCOPE_CTE}
+    const job = target ? await this.db.transaction(async tx => {
+      // ai_report_quota_left is a plain read: the lock makes concurrent targeted requests of one factory check and insert in turn.
+      await tx.query('SELECT pg_advisory_xact_lock(1397637710, hashtext($1::text))', [access.factoryId]);
+      await this.requireQuota(tx, access);
+      return this.insert(tx, access, idempotencyKey, hash, snapshot, target);
+    }) : await this.insert(this.db, access, idempotencyKey, hash, snapshot);
+    if (!job) throw new ForbiddenException('Akses admin atau owner diperlukan.');
+    if (job.input_hash !== hash) throw new ConflictException('Kunci sudah dipakai untuk permintaan lain.');
+    return this.publicStatus(job);
+  }
+
+  private async requireQuota(db: Pick<DatabaseSession, 'query'>, access: FactoryAccess) {
+    const { rows: [quota] } = await db.query<{ left: number | null }>(
+      'SELECT sobatnira.ai_report_quota_left($1::uuid,$2::uuid) AS "left"', [access.tenantId, access.factoryId]);
+    if (quota.left === 0) throw new ConflictException('AI_REPORT_QUOTA_EXHAUSTED');
+  }
+
+  private async insert(db: Pick<DatabaseSession, 'query'>, access: FactoryAccess, idempotencyKey: string, hash: string,
+    snapshot: string, target?: ReportTarget) {
+    const { rows: [inserted] } = await db.query<Job>(`WITH ${FACTORY_SCOPE_CTE}
       INSERT INTO sobatnira.report_exports(tenant_id,factory_id,requested_by,idempotency_key,input_hash,snapshot,delivery_target)
       SELECT "tenantId","factoryId","userId",$4,$5,$6,$7 FROM authorized_scope WHERE role IN ('admin','owner')
       ON CONFLICT DO NOTHING RETURNING *`,
     [...scopeValues(access), idempotencyKey, hash, snapshot, target ? sealReportTarget(target) : null]);
-    const job = inserted ?? await this.forActor(access, 'idempotency_key', idempotencyKey);
-    if (!job) throw new ForbiddenException('Akses admin atau owner diperlukan.');
-    if (job.input_hash !== hash) throw new ConflictException('Kunci sudah dipakai untuk permintaan lain.');
-    return this.publicStatus(job);
+    return inserted ?? await this.forActor(access, 'idempotency_key', idempotencyKey);
   }
 
   async status(access: FactoryAccess, id: string) {

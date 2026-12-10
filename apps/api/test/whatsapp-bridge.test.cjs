@@ -193,3 +193,12 @@ test('the plugin uses the new route only when it is switched on', async t => {
     }
   }
 });
+
+test("owner-agent 409 AI_REPORT_QUOTA_EXHAUSTED replies 'Kuota laporan AI bulan ini sudah terpakai. Laporan baru bisa dibuat lagi bulan depan atau setelah paket ditambah.'", async () => {
+  const { createBridge } = await import('../integrations/openclaw/index.mjs');
+  const bridge = createBridge({ apiUrl: 'http://127.0.0.1', token: 'synthetic', mediaDir: tmpdir(), ownerAgent: true,
+    request: async () => Response.json({ message: 'AI_REPORT_QUOTA_EXHAUSTED' }, { status: 409 }) });
+  const { text } = await bridge.handle({ senderId: OWNER, conversationId: OWNER, messageId: 'q-1', timestamp: Date.now(),
+    body: 'ASISTEN buat laporan kemarin' }, {});
+  assert.equal(text, 'Kuota laporan AI bulan ini sudah terpakai. Laporan baru bisa dibuat lagi bulan depan atau setelah paket ditambah.');
+});
