@@ -9,6 +9,9 @@ import { nextAuthStep, type AuthLevel, type AuthStep } from './auth/auth-step';
 import { supabase } from './auth/supabase';
 import { Shell } from './layout/Shell';
 import { AdoptionPage } from './pages/AdoptionPage';
+import { AiQualityPage } from './pages/AiQualityPage';
+import { AuditPage } from './pages/AuditPage';
+import { SystemPage } from './pages/SystemPage';
 import { TenantDetailPage } from './pages/TenantDetailPage';
 import { TenantsPage } from './pages/TenantsPage';
 import { useRoute } from './routes';
@@ -75,15 +78,14 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
   );
 }
 
-// Placeholders for pages Task 7 replaces.
-const TITLES = { 'ai-quality': 'Kualitas AI', system: 'Status sistem', audit: 'Log audit' };
-
 function Page({ token }: { token: string }) {
   const route = useRoute();
   switch (route.name) {
     case 'tenants': return <TenantsPage token={token} />;
     case 'tenant': return <TenantDetailPage token={token} id={route.id} />;
     case 'adoption': return <AdoptionPage token={token} />;
-    default: return <h2>{TITLES[route.name]}</h2>;
+    case 'ai-quality': return <AiQualityPage token={token} />;
+    case 'system': return <SystemPage token={token} />;
+    case 'audit': return <AuditPage token={token} />;
   }
 }

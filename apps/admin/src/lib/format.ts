@@ -19,3 +19,6 @@ export function fmtMinutes(min: number | null): string {
   const m = Math.round(min);
   return m < 60 ? `${m} menit` : `${Math.floor(m / 60)} jam ${m % 60} menit`;
 }
+
+// Fraction part/total, or null when there is nothing to divide by.
+export const share = (part: number, total: number): number | null => (total === 0 ? null : part / total);
