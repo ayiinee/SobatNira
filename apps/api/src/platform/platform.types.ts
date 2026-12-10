@@ -16,3 +16,17 @@ export interface PlatformAuditEvent {
   reason?: string;
   metadata?: Record<string, unknown>;
 }
+
+export interface TenantFactory { id: string; name: string; isActive: boolean; lastApprovedAt: string | null }
+export interface Tenant {
+  id: string; name: string; isActive: boolean; createdAt: string; lastApprovedAt: string | null;
+  factories: TenantFactory[];
+}
+export interface FactoryUser {
+  kind: 'member' | 'operator'; id: string; display: string; role: string; isActive: boolean;
+  reviewActive: boolean | null; lastActivityAt: string | null; mismatch: boolean;
+}
+export interface AuditEntry {
+  id: string; actorEmail: string | null; action: string; targetTenantId: string | null;
+  targetFactoryId: string | null; reason: string | null; metadata: Record<string, unknown>; createdAt: string;
+}

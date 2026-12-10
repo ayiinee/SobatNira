@@ -1,0 +1,54 @@
+import { BadRequestException } from '@nestjs/common';
+
+const DAY = 86_400_000;
+const JAKARTA_OFFSET = 7 * 3_600_000; // Asia/Jakarta is UTC+7 with no DST
+const MAX_SPAN_DAYS = 180; // inclusive of both from and to
+const invalidRange = () => new BadRequestException('Rentang tanggal tidak valid.');
+
+// Returns the UTC instant of Jakarta midnight for a YYYY-MM-DD day, or null for malformed/impossible dates.
+function jakartaMidnight(raw: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return null;
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  if (utc.getUTCFullYear() !== y || utc.getUTCMonth() !== m - 1 || utc.getUTCDate() !== d) return null;
+  return utc.getTime() - JAKARTA_OFFSET;
+}
+
+// `to` is an inclusive day; the returned `to` is the exclusive bound (next Jakarta midnight).
+// Defaults: to = today (Jakarta), from = 29 days before it (30 days inclusive).
+export function parseRange(from?: string, to?: string, now: Date = new Date()): { from: Date; to: Date } {
+  const today = Math.floor((now.getTime() + JAKARTA_OFFSET) / DAY) * DAY - JAKARTA_OFFSET;
+  const last = to === undefined || to === '' ? today : jakartaMidnight(to);
+  const first = from === undefined || from === '' ? (last === null ? null : last - 29 * DAY) : jakartaMidnight(from);
+  if (first === null || last === null || first > last || (last - first) / DAY + 1 > MAX_SPAN_DAYS) throw invalidRange();
+  return { from: new Date(first), to: new Date(last + DAY) };
+}
+
+export function parseLimit(raw?: string): number {
+  if (raw === undefined) return 50;
+  if (!/^\d+$/.test(raw)) throw new BadRequestException('Parameter limit tidak valid.');
+  const value = Number(raw);
+  if (value < 1 || value > 100) throw new BadRequestException('Parameter limit tidak valid.');
+  return value;
+}
+
+export function encodeCursor(parts: string[]): string {
+  return Buffer.from(JSON.stringify(parts)).toString('base64url');
+}
+
+export function decodeCursor(raw: string | undefined, size: number): string[] | null {
+  if (raw === undefined || raw === '') return null;
+  try {
+    const parts: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    if (Array.isArray(parts) && parts.length === size && parts.every((p) => typeof p === 'string')) return parts;
+  } catch { /* fall through */ }
+  throw new BadRequestException('Cursor tidak valid.');
+}
+
+export function parseUuid(raw: string): string {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
+    throw new BadRequestException('ID tidak valid.');
+  }
+  return raw;
+}
