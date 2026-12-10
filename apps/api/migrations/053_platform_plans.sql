@@ -114,7 +114,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
       WHERE x.factory_id=f.id AND (x.status IN ('TRIAL','ACTIVE') OR (x.status='ENDED' AND x.ends_on IS NOT NULL))
         AND x.starts_on <= d.ref
         AND (x.ends_on IS NULL OR x.ends_on >= d.ref)
-      ORDER BY x.starts_on DESC LIMIT 1) s ON true
+      ORDER BY x.created_at DESC LIMIT 1) s ON true
     WHERE (p_tenant IS NULL OR f.tenant_id=p_tenant) AND (p_factory IS NULL OR f.id=p_factory)
   ), l AS (
     SELECT b.*,

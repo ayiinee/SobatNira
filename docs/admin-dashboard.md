@@ -176,7 +176,7 @@ Halaman Bisnis › Paket, Kuota, Tagihan memakai modul `plans`. Halaman Operasio
 
 ### Arti langganan berjalan dan kuota
 
-- Langganan berjalan adalah langganan `TRIAL` atau `ACTIVE` yang mencakup hari ini (atau, untuk bulan lampau, hari terakhir bulan itu). Satu pabrik punya paling banyak satu langganan terbuka; mengatur paket baru mengakhiri langganan lama sehari sebelum langganan baru mulai.
+- Langganan berjalan adalah langganan yang tanggalnya mencakup hari ini (untuk bulan lampau: hari terakhir bulan itu), termasuk langganan yang sudah diakhiri oleh pergantian paket; bila tumpang tindih, pengaturan terbaru yang berlaku. Satu pabrik punya paling banyak satu langganan terbuka; mengatur paket baru mengakhiri langganan lama sehari sebelum langganan baru mulai.
 - Pabrik tanpa langganan berjalan tidak punya batas: tanpa peringatan, overage, atau penolakan laporan.
 - Kuota nota dihitung dari `usage_monthly` (tertinggal paling lama sekitar 10 menit). Kuota laporan AI dihitung langsung dari `report_exports` yang diminta lewat agen owner (`delivery_target` terisi); ekspor dari Flutter dan jalur WhatsApp roles tidak dihitung dan tidak dibatasi.
 - Ambang peringatan pertama ada di setting `quota_warning_percent` (default 80, rentang 50–99). Ambang kedua tetap 100. Level "Hampir habis" mulai di ambang pertama, "Terlampaui" mulai di 100%.

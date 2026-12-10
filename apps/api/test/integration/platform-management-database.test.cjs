@@ -117,6 +117,18 @@ test('add member twice with different keys: second changed=false', { skip }, asy
   assert.equal(await audit('MEMBER_ADDED'), 1);
 });
 
+test('re-inviting an active member repairs a missing review membership and audits once', { skip }, async () => {
+  const { factoryId } = await tenantAndFactory();
+  const u = await user();
+  await write('platform_add_member', [factoryId, u, 'admin', false, null]);
+  await client.query('DELETE FROM review_memberships WHERE factory_id=$1 AND user_id=$2', [factoryId, u]);
+  assert.equal((await write('platform_add_member', [factoryId, u, 'admin', false, null])).changed, true);
+  assert.deepEqual(await review(factoryId, u), { role: 'ADMIN', active: true });
+  assert.equal(await audit('MEMBER_ADDED'), 2);
+  assert.equal((await write('platform_add_member', [factoryId, u, 'admin', false, null])).changed, false);
+  assert.equal(await audit('MEMBER_ADDED'), 2);
+});
+
 test('add admin to a user that is owner of that factory returns ROLE_CONFLICT', { skip }, async () => {
   const { factoryId } = await tenantAndFactory();
   const u = await user();

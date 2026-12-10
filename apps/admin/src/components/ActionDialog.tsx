@@ -37,7 +37,7 @@ export function ActionDialog({ title, confirmLabel, reasonRequired, fields = [],
     catch (err) { setError(err); setBusy(false); }
   };
   return (
-    <dialog ref={ref} aria-label={title} onCancel={onClose}>
+    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}>
       <form onSubmit={submit}>
         <h3>{title}</h3>
         {fields.map((f) => (

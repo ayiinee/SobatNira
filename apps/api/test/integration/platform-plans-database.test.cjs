@@ -175,6 +175,13 @@ test('a plan switch keeps the old plan on its own dates (future switch, past mon
   assert.equal((await quota(tenantId, factoryId, DEC)).plan.name, 'B');
 });
 
+test('same-day correction and backdated switch: the newest subscription wins', { skip }, async () => {
+  const { tenantId, factoryId } = await setup({ starts: '2026-01-01' });
+  const { planId: b } = await write('platform_save_plan', [null, 'NEWB', 'B', 50, 9, 0, 0, true, null]);
+  await write('platform_subscribe_factory', [factoryId, b, 'ACTIVE', '2026-01-01', null, null]);
+  assert.equal((await quota(tenantId, factoryId, '2026-01-01')).plan.name, 'B');
+});
+
 test('invoice transitions: DRAFT→ISSUED→PAID ok; PAID→VOID is INVALID_TRANSITION; amount change after ISSUED is INVALID_TRANSITION', { skip }, async () => {
   const { factoryId } = await setup();
   const { invoiceId } = await write('platform_create_invoice', [factoryId, '2026-11-17', 500000, 'Nov', null]);

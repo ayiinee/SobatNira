@@ -148,8 +148,11 @@ DECLARE
   v_role text;
   v_active boolean;
   v_changed boolean := false;
+  v_rows int;
 BEGIN
   IF v_done IS NOT NULL THEN RETURN v_done; END IF;
+  -- Different keys for the same (factory, user) must serialize: the row locks below lock nothing for a new member.
+  PERFORM pg_advisory_xact_lock(hashtextextended('sobatnira:member:' || p_factory::text || ':' || p_user::text, 0));
   SELECT tenant_id INTO v_tenant FROM sobatnira.factories WHERE id=p_factory;
   IF NOT FOUND THEN RETURN jsonb_build_object('error', 'FACTORY_NOT_FOUND'); END IF;
   IF EXISTS (SELECT 1 FROM sobatnira.platform_admins WHERE user_id=p_user) THEN
@@ -163,6 +166,19 @@ BEGIN
   IF FOUND THEN
     IF v_role <> p_role THEN RETURN jsonb_build_object('error', 'ROLE_CONFLICT'); END IF;
     IF NOT v_active THEN RETURN jsonb_build_object('error', 'MEMBER_INACTIVE'); END IF;
+    -- Re-invite repairs a missing or inactive review membership (flagged "Akses review tidak sinkron").
+    IF to_regclass('public.review_memberships') IS NOT NULL THEN
+      EXECUTE 'INSERT INTO public.review_memberships(factory_id, user_id, role, active) VALUES ($1, $2, $3, true)
+        ON CONFLICT (user_id, factory_id) DO UPDATE SET role=EXCLUDED.role, active=true
+        WHERE public.review_memberships.role IS DISTINCT FROM EXCLUDED.role OR NOT public.review_memberships.active'
+        USING p_factory, p_user, upper(p_role);
+      GET DIAGNOSTICS v_rows = ROW_COUNT;
+      IF v_rows > 0 THEN
+        v_changed := true;
+        PERFORM sobatnira.record_platform_audit(p_actor, 'MEMBER_ADDED', v_tenant, p_factory, p_reason,
+          jsonb_build_object('userId', p_user, 'role', p_role, 'invited', p_invited, 'repaired', true));
+      END IF;
+    END IF;
   ELSE
     v_changed := true;
     INSERT INTO sobatnira.tenant_memberships(tenant_id, user_id) VALUES (v_tenant, p_user)
