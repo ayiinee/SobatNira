@@ -138,7 +138,8 @@ GRANT EXECUTE ON FUNCTION sobatnira.api_lock_batch(uuid,uuid,uuid,uuid,boolean),
   sobatnira.platform_setting_int(text),sobatnira.platform_tenants(timestamptz,uuid,int),sobatnira.platform_tenant(uuid),
   sobatnira.platform_factory_users(uuid),sobatnira.platform_audit(uuid,timestamptz,timestamptz,bigint,int),
   sobatnira.platform_adoption(timestamptz,timestamptz),sobatnira.platform_ai_quality(timestamptz,timestamptz,text),
-  sobatnira.platform_queues()
+  sobatnira.platform_queues(),
+  sobatnira.platform_usage_capture(timestamptz),sobatnira.platform_usage_rollup(timestamptz)
 TO sobatnira_app;
 
 -- Cutover activation authority (business migration 040). Only the activation runner group may call the
