@@ -68,3 +68,14 @@ export function parseUuid(raw: string): string {
   }
   return raw;
 }
+
+// First day (UTC midnight) of the requested Jakarta month; empty means the current Jakarta month.
+export function parseMonth(raw: unknown, now: Date = new Date()): Date {
+  const current = new Date(now.getTime() + JAKARTA_OFFSET);
+  const max = current.getUTCFullYear() * 12 + current.getUTCMonth();
+  if (raw === undefined || raw === '') return new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1));
+  const match = typeof raw === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(raw) : null;
+  const index = match ? Number(match[1]) * 12 + Number(match[2]) - 1 : -1;
+  if (index < 2024 * 12 || index > max) throw new BadRequestException('Bulan tidak valid.');
+  return new Date(Date.UTC(Number(match![1]), Number(match![2]) - 1, 1));
+}

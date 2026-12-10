@@ -30,3 +30,10 @@ export interface AuditEntry {
   id: string; actorEmail: string | null; action: string; targetTenantId: string | null;
   targetFactoryId: string | null; reason: string | null; metadata: Record<string, unknown>; createdAt: string;
 }
+
+export const COST_KINDS = ['PHOTO', 'OCR_PAGE', 'GEMINI_CALL', 'GEMINI_TOKENS', 'WHATSAPP_MESSAGE', 'STORAGE_GB_DAY'] as const;
+export type CostKind = (typeof COST_KINDS)[number];
+export interface CostRate {
+  kind: string; unitCost: string; currency: string; effectiveFrom: string; createdAt: string;
+  createdBy: string | null; current: boolean;
+}
