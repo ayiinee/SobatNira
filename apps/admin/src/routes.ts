@@ -7,10 +7,14 @@ export type Route =
   | { name: 'ai-quality' }
   | { name: 'usage' }
   | { name: 'costs' }
+  | { name: 'plans' }
+  | { name: 'quota' }
+  | { name: 'invoices' }
+  | { name: 'settings' }
   | { name: 'system' }
   | { name: 'audit' };
 
-const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'usage', 'costs', 'system', 'audit'] as const;
+const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'usage', 'costs', 'plans', 'quota', 'invoices', 'settings', 'system', 'audit'] as const;
 
 export function parseRoute(hash: string): Route {
   const [head, id] = hash.replace(/^#\/?/, '').split('/');
@@ -42,7 +46,13 @@ export const NAV_AREAS: { label: string; items: { module: string; route: Route; 
     { module: 'ai-quality', route: { name: 'ai-quality' }, label: 'Kualitas AI' },
     { module: 'usage', route: { name: 'usage' }, label: 'Pemakaian' },
     { module: 'system', route: { name: 'system' }, label: 'Status sistem' },
+    { module: 'system', route: { name: 'settings' }, label: 'Pengaturan' },
   ] },
   { label: 'Keamanan', items: [{ module: 'audit', route: { name: 'audit' }, label: 'Log audit' }] },
-  { label: 'Bisnis', items: [{ module: 'costs', route: { name: 'costs' }, label: 'Biaya' }] },
+  { label: 'Bisnis', items: [
+    { module: 'costs', route: { name: 'costs' }, label: 'Biaya' },
+    { module: 'plans', route: { name: 'plans' }, label: 'Paket' },
+    { module: 'plans', route: { name: 'quota' }, label: 'Kuota' },
+    { module: 'plans', route: { name: 'invoices' }, label: 'Tagihan' },
+  ] },
 ];

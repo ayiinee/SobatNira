@@ -169,3 +169,29 @@ Suspend hanya mengubah `is_active` pada tenant atau pabrik. Jalur yang berhenti:
 2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
 3. Deploy API (atur variabel undangan di atas).
 4. Build dan deploy admin.
+
+## Paket, kuota, dan tagihan (Fase 3B)
+
+Halaman Bisnis › Paket, Kuota, Tagihan memakai modul `plans`. Halaman Operasional › Pengaturan memakai modul `system`. Detail tenant menampilkan "Paket: <nama> (<status>)" per pabrik dengan aksi "Atur paket". Semua aksi tulis mengirim `Idempotency-Key` seperti Fase 3A.
+
+### Arti langganan berjalan dan kuota
+
+- Langganan berjalan adalah langganan `TRIAL` atau `ACTIVE` yang mencakup hari ini (atau, untuk bulan lampau, hari terakhir bulan itu). Satu pabrik punya paling banyak satu langganan terbuka; mengatur paket baru mengakhiri langganan lama sehari sebelum langganan baru mulai.
+- Pabrik tanpa langganan berjalan tidak punya batas: tanpa peringatan, overage, atau penolakan laporan.
+- Kuota nota dihitung dari `usage_monthly` (tertinggal paling lama sekitar 10 menit). Kuota laporan AI dihitung langsung dari `report_exports` yang diminta lewat agen owner (`delivery_target` terisi); ekspor dari Flutter dan jalur WhatsApp roles tidak dihitung dan tidak dibatasi.
+- Ambang peringatan pertama ada di setting `quota_warning_percent` (default 80, rentang 50–99). Ambang kedua tetap 100. Level "Hampir habis" mulai di ambang pertama, "Terlampaui" mulai di 100%.
+- Overage adalah nota di atas kuota. Jumlah awal tagihan = harga bulanan + overage × harga nota lebih, dan dapat diubah sebelum tagihan terbit.
+- Batas keras hanya berlaku untuk laporan AI agen owner; bila kuota habis, agen menolak laporan baru. Intake nota tidak pernah diblokir oleh kuota, paket, atau tagihan.
+- Paket tidak diisi otomatis. Harga dan kuota masih keputusan terbuka, jadi tabel paket kosong sampai superadmin membuatnya.
+
+### Tagihan manual
+
+Tagihan dicatat manual, tanpa payment gateway. Alur status: `DRAFT` → `ISSUED` → `PAID`, atau `VOID` dari `DRAFT`/`ISSUED`. Jumlah hanya bisa diubah saat `DRAFT`. Tanggal bayar hanya dikirim saat menandai lunas. Nomor tagihan berbentuk `SN-<YYYYMM>-<5 digit>`.
+
+### Urutan rilis Fase 3B
+
+1. Migrasi 053 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Build dan deploy admin.
+5. Rilis APK Flutter (endpoint kuota owner).

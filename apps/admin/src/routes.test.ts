@@ -11,6 +11,9 @@ describe('routes', () => {
     expect(parseRoute('#/costs')).toEqual({ name: 'costs' });
     expect(routeHref({ name: 'tenant', id: 'x' })).toBe('#/tenants/x');
   });
+  it('parseRoute accepts plans, quota, invoices, settings', () => {
+    for (const name of ['plans', 'quota', 'invoices', 'settings']) expect(parseRoute(`#/${name}`)).toEqual({ name });
+  });
 });
 
 describe('NAV_AREAS', () => {
@@ -20,6 +23,12 @@ describe('NAV_AREAS', () => {
     expect(visible(['usage'])).toEqual(['Pemakaian']);
     expect(visible(['costs'])).toEqual(['Biaya']);
     expect(visible(['audit'])).not.toContain('Pemakaian');
+  });
+  it('NAV lists Paket, Kuota, Tagihan under Bisnis and Pengaturan under Operasional', () => {
+    const area = (label: string, modules: string[]) =>
+      NAV_AREAS.find((a) => a.label === label)!.items.filter((i) => modules.includes(i.module)).map((i) => i.label);
+    expect(area('Bisnis', ['costs', 'plans'])).toEqual(['Biaya', 'Paket', 'Kuota', 'Tagihan']);
+    expect(area('Operasional', ['system'])).toEqual(['Status sistem', 'Pengaturan']);
   });
 });
 

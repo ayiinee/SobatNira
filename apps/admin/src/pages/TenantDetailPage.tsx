@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage, platformGet, platformSend } from '../api/client';
-import type { AuditEntry, FactoryUser, Page, Tenant } from '../api/types';
+import type { AuditEntry, FactoryUser, Page, Plan, QuotaItem, Tenant } from '../api/types';
 import { ActionDialog, type DialogField } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtDate } from '../lib/format';
@@ -16,11 +16,13 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
   const qc = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const canTenants = modules.includes('tenants'), canUsers = modules.includes('users');
+  const canTenants = modules.includes('tenants'), canUsers = modules.includes('users'), canPlans = modules.includes('plans');
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['tenants'] }),
     qc.invalidateQueries({ queryKey: ['tenant', id] }),
     qc.invalidateQueries({ queryKey: ['factory-users'] }),
+    qc.invalidateQueries({ queryKey: ['tenant-audit'] }),
+    qc.invalidateQueries({ queryKey: ['audit'] }),
   ]);
   const post = async (path: string, body: Record<string, unknown>, key: string) => {
     const res = await platformSend<Record<string, unknown>>('POST', path, token, body, { idempotencyKey: key });
@@ -43,6 +45,33 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
     queryKey: ['tenant-audit', id, token],
     queryFn: () => platformGet<Page<AuditEntry>>('/platform/audit', token, { tenantId: id, limit: '20' }),
     retry: false,
+  });
+  const month = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
+  const quota = useQuery({
+    queryKey: ['quota', month, token],
+    queryFn: () => platformGet<{ items: QuotaItem[] }>('/platform/quota', token, { month }),
+    enabled: canPlans,
+    retry: false,
+  });
+  const plans = useQuery({
+    queryKey: ['plans', token],
+    queryFn: () => platformGet<{ items: Plan[] }>('/platform/plans', token),
+    enabled: canPlans,
+    retry: false,
+  });
+  const activePlans = plans.data?.items.filter((p) => p.isActive) ?? [];
+  const subscribe = (f: { id: string; name: string }): Action => ({
+    title: `Atur paket: ${f.name}`, confirmLabel: 'Simpan paket', reasonRequired: false,
+    fields: [
+      { name: 'planId', label: 'Paket', type: 'select', options: activePlans.map((p): [string, string] => [p.id, `${p.name} (${p.code})`]) },
+      { name: 'status', label: 'Status', type: 'select', options: [['ACTIVE', 'Aktif'], ['TRIAL', 'Uji coba']] },
+      { name: 'startsOn', label: 'Mulai', type: 'date', initial: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) },
+    ],
+    run: async (v, reason, key) => {
+      setNotice(null);
+      await post(`/platform/factories/${f.id}/subscriptions`, { planId: v.planId, status: v.status, startsOn: v.startsOn, reason }, key);
+      await qc.invalidateQueries({ queryKey: ['quota'] });
+    },
   });
   const users = useQueries({
     queries: (tenant.data?.factories ?? []).map((f) => ({
@@ -102,6 +131,16 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
         return (
           <section key={f.id}>
             <h3>User: {f.name}</h3>
+            {canPlans && (() => {
+              const sub = quota.data?.items.find((x) => x.factoryId === f.id);
+              return (
+                <p>
+                  {quota.isError ? <span role="alert">{apiErrorMessage(quota.error)}</span>
+                    : <>Paket: {quota.isPending ? 'Memuat…' : sub?.plan ? `${sub.plan.name} (${sub.status})` : 'Tanpa paket'}</>}{' '}
+                  <button disabled={activePlans.length === 0} onClick={() => setAction(subscribe(f))}>Atur paket</button>
+                </p>
+              );
+            })()}
             {canUsers && (
               <p><button onClick={() => setAction({
                 title: `Undang anggota: ${f.name}`, confirmLabel: 'Undang', reasonRequired: false,

@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../api/client';
 
-export interface DialogField { name: string; label: string; type?: 'text' | 'email' | 'select'; options?: [string, string][]; }
+export interface DialogField { name: string; label: string; type?: 'text' | 'email' | 'date' | 'select'; options?: [string, string][]; initial?: string; }
+
+export interface DialogAction {
+  title: string; confirmLabel: string; reasonRequired: boolean; fields?: DialogField[];
+  run: (values: Record<string, string>, reason: string, key: string) => Promise<void>;
+}
 
 interface Props {
   title: string;
@@ -16,7 +21,7 @@ interface Props {
 export function ActionDialog({ title, confirmLabel, reasonRequired, fields = [], onSubmit, onClose }: Props) {
   const key = useRef(crypto.randomUUID());
   const [values, setValues] = useState<Record<string, string>>(
-    () => Object.fromEntries(fields.map((f) => [f.name, f.type === 'select' ? f.options?.[0][0] ?? '' : ''])),
+    () => Object.fromEntries(fields.map((f) => [f.name, f.initial ?? (f.type === 'select' ? f.options?.[0][0] ?? '' : '')])),
   );
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);

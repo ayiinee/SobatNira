@@ -12,6 +12,10 @@ import { AdoptionPage } from './pages/AdoptionPage';
 import { AiQualityPage } from './pages/AiQualityPage';
 import { AuditPage } from './pages/AuditPage';
 import { CostsPage } from './pages/CostsPage';
+import { InvoicesPage } from './pages/InvoicesPage';
+import { PlansPage } from './pages/PlansPage';
+import { QuotaPage } from './pages/QuotaPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { UsagePage } from './pages/UsagePage';
 import { SystemPage } from './pages/SystemPage';
 import { TenantDetailPage } from './pages/TenantDetailPage';
@@ -89,6 +93,10 @@ function Page({ token, modules }: { token: string; modules: string[] }) {
     case 'ai-quality': return <AiQualityPage token={token} />;
     case 'usage': return <UsagePage token={token} />;
     case 'costs': return <CostsPage token={token} />;
+    case 'plans': return <PlansPage token={token} />;
+    case 'quota': return <QuotaPage token={token} />;
+    case 'invoices': return <InvoicesPage token={token} />;
+    case 'settings': return <SettingsPage token={token} />;
     case 'system': return <SystemPage token={token} />;
     case 'audit': return <AuditPage token={token} />;
   }

@@ -72,3 +72,21 @@ export interface CostRate {
   kind: string; unitCost: string; currency: string; effectiveFrom: string; createdAt: string;
   createdBy: string | null; current: boolean;
 }
+
+export interface Plan {
+  id: string; code: string; name: string; noteQuota: number; aiReportQuota: number;
+  monthlyPrice: string; overageNotePrice: string; isActive: boolean;
+}
+export type QuotaLevel = 'WARNING' | 'EXCEEDED' | null;
+export interface QuotaItem {
+  tenantId: string; tenantName: string; factoryId: string; factoryName: string;
+  plan: { id: string; code: string; name: string } | null; status: string | null;
+  notes: { used: number; quota: number | null }; aiReports: { used: number; quota: number | null };
+  overageNotes: number; level: QuotaLevel;
+}
+export interface Invoice {
+  id: string; number: string; tenantId: string; tenantName: string; factoryId: string; factoryName: string;
+  period: string; amount: string; status: 'DRAFT' | 'ISSUED' | 'PAID' | 'VOID';
+  issuedAt: string | null; paidAt: string | null; note: string | null;
+}
+export interface PlatformSetting { key: string; value: number; updatedAt: string | null; updatedBy: string | null }
