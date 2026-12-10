@@ -4,8 +4,8 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md).
-Rencana rinci berikutnya: Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
+Rencana rinci berikutnya: Fase 3 (belum ditulis).
 
 ## Cara memakai dokumen ini
 
@@ -120,9 +120,13 @@ Pustaka: TanStack Query (sudah ada), TanStack Table + Virtual, ECharts. Komponen
 - Uji DB membuktikan runtime role hanya bisa membaca agregat lewat fungsi atau view yang disediakan.
 - Halaman pertama dashboard terbuka di bawah 2 detik pada data pilot.
 
-## Fase 2. Metering dan biaya
+## Fase 2. Metering dan biaya (selesai)
 
 Hasil: biaya per nota dan per tenant terukur.
+
+Catatan penyelesaian (10 Desember 2026): migrasi 050 dan 051 sudah diterapkan. Penyimpangan yang disetujui: event dicatat oleh sapuan berkala `platform_usage_capture` atas tabel sumber (tiap 10 menit, aktif dengan `USAGE_CAPTURE_ENABLED=true`), bukan di transaksi kejadiannya, sehingga intake tidak pernah terhalang dan kontrak `apps/ai` tidak berubah. Sapuan mundur 2 hari dari event terakhir yang tercatat, jadi jeda karena job mati ikut tersapu. `GEMINI_CALL` memakai nilai terbesar dari `reread_attempts` dan jumlah respons terukur. Waktu notifikasi WhatsApp memakai `available_at` karena tabelnya tidak punya `created_at`. Tarif belum diisi.
+
+Rencana rinci: [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
 
 ### Model data
 
