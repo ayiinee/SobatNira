@@ -37,6 +37,25 @@ export class PlatformReadRepository {
       mismatch: r.mismatch }));
   }
 
+  async adoption(range: { from: Date; to: Date }): Promise<Record<string, unknown>> {
+    const { rows } = await this.database.query<{ result: Record<string, unknown> }>(
+      'SELECT sobatnira.platform_adoption($1::timestamptz, $2::timestamptz) AS result', [range.from, range.to]);
+    return rows[0].result;
+  }
+
+  async aiQuality(range: { from: Date; to: Date }, documentType: string | null): Promise<Record<string, unknown>> {
+    const { rows } = await this.database.query<{ result: Record<string, unknown> }>(
+      'SELECT sobatnira.platform_ai_quality($1::timestamptz, $2::timestamptz, $3::text) AS result',
+      [range.from, range.to, documentType]);
+    return rows[0].result;
+  }
+
+  async queues(): Promise<Record<string, unknown>> {
+    const { rows } = await this.database.query<{ result: Record<string, unknown> }>(
+      'SELECT sobatnira.platform_queues() AS result', []);
+    return rows[0].result;
+  }
+
   async audit(input: { tenantId?: string; from: Date; to: Date; beforeId?: string; limit: number }):
     Promise<{ items: AuditEntry[]; nextCursor: string[] | null }> {
     const { rows } = await this.database.query<{

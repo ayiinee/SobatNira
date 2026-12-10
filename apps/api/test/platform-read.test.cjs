@@ -4,6 +4,7 @@ const { createServer } = require('node:http');
 const test = require('node:test');
 const { createApplication } = require('../dist/application');
 const { PlatformRepository } = require('../dist/platform/platform.repository');
+const { PlatformStatusService } = require('../dist/platform/platform-status.service');
 const { PlatformReadRepository } = require('../dist/platform/platform-read.repository');
 const { parseRange, parseLimit, encodeCursor, decodeCursor, cursorTimestamp, cursorUuid, cursorDigits } = require('../dist/platform/platform-query');
 
@@ -28,6 +29,8 @@ async function fixture(t) {
   app.get(PlatformRepository).findPlatformAccess = async () => ({ userId: SUPER, role: 'superadmin' });
   const repository = app.get(PlatformReadRepository);
   const calls = [];
+  const status = app.get(PlatformStatusService);
+  repository.queues = async () => ({ stuck: 0 });
   const tenant = (n) => ({ id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`, name: `T${n}`,
     isActive: true, createdAt: '2026-11-01T00:00:00.000Z', lastApprovedAt: null, factories: [] });
   repository.tenants = async (cursor, limit) => {
@@ -45,7 +48,7 @@ async function fixture(t) {
     authServer.closeAllConnections();
     await new Promise((done) => authServer.close(done));
   });
-  return { calls, get: (path, token = AAL2) => fetch(base + path, { headers: { Authorization: `Bearer ${token}` } }) };
+  return { calls, read: repository, status, get: (path, token = AAL2) => fetch(base + path, { headers: { Authorization: `Bearer ${token}` } }) };
 }
 
 test('parseRange accepts Jakarta days and rejects bad ranges', () => {
@@ -140,4 +143,37 @@ test('platform read routes require aal2 platform access', async (t) => {
     assert.equal(response.status, 403);
     assert.equal((await response.json()).message, 'Sesi superadmin memerlukan verifikasi MFA.');
   }
+});
+
+test('metrics routes validate input and pass Jakarta range', async (t) => {
+  const f = await fixture(t);
+  let seen;
+  f.read.adoption = async (range) => { seen = range; return { weeklyActiveFactories: 0, factories: [] }; };
+  const res = await f.get('/platform/metrics/adoption?from=2026-11-01&to=2026-11-30');
+  assert.equal(res.status, 200);
+  assert.equal(seen.from.toISOString(), '2026-10-31T17:00:00.000Z');
+  const body = await res.json();
+  assert.deepEqual([body.from, body.to], ['2026-11-01', '2026-11-30']);
+  assert.equal((await f.get('/platform/metrics/adoption?from=2026-01-01&to=2026-12-01')).status, 400);
+  let type;
+  f.read.aiQuality = async (_range, documentType) => { type = documentType; return { total: 0 }; };
+  assert.equal((await f.get('/platform/metrics/ai-quality?documentType=PRODUCTION_NOTE')).status, 200);
+  assert.equal(type, 'PRODUCTION_NOTE');
+  assert.equal((await f.get('/platform/metrics/ai-quality')).status, 200);
+  assert.equal(type, null);
+  const bad = await f.get('/platform/metrics/ai-quality?documentType=NOTA');
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).message, 'Tipe nota tidak valid.');
+  for (const path of ['/platform/metrics/adoption', '/platform/metrics/ai-quality', '/platform/system/status'])
+    assert.equal((await f.get(path, AAL1)).status, 403);
+});
+
+test('system status caches probes for 30 seconds', async (t) => {
+  const f = await fixture(t);
+  let probes = 0;
+  f.status.probe = async () => { probes++; return []; };
+  const first = await (await f.get('/platform/system/status')).json();
+  await f.get('/platform/system/status');
+  assert.equal(probes, 1);
+  assert.deepEqual([first.services, first.queues], [[], { stuck: 0 }]);
 });
