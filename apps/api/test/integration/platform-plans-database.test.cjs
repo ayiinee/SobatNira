@@ -153,6 +153,25 @@ test('subscribing again ends the previous subscription the day before', { skip }
   assert.equal(await audit('SUBSCRIPTION_SET'), 2);
 });
 
+test('a plan switch keeps the old plan on its own dates (future switch, past month)', { skip }, async () => {
+  const { tenantId, factoryId } = await setup();
+  const { planId: b } = await write('platform_save_plan', [null, 'SWB', 'B', 50, 9, 0, 0, true, null]);
+  const first = (await rows("SELECT to_char((now() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-01') d, to_char(((now() AT TIME ZONE 'Asia/Jakarta')::date + interval '1 month'), 'YYYY-MM-01') n"))[0];
+  // Future-dated switch: this month still shows plan A.
+  await write('platform_subscribe_factory', [factoryId, b, 'ACTIVE', first.n, null, null]);
+  const q = await quota(tenantId, factoryId, first.d);
+  assert.equal(q.plan.name, 'Paket Uji');
+  assert.equal(q.notes.quota, 10);
+  assert.equal(await call('ai_report_quota_left', [tenantId, factoryId]), 5);
+  // Switch on the 1st of a month: November (previous month) still shows A, with its overage.
+  await used(tenantId, factoryId, NOV, 12);
+  await write('platform_subscribe_factory', [factoryId, b, 'ACTIVE', DEC, null, null]);
+  assert.equal((await quota(tenantId, factoryId, NOV)).plan.name, 'Paket Uji');
+  await call('platform_quota_evaluate', [NOV]);
+  assert.equal(await count('SELECT overage_notes n FROM sobatnira.overage_records WHERE factory_id=$1 AND period=$2', [factoryId, NOV]), 2);
+  assert.equal((await quota(tenantId, factoryId, DEC)).plan.name, 'B');
+});
+
 test('invoice transitions: DRAFT→ISSUED→PAID ok; PAID→VOID is INVALID_TRANSITION; amount change after ISSUED is INVALID_TRANSITION', { skip }, async () => {
   const { factoryId } = await setup();
   const { invoiceId } = await write('platform_create_invoice', [factoryId, '2026-11-17', 500000, 'Nov', null]);
@@ -173,6 +192,10 @@ test('invoice transitions: DRAFT→ISSUED→PAID ok; PAID→VOID is INVALID_TRAN
   const list = await rows('SELECT number, status FROM sobatnira.platform_invoices($1, NULL)', [NOV]);
   assert.deepEqual(list.map((r) => r.status).sort(), ['PAID', 'VOID']);
   assert.equal(await audit('INVOICE_UPDATED'), 4);
+  const metas = (await rows("SELECT metadata FROM sobatnira.platform_audit_events WHERE action='INVOICE_UPDATED' ORDER BY id")).map((r) => r.metadata);
+  assert.deepEqual([metas[0].amountFrom, metas[0].amountTo], ['500000.00', '600000']);
+  assert.equal(metas[1].amountFrom, undefined);
+  assert.ok(metas[2].paidAt && metas[2].from === 'ISSUED' && metas[2].to === 'PAID');
 });
 
 test('invoice numbers are SN-YYYYMM-00001 style and unique', { skip }, async () => {

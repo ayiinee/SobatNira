@@ -88,7 +88,8 @@ CREATE INDEX report_exports_agent_month_idx ON sobatnira.report_exports (factory
   WHERE delivery_target IS NOT NULL;
 
 -- Internal helper (no runtime grant): one row per factory for a Jakarta month. The running subscription is the one on
--- the reference date: today for the current month, the last day of the month otherwise.
+-- the reference date, by date window: a row marked ENDED by a later switch still covers its own [starts_on, ends_on],
+-- so a future-dated switch and re-reading past months keep the old plan (newest start wins an overlap). Reference date: today for the current month, the last day of the month otherwise.
 CREATE FUNCTION sobatnira.platform_quota_rows(p_month date, p_tenant uuid, p_factory uuid)
 RETURNS TABLE(tenant_id uuid, factory_id uuid, is_active boolean, month date, plan_id uuid, note_quota int,
   overage_note_price numeric, notes_used int, ai_used int, level text, item jsonb)
@@ -110,7 +111,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
     LEFT JOIN LATERAL (
       SELECT x.plan_id, x.status, p.code, p.name pname, p.note_quota, p.ai_report_quota, p.overage_note_price
       FROM sobatnira.factory_subscriptions x JOIN sobatnira.plans p ON p.id=x.plan_id
-      WHERE x.factory_id=f.id AND x.status IN ('TRIAL','ACTIVE') AND x.starts_on <= d.ref
+      WHERE x.factory_id=f.id AND (x.status IN ('TRIAL','ACTIVE') OR (x.status='ENDED' AND x.ends_on IS NOT NULL))
+        AND x.starts_on <= d.ref
         AND (x.ends_on IS NULL OR x.ends_on >= d.ref)
       ORDER BY x.starts_on DESC LIMIT 1) s ON true
     WHERE (p_tenant IS NULL OR f.tenant_id=p_tenant) AND (p_factory IS NULL OR f.id=p_factory)
@@ -283,11 +285,12 @@ DECLARE
   v_period date := date_trunc('month', p_period::timestamp)::date;
   v_id uuid;
   v_number text;
+  v_seq text := nextval('sobatnira.invoice_number_seq')::text;
 BEGIN
   IF v_done IS NOT NULL THEN RETURN v_done; END IF;
   SELECT tenant_id INTO v_tenant FROM sobatnira.factories WHERE id=p_factory FOR SHARE;
   IF NOT FOUND THEN RETURN jsonb_build_object('error', 'FACTORY_NOT_FOUND'); END IF;
-  v_number := 'SN-' || to_char(v_period, 'YYYYMM') || '-' || lpad(nextval('sobatnira.invoice_number_seq')::text, 5, '0');
+  v_number := 'SN-' || to_char(v_period, 'YYYYMM') || '-' || lpad(v_seq, greatest(5, length(v_seq)), '0');
   INSERT INTO sobatnira.invoices(number, tenant_id, factory_id, period, amount, note, created_by)
   VALUES (v_number, v_tenant, p_factory, v_period, p_amount, NULLIF(btrim(p_note), ''), p_actor) RETURNING id INTO v_id;
   PERFORM sobatnira.record_platform_audit(p_actor, 'INVOICE_CREATED', v_tenant, p_factory, p_reason,
@@ -308,6 +311,7 @@ DECLARE
   v_to text;
   v_amount boolean;
   v_note boolean;
+  v_paid timestamptz;
 BEGIN
   IF v_done IS NOT NULL THEN RETURN v_done; END IF;
   SELECT * INTO i FROM sobatnira.invoices WHERE id=p_id FOR UPDATE;
@@ -324,9 +328,11 @@ BEGIN
       note=CASE WHEN p_note IS NULL THEN note ELSE NULLIF(btrim(p_note), '') END,
       issued_at=CASE WHEN v_to='ISSUED' AND i.status<>'ISSUED' THEN clock_timestamp() ELSE issued_at END,
       paid_at=CASE WHEN v_to='PAID' AND i.status<>'PAID' THEN COALESCE(p_paid_at, clock_timestamp()) ELSE paid_at END,
-      updated_at=clock_timestamp() WHERE id=p_id;
+      updated_at=clock_timestamp() WHERE id=p_id RETURNING paid_at INTO v_paid;
     PERFORM sobatnira.record_platform_audit(p_actor, 'INVOICE_UPDATED', i.tenant_id, i.factory_id, p_reason,
-      jsonb_build_object('invoiceId', p_id, 'from', i.status, 'to', v_to));
+      jsonb_build_object('invoiceId', p_id, 'from', i.status, 'to', v_to)
+      || CASE WHEN v_amount THEN jsonb_build_object('amountFrom', i.amount::text, 'amountTo', p_amount::text) ELSE '{}'::jsonb END
+      || CASE WHEN v_to='PAID' AND i.status<>'PAID' THEN jsonb_build_object('paidAt', v_paid) ELSE '{}'::jsonb END);
   END IF;
   RETURN sobatnira.platform_request_remember(p_key, p_actor, 'platform_update_invoice', p_hash,
     jsonb_build_object('ok', true, 'status', v_to, 'changed', v_to <> i.status OR v_amount OR v_note));
