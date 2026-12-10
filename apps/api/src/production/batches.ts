@@ -1,3 +1,5 @@
+import { CatalogCache } from '../cache/catalog-cache';
+import { Optional } from '@nestjs/common';
 import { assertMasterReferences, parseMasterReferences } from './masters';
 import { ProductionRework, assertFinancialsAvailable, reworkAffectedLots } from './rework';
 import { SugarInventory } from './sugar-inventory';
@@ -57,7 +59,7 @@ function correctionData(physicalWeight: unknown, grades: unknown) {
 }
 @Injectable()
 export class Batches {
-    constructor(private readonly db: DatabaseService, private readonly juice: JuiceRepository, private readonly inventory: SugarInventory, private readonly rework: ProductionRework) { }
+    constructor(private readonly db: DatabaseService, private readonly juice: JuiceRepository, private readonly inventory: SugarInventory, private readonly rework: ProductionRework, @Optional() private readonly cache?: CatalogCache) { }
     async create(access: FactoryAccess, input: unknown) {
         const b = parseBatch(input);
         const hash = createHash('sha256').update(JSON.stringify(b)).digest('hex');
@@ -312,7 +314,14 @@ export class Batches {
           [...scopeValues(access), page.limit, page.offset, lotId, synthetic]);
         return { items: rows.rows, ...page };
     }
-    productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
+    async productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
+        const q = object(query, ['from', 'before', 'synthetic', 'supplierId', 'lotId', 'batchId', 'grade', 'view', 'limit', 'offset']);
+        if (this.cache && q.view === 'summary') return this.cache.production(access,'summary',
+          {...q,maxLots,includeJuiceSources},()=>this.freshProductionReport(access,q,maxLots,includeJuiceSources),
+          value=>!!value && typeof value==='object' && (value as any).view==='summary' && !!(value as any).totals && Array.isArray((value as any).grades));
+        return this.freshProductionReport(access,q,maxLots,includeJuiceSources);
+    }
+    private freshProductionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
         if (this.db.roleSeparated) return this.db.readOnlyTransaction(reader =>
             this.readProductionReport(access,query,maxLots,includeJuiceSources,reader));
         return this.readProductionReport(access,query,maxLots,includeJuiceSources);
@@ -627,7 +636,7 @@ export class BatchesController {
     @Body()
     b: unknown) { return this.batches.costs(a, uuid(id), b); }
     @Get('production-report')
-    productionReport(@CurrentFactory() a: FactoryAccess, @Query() q: unknown) {
+    async productionReport(@CurrentFactory() a: FactoryAccess, @Query() q: unknown) {
         return this.batches.productionReport(a, q);
     }
     @Get('profit-report')

@@ -170,3 +170,12 @@ npm run test:access-db
 `test:access-db` adalah pemeriksaan integrasi eksplisit menggunakan `.env` asli setelah migrasi. Tes memasukkan user Auth dan data akses sintetis dalam transaksi yang selalu di-rollback, tanpa signup API, undangan atau email. Tes menolak berjalan jika ada trigger aplikasi pada `auth.users` yang belum diperiksa. Query nyata membuktikan filter status aktif, batas role/cakupan, foreign key dan isolasi role browser. Pemeriksaan Supabase nyata menggunakan token tidak valid untuk membuktikan penolakan 401.
 
 Login sukses dengan akun nyata dapat diuji setelah owner pertama dihubungkan. Integrasi UI login Flutter belum menjadi bagian perubahan backend ini; demo fixture development tetap mempertahankan kontrak semula.
+
+### Nama akun pada aplikasi
+
+`GET /auth/me` menyertakan `user.displayName` opsional dari profil Supabase Auth
+terverifikasi: `full_name`, lalu `name`, lalu `display_name` yang tidak kosong.
+Spasi dirapikan, karakter kontrol dibuang, dan panjang dibatasi 120 karakter.
+Field ini hanya untuk tampilan; peran dan akses tetap berasal dari membership.
+Beranda dan Pengaturan menggunakan nama yang sama, dengan email sebagai cadangan
+untuk akun tanpa nama atau backend lama. Aplikasi tidak menebak nama dari email.

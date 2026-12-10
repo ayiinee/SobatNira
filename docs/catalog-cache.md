@@ -1,7 +1,7 @@
 # Cache katalog dengan invalidasi dari PostgreSQL
 
 Cache-aside tersedia untuk **daftar pemasok** dan **daftar jenis tebu**, termasuk
-filter, limit dan offset. Detail/history, daftar kloter, laporan, stok/reservasi,
+filter, limit dan offset. Detail/history katalog, daftar kloter, rincian laporan, stok/reservasi,
 konfirmasi/pengesahan, biaya, koreksi dan penutupan tetap membaca database. Tidak ada
 perubahan angka produksi atau keputusan resmi yang bergantung pada Redis.
 
@@ -49,7 +49,8 @@ yang berasal dari cache berupa string ISO seperti serialisasi respons biasa.
 
 TTL 300 detik mengatur umur/resource entri, bukan izin menampilkan katalog lama
 selama lima menit setelah perubahan. Keputusan toleransi stale untuk laporan dan
-ringkasan tetap terbuka, sehingga kedua kategori itu belum dicache.
+ringkasan tidak ditetapkan sebagai toleransi stale. Cache read model di bawah
+memakai generasi transaksi, sehingga tidak memerlukan toleransi tersebut.
 
 ## Kegagalan dan penggabungan request
 
@@ -136,3 +137,51 @@ seperti migrator), lalu ganti **nama catatan** `024_catalog_cache_versions.sql` 
 ulang DDL tabel/trigger atau mengubah catatan migrasi indeks snapshot. Database lokal
 sintetis sudah direkonsiliasi dan migrator kembali diuji idempoten; belum ada
 penerapan ke database tim/produksi pada pekerjaan ini.
+
+## Cache master, ringkasan dan insights
+
+Migrasi bisnis 045 dan OCR 016 memperluas generasi PostgreSQL dengan kategori
+`production_reads`. `PRODUCTION_CACHE_ENABLED=true` dan
+`PRODUCTION_CACHE_TTL_SECONDS=300` mengaktifkan cache Redis untuk master resmi
+(wajan/grade berikut usage), `production-report?view=summary`, dan owner insights.
+Daftar/detail laporan, ekspor, stok, reservasi serta semua keputusan transaksi
+tetap memakai database. Cache katalog tetap dikendalikan `CATALOG_CACHE_ENABLED`.
+
+Generasi berubah dalam transaksi yang sama pada perubahan pemasok, identitas
+pabrik, kloter, penerimaan, penggilingan, rekonsiliasi, penutupan, batch/grade,
+snapshot perhitungan, biaya, reservasi nira/rework, sumber gula, target owner,
+master, dan revisi OCR (chef/sif insights). INSERT/UPDATE/DELETE, rollback dan
+TRUNCATE ikut protokol. Trigger hanya mengubah metadata versi melalui fungsi
+terbatas; role runtime tidak diberi izin menulis generasi secara langsung.
+
+Invalidasi bersifat konservatif per tenant: perubahan pabrik lain pada tenant
+yang sama juga mengganti generasi. Key tetap terpisah per pabrik/user/peran,
+resource, seluruh filter dan kategori sintetis/resmi. Akses diperiksa ulang
+sebelum setiap hit, termasuk syarat owner untuk insights. TTL mengatur umur entri,
+bukan toleransi stale. Error tidak dicache; Redis gagal memakai data database.
+Payload read model maksimal 5 MiB; yang lebih besar dilewatkan dari cache.
+
+Terapkan migrasi bisnis sebelum OCR dan ulangi runtime grants/isolation sesuai
+prosedur deployment role terpisah. Reporting memerlukan SELECT owner_targets dan
+document_revisions untuk insights. Deploy dengan flag false dahulu; aktifkan
+setelah smoke test Redis dan database lingkungan tujuan. Rollback memakai flag
+false; metadata serta trigger dapat tetap ada. Hasil unit/fixture protokol Redis
+bukan pengukuran latensi Redis provider atau p95 produksi.
+
+## State Flutter dan aktivasi
+
+Flutter memakai state halaman selama sesi dan menggabungkan GET identik yang masih
+berjalan. Key request mencakup URL pabrik dan filter terurut; instance API terpisah
+per akun. Perubahan data melalui API memutus penggabungan dengan pembacaan lama.
+Pindah filter/pabrik memakai state/generasi yang sesuai; close/logout membersihkan
+request dan profil akun. Tidak ada cache disk untuk data resmi atau TTL klien yang
+mengabaikan perubahan versi server.
+
+Aktivasi lingkungan tujuan memerlukan business 045, OCR 016, serta flag berikut:
+CATALOG_CACHE_ENABLED=true, PRODUCTION_CACHE_ENABLED=true,
+IMAGE_VARIANT_CACHE_ENABLED=true. REDIS_URL dan R2 privat menggunakan konfigurasi
+rahasia yang sudah ada. Default flag pada contoh tetap false untuk memastikan
+aplikasi lama tidak memakai skema yang belum dimigrasikan. Implementasi dan migrasi
+diuji pada PostgreSQL disposable; perubahan tidak otomatis diterapkan ke database
+remote atau deployment. Redis terkonfigurasi juga diuji dengan namespace sintetis
+unik, TTL satu detik, hit antar-instance dan pergantian generasi.

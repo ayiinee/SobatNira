@@ -34,6 +34,7 @@ export class CatalogCache implements OnModuleDestroy {
   private readonly flights = new Map<string, Promise<unknown>>();
   private readonly counts = { hit: 0, miss: 0, error: 0, invalid: 0, coalesced: 0, skipped: 0, lockWait: 0 };
   constructor(@Inject(BACKEND_CONFIG) private readonly config: BackendConfig, private readonly db: DatabaseService) {}
+  get productionEnabled() { return !!this.config.productionCache?.enabled && !!this.config.redis; }
   statistics() { return { ...this.counts, filling: this.flights.size, connection: this.client?.status ?? 'unused' }; }
 
   private async redis() {
@@ -54,13 +55,30 @@ export class CatalogCache implements OnModuleDestroy {
   }
 
   async read<T>(access: FactoryAccess, catalog: Catalog, query: CatalogQuery, load: () => Promise<T>): Promise<T> {
-    if (!this.config.catalogCache?.enabled || !this.config.redis) { this.counts.skipped++; return load(); }
+    return this.readScoped(access, catalog, query as unknown as Record<string, unknown>, load,
+      data => pageMatches(data, access, query, catalog), this.config.catalogCache);
+  }
+
+  async production<T>(access: FactoryAccess, resource: string, query: Record<string, unknown>, load: () => Promise<T>,
+    validate: (data: unknown) => boolean, ownerOnly = false): Promise<T> {
+    return this.readScoped(access, 'production_reads', { resource, ...query }, load, validate,
+      this.config.productionCache, ownerOnly);
+  }
+
+  private async readScoped<T>(access: FactoryAccess, catalog: string, query: Record<string, unknown>, load: () => Promise<T>,
+    validate: (data: unknown) => boolean, settings: BackendConfig['catalogCache'], ownerOnly = false): Promise<T> {
+    if (!settings?.enabled || !this.config.redis) { this.counts.skipped++; return load(); }
+    const readiness = catalog === 'production_reads'
+      ? "EXISTS(SELECT 1 FROM sobatnira._migrations WHERE name='045_production_read_cache.sql') AND EXISTS(SELECT 1 FROM public.sobatnira_migrations WHERE name='016_production_read_cache.sql')"
+      : 'true';
     // Authorization and generation are one current SQL snapshot, even on a cache hit.
-    const { rows: [version] } = await this.db.query<{ generation: string; role: string }>(`WITH ${FACTORY_SCOPE_CTE}
-      SELECT COALESCE(v.generation::text,'empty') AS generation,a.role FROM authorized_scope a
+    const { rows: [version] } = await this.db.query<{ generation: string; role: string; ready?: boolean }>(`WITH ${FACTORY_SCOPE_CTE}
+      SELECT COALESCE(v.generation::text,'empty') AS generation,a.role,
+        (${readiness}) AS ready FROM authorized_scope a
       LEFT JOIN sobatnira.catalog_cache_versions v ON v.tenant_id=a."tenantId" AND v.catalog=$4
-      WHERE a.role IN ('admin','owner')`, [...scopeValues(access), catalog]);
+      WHERE a.role IN ('admin','owner') AND (NOT $5::boolean OR a.role='owner')`, [...scopeValues(access), catalog, ownerOnly]);
     if (!version) throw new ForbiddenException('Akses pabrik tidak lagi tersedia.');
+    if (version.ready === false) { this.counts.skipped++; return load(); }
     const filters = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
     const database = this.config.postgres ? new URL(this.config.postgres.url) : undefined;
     const namespace = digest(`${this.config.environment}:${database?.host}:${database?.pathname}`);
@@ -68,20 +86,20 @@ export class CatalogCache implements OnModuleDestroy {
     const pending = this.flights.get(key);
     if (pending) { this.counts.coalesced++; return pending as Promise<T>; }
     if (this.flights.size >= 100) { this.counts.skipped++; return load(); }
-    const work = this.fill(access, catalog, query, key, load);
+    const work = this.fill(key, load, validate, settings.ttlSeconds, catalog === 'production_reads' ? 5 * 1024 * 1024 : MAX_BYTES);
     this.flights.set(key, work);
     try { return await work; }
     finally { this.flights.delete(key); }
   }
 
-  private async fill<T>(access: FactoryAccess, catalog: Catalog, query: CatalogQuery, key: string, load: () => Promise<T>) {
+  private async fill<T>(key: string, load: () => Promise<T>, validate: (data: unknown) => boolean, ttlSeconds: number, maxBytes: number) {
     let client: Redis | undefined;
     const decode = (raw: string | null): T | undefined => {
       if (!raw) return undefined;
       try {
-        if (Buffer.byteLength(raw) > MAX_BYTES) throw new Error();
+        if (Buffer.byteLength(raw) > maxBytes) throw new Error();
         const envelope = JSON.parse(raw);
-        if (envelope.schema !== 1 || envelope.keyHash !== digest(key) || !pageMatches(envelope.data, access, query, catalog)) throw new Error();
+        if (envelope.schema !== 1 || envelope.keyHash !== digest(key) || !validate(envelope.data)) throw new Error();
         return envelope.data as T;
       } catch { this.counts.invalid++; return undefined; }
     };
@@ -109,8 +127,8 @@ export class CatalogCache implements OnModuleDestroy {
       try {
         const data = JSON.parse(JSON.stringify(result));
         const value = JSON.stringify({ schema: 1, keyHash: digest(key), data });
-        if (Buffer.byteLength(value) <= MAX_BYTES && pageMatches(data, access, query, catalog)) {
-          await client.set(key, value, 'EX', this.config.catalogCache!.ttlSeconds);
+        if (Buffer.byteLength(value) <= maxBytes && validate(data)) {
+          await client.set(key, value, 'EX', ttlSeconds);
         } else this.counts.skipped++;
       } catch { this.counts.error++; }
     }

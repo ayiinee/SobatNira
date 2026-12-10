@@ -134,3 +134,13 @@ test('insight report is owner-only, bounds the period and assembles every sectio
   assert.equal(report.lots.length, 2);
   assert.equal(toFact(row('x', 's', null, '2026-11-11T01:00:00Z')).sugarKg, null);
 });
+
+test('disabled production cache preserves the original read path without requiring reporting grants', async () => {
+  const {Insights}=require('../dist/production/insights');
+  let queries=0;
+  const db={query:async()=>{queries++;return {rows:[]};},readOnlyTransaction:()=>{throw Error('disabled cache must not change pool');}};
+  const cache={productionEnabled:false,production:()=>{throw Error('disabled cache');}};
+  const report=await new Insights(db,cache).report({role:'owner'},
+    {from:'2026-11-01T00:00:00Z',before:'2026-11-02T00:00:00Z'});
+  assert.equal(report.data_status,'no_data');assert.equal(queries,3);
+});

@@ -122,3 +122,24 @@ Deploy API sebelum Flutter agar parameter preview tersedia. Rollback kedua kompo
 tidak memerlukan perubahan database/storage. Decoder lebih ketat dapat menolak
 berkas lama yang hanya memiliki header valid; UI tetap menyediakan jalur sumber
 asli, dengan pemeriksaan hash/ukuran yang sama.
+
+## Cache varian privat
+
+`IMAGE_VARIANT_CACHE_ENABLED=true` memakai ulang hasil preview/thumbnail di prefix
+R2 privat `derived-images/v1/`. Cache tidak digunakan untuk foto asli atau OCR.
+Key mengikat tenant/pabrik, SHA-256/ukuran/MIME sumber, varian dan versi transformasi.
+Setiap request tetap melewati lookup referensi serta otorisasi sebelum cache dibaca.
+Header respons tetap private/no-store; tidak ada URL publik atau cache CDN.
+
+Objek turunan menyimpan envelope kecil dan WebP biner dalam satu objek atomik,
+dengan hash hasil untuk memeriksa korupsi. Cache hit menghindari baca sumber penuh
+dan transformasi; miss/korup/error storage membentuk ulang dari sumber terverifikasi.
+Write memakai If-None-Match, tanpa menimpa objek. Konkurensi transformasi tetap
+mengikuti limiter lama; penggabungan fill dibatasi per proses. Log debug
+`image_variant_cache` mencatat hit/miss/error/coalesced tanpa identitas nota.
+
+Mode development lokal menyimpan turunan di DOCUMENT_MEDIA_DIR/derived-images/v1
+(direktori privat, bukan web root). Mode connected/production membutuhkan R2 privat.
+Tidak ada penghapusan atau perubahan retensi sumber. Prefix turunan perlu masuk
+inventaris kapasitas storage; lifecycle otomatis masih harus mengikuti kebijakan
+retensi yang disetujui. Matikan flag untuk rollback; objek lama dapat tetap ada.

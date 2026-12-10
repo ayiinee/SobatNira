@@ -94,3 +94,34 @@ test('ioredis command timeout falls back to current database data without waitin
     assert.equal(result.items[0].name, 'Current'); assert.ok(cache.statistics().error > 0);
   } finally { await cache.onModuleDestroy(); await redis.close(); }
 });
+
+test('production cache scopes summaries/masters/insights and enforces the current owner role', async () => {
+  const f=fixture(); f.config.productionCache={enabled:true,ttlSeconds:300,timeoutMs:100};
+  const oldQuery=f.db.query;
+  f.db.query=async(sql,args)=> { const result=await oldQuery(sql,args); return args[4] && f.state.role!=='owner' ? {rows:[]} : result; };
+  let loads=0; const valid=v=>v && Array.isArray(v.items);
+  const load=async()=>({items:[++loads]});
+  const first=await f.cache.production(access,'masters',{synthetic:false},load,valid);
+  assert.deepEqual(await f.cache.production(access,'masters',{synthetic:false},load,valid),first);
+  assert.equal(loads,1);
+  await f.cache.production(access,'summary',{synthetic:false},load,valid);
+  await f.cache.production(access,'masters',{synthetic:true},load,valid);
+  assert.equal(loads,3);
+  f.state.generation='committed-change';
+  await f.cache.production(access,'masters',{synthetic:false},load,valid); assert.equal(loads,4);
+  f.state.role='owner';
+  await f.cache.production({...access,role:'owner'},'insights',{},load,valid,true);
+  f.state.role='admin';
+  await assert.rejects(f.cache.production({...access,role:'owner'},'insights',{},load,valid,true),e=>e.getStatus()===403);
+  f.redis.failed=true;
+  const fresh=await f.cache.production(access,'masters',{},load,valid); assert.deepEqual(fresh.items,[6]);
+  await f.cache.onModuleDestroy();
+});
+
+test('production reads bypass Redis until both invalidation migrations are ready',async()=>{
+ const f=fixture();f.config.productionCache={enabled:true,ttlSeconds:300,timeoutMs:100};
+ f.db.query=async()=>({rows:[{generation:'empty',role:'admin',ready:false}]});
+ let loads=0;const read=()=>f.cache.production(access,'masters',{},async()=>({items:[++loads]}),v=>Array.isArray(v.items));
+ await read();await read();assert.equal(loads,2);assert.equal(f.redis.gets,0);
+ await f.cache.onModuleDestroy();
+});

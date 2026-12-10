@@ -240,3 +240,28 @@ Untuk intake WhatsApp, OCR, dan antrean Pekerjaan, ikuti [panduan setup dan smok
 - API lokal mendengarkan loopback. Android emulator menggunakan host khusus `10.0.2.2`. Panduan ini mengasumsikan API dan Flutter berjalan pada mesin yang sama.
 
 Pada Bantuan versi web, tautan WhatsApp dibuka melalui navigasi browser pada tab yang sama agar tidak bergantung pada pop-up atau registrasi plugin setelah hot reload. Navbar Bantuan disembunyikan saat kolom pesan aktif dan muncul kembali setelah fokus dilepas; keyboard dengan inset juga menyembunyikan navbar pada halaman lain.
+
+## Kompatibilitas migrasi hasil merge
+
+Nomor migrasi bukan primary key ledger: nama file lengkap dan checksum adalah
+identitas yang dipakai kedua runner. Kelompok rilis bisnis 045 (juice_top_up dan
+production_read_cache) serta OCR 016 (kloter_identity dan production_read_cache)
+dipertahankan karena telah dirilis pada cabang berbeda. Registry migration-ordinals
+mematok keempat nama beserta checksum; perubahan isi, penghapusan, penggantian nama,
+atau benturan nomor baru ditolak sebelum DDL dijalankan. Ini tidak mengubah ledger
+atau mengulang migrasi yang sudah cocok. Migrasi berikutnya memakai nomor unik,
+minimal bisnis 052 dan OCR 018 pada gabungan ini.
+
+Jalankan migrasi bisnis sebelum OCR. Runner mengurutkan nama file lengkap dan
+hanya menerapkan file yang belum tercatat. Deploy gabungan tetap memerlukan
+preflight checksum database tujuan dan verifikasi ulang setelah migrasi.
+
+Untuk suite API lengkap dengan fixture PostgreSQL, isi TEST_DATABASE_URL ke database
+loopback disposable yang sudah dimigrasikan dan jalankan node --test dengan
+--test-concurrency=1. Jangan memberikan DATABASE_URL global pada suite campuran:
+beberapa tes menguji mode fixture tanpa database; fixture integrasi mengatur
+DATABASE_URL sendiri sesuai schema-nya. Bootstrap auth.users lokal mengikuti kolom
+Supabase yang dipakai tes platform, termasuk created_at, updated_at, last_sign_in_at.
+Fixture OCR per-schema memverifikasi migrasi cache public yang telah terpasang,
+lalu mencatat dependensi bersama itu pada ledger fixture tanpa memasang trigger
+public dua kali. Tes cache terpisah tetap memakai schema public sesungguhnya.

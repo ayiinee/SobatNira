@@ -1,3 +1,4 @@
+const {prepareIsolatedOcrCache}=require('../helpers/isolated-ocr-migrations.cjs');
 const assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
 const { once } = require('node:events');
@@ -98,6 +99,7 @@ async function documentFixture(t) {
   const app = await createApplication({ envFile: false, env: { LOG_LEVEL: 'silent', DATABASE_URL: process.env.DATABASE_URL,
     SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: 'synthetic-key' } });
   const db = app.get(Database);
+  await prepareIsolatedOcrCache(db);
   await db.migrate();
   for (const user of [reviewer, owner]) {
     await admin.query("INSERT INTO auth.users(id,aud,role,email) VALUES ($1,'authenticated','authenticated',$2)", [user, `${user}@example.invalid`]);

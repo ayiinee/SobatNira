@@ -1,3 +1,5 @@
+import { Optional } from '@nestjs/common';
+import { ImageVariantCache } from './image-variant-cache';
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { FactoryAccess } from '../auth/auth.types';
@@ -13,7 +15,7 @@ import { ImageVariant, renderImageVariant } from './image-variant';
 export class EvidenceService {
   private readonly logger = new Logger(EvidenceService.name);
   constructor(private readonly evidence: EvidenceRepository, private readonly documents: IntakeRepository,
-    private readonly storage: R2EvidenceStorage) {}
+    private readonly storage: R2EvidenceStorage, @Optional() private readonly variants?: ImageVariantCache) {}
 
   private editable(document: { status: string; currentRevision: number }, expected: number) {
     if (document.status !== 'draft') throw new ConflictException('Foto bukti hanya dapat diubah sebelum konfirmasi.');
@@ -74,8 +76,11 @@ export class EvidenceService {
 
   async content(access: FactoryAccess, documentId: string, id: string, variant: ImageVariant = 'original') {
     const evidence = found(await this.evidence.stored(access, documentId, id));
-    const result = await renderImageVariant(() => this.storage.read(evidence),
-      { sha256: evidence.sha256, bytes: evidence.byteSize, mime: evidence.contentType }, variant);
+    const source={ sha256:evidence.sha256,bytes:evidence.byteSize,mime:evidence.contentType };
+    const load=()=>this.storage.read(evidence);
+    const result = this.variants
+      ? await this.variants.render(`${access.tenantId}/${access.factoryId}`,source,variant,load)
+      : await renderImageVariant(load,source,variant);
     return { ...result, evidence: publicEvidence(evidence) };
   }
 }

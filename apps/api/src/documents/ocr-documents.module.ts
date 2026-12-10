@@ -1,3 +1,5 @@
+import { ImageVariantCache } from '../evidence/image-variant-cache';
+import { ImageCacheModule } from '../evidence/image-cache.module';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, Delete, ExecutionContext, Get, Header, Headers,
   HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Query, ServiceUnavailableException, StreamableFile,
   UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
@@ -223,7 +225,7 @@ class OcrObservationsController {
 @Public()
 @Controller('api/v1/mobile')
 class MobileReviewController {
-  constructor(private readonly review: Review, private readonly media: MediaStorage, private readonly push: ReviewPush) {}
+  constructor(private readonly review: Review, private readonly media: MediaStorage, private readonly push: ReviewPush, private readonly variants: ImageVariantCache) {}
 
   @Put('review-push')
   async registerPush(@Headers('authorization') token: string, @Body('installation_id') id: unknown, @Body('factory_id') factory: unknown) {
@@ -281,8 +283,9 @@ class MobileReviewController {
   @Header('X-Content-Type-Options', 'nosniff')
   async asset(@Headers('authorization') token: string, @Param('id') id: string, @Param('asset') asset: string, @Query() query: unknown) {
     const media = await this.review.asset(await this.review.user(token), requireUuid(id), requireUuid(asset));
-    const result = await renderImageVariant(() => this.media.verifiedRead(media.object_key, media),
-      { sha256: media.sha256, bytes: media.size_bytes, mime: media.mime_type }, imageVariant(query));
+    const result = await this.variants.render(`${media.tenant_id}/${media.factory_id}`,
+      {sha256:media.sha256,bytes:media.size_bytes,mime:media.mime_type},imageVariant(query),
+      ()=>this.media.verifiedRead(media.object_key,media));
     return new StreamableFile(result.bytes, { type: result.mime, length: result.bytes.length, disposition: 'inline' });
   }
 
@@ -322,7 +325,7 @@ class MobileReviewController {
 }
 
 @Module({
-  imports: [MillingModule],
+  imports: [ImageCacheModule, MillingModule],
   controllers: [WhatsAppController, OcrMediaController, OcrObservationsController, MobileReviewController, OperatorsController],
   providers: [AdapterGuard, Database, OcrWorkerDatabase, DocumentProcessor, Intake, MediaStorage, Notices, Review, ReviewPush, TruckIntake,
     ProductionMilling, StockReconciliation, Operators],

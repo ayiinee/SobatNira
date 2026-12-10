@@ -45,7 +45,7 @@ async function fixture(t) {
     } else {
       res.end(JSON.stringify({ id: authMode === 'invalid-response' ? 'invalid' : users[token],
         aud: 'authenticated', email: 'synthetic@example.invalid',
-        user_metadata: { role: 'owner', tenantId: TENANT_B, factoryId: FACTORY_C },
+        user_metadata: { full_name: '  Sari   Wulandari  ', role: 'owner', tenantId: TENANT_B, factoryId: FACTORY_C },
         app_metadata: { role: 'owner' },
       }));
     }
@@ -114,6 +114,7 @@ test('me returns verified identity, memberships, and the server export setting',
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.user.id, ADMIN);
+  assert.equal(result.user.displayName, 'Sari Wulandari');
   assert.equal(result.user.aal, 'aal1');
   assert.equal(result.access.find((m) => m.factoryId === FACTORY_A).role, 'admin');
   assert.ok(result.access.every((m) => m.userId === ADMIN));

@@ -1,3 +1,4 @@
+const {prepareIsolatedOcrCache}=require('./helpers/isolated-ocr-migrations.cjs');
 const assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
 const { Logger } = require('@nestjs/common');
@@ -85,6 +86,7 @@ test('operator management scopes contacts and gates new WhatsApp photos', {
     await admin.query('CREATE SCHEMA ' + schema);
     Object.assign(process.env, env);
     f = await intakeFixture(true);
+    await prepareIsolatedOcrCache(f.app.get(Database));
     await f.app.get(Database).migrate();
 
     const path = f.root + '/operators';
@@ -746,6 +748,7 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
     const app = await createApplication({ envFile: false, env: { LOG_LEVEL: 'silent', DATABASE_URL: process.env.DATABASE_URL } });
     t.after(() => app.close());
     const db = app.get(Database);
+    await prepareIsolatedOcrCache(db);
     await db.migrate();
     await db.migrate();
     await t.test('recovers an idle OCR pool connection', { timeout: 5_000 }, async (t) => {

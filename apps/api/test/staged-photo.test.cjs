@@ -1,3 +1,4 @@
+const {verifySharedOcrMigration,SHARED_OCR_MIGRATION}=require('./helpers/isolated-ocr-migrations.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { readFile, readdir } = require('node:fs/promises');
@@ -152,6 +153,7 @@ test('PostgreSQL staged upload releases operator locks and preserves concurrent 
     pool = new Pool({ connectionString: url.toString(), max: 4, statement_timeout: 2_000 });
     const directory = join(__dirname, '../migrations/ocr');
     for (const name of (await readdir(directory)).filter(name => /^\d+_.*\.sql$/.test(name)).sort()) {
+      if(name===SHARED_OCR_MIGRATION){await verifySharedOcrMigration(pool);continue;}
       await pool.query(await readFile(join(directory, name), 'utf8'));
     }
     await pool.query('INSERT INTO operator_contacts(id,factory_id,display_name,phone_e164) VALUES($1,$2,$3,$4)',
