@@ -30,7 +30,8 @@ DECLARE
   v_days int := sobatnira.platform_setting_int('inactive_factory_days');
 BEGIN
   IF to_regclass('public.document_approvals') IS NOT NULL AND to_regclass('public.source_documents') IS NOT NULL
-     AND to_regclass('public.document_submissions') IS NOT NULL AND to_regclass('public.document_revisions') IS NOT NULL THEN
+     AND to_regclass('public.document_submissions') IS NOT NULL AND to_regclass('public.document_revisions') IS NOT NULL
+     AND to_regclass('public.document_jobs') IS NOT NULL THEN
     EXECUTE $q$
       WITH first AS (
         SELECT DISTINCT ON (a.document_id) a.document_id, a.revision_id, a.approved_at
@@ -50,9 +51,11 @@ BEGIN
         JOIN public.source_documents d ON d.id=s.document_id
         WHERE s.created_at >= $1 AND s.created_at < $2 GROUP BY 1
       ), drafts AS (
-        SELECT d.factory_id, count(*)::int n FROM public.document_revisions r
+        -- Documents (the funnel's unit, like photos), not revisions: one with a completed OCR job on an extracted revision.
+        SELECT d.factory_id, count(DISTINCT r.document_id)::int n FROM public.document_revisions r
         JOIN public.source_documents d ON d.id=r.document_id
-        WHERE r.extraction IS NOT NULL AND r.created_at >= $1 AND r.created_at < $2 GROUP BY 1
+        WHERE r.extraction IS NOT NULL AND r.created_at >= $1 AND r.created_at < $2
+          AND EXISTS (SELECT 1 FROM public.document_jobs j WHERE j.revision_id=r.id AND j.status='COMPLETED') GROUP BY 1
       ), firsts AS (
         SELECT factory_id, min(approved_at) first_at FROM docs GROUP BY 1
       ), weekly AS (
@@ -180,7 +183,7 @@ BEGIN
 END
 $$;
 
--- stuck = still QUEUED or in flight (PROCESSING, SENDING for WhatsApp) with available_at older than stuck_job_minutes.
+-- stuck = QUEUED with available_at older than stuck_job_minutes, or in flight (PROCESSING, SENDING) with an expired lease.
 CREATE FUNCTION sobatnira.platform_queues()
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -194,7 +197,8 @@ BEGIN
       SELECT jsonb_build_object(
         'queued', count(*) FILTER (WHERE j.status='QUEUED'),
         'processing', count(*) FILTER (WHERE j.status='PROCESSING'),
-        'stuck', count(*) FILTER (WHERE j.status IN ('QUEUED','PROCESSING') AND j.available_at < $1),
+        'stuck', count(*) FILTER (WHERE (j.status='QUEUED' AND j.available_at < $1)
+          OR (j.status='PROCESSING' AND j.lease_until IS NOT NULL AND j.lease_until <= now())),
         'failedRecent', COALESCE((SELECT jsonb_agg(jsonb_build_object('jobId', x.id, 'at', x.at, 'errorCode', x.error_code)
             ORDER BY x.at DESC, x.id)
           FROM (SELECT fj.id, COALESCE(l.completed_at, fj.available_at) at, l.error_code
@@ -207,7 +211,8 @@ BEGIN
   END IF;
   IF to_regclass('public.whatsapp_notices') IS NOT NULL THEN
     EXECUTE $q$
-      SELECT jsonb_build_object('queued', count(*) FILTER (WHERE status='QUEUED'), 'stuck', count(*) FILTER (WHERE available_at < $1))
+      SELECT jsonb_build_object('queued', count(*) FILTER (WHERE status='QUEUED'), 'stuck', count(*) FILTER (WHERE (status='QUEUED' AND available_at < $1)
+        OR (status='SENDING' AND lease_until IS NOT NULL AND lease_until <= now())))
       FROM public.whatsapp_notices WHERE status IN ('QUEUED','SENDING')
     $q$ INTO v_notices USING v_cutoff;
   END IF;
@@ -216,12 +221,14 @@ BEGIN
     -- Notices have no sent timestamp; lastSentAt comes from sobatnira.whatsapp_messages only.
     'whatsapp', (SELECT jsonb_build_object(
         'queued', (v_notices->>'queued')::int + count(*) FILTER (WHERE m.status='QUEUED'),
-        'stuck', (v_notices->>'stuck')::int + count(*) FILTER (WHERE m.status IN ('QUEUED','SENDING') AND m.available_at < v_cutoff),
+        'stuck', (v_notices->>'stuck')::int + count(*) FILTER (WHERE (m.status='QUEUED' AND m.available_at < v_cutoff)
+          OR (m.status='SENDING' AND m.lease_until IS NOT NULL AND m.lease_until <= now())),
         'lastSentAt', (SELECT max(s.sent_at) FROM sobatnira.whatsapp_messages s WHERE s.status='SENT'))
       FROM sobatnira.whatsapp_messages m WHERE m.status IN ('QUEUED','SENDING')),
     'reports', (SELECT jsonb_build_object(
         'queued', count(*) FILTER (WHERE r.status='QUEUED'),
-        'stuck', count(*) FILTER (WHERE r.available_at < v_cutoff),
+        'stuck', count(*) FILTER (WHERE (r.status='QUEUED' AND r.available_at < v_cutoff)
+          OR (r.status='PROCESSING' AND r.lease_until IS NOT NULL AND r.lease_until <= now())),
         'failedRecent', COALESCE((SELECT jsonb_agg(jsonb_build_object('reportId', x.id, 'at', x.at) ORDER BY x.at DESC, x.id)
           FROM (SELECT fr.id, COALESCE(fr.finished_at, fr.created_at) at FROM sobatnira.report_exports fr
             WHERE fr.status='FAILED' ORDER BY 2 DESC, fr.id LIMIT 10) x), '[]'))

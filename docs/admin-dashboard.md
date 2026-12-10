@@ -75,6 +75,13 @@ Urutan wajib:
 3. Deploy API.
 4. Build dan deploy admin.
 
+Catatan indeks: migrasi 048 membuat indeks `document_approvals(document_id, approved_at)` hanya bila tabel OCR sudah ada. Di lingkungan baru yang menjalankan migrasi bisnis sebelum runner OCR, buat manual setelah runner OCR selesai:
+
+```sql
+CREATE INDEX IF NOT EXISTS document_approvals_document_approved_idx
+  ON public.document_approvals(document_id, approved_at);
+```
+
 ## Deploy
 
 Build dengan `npm run build` dari `apps/admin`, lalu sajikan folder `dist/` sebagai situs statis. Atur SPA fallback agar semua rute yang tidak cocok dengan file mengembalikan `index.html`.
@@ -82,6 +89,8 @@ Build dengan `npm run build` dari `apps/admin`, lalu sajikan folder `dist/` seba
 Tambahkan domain admin ke `CORS_ORIGINS` di API. CORS bukan batas keamanan; yang melindungi data adalah kebijakan `platform` (token Supabase, `aal2`, baris aktif di `platform_admins`, bukan anggota pabrik).
 
 ## Batasan saat ini
+
+Celah Fase 1: kesehatan worker dan bridge WhatsApp hanya terlihat lewat angka antrean (queued/stuck/lastSentAt), belum ada heartbeat tersendiri.
 
 Pembatas laju 120 permintaan per 60 detik per superadmin disimpan di memori, jadi berlaku per instance API. Pindahkan ke penyimpanan bersama jika API berjalan lebih dari satu instance.
 

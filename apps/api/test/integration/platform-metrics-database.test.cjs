@@ -59,7 +59,8 @@ test('platform metrics count first approvals once and handle empty factories', a
     await client.connect();
     await client.query('BEGIN');
     const aiBase = await one(`SELECT sobatnira.platform_ai_quality(${NOV},NULL) v`);
-    const stuckBase = (await one('SELECT sobatnira.platform_queues() v')).ocr.stuck;
+    const queuesBase = await one('SELECT sobatnira.platform_queues() v');
+    const stuckBase = queuesBase.ocr.stuck;
     // Latency percentiles cannot be isolated per fixture, so the fixed November window must hold no other attempts.
     assert.equal(aiBase.attempts, 0, 'the synthetic November 2026 window must be free of other extraction attempts');
 
@@ -94,6 +95,20 @@ test('platform metrics count first approvals once and handle empty factories', a
     const d4v1 = await revision(D4, s4, 1, null, 'now()');
     await job(d4v1, 'QUEUED', "now() - interval '20 minutes'");
 
+    // In-flight jobs: a live lease is healthy even though available_at is old; an expired lease is stuck.
+    for (const lease of ["now() + interval '5 minutes'", "now() - interval '1 minute'"]) {
+      const doc = randomUUID();
+      await client.query("INSERT INTO source_documents(id, factory_id, document_type) VALUES ($1, $2, 'TRUCK_ARRIVAL_NOTE')", [doc, F1]);
+      const rev = await revision(doc, await photo(doc, 'now()'), 1, null, 'now()');
+      await client.query(`INSERT INTO document_jobs(id, revision_id, status, available_at, lease_until, claim_token)
+        VALUES ($1, $2, 'PROCESSING', now() - interval '20 minutes', ${lease}, $3)`, [randomUUID(), rev, randomUUID()]);
+    }
+    // A stale QUEUED WhatsApp message and report export.
+    await client.query(`INSERT INTO sobatnira.whatsapp_messages(tenant_id, factory_id, operator_id, kind, text, available_at)
+      VALUES ($1, $2, $3, 'NEWS', 'synthetic', now() - interval '20 minutes')`, [T, F1, operatorId]);
+    await client.query(`INSERT INTO sobatnira.report_exports(tenant_id, factory_id, requested_by, idempotency_key, input_hash, snapshot, available_at)
+      VALUES ($1, $2, $3, $4, 'synthetic', '{}', now() - interval '20 minutes')`, [T, F1, adminId, randomUUID()]);
+
     await attempt(await job(d1v1, 'COMPLETED'), 1000, 0);
     await attempt(await job(d1v2, 'COMPLETED'), 2000, 1);
     await attempt(await job(d3v1, 'COMPLETED'), 9000, 0);
@@ -106,7 +121,9 @@ test('platform metrics count first approvals once and handle empty factories', a
     assert.equal(f1.photos, 3);
     assert.equal(f1.revisedByAdmin, 1); // only D3: judged on the revision at first approval
     assert.equal(f1.medianMinutesToApprove, 75); // median of 120 (D1) and 30 (D3)
-    assert.equal(f1.drafts, 4); // D1 v1, D1 v2, D3 v1 and D2 v2 in range; D4 v1 has no extraction
+    // Distinct documents with an extracted revision and a COMPLETED job: D1 (two revisions) and D3. D2 v2's job FAILED, D4 has no extraction.
+    assert.equal(f1.drafts, 2);
+    assert.ok(f1.drafts <= f1.photos);
     assert.equal(f1.tenantName, 'Metrics');
     assert.equal(f1.activationDays, 14.4); // 2026-10-01 00:00 to 2026-10-15 10:00, Asia/Jakarta
     assert.equal(new Date(f1.lastApprovedAt).toISOString(), '2026-11-05T03:00:00.000Z');
@@ -137,7 +154,9 @@ test('platform metrics count first approvals once and handle empty factories', a
     assert.deepEqual(await q('SELECT * FROM sobatnira.platform_corrected_fields($1)', [PLAIN]), []);
 
     const queues = await one('SELECT sobatnira.platform_queues() v');
-    assert.equal(queues.ocr.stuck - stuckBase, 1); // one QUEUED job with available_at 20 minutes ago
+    assert.equal(queues.ocr.stuck - stuckBase, 2); // D4 QUEUED 20 minutes ago + the expired lease; the live lease is not stuck
+    assert.equal(queues.whatsapp.stuck - queuesBase.whatsapp.stuck, 1);
+    assert.equal(queues.reports.stuck - queuesBase.reports.stuck, 1);
     assert.deepEqual(queues.ocr.failedRecent.find((f) => f.jobId === failedJob)?.errorCode, 'SYNTHETIC_TIMEOUT');
     assert.ok(queues.whatsapp && queues.reports, 'every queue section is present when its tables exist');
     const output = JSON.stringify([a, ai, queues]);
@@ -151,8 +170,9 @@ test('platform metrics count first approvals once and handle empty factories', a
     }
     const bare = await one(`SELECT sobatnira.platform_adoption(${NOV}) v`);
     assert.equal(bare.factories.find((f) => f.factoryId === F1).approved, 0);
-    assert.deepEqual([(await one(`SELECT sobatnira.platform_ai_quality(${NOV},NULL) v`)).attempts,
-      (await one('SELECT sobatnira.platform_queues() v')).ocr], [0, null]);
+    const bareQueues = await one('SELECT sobatnira.platform_queues() v');
+    assert.deepEqual([(await one(`SELECT sobatnira.platform_ai_quality(${NOV},NULL) v`)).attempts, bareQueues.ocr], [0, null]);
+    assert.ok(bareQueues.whatsapp, 'sobatnira.whatsapp_messages keeps the whatsapp section without public tables');
     await client.query('ROLLBACK TO SAVEPOINT absent');
 
     // Runtime role: EXECUTE on the three metrics functions only, no table privilege.
@@ -163,7 +183,7 @@ test('platform metrics count first approvals once and handle empty factories', a
     await client.query(`SET LOCAL ROLE ${runtimeRole}`);
     assert.equal((await one(`SELECT sobatnira.platform_adoption(${NOV}) v`)).factories.find((f) => f.factoryId === F1).approved, 2);
     assert.equal((await one(`SELECT sobatnira.platform_ai_quality(${NOV},NULL) v`)).latencyP50Ms, 2000);
-    assert.equal((await one('SELECT sobatnira.platform_queues() v')).ocr.stuck - stuckBase, 1);
+    assert.equal((await one('SELECT sobatnira.platform_queues() v')).ocr.stuck - stuckBase, 2);
     await client.query('RESET ROLE');
 
     const fns = ['platform_adoption(timestamptz,timestamptz)', 'platform_ai_quality(timestamptz,timestamptz,text)',

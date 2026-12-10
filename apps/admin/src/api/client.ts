@@ -12,13 +12,18 @@ export async function platformGet<T>(
   const res = await fetch(`${baseUrl}${path}${qs ? `?${qs}` : ''}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new PlatformAccessError(res.status);
+  if (!res.ok) {
+    // Only a 400 carries a message meant for the user (e.g. an invalid date range).
+    const body = res.status === 400 ? await res.json().catch(() => null) : null;
+    throw new PlatformAccessError(res.status, typeof body?.message === 'string' ? body.message : undefined);
+  }
   return res.json();
 }
 
 // User-facing text for a failed platform request (401/429 per Phase 0 notes).
 export function apiErrorMessage(err: unknown): string {
   const status = err instanceof PlatformAccessError ? err.status : 0;
+  if (status === 400) return (err as PlatformAccessError).detail ?? 'Permintaan tidak valid.';
   if (status === 401) return 'Sesi berakhir. Silakan masuk lagi.';
   if (status === 403) return 'Akun ini tidak memiliki akses superadmin.';
   if (status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar.';
