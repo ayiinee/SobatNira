@@ -154,10 +154,144 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     );
   }
 
+  Future<void> _holdRetention() async {
+    if (_saving) return;
+    final values = await showSettingsEditor(
+      context,
+      title: 'Tunda penghapusan',
+      saveLabel: 'Tunda penghapusan',
+      fields: const [
+        SettingsField('Alasan penundaan'),
+        SettingsField(
+          'Berlaku untuk',
+          initial: 'Pabrik ini',
+          options: ['Pabrik ini', 'Seluruh perusahaan'],
+        ),
+      ],
+      confirmation: (data) => data['Berlaku untuk'] == 'Seluruh perusahaan'
+          ? 'Tunda penghapusan data untuk seluruh perusahaan?'
+          : 'Tunda penghapusan data untuk seluruh pabrik ini?',
+    );
+    if (!mounted || values == null) return;
+    await _save(
+      () => widget.api.writeProduction(
+        [...widget.scope.basePath, 'retention', 'holds'],
+        {
+          'caseReference': values['Alasan penundaan']!.trim(),
+          if (values['Berlaku untuk'] == 'Seluruh perusahaan')
+            'scope': 'tenant',
+        },
+      ),
+      (_) => 'Penghapusan ditunda.',
+    );
+  }
+
+  Future<void> _releaseRetention(Json hold) async {
+    if (_saving) return;
+    final confirmed = await confirmSettingsChange(
+      context,
+      'Akhiri penundaan? Data akan kembali mengikuti jadwal penghapusan.',
+    );
+    if (!confirmed || !mounted) return;
+    await _save(
+      () => widget.api.writeProduction([
+        ...widget.scope.basePath,
+        'retention',
+        'holds',
+        hold['id'] as String,
+        'release',
+      ], {}),
+      (_) => 'Penundaan penghapusan berakhir.',
+    );
+  }
+
   Future<List<Widget>> _load() async {
     final scope = widget.scope;
     final api = widget.api;
     switch (widget.entry.section) {
+      case SettingSection.retention:
+        final path = [...scope.basePath, 'retention'];
+        final data = await api.getProduction(path);
+        final result = await api.getProduction([...path, 'holds']);
+        final schedule = data['reportSchedule'] as Json;
+        final holds = (result['holds'] as List).cast<Json>();
+        return [
+          _group([
+            SettingsInfoRow(
+              icon: Icons.schedule_outlined,
+              title: 'Waktu unduh laporan',
+              description:
+                  '${(schedule['expiresAfterHours'] as int) ~/ 24} hari setelah laporan siap',
+            ),
+            const SettingsInfoRow(
+              icon: Icons.description_outlined,
+              title: 'Setelah masa unduh berakhir',
+              description:
+                  'Kamu bisa membuat laporan baru dari data produksi yang tersedia. Hasilnya mengikuti data saat laporan baru dibuat.',
+            ),
+            const SettingsInfoRow(
+              icon: Icons.shield_outlined,
+              title: 'Nota dan foto bukti',
+              description:
+                  'Nota, foto bukti yang terhubung, dan catatan produksi tetap tersimpan. Buka Kloter untuk mencari riwayat produksi.',
+            ),
+          ]),
+          const SizedBox(height: NiraSpace.lg),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(
+              'Penundaan untuk pemeriksaan',
+              style: niraText(NiraType.section, weight: FontWeight.w700),
+            ),
+            children: [
+              const Text(
+                'Gunakan jika data masih diperlukan untuk pemeriksaan atau penyelesaian masalah. Penundaan menahan penghapusan file. Batas waktu unduh laporan tetap berlaku.',
+              ),
+              const SizedBox(height: NiraSpace.md),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: _holdRetention,
+                icon: const Icon(Icons.pause_circle_outline, size: 20),
+                label: const Text('Tunda penghapusan'),
+              ),
+              if (holds.isNotEmpty) ...[
+                const SizedBox(height: NiraSpace.lg),
+                _group([
+                  for (final hold in holds)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SettingsInfoRow(
+                          icon: Icons.pause_circle_outline,
+                          title: hold['caseReference'] as String,
+                          description: hold['scope'] == 'tenant'
+                              ? 'Seluruh perusahaan'
+                              : hold['documentId'] as String? ??
+                                    'Seluruh pabrik',
+                        ),
+                        if (hold['canRelease'] == true)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => _releaseRetention(hold),
+                            child: const Text('Akhiri penundaan'),
+                          ),
+                      ],
+                    ),
+                ]),
+              ],
+              if (holds.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: NiraSpace.md),
+                  child: Text('Belum ada penundaan penghapusan.'),
+                ),
+            ],
+          ),
+          const SizedBox(height: NiraSpace.xl * 3),
+        ];
       case SettingSection.identity:
         final factory = await api.getProduction(scope.basePath);
         return [
@@ -262,6 +396,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
       case SettingSection.rules:
       case SettingSection.additives:
       case SettingSection.operators:
+      case SettingSection.whatsapp:
       case SettingSection.facilities:
       case SettingSection.grades:
       case SettingSection.forms:
@@ -353,7 +488,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     builder: (context, snapshot) {
       return SettingsPageFrame(
         title: widget.entry.title,
-        keepTitleVisible: true,
+        keepTitleVisible: widget.entry.section != SettingSection.retention,
         subtitle: widget.entry.section == SettingSection.identity
             ? null
             : widget.scope.factoryName,

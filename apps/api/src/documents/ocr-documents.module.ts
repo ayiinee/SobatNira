@@ -326,6 +326,6 @@ class MobileReviewController {
   controllers: [WhatsAppController, OcrMediaController, OcrObservationsController, MobileReviewController, OperatorsController],
   providers: [AdapterGuard, Database, OcrWorkerDatabase, DocumentProcessor, Intake, MediaStorage, Notices, Review, ReviewPush, TruckIntake,
     ProductionMilling, StockReconciliation, Operators],
-  exports: [MediaStorage, Review],
+  exports: [AdapterGuard, Database, Intake, MediaStorage, Review],
 })
 export class OcrDocumentsModule {}

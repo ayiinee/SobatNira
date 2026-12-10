@@ -18,7 +18,16 @@ const { attachIntakeCandidates } = require('../dist/documents/lot-candidates.js'
 const { ProductionMilling } = require('../dist/documents/production-milling.js');
 const { intakeFixture } = require('./integration/intake-fixture.cjs');
 
-const fixture = (name) => readFile(join(__dirname, '../../../docs/ai/examples', `${name}.example.json`), 'utf8').then(JSON.parse);
+// These flows cover notes without pasted stickers; the printed form is covered by blueprint-flow.test.cjs.
+const fixture = async (name) => {
+  const note = JSON.parse(await readFile(join(__dirname, '../../../docs/ai/examples', `${name}.example.json`), 'utf8'));
+  for (const block of note.cane_blocks ?? []) {
+    delete block.sticker;
+    delete block.slot;
+    for (const row of block.batches) delete row.slot;
+  }
+  return note;
+};
 const phone = (suffix) => '+' + [1, 202, 555, String(suffix).padStart(4, '0')].join('');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADklEQVQImWP4DwYMEAoAU7oL9W/sIDEAAAAASUVORK5CYII=', 'base64');
 const imageFor = (id) => Buffer.concat([png, Buffer.from(id)]);
@@ -551,7 +560,7 @@ test('short WhatsApp commands work without a quote when one draft is open', asyn
   assert.equal(calls[0][1].headers['X-Chat-Id'], 'SYNTHETIC');
 
   // A bare number answers the single open question.
-  assert.match(await say('1.250'), /tanpa titik ribuan/);
+  assert.match(await say('9.500'), /Tersimpan: \*Berat bersih\* → \*9\.500\*/);
   assert.match(await say('5050'), /Tersimpan: \*Berat bersih\* → \*5\.050\*/);
   assert.deepEqual(lastAction(), { action: 'ANSWER', document_id, revision_id, question_id, value: 5050 });
   assert.match(await say('JAWAB 5050', { replyToId: 'old-receipt' }), /sudah berganti/);
@@ -559,7 +568,7 @@ test('short WhatsApp commands work without a quote when one draft is open', asyn
   assert.match(await say('UBAH BERAT 5100'), /Tersimpan/);
   assert.deepEqual(lastAction(), { action: 'CORRECT', document_id, revision_id, field_path: 'header.net_weight_kg', value: 5100 });
   assert.match(await say('UBAH KLOTER k-247'), /Kode kloter\* → \*K-247\*/);
-  assert.match(await say('UBAH 2 HASIL 26'), /UBAH BERAT 1250/);
+  assert.match(await say('UBAH 2 HASIL 26'), /UBAH BERAT 9500/);
   assert.match(await say('UBAH TANGGAL 31-02-2026'), /Tulis tanggal seperti/);
 
   assert.match(await say('KIRIM'), /Terkirim ke admin\*\nNota truk #[0-9A-F]{8} · kloter \*K-243\* · 5\.050 kg/);
@@ -604,7 +613,7 @@ test('production summaries link kloter codes, edits address global rows, and app
   assert.match(text, /tulisan kurang jelas/);
   assert.deepEqual(editPath(note, '3 HASIL 27'), { path: 'cane_blocks.1.batches.0.output.hasil_kg', value: '27' });
   assert.deepEqual(editPath(note, 'TANGGAL 18-11-2026'), { path: 'header.production_date', value: '18-11-2026' });
-  assert.match(editPath(note, 'KLOTER K-250').error, /2 kloter/);
+  assert.match(editPath(note, 'KLOTER K-250').error, /bagian 1, 2/);
   assert.match(editPath(note, '9 HASIL 1').error, /punya 3 baris/);
   assert.deepEqual(answerValue('header.production_date', '18-11-2026'), { value: '2026-11-18' });
   assert.deepEqual(answerValue('cane_blocks.0.batches.0.cooking.jam_turun', '9.05'), { value: '09:05' });
@@ -655,7 +664,7 @@ test('WhatsApp acknowledges a recorded photo without waiting for OCR', async (t)
   assert.equal(replied, false);
   accepted.resolve(Response.json({ accepted: true, document_id, revision_id, processing_status: 'QUEUED' }, { status: 202 }));
   const reply = await handle;
-  assert.match(reply.text, /📸 \*Foto diterima\* #[0-9A-F]{8}\n⏳ Sedang dibaca, sekitar 1 menit/);
+  assert.match(reply.text, /📸 \*Foto diterima\* #[0-9A-F]{8}\n⏳ Sedang dibaca, sekitar 1–3 menit/);
   assert.ok(reply.text.includes(document_id.slice(0, 8).toUpperCase()));
   assert.deepEqual(calls, ['/internal/v1/whatsapp/inbound']);
 });

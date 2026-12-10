@@ -98,6 +98,78 @@ void main() {
     expect(find.text(formatDate(DateTime.now())), findsOneWidget);
   });
 
+  testWidgets('owner reopens report reminders from Beranda after dismissal', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var seen = false;
+    final api = ReviewApi(
+      'fixture',
+      baseUrl: 'http://127.0.0.1',
+      client: MockClient((request) async {
+        switch (request.url.path) {
+          case '/auth/me':
+            return _json({
+              'access': [
+                {..._factory('A'), 'role': 'owner'},
+              ],
+            });
+          case '/tenants/tenant/factories/A/report-exports/expiry-reminders':
+            return _json({
+              'items': [
+                {
+                  'id': 'report-A',
+                  'stage': 3,
+                  'daysRemaining': 2,
+                  'expiresAt': '2026-12-09T10:00:00Z',
+                  'unseen': !seen,
+                },
+              ],
+            });
+          case '/tenants/tenant/factories/A/report-exports/expiry-reminders/seen':
+            seen = true;
+            return _json({'recorded': true});
+          default:
+            return _json({'items': [], 'total': 0, 'totals': {}});
+        }
+      }),
+    );
+    await tester.pumpWidget(
+      SobatNiraApp(
+        connected: true,
+        configurationErrors: const [],
+        signIn: (_, _) async => api,
+      ),
+    );
+    await openDemoLogin(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'owner@example.invalid');
+    await tester.enterText(fields.at(1), 'sobatnira-demo');
+    final submit = loginSheetButton('Masuk');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Nanti'));
+    await tester.pumpAndSettle();
+    expect(seen, isTrue);
+    final bell = find.byTooltip('Notifikasi').hitTestable();
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan bisa diunduh 2 hari lagi'), findsOneWidget);
+    expect(find.text('Pekerjaan'), findsOneWidget);
+
+    Navigator.of(
+      tester.element(find.text('Laporan bisa diunduh 2 hari lagi')),
+    ).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Agents'));
+    await tester.pumpAndSettle();
+    expect(find.text('Analisis Pintar'), findsOneWidget);
+    expect(bell, findsNothing);
+  });
+
   test('legacy API batch pages are filtered before lot pagination', () async {
     final rows = [
       for (var i = 0; i < 112; i++)

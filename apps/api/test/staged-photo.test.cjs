@@ -25,7 +25,7 @@ function harness() {
     if (sql.includes('pg_advisory_xact_lock')) return rows([]);
     if (sql.includes('SELECT * FROM whatsapp_inbound_messages')) return rows(state.inbound.filter(row => row.messageId === args[0]));
     if (sql.includes('count(*)')) return rows([{ count: state.inbound.length }]);
-    if (sql.includes('SELECT DISTINCT s.document_id')) return rows([]);
+    if (sql.includes('SELECT DISTINCT s.document_id') || sql.includes('FROM kloter_codes')) return rows([]);
     if (sql.includes('INSERT INTO media_uploads')) {
       if (!state.uploads.some(row => row.key === args[0])) state.uploads.push({ key: args[0], attached: false });
       return rows([]);

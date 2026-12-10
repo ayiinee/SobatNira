@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -32,6 +33,7 @@ class KloterListPage extends StatefulWidget {
 }
 
 class _KloterListPageState extends State<KloterListPage> {
+  Timer? _searchDebounce;
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _searchGroup = Object();
@@ -105,6 +107,7 @@ class _KloterListPageState extends State<KloterListPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchFocus.dispose();
     _search.dispose();
     _scroll.dispose();
@@ -126,6 +129,7 @@ class _KloterListPageState extends State<KloterListPage> {
   String _keyFor(DemoKloter item) => item.id ?? item.code;
 
   void _updateRemote() {
+    _searchDebounce?.cancel();
     widget.pager?.setFilters(
       search: _search.text,
       status: [null, 'open', 'closed'][_activeTab],
@@ -583,7 +587,10 @@ class _KloterListPageState extends State<KloterListPage> {
         _highlighted = null;
         _suggestions.show();
         _showPage(0);
-        _updateRemote();
+        _searchDebounce?.cancel();
+        _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+          if (mounted) _updateRemote();
+        });
       },
       onSubmitted: _submitSearch,
       decoration: InputDecoration(

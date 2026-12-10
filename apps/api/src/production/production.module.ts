@@ -25,13 +25,18 @@ import { ReportDelivery } from './report-delivery';
 import { CatalogCache } from '../cache/catalog-cache';
 import { ExecutionLedger, ExecutionLedgerController } from '../observability/execution-ledger';
 import { LangflowObservationsController } from '../observability/langflow-observations';
+import { ReportRetention } from '../storage/report-retention';
+import { RetentionController } from '../storage/retention.controller';
+import { OrphanRetention } from '../storage/orphan-retention';
 
 @Module({
   imports: [DatabaseModule, AuthModule, OcrDocumentsModule],
   controllers: [ProductionMastersController, ProductionReworkController, SugarInventoryController, CostCorrectionsController, SuppliersController, LotsController, CaneTypesController, CalculationController, BatchesController,
     CapabilitiesController, OwnerAssistantController, InsightsController, OwnerAgentController, OwnerAgentSessionController, ReportExportsController, ExecutionLedgerController,
-    LangflowObservationsController],
+    LangflowObservationsController, RetentionController],
   providers: [ProductionMasters, ProductionRework, SugarInventory, CostCorrections, SuppliersRepository, LotsRepository, CaneTypesRepository, ProductionHistoryRepository, Batches, JuiceRepository,
-    Capabilities, OwnerAssistant, Insights, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache, ExecutionLedger],
+    Capabilities, OwnerAssistant, Insights, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache, ExecutionLedger,
+    ReportRetention, OrphanRetention],
+  exports: [Capabilities, Insights, OwnerAssistant, ReportExports],
 })
 export class ProductionModule {}

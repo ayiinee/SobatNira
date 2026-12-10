@@ -447,6 +447,10 @@ class _AsyncReportExportState extends State<AsyncReportExport> {
         _status = job['status'] as String;
       }
     } catch (error) {
+      if (error is ReviewApiError && error.status == 410) {
+        _status = 'EXPIRED';
+        return;
+      }
       _error = error is ReviewApiError
           ? error.message
           : 'Ekspor belum dapat diproses.';
@@ -460,7 +464,8 @@ class _AsyncReportExportState extends State<AsyncReportExport> {
     children: [
       if (_id != null) Text('Ekspor $_id: $_status'),
       if (_error != null) Text(_error!),
-      if ((_error != null || _status == 'FAILED') && !_busy)
+      if ((_error != null || _status == 'FAILED' || _status == 'EXPIRED') &&
+          !_busy)
         TextButton(
           onPressed: () => setState(() {
             _key = ReviewApi.requestUuid();
@@ -469,10 +474,16 @@ class _AsyncReportExportState extends State<AsyncReportExport> {
             _status = null;
             _error = null;
           }),
-          child: const Text('Pilih periode ekspor baru'),
+          child: Text(
+            _status == 'EXPIRED'
+                ? 'Buat laporan baru'
+                : 'Pilih periode ekspor baru',
+          ),
         ),
       if (_status == 'FAILED')
         const Text('Ekspor gagal. Persempit periode dan buat permintaan baru.')
+      else if (_status == 'EXPIRED')
+        const Text('Ekspor sudah kedaluwarsa.')
       else
         TextButton(
           onPressed: _busy ? null : _run,

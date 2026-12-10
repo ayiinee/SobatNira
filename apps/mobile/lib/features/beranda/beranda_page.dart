@@ -22,6 +22,7 @@ class BerandaPage extends StatefulWidget {
     this.factories = const {},
     this.onFactoryChanged,
     this.profile,
+    this.onOpenNotifications,
     this.summary,
     this.profit,
     this.period,
@@ -39,6 +40,7 @@ class BerandaPage extends StatefulWidget {
   final Map<String, String> factories;
   final ValueChanged<String>? onFactoryChanged;
   final String? profile;
+  final VoidCallback? onOpenNotifications;
   final ({String cane, String lots})? summary;
   final Widget? statusMessage;
   final Widget? reportStatus;
@@ -256,6 +258,7 @@ class _BerandaPageState extends State<BerandaPage> {
             factories: widget.factories,
             onFactoryChanged: widget.onFactoryChanged,
             profile: widget.profile,
+            onOpenNotifications: widget.onOpenNotifications,
             synthetic: widget.synthetic,
           ),
           const SizedBox(height: NiraSpace.lg),
@@ -323,6 +326,7 @@ class _Profile extends StatefulWidget {
     required this.factories,
     this.onFactoryChanged,
     this.profile,
+    this.onOpenNotifications,
     required this.synthetic,
   });
 
@@ -330,6 +334,7 @@ class _Profile extends StatefulWidget {
   final Map<String, String> factories;
   final ValueChanged<String>? onFactoryChanged;
   final String? profile;
+  final VoidCallback? onOpenNotifications;
   final bool synthetic;
 
   @override
@@ -403,6 +408,15 @@ class _ProfileState extends State<_Profile> {
             options: widget.factories,
             onChanged: widget.onFactoryChanged!,
           ),
+        if (widget.onOpenNotifications case final openNotifications?) ...[
+          const SizedBox(width: NiraSpace.sm),
+          IconButton.filled(
+            tooltip: 'Notifikasi',
+            style: IconButton.styleFrom(backgroundColor: Colors.white),
+            onPressed: openNotifications,
+            icon: const NiraIcon('bell', 20, color: niraGreen),
+          ),
+        ],
       ],
     ),
   );

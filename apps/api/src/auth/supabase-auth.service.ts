@@ -2,6 +2,15 @@ import { Inject, Injectable, ServiceUnavailableException, UnauthorizedException 
 import { BACKEND_CONFIG, BackendConfig, isLoopback } from '../config/backend.config';
 import { AuthUser, UUID_PATTERN } from './auth.types';
 
+export function sessionAssuranceLevel(token: string): 'aal1' | 'aal2' {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { aal?: unknown } | null;
+    return payload?.aal === 'aal2' ? 'aal2' : 'aal1';
+  } catch {
+    return 'aal1';
+  }
+}
+
 @Injectable()
 export class SupabaseAuthService {
   constructor(@Inject(BACKEND_CONFIG) private readonly config: BackendConfig) {}
@@ -61,7 +70,8 @@ export class SupabaseAuthService {
       if (!user || typeof user.id !== 'string' || !UUID_PATTERN.test(user.id) || user.aud !== 'authenticated') {
         throw new ServiceUnavailableException('Respons autentikasi tidak sesuai kontrak.');
       }
-      return { id: user.id.toLowerCase(), ...(typeof user.email === 'string' ? { email: user.email } : {}) };
+      // Reading the aal claim is safe only because Supabase just validated this token in the same request.
+      return { id: user.id.toLowerCase(), ...(typeof user.email === 'string' ? { email: user.email } : {}), aal: sessionAssuranceLevel(token) };
     } catch (error) {
       if (error instanceof UnauthorizedException || error instanceof ServiceUnavailableException) throw error;
       throw new ServiceUnavailableException('Layanan autentikasi belum tersedia.');

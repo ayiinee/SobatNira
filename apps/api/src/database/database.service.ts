@@ -7,6 +7,8 @@ import { assertDatabaseAuthority } from './database-authority';
 import { bindDatabasePrincipal, probeDatabasePrincipal } from '../auth/factory-principal';
 
 export interface DatabaseSession {
+  /** Memoized reads belong only to this repeatable-read, read-only transaction. */
+  readonly readOnlyMemo?: Map<string, Promise<unknown>>;
   query<T extends QueryResultRow>(text: string, values: unknown[]): Promise<QueryResult<T>>;
 }
 
@@ -25,8 +27,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private reportingPool?: Pool;
   private readonly logger = new Logger(DatabaseService.name);
   private sampler?: NodeJS.Timeout;
+  private reportingSampler?: NodeJS.Timeout;
+  private readonly reportingMeasurements = new PoolMeasurements();
   private readonly measurements = new PoolMeasurements();
   poolStatistics() { return this.measurements.snapshot(this.pool); }
+  reportingPoolStatistics() { return this.reportingMeasurements.snapshot(this.reportingPool); }
   get roleSeparated() { return this.config.postgresRoles !== undefined; }
 
   constructor(@Inject(BACKEND_CONFIG) private readonly config: BackendConfig) {}
@@ -49,6 +54,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       if (!this.reportingPool) {
         this.reportingPool = databasePool(this.config, 'reporting');
         this.reportingPool.on('error', () => {});
+        this.reportingSampler = samplePool(this.reportingPool, this.reportingMeasurements,
+          stats => this.logger.debug({ event: 'database_pool', pool: 'reporting', ...stats }));
       }
       return this.reportingPool;
     }
@@ -80,15 +87,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async runTransaction<T>(work: (session: DatabaseSession) => Promise<T>,readOnly:boolean): Promise<T> {
+    const measurements = readOnly && this.roleSeparated ? this.reportingMeasurements : this.measurements;
     let client: PoolClient | undefined;
     let started: number | undefined;
     let failed = false;
     try {
-      client = await this.measurements.connect(this.getPool(readOnly));
+      client = await measurements.connect(this.getPool(readOnly));
       started = performance.now();
       await client.query(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
       if (this.config.factoryAssertionKey) await bindDatabasePrincipal(client,this.config.factoryAssertionKey);
-      const result = await work({ query: (sql, values) => client!.query(sql, values) });
+      const result = await work({ query: (sql, values) => client!.query(sql, values),
+        ...(readOnly ? { readOnlyMemo: new Map<string, Promise<unknown>>() } : {}) });
       await client.query('COMMIT');
       return result;
     } catch (error) {
@@ -98,11 +107,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         catch { client.release(true); client = undefined; }
       }
       return databaseFailure(error);
-    } finally { if (started !== undefined) this.measurements.transactionFinished(started, failed); client?.release(); }
+    } finally { if (started !== undefined) measurements.transactionFinished(started, failed); client?.release(); }
   }
 
   async onModuleDestroy() {
     clearInterval(this.sampler);
+    clearInterval(this.reportingSampler);
     await this.pool?.end();
     await this.reportingPool?.end();
   }

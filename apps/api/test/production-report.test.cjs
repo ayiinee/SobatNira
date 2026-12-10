@@ -88,3 +88,20 @@ test('report validates period and category before accessing database, and binds 
   assert.match(reportCall.sql, /l.received_at < \$6/);
   assert.match(reportCall.sql, /JOIN authorized_scope/);
 });
+
+ test('rework traversal is shared only within a read-only snapshot and scope', async () => {
+  const {reworkAffectedLots} = require('../dist/production/rework');
+  let reads = 0;
+  const query = async () => { reads++; return {rows: [{id:'synthetic-lot'}]}; };
+  const scope = {tenantId:'tenant',factoryId:'factory'};
+  const reader = {query,readOnlyMemo:new Map()};
+  await Promise.all([reworkAffectedLots(reader,scope,false),reworkAffectedLots(reader,scope,false)]);
+  assert.equal(reads,1);
+  await reworkAffectedLots(reader,scope,true);
+  await reworkAffectedLots(reader,{...scope,factoryId:'other'},false);
+  assert.equal(reads,3);
+  await reworkAffectedLots({query,readOnlyMemo:new Map()},scope,false);
+  await reworkAffectedLots({query},scope,false);
+  await reworkAffectedLots({query},scope,false);
+  assert.equal(reads,6);
+ });

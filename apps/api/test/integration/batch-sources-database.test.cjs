@@ -1,6 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {Database}=require('../../dist/documents/database');
+const {Insights}=require('../../dist/production/insights');
 const {mobileClosureFixture}=require('./mobile-closure-fixture.cjs');
 
 test('approved note rows remain unique across revisions and persist one grade with its HASIL',async()=>{
@@ -85,4 +86,38 @@ test('a rejected grade insert rolls back batch identity and event, allowing retr
   }
   assert.equal((await f.request(path,'POST',body)).status,201);
  } finally { await f.close(); }
+});
+
+test('a kloter added to an approved page is a batch source with its own chef and day',async()=>{
+ const f=await mobileClosureFixture();
+ try{
+  const [document,first,second,submission,operator,message,media]=Array.from({length:7},()=>randomUUID());
+  const q=(sql,values)=>f.client.query(sql,values);
+  await q("INSERT INTO operator_contacts(id,factory_id,display_name,phone_e164) VALUES($1,$2,'Synthetic section','+628'||floor(random()*100000000000)::bigint::text)",[operator,f.ids.factory]);
+  await q("INSERT INTO whatsapp_inbound_messages(id,operator_id,provider_message_id,event,fingerprint) VALUES($1::uuid,$2,$1::text,'{}','synthetic')",[message,operator]);
+  await q("INSERT INTO media_assets(id,factory_id,object_key,mime_type,size_bytes,sha256) VALUES($1::uuid,$2,$1::text,'image/png',1,'synthetic')",[media,f.ids.factory]);
+  await q("INSERT INTO source_documents(id,factory_id,document_type) VALUES($1,$2,'PRODUCTION_NOTE')",[document,f.ids.factory]);
+  await q('INSERT INTO document_submissions(id,document_id,inbound_message_id,media_asset_id) VALUES($1,$2,$3,$4)',[submission,document,message,media]);
+  const field=(v,unit=null)=>({status:'READ',normalized_value:v,unit});
+  const block=(label,chef)=>({cane_label:field(label),section:{production_date:field('2026-11-16'),shift:field('MALAM'),chef:field(chef)},
+    batches:['23:20','00:40'].map((time,n)=>({row_reference:'row-'+n,pan_number:field(1),output:{grade:field('A'),hasil_kg:field(30,'kg')},cooking:{jam_turun:field(time)}}))});
+  const header={production_date:field('2026-11-01'),shift:field('PAGI'),chef:field('HEADER')};
+  for(const [index,[id,blocks]] of [[first,[block('OTHER','A')]],[second,[block('OTHER','A'),block('DEMO','B')]]].entries()){
+    await q('INSERT INTO document_revisions(id,document_id,submission_id,version,extraction) VALUES($1,$2,$3,$4,$5)',[id,document,submission,index+1,{header,cane_blocks:blocks}]);
+    await q('INSERT INTO document_approvals(document_id,revision_id,user_id) VALUES($1,$2,$3)',[document,id,f.ids.admin]);
+  }
+  await q('UPDATE sobatnira.milling_records SET ocr_document_id=$1,ocr_revision_id=$2 WHERE lot_id=$3',[document,second,f.ids.lot]);
+  const rows=await f.request(f.root+'/production/lots/'+f.ids.lot+'/batch-sources');
+  assert.equal(rows.status,200,JSON.stringify(rows.body));
+  assert.deepEqual(rows.body.items.map(row=>row.finishDate),['2026-11-16','2026-11-17']);
+
+  await q("UPDATE sobatnira.production_batches SET source_document_id=$1,source_revision_id=$2,source_block='DEMO',source_row='row-0' WHERE lot_id=$3",[document,second,f.ids.lot]);
+  const milling=(await q('SELECT id,tenant_id FROM sobatnira.milling_records WHERE lot_id=$1',[f.ids.lot])).rows[0];
+  await q(`INSERT INTO sobatnira.stock_reconciliations(tenant_id,factory_id,lot_id,material,milling_record_id,document_id,previous_revision_id,
+    revision_id,revision_version,quantity_before,quantity_after,reason,actor_id) VALUES($1,$2,$3,'juice',$4,$5,$6,$7,2,250,300,'Synthetic',$8)`,
+  [milling.tenant_id,f.ids.factory,f.ids.lot,milling.id,document,first,second,f.ids.admin]);
+  const access={userId:f.ids.admin,tenantId:f.ids.tenant,factoryId:f.ids.factory,role:'admin'};
+  const [fact]=(await f.app.get(Insights).facts(access,'2000-01-01','2100-01-01',false)).filter(lot=>lot.id===f.ids.lot);
+  assert.deepEqual([fact.batches[0].chef,fact.batches[0].shift,fact.juiceLiters],['B','MALAM',300]);
+ }finally{await f.close();}
 });

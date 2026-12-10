@@ -1,3 +1,4 @@
+// Keep "active" in step with sobatnira.platform_access() in migrations/047_platform_admins.sql.
 export const ACTIVE_ACCESS_SQL = `
   SELECT fm.user_id AS "userId", t.id AS "tenantId", t.name AS "tenantName",
          f.id AS "factoryId", f.name AS "factoryName", fm.role

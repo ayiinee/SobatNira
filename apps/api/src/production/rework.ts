@@ -10,7 +10,16 @@ import { SugarInventory } from './sugar-inventory';
 
 const keys=(a:FactoryAccess)=>[a.tenantId,a.factoryId];
 
-export async function reworkAffectedLots(db: DatabaseSession, access: FactoryAccess, synthetic: boolean) {
+export function reworkAffectedLots(db: DatabaseSession, access: FactoryAccess, synthetic: boolean): Promise<string[]> {
+  const key = JSON.stringify(['rework', access.tenantId, access.factoryId, synthetic]);
+  const cached = db.readOnlyMemo?.get(key);
+  if (cached) return cached as Promise<string[]>;
+  const pending = readReworkAffectedLots(db, access, synthetic);
+  db.readOnlyMemo?.set(key, pending);
+  return pending;
+}
+
+async function readReworkAffectedLots(db: DatabaseSession, access: FactoryAccess, synthetic: boolean) {
   const {rows}=await db.query<{id:string}>(`WITH RECURSIVE batches AS (
     SELECT id,lot_id,kind FROM sobatnira.production_batches WHERE tenant_id=$1 AND factory_id=$2 AND is_synthetic=$3 AND status='approved'
   ), edges AS (

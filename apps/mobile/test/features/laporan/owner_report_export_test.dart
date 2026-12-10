@@ -52,6 +52,40 @@ Future<void> _open(WidgetTester tester, MockClient client) async {
 }
 
 void main() {
+  testWidgets('an expired download offers a fresh export with a new key', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final keys = <String?>[];
+    await _open(
+      tester,
+      MockClient((request) async {
+        if (request.method == 'POST') {
+          keys.add(request.headers['idempotency-key']);
+          return _job('READY', code: 202);
+        }
+        expect(request.url.path, '$_path/$_id/files/pdf');
+        return http.Response('', 410);
+      }),
+    );
+    await tester.tap(find.text('Buat ekspor'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Unduh PDF'));
+    await tester.tap(find.text('Unduh PDF'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ekspor sudah kedaluwarsa'), findsOneWidget);
+    expect(find.text('Unduh PDF'), findsNothing);
+    await tester.ensureVisible(find.text('Buat laporan baru'));
+    await tester.tap(find.text('Buat laporan baru'));
+    await tester.pumpAndSettle();
+    expect(keys, hasLength(2));
+    expect(keys.first, isNotNull);
+    expect(keys.last, isNot(keys.first));
+  });
+
   testWidgets('retries the same export and downloads only ready artifacts', (
     tester,
   ) async {

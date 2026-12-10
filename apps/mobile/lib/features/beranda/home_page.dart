@@ -28,11 +28,13 @@ import '../laporan/connected_report_controls.dart';
 import '../laporan/report_detail_page.dart';
 import '../laporan/report_export_page.dart';
 import '../laporan/printable_report.dart';
+import '../laporan/report_expiry_notifications.dart';
 import '../pekerjaan/review_api.dart';
 import '../pengaturan/pengaturan_page.dart';
 import '../pengaturan/connected_settings_page.dart';
 import '../pengaturan/production_masters_page.dart';
 import '../pengaturan/settings_demo.dart';
+import '../pengaturan/whatsapp_page.dart';
 import '../pengaturan/harga_biaya_page.dart';
 import '../pengaturan/connected_expenses_page.dart';
 import '../../sobatnira_ui.dart';
@@ -85,6 +87,7 @@ class _NiraHomeState extends State<NiraHome> {
   final _pages = <NiraTab, Widget>{};
   late final _mastersAvailable = _settingsFeature(['production', 'masters']);
   late final _membershipsAvailable = _settingsFeature(['memberships']);
+  late final _retentionAvailable = _settingsFeature(['retention']);
   AndroidReviewPush? _push;
   bool _openingReview = false;
   bool _signingOut = false;
@@ -108,6 +111,15 @@ class _NiraHomeState extends State<NiraHome> {
     super.initState();
     niraShowAgents.value = _agents;
     _live?.refresh();
+    if (_live != null && widget.scope?.role == 'owner') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(
+            showReportExpiryReminder(context, _live.reports).catchError((_) {}),
+          );
+        }
+      });
+    }
     if (AndroidReviewPush.supported && widget.api != null) {
       final push = _push = AndroidReviewPush(
         widget.api!,
@@ -202,6 +214,13 @@ class _NiraHomeState extends State<NiraHome> {
           },
           onFactoryChanged: _live == null ? null : _selectFactory,
           profile: _live == null ? null : _profileName,
+          onOpenNotifications: _live != null && widget.scope?.role == 'owner'
+              ? () => openReportExpiryNotifications(
+                  context,
+                  _live.reports,
+                  openWork: _openPekerjaan,
+                )
+              : null,
           summary: _summary(),
           period: switch ((_live == null
                   ? _analytics.dateFilter
@@ -299,8 +318,10 @@ class _NiraHomeState extends State<NiraHome> {
                       SettingSection.identity ||
                       SettingSection.facilities ||
                       SettingSection.operators ||
+                      SettingSection.whatsapp ||
                       SettingSection.grades => true,
                       SettingSection.access ||
+                      SettingSection.retention ||
                       SettingSection.prices => _live.scope.role == 'owner',
                       _ => false,
                     })
@@ -313,6 +334,8 @@ class _NiraHomeState extends State<NiraHome> {
                   SettingSection.grades: _mastersAvailable,
                   if (_live.scope.role == 'owner')
                     SettingSection.access: _membershipsAvailable,
+                  if (_live.scope.role == 'owner')
+                    SettingSection.retention: _retentionAvailable,
                 },
           catalogLinks: _live == null
               ? const {}
@@ -384,6 +407,11 @@ class _NiraHomeState extends State<NiraHome> {
                 key: ValueKey(synthetic),
                 production: live,
                 fromSettings: true,
+                onNavigate: _navigate,
+              ),
+              SettingSection.whatsapp => WhatsAppPage(
+                api: live.api,
+                scope: live.scope,
                 onNavigate: _navigate,
               ),
               _ => ConnectedSettingsPage(

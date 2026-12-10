@@ -152,6 +152,8 @@ Modul [penggilingan dari nota hasil gabungan](backend-milling-documents.md) mema
 
 Gunakan [kontrak nira dan penutupan kloter](backend-juice-and-closure.md) untuk adapter Backend B. Jalankan `npm run test:juice-db` setelah migrasi untuk memeriksa reservasi, transfer, dan penutupan dengan fixture Backend B.
 
+Aplikasi web superadmin (`apps/admin`) dijalankan dengan `npm run dev` dan diuji dengan `npm test`; lihat [dashboard superadmin](admin-dashboard.md).
+
 **1. FastAPI** dari akar repo.
 
 ```sh
@@ -159,6 +161,13 @@ cd apps/ai
 uv sync --locked --python 3.13
 uv run --locked uvicorn main:app --host 127.0.0.1 --port 8000
 ```
+
+Halaman produksi dapat dibaca dua kali: oleh PaddleOCR, lalu per bagian oleh Gemini. Fitur ini mati secara bawaan. Untuk menyalakannya, isi `OCR_SECTION_VISION=true`, `GEMINI_API_KEY`, dan `GEMINI_VISION_MODEL` pada environment FastAPI. Setiap bagian yang terisi dikirim sebagai potongan foto ke Gemini, jadi gunakan hanya dengan data sintetis sampai mitra menyetujuinya.
+
+- Bacaan yang sama dianggap pasti.
+- Nilai yang hanya dibaca Gemini tampil dengan ⚠️.
+- Isi nota tempel, tanggal, wajan, jam turun, grade, dan hasil yang berbeda ditandai belum pasti dengan kedua bacaannya.
+- Baris yang tidak ditemukan PaddleOCR tidak ditambahkan.
 
 **2. NestJS** dari akar repo.
 

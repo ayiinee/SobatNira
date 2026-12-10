@@ -240,9 +240,15 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
     final extraction = task['extraction'] as Json?;
     final header = (extraction?['header'] as Json?) ?? const {};
     if (task['document_type'] == 'TRUCK_ARRIVAL_NOTE') {
+      // The identity made at KIRIM; older notes carry a written code and time.
+      final kloter = task['kloter'] as Json?;
+      final code =
+          kloter?['code'] as String? ?? read(header['kloter_code'] as Json?);
       final day = read(header['arrival_date'] as Json?);
       final time = read(header['arrival_time'] as Json?) ?? '07:00';
-      final arrived = day == null ? null : DateTime.tryParse('${day}T$time');
+      final arrived =
+          DateTime.tryParse('${kloter?['arrived_at']}')?.toLocal() ??
+          (day == null ? null : DateTime.tryParse('${day}T$time'));
       FactoryScope? scope;
       try {
         scope = (await widget.api.factories())
@@ -261,10 +267,10 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
             null,
             (lot) => lot['intake_document_id'] == null,
           ),
-          noteCode: read(header['kloter_code'] as Json?),
+          noteCode: code,
           scope: scope,
           newLot: {
-            'displayCode': read(header['kloter_code'] as Json?),
+            'displayCode': code,
             'supplierName': read(header['supplier_name'] as Json?),
             if (arrived != null) 'receivedAt': arrived.toIso8601String(),
           },
@@ -293,17 +299,39 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         );
         return;
       }
-      final booked = (task['milling'] as List? ?? [])
-          .cast<Json>()
-          .map((item) => item['cane_label'])
-          .toSet();
+      final booked = {
+        for (final item in (task['milling'] as List? ?? []).cast<Json>())
+          item['cane_label']: num.parse('${item['juice_produced_liters']}'),
+      };
+      final suggestions = task['juice_suggestions'] as Json? ?? const {};
       final mappings = <Json>[];
+      final topUps = <Json>[];
       final selectedLots = <String>{};
-      final produced = DateTime.tryParse(
-        read(header['production_date'] as Json?) ?? '',
-      );
       for (final (index, label) in labels.indexed) {
-        if (booked.contains(label)) continue;
+        final suggested = suggestions[label] as num?;
+        if (booked[label] case final recorded?) {
+          if (suggested == null || suggested <= recorded) continue;
+          final added = await showDialog<String>(
+            context: context,
+            builder: (context) => JuiceTopUpDialog(
+              label: label,
+              recorded: recorded,
+              added: suggested - recorded,
+            ),
+          );
+          if (!mounted || added == null) return;
+          if (added.isNotEmpty) {
+            topUps.add({'cane_label': label, 'added_liters': added});
+          }
+          continue;
+        }
+        // A blank day continues the day of the section above it.
+        final days = [
+          header,
+          for (final block in blocks.take(index + 1))
+            block['section'] as Json? ?? const {},
+        ].map((part) => read(part['production_date'] as Json?)).nonNulls;
+        final produced = DateTime.tryParse(days.lastOrNull ?? '');
         final mapping = await showDialog<Json>(
           context: context,
           builder: (context) => IntakeLotDialog(
@@ -312,6 +340,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
             millingLabel: label,
             excludedLots: selectedLots,
             noteCode: label,
+            suggestedLiters: suggested,
             millingDay: produced,
             // A suggested lot must already have its receipt and no milling yet.
             suggestion: linkedLot(
@@ -325,6 +354,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         selectedLots.add(mapping['lot_id'] as String);
       }
       values['milling'] = mappings;
+      if (topUps.isNotEmpty) values['juice_top_ups'] = topUps;
     }
     await _change(task, 'validate', values);
   }
@@ -684,6 +714,9 @@ String _fieldLabel(String path) {
   final key = path.split('.').last;
   return switch (key) {
     'arrival_date' => 'Tanggal penerimaan',
+    'arrival_time' => 'Jam penerimaan',
+    'kloter_code' => 'Kode kloter',
+    'receipt_date' => 'Tanggal nota tempel',
     'supplier_name' => 'Pemasok',
     'vehicle_number' => 'Nomor kendaraan',
     'brix' => 'Brix',
@@ -696,10 +729,12 @@ String _fieldLabel(String path) {
     'cane_label' => 'Label tebu',
     'pan_number' => 'Nomor wajan',
     'isi_kg' => 'Berat isi',
+    'isi_previous_kg' => 'Sisa isi kloter sebelumnya',
     'gamping' => 'Gamping',
     'jam_turun' => 'Jam turun',
     'grade' => 'Grade',
     'hasil_kg' => 'Berat hasil',
+    'tambah_kg' => 'Tambah',
     _ => 'Data tambahan',
   };
 }

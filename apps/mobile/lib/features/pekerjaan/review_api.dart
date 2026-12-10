@@ -156,6 +156,7 @@ class ReviewApi {
 
   final String _token;
   final http.Client _client;
+  final _productionReads = <Uri, Future<http.Response>>{};
   final String baseUrl;
   final _pendingTransfers = <String, JuiceTransferRequest>{};
   final _pendingReservations = <String, Json>{};
@@ -342,12 +343,23 @@ class ReviewApi {
   Future<http.Response> _getProductionResponse(
     List<String> path, {
     Map<String, String>? query,
-  }) => _client.get(
-    Uri.parse(
-      baseUrl,
-    ).replace(pathSegments: ['', ...path], queryParameters: query),
-    headers: _headers,
-  );
+  }) async {
+    final sorted = query == null ? null : Map.fromEntries(
+      query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+    final uri = Uri.parse(baseUrl).replace(
+      pathSegments: ['', ...path], queryParameters: sorted,
+    );
+    final pending = _productionReads[uri];
+    if (pending != null) return pending;
+    final request = _client.get(uri, headers: _headers);
+    _productionReads[uri] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_productionReads[uri], request)) _productionReads.remove(uri);
+    }
+  }
 
   Future<Json> getProduction(List<String> path, {Map<String, String>? query}) {
     if (usesLegacyProduction &&
@@ -961,6 +973,16 @@ class ReviewApi {
     },
   );
 
+  Future<http.Response> _sendProduction(http.BaseRequest request) async {
+    // A refresh after a mutation must not join a read started before that write.
+    _productionReads.clear();
+    try {
+      return await http.Response.fromStream(await _client.send(request));
+    } finally {
+      _productionReads.clear();
+    }
+  }
+
   Future<Json> _productionWrite(List<String> path, Json values, {String? id}) {
     final request = http.Request(
       id == null ? 'POST' : 'PATCH',
@@ -969,8 +991,31 @@ class ReviewApi {
     request.headers.addAll({..._headers, 'Content-Type': 'application/json'});
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: id == null ? 201 : 200,
+    );
+  }
+
+  /// The caller's own WhatsApp number; each method answers with its new state, POST with a code.
+  Future<Json> whatsappLink(
+    FactoryScope scope, {
+    String method = 'GET',
+    Json? body,
+  }) {
+    final request = http.Request(
+      method,
+      Uri.parse(
+        baseUrl,
+      ).replace(pathSegments: ['', ...scope._base, 'whatsapp-link']),
+    );
+    request.headers.addAll(_headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    return _json(
+      _client.send(request).then(http.Response.fromStream),
+      expectedStatus: method == 'POST' ? 201 : 200,
     );
   }
 
@@ -992,7 +1037,7 @@ class ReviewApi {
     });
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: expectedStatus ?? (id == null ? 201 : 200),
     );
   }
@@ -1063,7 +1108,7 @@ class ReviewApi {
       if (closureId != null) ...{'closureId': closureId, 'reason': reason},
       if (synthetic) 'synthetic': true,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   Future<List<Json>> list(
@@ -1255,7 +1300,7 @@ class ReviewApi {
       'expected_version': task['version'],
       ...values,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   static String actionKey() {
