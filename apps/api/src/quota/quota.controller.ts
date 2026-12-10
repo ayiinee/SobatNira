@@ -16,6 +16,7 @@ export class QuotaController {
       'SELECT sobatnira.factory_quota($1::uuid,$2::uuid,$3::date) AS q', [access.tenantId, access.factoryId, `${m}-01`]);
     const { q } = row;
     return { month: m, plan: q.plan && { code: q.plan.code, name: q.plan.name }, notes: q.notes, aiReports: q.aiReports,
-      overageNotes: q.overageNotes, level: q.level };
+      overageNotes: q.overageNotes, level: q.level,
+      notesLevel: q.notesLevel, aiLevel: q.aiLevel };
   }
 }

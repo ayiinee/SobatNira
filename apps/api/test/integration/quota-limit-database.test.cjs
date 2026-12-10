@@ -81,7 +81,8 @@ test('GET quota returns the shape for the owner and 403 for an admin', () =>
     const owner = await f.request(`${f.root}/quota`, 'GET', undefined, 'fixture-owner');
     assert.equal(owner.status, 200, JSON.stringify(owner.body));
     assert.deepEqual(owner.body, { month, plan: { code: owner.body.plan.code, name: 'Paket Uji' },
-      notes: { used: 0, quota: 10 }, aiReports: { used: 0, quota: 3 }, overageNotes: 0, level: null });
+      notes: { used: 0, quota: 10 }, aiReports: { used: 0, quota: 3 }, overageNotes: 0, level: null,
+      notesLevel: null, aiLevel: null });
     assert.equal((await f.request(`${f.root}/quota?month=2020-01`, 'GET', undefined, 'fixture-owner')).status, 400);
     assert.equal((await f.request(`${f.root}/quota`, 'GET')).status, 403);
     const none = await f.request(`${f.siblingRoot}/quota`, 'GET', undefined, 'fixture-owner');

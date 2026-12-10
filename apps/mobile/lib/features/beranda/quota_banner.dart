@@ -24,18 +24,15 @@ class _QuotaBannerState extends State<QuotaBanner> {
       final ai = q['aiReports'] as Map?;
       final lines = <String>[];
       final used = notes?['used'], quota = notes?['quota'];
-      if (q['level'] != null && used is num && quota is num && quota > 0) {
-        if (used >= quota) {
+      switch (q['notesLevel']) {
+        case 'EXCEEDED':
           lines.add(
             'Kuota nota bulan ini sudah terlampaui. Nota tetap diterima dan kelebihannya dicatat.',
           );
-        } else {
-          // shortcut: API hanya mengirim level gabungan; ambang terkecil 50%.
-          final pct = (used * 100 / quota).floor();
-          if (pct >= 50) {
-            lines.add('Pemakaian nota bulan ini sudah $pct% dari kuota paket.');
-          }
-        }
+        case 'WARNING' when used is num && quota is num && quota > 0:
+          lines.add(
+            'Pemakaian nota bulan ini sudah ${(used * 100 / quota).floor()}% dari kuota paket.',
+          );
       }
       final aiUsed = ai?['used'], aiQuota = ai?['quota'];
       if (aiUsed is num && aiQuota is num && aiUsed >= aiQuota) {

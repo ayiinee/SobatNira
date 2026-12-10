@@ -9,11 +9,15 @@ Map<String, dynamic> _q({
   int ai = 0,
   int? aiQuota = 10,
   String? level,
+  String? notesLevel,
+  String? aiLevel,
 }) => {
   'plan': plan,
   'notes': {'used': used, 'quota': quota},
   'aiReports': {'used': ai, 'quota': aiQuota},
   'level': level,
+  'notesLevel': notesLevel,
+  'aiLevel': aiLevel,
 };
 
 Future<void> _pump(
@@ -21,7 +25,11 @@ Future<void> _pump(
   Future<Map<String, dynamic>> Function() load,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(home: Scaffold(body: QuotaBanner(key: UniqueKey(), load: load))),
+    MaterialApp(
+      home: Scaffold(
+        body: QuotaBanner(key: UniqueKey(), load: load),
+      ),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -37,7 +45,11 @@ void main() {
   });
 
   testWidgets('WARNING shows percent rounded down', (t) async {
-    await _pump(t, () async => _q(used: 857, quota: 1000, level: 'WARNING'));
+    await _pump(
+      t,
+      () async =>
+          _q(used: 857, quota: 1000, level: 'WARNING', notesLevel: 'WARNING'),
+    );
     expect(
       find.text('Pemakaian nota bulan ini sudah 85% dari kuota paket.'),
       findsOneWidget,
@@ -45,7 +57,10 @@ void main() {
   });
 
   testWidgets('EXCEEDED notes shows exceeded text', (t) async {
-    await _pump(t, () async => _q(used: 101, level: 'EXCEEDED'));
+    await _pump(
+      t,
+      () async => _q(used: 101, level: 'EXCEEDED', notesLevel: 'EXCEEDED'),
+    );
     expect(
       find.text(
         'Kuota nota bulan ini sudah terlampaui. Nota tetap diterima dan kelebihannya dicatat.',
@@ -56,10 +71,35 @@ void main() {
 
   testWidgets('aiReports used >= quota adds AI line, also quota 0', (t) async {
     await _pump(t, () async => _q(ai: 10, level: 'EXCEEDED'));
-    expect(find.text('Kuota laporan AI bulan ini sudah habis.'), findsOneWidget);
+    expect(
+      find.text('Kuota laporan AI bulan ini sudah habis.'),
+      findsOneWidget,
+    );
     await _pump(t, () async => _q(ai: 0, aiQuota: 0, level: 'EXCEEDED'));
-    expect(find.text('Kuota laporan AI bulan ini sudah habis.'), findsOneWidget);
+    expect(
+      find.text('Kuota laporan AI bulan ini sudah habis.'),
+      findsOneWidget,
+    );
     await _pump(t, () async => _q(aiQuota: null));
     expect(find.byKey(const ValueKey('quota-banner')), findsNothing);
+  });
+
+  testWidgets('AI-only WARNING with notes at 60% shows no notes line', (
+    t,
+  ) async {
+    await _pump(
+      t,
+      () async => _q(used: 60, level: 'WARNING', aiLevel: 'WARNING', ai: 9),
+    );
+    expect(find.byKey(const ValueKey('quota-banner')), findsNothing);
+  });
+
+  testWidgets('notes EXCEEDED with quota 0 shows exceeded text', (t) async {
+    await _pump(
+      t,
+      () async =>
+          _q(used: 0, quota: 0, level: 'EXCEEDED', notesLevel: 'EXCEEDED'),
+    );
+    expect(find.textContaining('terlampaui'), findsOneWidget);
   });
 }

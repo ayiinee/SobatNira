@@ -69,6 +69,8 @@ test('quota exactly reached: one 100 alert and one warning alert, no overage row
   assert.equal(await count('SELECT count(*) n FROM sobatnira.overage_records WHERE factory_id=$1', [factoryId]), 0);
   const q = await quota(tenantId, factoryId, NOV);
   assert.equal(q.level, 'EXCEEDED');
+  assert.equal(q.notesLevel, 'EXCEEDED');
+  assert.equal(q.aiLevel, null);
   assert.equal(q.overageNotes, 0);
 });
 
@@ -90,7 +92,8 @@ test('evaluate twice inserts no duplicate alerts', { skip }, async () => {
   assert.equal(await call('platform_quota_evaluate', [NOV]), 1);
   assert.equal(await call('platform_quota_evaluate', [NOV]), 0);
   assert.equal((await alerts(factoryId)).length, 1);
-  assert.equal((await quota(tenantId, factoryId, NOV)).level, 'WARNING');
+  const w = await quota(tenantId, factoryId, NOV);
+  assert.deepEqual([w.level, w.notesLevel, w.aiLevel], ['WARNING', 'WARNING', null]);
 });
 
 test('approval at 2026-11-30T18:00Z counts in period 2026-12-01', { skip }, async () => {

@@ -134,7 +134,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
       'notes', jsonb_build_object('used', v.notes_used, 'quota', v.note_quota),
       'aiReports', jsonb_build_object('used', v.ai_used, 'quota', v.ai_report_quota),
       'overageNotes', CASE WHEN v.plan_id IS NOT NULL THEN greatest(v.notes_used - v.note_quota, 0) ELSE 0 END,
-      'level', v.lv)
+      'level', v.lv, 'notesLevel', v.nl, 'aiLevel', v.al)
   FROM v;
 $$;
 
