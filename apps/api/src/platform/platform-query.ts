@@ -37,11 +37,27 @@ export function encodeCursor(parts: string[]): string {
   return Buffer.from(JSON.stringify(parts)).toString('base64url');
 }
 
-export function decodeCursor(raw: string | undefined, size: number): string[] | null {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DIGITS = /^\d{1,18}$/;
+const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-](0\d|1[0-4])(:?[0-5]\d)?)$/;
+
+export const cursorTimestamp = (v: string): boolean => {
+  const m = TIMESTAMP.exec(v);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+};
+export const cursorUuid = (v: string): boolean => UUID.test(v);
+export const cursorDigits = (v: string): boolean => DIGITS.test(v);
+
+// `checks[i]` validates part i: parts go straight into typed SQL parameters, so junk would be a 500.
+export function decodeCursor(raw: string | undefined, checks: Array<(part: string) => boolean>): string[] | null {
   if (raw === undefined || raw === '') return null;
   try {
     const parts: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    if (Array.isArray(parts) && parts.length === size && parts.every((p) => typeof p === 'string')) return parts;
+    if (Array.isArray(parts) && parts.length === checks.length
+      && parts.every((p, i) => typeof p === 'string' && checks[i](p))) return parts;
   } catch { /* fall through */ }
   throw new BadRequestException('Cursor tidak valid.');
 }

@@ -1,6 +1,6 @@
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { PlatformOnly } from '../auth/auth.decorators';
-import { decodeCursor, encodeCursor, parseLimit, parseRange, parseUuid } from './platform-query';
+import { cursorDigits, cursorTimestamp, cursorUuid, decodeCursor, encodeCursor, parseLimit, parseRange, parseUuid } from './platform-query';
 import { PlatformReadRepository } from './platform-read.repository';
 
 @Controller('platform')
@@ -11,7 +11,7 @@ export class PlatformReadController {
   @PlatformOnly('tenants')
   async tenants(@Query('cursor') cursor?: string, @Query('limit') limit?: string) {
     const size = parseLimit(limit);
-    const page = await this.repository.tenants(decodeCursor(cursor, 2), size);
+    const page = await this.repository.tenants(decodeCursor(cursor, [cursorTimestamp, cursorUuid]), size);
     return { items: page.items, nextCursor: page.nextCursor && encodeCursor(page.nextCursor) };
   }
 
@@ -35,7 +35,7 @@ export class PlatformReadController {
     @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
     const range = parseRange(from, to);
     const page = await this.repository.audit({ tenantId: tenantId ? parseUuid(tenantId) : undefined,
-      ...range, beforeId: decodeCursor(cursor, 1)?.[0], limit: parseLimit(limit) });
+      ...range, beforeId: decodeCursor(cursor, [cursorDigits])?.[0], limit: parseLimit(limit) });
     return { items: page.items, nextCursor: page.nextCursor && encodeCursor(page.nextCursor) };
   }
 }

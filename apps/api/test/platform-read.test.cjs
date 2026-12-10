@@ -5,7 +5,7 @@ const test = require('node:test');
 const { createApplication } = require('../dist/application');
 const { PlatformRepository } = require('../dist/platform/platform.repository');
 const { PlatformReadRepository } = require('../dist/platform/platform-read.repository');
-const { parseRange, parseLimit, encodeCursor, decodeCursor } = require('../dist/platform/platform-query');
+const { parseRange, parseLimit, encodeCursor, decodeCursor, cursorTimestamp, cursorUuid, cursorDigits } = require('../dist/platform/platform-query');
 
 const SUPER = '40000000-0000-4000-8000-000000000001';
 const F1 = '20000000-0000-4000-8000-000000000001';
@@ -32,7 +32,7 @@ async function fixture(t) {
     isActive: true, createdAt: '2026-11-01T00:00:00.000Z', lastApprovedAt: null, factories: [] });
   repository.tenants = async (cursor, limit) => {
     calls.push(['tenants', cursor, limit]);
-    return { items: Array.from({ length: limit }, (_, i) => tenant(i + 1)), nextCursor: ['2026-11-01 00:00:00+00', 'x'] };
+    return { items: Array.from({ length: limit }, (_, i) => tenant(i + 1)), nextCursor: ['2026-11-01 00:00:00+00', F1] };
   };
   repository.tenant = async (id) => (id === MISSING ? undefined : { ...tenant(1), memberCount: 2 });
   repository.factoryUsers = async () => [{ kind: 'operator', id: 'o1', display: 'Budi (+62•••1234)', role: 'operator',
@@ -65,10 +65,22 @@ test('parseLimit and cursor helpers validate input', () => {
   assert.equal(parseLimit(), 50);
   assert.equal(parseLimit('100'), 100);
   for (const bad of ['0', '101', '1.5', 'abc', '-1']) assert.throws(() => parseLimit(bad), /Parameter limit tidak valid/);
-  assert.deepEqual(decodeCursor(encodeCursor(['a', 'b']), 2), ['a', 'b']);
-  assert.equal(decodeCursor(undefined, 2), null);
-  assert.throws(() => decodeCursor(encodeCursor(['a']), 2), /Cursor tidak valid/);
-  assert.throws(() => decodeCursor('%%%', 1), /Cursor tidak valid/);
+  assert.deepEqual(decodeCursor(encodeCursor(['a', 'b']), [() => true, () => true]), ['a', 'b']);
+  assert.equal(decodeCursor(undefined, [cursorUuid]), null);
+  assert.throws(() => decodeCursor(encodeCursor(['a']), [cursorUuid, cursorUuid]), /Cursor tidak valid/);
+  assert.throws(() => decodeCursor('%%%', [cursorUuid]), /Cursor tidak valid/);
+});
+
+test('well-formed cursors with junk parts give 400, not 500', async (t) => {
+  const f = await fixture(t);
+  for (const parts of [['abc', 'def'], ['2026-02-30 00:00:00+00', MISSING], ['2026-11-01 00:00:00+00', 'nope']])
+    assert.equal((await f.get('/platform/tenants?cursor=' + encodeCursor(parts))).status, 400);
+  for (const parts of [['abc'], ['1', '2'], ['1; DROP']]) {
+    const r = await f.get('/platform/audit?cursor=' + encodeCursor(parts));
+    assert.equal(r.status, 400);
+    assert.equal((await r.json()).message, 'Cursor tidak valid.');
+  }
+  assert.ok(cursorTimestamp('2026-11-01 00:00:00.123456+00') && cursorDigits('42'));
 });
 
 test('repository asks for limit+1 rows and trims to detect the next page', async () => {
@@ -93,7 +105,7 @@ test('tenant routes paginate and never leak note content', async (t) => {
   assert.deepEqual(f.calls[0], ['tenants', null, 50]);
   const next = await f.get('/platform/tenants?limit=5&cursor=' + body.nextCursor);
   assert.equal(next.status, 200);
-  assert.deepEqual(f.calls[1], ['tenants', ['2026-11-01 00:00:00+00', 'x'], 5]);
+  assert.deepEqual(f.calls[1], ['tenants', ['2026-11-01 00:00:00+00', F1], 5]);
   assert.equal((await f.get('/platform/tenants?cursor=%%%')).status, 400);
   assert.equal((await f.get('/platform/tenants?limit=101')).status, 400);
   assert.equal((await f.get('/platform/tenants/not-a-uuid')).status, 400);
