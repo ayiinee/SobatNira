@@ -27,6 +27,7 @@ class BerandaPage extends StatefulWidget {
     this.profit,
     this.period,
     this.reportStatus,
+    this.quota,
     this.synthetic = false,
     this.statusMessage,
     this.pager,
@@ -44,6 +45,7 @@ class BerandaPage extends StatefulWidget {
   final ({String cane, String lots})? summary;
   final Widget? statusMessage;
   final Widget? reportStatus;
+  final Widget? quota;
   final bool synthetic;
   final String? profit;
   final ConnectedLotPager? pager;
@@ -269,6 +271,7 @@ class _BerandaPageState extends State<BerandaPage> {
             connected: widget.profile != null,
           ),
           if (widget.reportStatus != null) widget.reportStatus!,
+          if (widget.quota != null) widget.quota!,
           const SizedBox(height: NiraSpace.md),
           _QuickActions(
             key: _quickActionsKey,

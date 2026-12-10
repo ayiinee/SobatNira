@@ -9,6 +9,7 @@ import '../beranda/beranda_page.dart';
 import '../pekerjaan/review_detail_page.dart';
 import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
+import '../beranda/quota_banner.dart';
 import '../kloter/connected_production.dart';
 import '../kloter/official_batch_workflow.dart';
 import '../kloter/juice_transfer_page.dart';
@@ -242,6 +243,15 @@ class _NiraHomeState extends State<NiraHome> {
                   reports: _live.reports.summary,
                   compact: true,
                 ),
+          quota: _live != null && widget.scope?.role == 'owner'
+              ? QuotaBanner(
+                  key: ValueKey('quota-${widget.scope?.factoryId}'),
+                  load: () => _live.api.getProduction([
+                    ..._live.scope.basePath,
+                    'quota',
+                  ]),
+                )
+              : null,
           synthetic: _live?.reports.synthetic ?? false,
         ),
         NiraTab.kloter => KloterListPage(
