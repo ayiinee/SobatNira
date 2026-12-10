@@ -5,10 +5,12 @@ export type Route =
   | { name: 'tenant'; id: string }
   | { name: 'adoption' }
   | { name: 'ai-quality' }
+  | { name: 'usage' }
+  | { name: 'costs' }
   | { name: 'system' }
   | { name: 'audit' };
 
-const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'system', 'audit'] as const;
+const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'usage', 'costs', 'system', 'audit'] as const;
 
 export function parseRoute(hash: string): Route {
   const [head, id] = hash.replace(/^#\/?/, '').split('/');
@@ -38,8 +40,9 @@ export const NAV_AREAS: { label: string; items: { module: string; route: Route; 
   ] },
   { label: 'Operasional', items: [
     { module: 'ai-quality', route: { name: 'ai-quality' }, label: 'Kualitas AI' },
+    { module: 'usage', route: { name: 'usage' }, label: 'Pemakaian' },
     { module: 'system', route: { name: 'system' }, label: 'Status sistem' },
   ] },
   { label: 'Keamanan', items: [{ module: 'audit', route: { name: 'audit' }, label: 'Log audit' }] },
-  { label: 'Bisnis', items: [] },
+  { label: 'Bisnis', items: [{ module: 'costs', route: { name: 'costs' }, label: 'Biaya' }] },
 ];

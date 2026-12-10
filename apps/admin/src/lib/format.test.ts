@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fmtDate, fmtNumber, fmtPercent, share } from './format';
+import { fmtMonth, fmtRupiah, fmtDate, fmtNumber, fmtPercent, share } from './format';
 
 test('format helpers show a dash for missing values', () => {
   expect(fmtPercent(null)).toBe('—');
@@ -13,4 +13,10 @@ test('format helpers show a dash for missing values', () => {
 test('share helper returns null when denominator is zero', () => {
   expect(share(0, 0)).toBeNull();
   expect(share(1, 4)).toBe(0.25);
+});
+
+test('fmtMonth and fmtRupiah', () => {
+  expect(fmtMonth('2026-11')).toBe('November 2026');
+  expect(fmtRupiah('353.00').replace(/\s/g, '')).toBe('Rp353,00');
+  expect(fmtRupiah(null)).toBe('—');
 });

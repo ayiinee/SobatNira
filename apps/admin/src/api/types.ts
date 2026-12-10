@@ -48,3 +48,27 @@ export interface Queues {
   reports: { queued: number; stuck: number; failedRecent: { reportId: string; at: string }[] };
 }
 export interface SystemStatus { checkedAt: string; services: ConnectionResult[]; queues: Queues }
+
+export interface UsageItem {
+  factoryId: string; factoryName: string; tenantId: string; tenantName: string;
+  kind: string; quantity: number; events: number;
+}
+export interface Usage {
+  month: string; capturedAt: string | null; items: UsageItem[];
+  trend: { month: string; kind: string; quantity: number }[];
+}
+
+export interface CostByKind { kind: string; quantity: number; cost: string | null }
+export interface CostItem {
+  approvedNotes: number; variableCost: string | null; costPerNote: string | null;
+  byKind: CostByKind[]; missingRates: string[];
+}
+export interface Costs {
+  month: string; currency: 'IDR';
+  items: (CostItem & { tenantId: string; tenantName: string; factoryId: string; factoryName: string })[];
+  totals: Omit<CostItem, 'byKind'>;
+}
+export interface CostRate {
+  kind: string; unitCost: string; currency: string; effectiveFrom: string; createdAt: string;
+  createdBy: string | null; current: boolean;
+}

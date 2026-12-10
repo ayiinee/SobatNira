@@ -22,3 +22,11 @@ export function fmtMinutes(min: number | null): string {
 
 // Fraction part/total, or null when there is nothing to divide by.
 export const share = (part: number, total: number): number | null => (total === 0 ? null : part / total);
+
+// month is 'YYYY-MM'.
+export const fmtMonth = (month: string): string =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleString('id-ID', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+
+// Money arrives as a decimal string (or null) so no float math happens before display.
+export const fmtRupiah = (v: string | null): string =>
+  v === null ? DASH : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 2 }).format(Number(v));
