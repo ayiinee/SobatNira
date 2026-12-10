@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -87,7 +88,6 @@ Widget detailLotPage(
       caneWeight: lot.weight,
       kloter: lot,
       millingRevision: millingRevision,
-      canCreate: false,
       onOpenPekerjaan: () {},
       onNavigate: (_) {},
       onChanged: () {},
@@ -106,6 +106,90 @@ void main() {
     }
     await inter.load();
   });
+
+  testWidgets(
+    'lot history shortcut animates on hover and tap and respects reduced motion',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 880);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final demo = DemoProduction.empty();
+      addTearDown(demo.dispose);
+      var historyOpens = 0;
+
+      Future<void> showDetail({bool reduceMotion = false}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: niraTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: reduceMotion,
+                textScaler: TextScaler.linear(reduceMotion ? 1.8 : 1),
+              ),
+              child: child!,
+            ),
+            home: KloterDetailPage(
+              kloter: connectedLot(detailLotRecord()),
+              demo: demo,
+              onNavigate: (_) {},
+              onOpenHistory: () => historyOpens++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Riwayat perubahan kloter'),
+          150,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final history = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Riwayat perubahan kloter',
+      );
+      final arrow = find.descendant(
+        of: history,
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      );
+
+      await showDetail();
+      final historyRect = tester.getRect(history);
+      expect(find.text('Stok gula kloter'), findsNothing);
+      expect(historyRect.width, 320 - 2 * NiraSpace.lg);
+
+      final arrowStart = tester.getCenter(arrow).dx;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(2, 2));
+      await mouse.moveTo(historyRect.center);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(arrow).dx, greaterThan(arrowStart));
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(arrow).dx, arrowStart);
+
+      await tester.tapAt(historyRect.bottomLeft + const Offset(6, -6));
+      expect(historyOpens, 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getCenter(arrow).dx, greaterThan(arrowStart));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(arrow).dx, arrowStart);
+
+      await showDetail(reduceMotion: true);
+      final quietArrow = tester.getCenter(arrow).dx;
+      await mouse.addPointer(location: const Offset(2, 2));
+      await mouse.moveTo(tester.getCenter(history));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(arrow).dx, quietArrow);
+      await mouse.removePointer();
+      await tester.tap(history);
+      expect(historyOpens, 2);
+    },
+  );
+
   for (final total in [20, 21]) {
     testWidgets('paginates $total batch records without an empty page', (
       tester,
@@ -1152,139 +1236,95 @@ void main() {
     },
   );
 
-  testWidgets(
-    'process shortcuts reach stock and missing proof with large text',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(320, 844));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final demo = DemoProduction.empty();
-      addTearDown(demo.dispose);
-      final lot = connectedLot(detailLotRecord());
-      const stock = {
-        'onHandMl': '90000',
-        'reservedMl': '30000',
-        'availableMl': '60000',
-      };
-      final pendingStock = Completer<Json>();
-      var stockReads = 0;
-      var openedPekerjaan = 0;
-      var transferred = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: niraTheme(),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(2)),
-            child: child!,
-          ),
-          home: KloterProcessPage(
-            kloter: lot,
-            demo: demo,
-            onNavigate: (_) {},
-            onOpenPekerjaan: () => openedPekerjaan++,
-            onTransfer: () async {
-              transferred++;
-            },
-            loadStock: () async {
-              return ++stockReads == 1
-                  ? pendingStock.future
-                  : {...stock, 'reservedMl': '90000', 'availableMl': '0'};
-            },
-          ),
+  testWidgets('process shortcuts reach missing receipt proof with large text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final demo = DemoProduction.empty();
+    addTearDown(demo.dispose);
+    final lot = connectedLot(detailLotRecord());
+    var openedPekerjaan = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(stockReads, 0);
-      expect(find.text('Edit kloter'), findsNothing);
-      final photo = find.text('Foto belum tersedia');
-      final jobs = find.text('Foto, bukti, dan revisi di Pekerjaan');
-      final processScroll = find.byWidgetPredicate(
-        (widget) =>
-            widget is Scrollable && widget.axisDirection == AxisDirection.down,
-      );
-
-      Future<void> tapVisible(String label) async {
-        final target = find.text(label);
-        await tester.scrollUntilVisible(
-          target,
-          label == 'Penggilingan' ? -150 : 150,
-          scrollable: processScroll,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(target);
-        await tester.pumpAndSettle();
-      }
-
-      await tapVisible('Status foto nota');
-      expect(photo.hitTestable(), findsOneWidget);
-      expect(jobs.hitTestable(), findsOneWidget);
-      await tester.tap(jobs);
-      expect(openedPekerjaan, 1);
-      expect(find.byTooltip('Perbesar foto'), findsNothing);
-
-      await tapVisible('Penggilingan');
-      expect(stockReads, 1);
-      expect(
-        find.descendant(
-          of: find.byType(KloterHeading),
-          matching: find.text('Disahkan'),
+        home: KloterProcessPage(
+          kloter: lot,
+          demo: demo,
+          onNavigate: (_) {},
+          onOpenPekerjaan: () => openedPekerjaan++,
         ),
-        findsOneWidget,
-      );
-      final producedJuice = find.text('250 L');
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit kloter'), findsNothing);
+    final photo = find.text('Foto belum tersedia');
+    final jobs = find.text('Foto, bukti, dan revisi di Pekerjaan');
+    final processScroll = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+
+    Future<void> tapVisible(String label) async {
+      final target = find.text(label);
       await tester.scrollUntilVisible(
-        producedJuice,
-        150,
+        target,
+        label == 'Penggilingan' ? -150 : 150,
         scrollable: processScroll,
       );
       await tester.pumpAndSettle();
-      expect(producedJuice.hitTestable(), findsOneWidget);
-      final millingFields = find.byType(EditableFields);
-      expect(
-        find.descendant(
-          of: millingFields,
-          matching: find.byIcon(Icons.layers_outlined),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester.widget<EditableFields>(millingFields).fields.map((f) => f.label),
-        millingDetailLabels,
-      );
-      await tapVisible('Status foto nota');
-      expect(jobs.hitTestable(), findsOneWidget);
-      pendingStock.complete(stock);
+      await tester.tap(target);
       await tester.pumpAndSettle();
-      expect(jobs.hitTestable(), findsOneWidget);
-      expect(find.text('60 L'), findsNWidgets(2));
-      expect(find.text('Penutupan dan riwayat'), findsNothing);
-      final stockTitle = find.text('Stok nira');
-      expect(stockTitle.hitTestable(), findsNothing);
-      await tapVisible('Stok dan aksi');
-      expect(stockTitle.hitTestable(), findsOneWidget);
-      expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
-      final availableStock = find.text('Nira tersedia').last;
-      final balanceTile = find
-          .ancestor(of: availableStock, matching: find.byType(DecoratedBox))
-          .first;
-      expect(
-        (tester.widget<DecoratedBox>(balanceTile).decoration as BoxDecoration)
-            .color,
-        niraGreen,
-      );
-      final transfer = find.text('Transfer nira');
-      await tester.ensureVisible(transfer);
-      await tester.pumpAndSettle();
-      expect(transfer.hitTestable(), findsOneWidget);
-      await tester.tap(transfer);
-      await tester.pumpAndSettle();
-      expect(transferred, 1);
-      expect(stockReads, 2);
-      expect(find.text('0 L'), findsNWidgets(2));
-      expect(tester.takeException(), isNull);
-    },
-  );
+    }
+
+    await tapVisible('Status foto nota');
+    expect(photo.hitTestable(), findsOneWidget);
+    expect(jobs.hitTestable(), findsOneWidget);
+    await tester.tap(jobs);
+    expect(openedPekerjaan, 1);
+    expect(find.byTooltip('Perbesar foto'), findsNothing);
+
+    await tapVisible('Penggilingan');
+    expect(
+      find.descendant(
+        of: find.byType(KloterHeading),
+        matching: find.text('Disahkan'),
+      ),
+      findsOneWidget,
+    );
+    final producedJuice = find.text('250 L');
+    await tester.scrollUntilVisible(
+      producedJuice,
+      150,
+      scrollable: processScroll,
+    );
+    await tester.pumpAndSettle();
+    expect(producedJuice.hitTestable(), findsOneWidget);
+    final millingFields = find.byType(EditableFields);
+    expect(
+      find.descendant(
+        of: millingFields,
+        matching: find.byIcon(Icons.layers_outlined),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<EditableFields>(millingFields).fields.map((f) => f.label),
+      millingDetailLabels,
+    );
+    await tapVisible('Status foto nota');
+    expect(jobs.hitTestable(), findsOneWidget);
+    expect(find.text('Stok nira'), findsNothing);
+    expect(find.text('Stok dan aksi'), findsNothing);
+    expect(find.text('Nira tersedia'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final synthetic in [false, true]) {
     testWidgets('batch validation stays disabled, synthetic $synthetic', (

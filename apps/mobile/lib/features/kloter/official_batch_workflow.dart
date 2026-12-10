@@ -10,7 +10,6 @@ import 'batch_detail_page.dart';
 import 'demo_production.dart';
 import 'juice_volume.dart';
 import 'batch_juice_reservation_page.dart';
-import 'batch_draft_page.dart';
 import 'sugar_stock_page.dart';
 import 'kloter_detail_widgets.dart';
 import 'kloter_detail_page.dart';
@@ -31,7 +30,6 @@ class OfficialLotBatches extends StatefulWidget {
     this.kloter,
     required this.onOpenPekerjaan,
     required this.millingRevision,
-    required this.canCreate,
     required this.onNavigate,
     required this.onChanged,
     required this.reportLink,
@@ -47,7 +45,6 @@ class OfficialLotBatches extends StatefulWidget {
   final DemoKloter? kloter;
   final VoidCallback onOpenPekerjaan;
   final String? millingRevision;
-  final bool canCreate;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback onChanged;
   final Future<void> Function([String? batchId]) reportLink;
@@ -75,28 +72,10 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
     });
   }
 
-  Future<void> _create() async {
-    final created = await Navigator.of(context).push<Json>(
-      MaterialPageRoute(
-        builder: (_) => BatchDraftPage(
-          api: widget.api,
-          scope: widget.scope,
-          lotId: widget.lotId,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (created != null) {
-      await _open(created, created: true);
-    } else {
-      _reload();
-    }
-  }
-
-  Future<void> _open(Json batch, {bool created = false}) async {
+  Future<void> _open(Json batch) async {
     final api = widget.api;
     final scope = widget.scope;
-    var changed = created;
+    var changed = false;
     var returned = false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -186,7 +165,6 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
               'Belum ada batch di halaman ini.',
               style: niraText(NiraType.body, color: niraLeaf),
             ),
-          if (widget.canCreate) DocumentLink('Tambah batch', _create),
           for (final batch in batches)
             KloterBatchTile(
               title: batch['code'] as String,
@@ -622,20 +600,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           ],
         ),
       ],
-      if (batch['kind'] is String)
-        DocumentLink(
-          'Asal hasil dan riwayat rework',
-          () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => BatchTracePage(
-                api: widget.api,
-                scope: widget.scope,
-                batchId: _id,
-                batchCode: widget.initial['code'] as String,
-              ),
-            ),
-          ),
-        ),
       if (batch['source_document_id'] != null)
         NiraOutline(
           ExpansionTile(
@@ -692,7 +656,8 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           costSaved ? 'Edit biaya kloter' : 'Isi biaya kloter',
           _costs,
         ),
-        if (costSaved && remaining != '0')
+        if (costSaved ||
+            (batch['reservations'] as List? ?? const []).isNotEmpty)
           NiraButton('Reservasi nira', () async {
             await Navigator.of(context).push<void>(
               MaterialPageRoute(
@@ -713,7 +678,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
             in (batch['reservations'] as List? ?? const []).cast<Json>())
           Text(
             '${source['lotCode']}: ${millilitersToLiters(source['quantityMl'] as String)} L · '
-            '${juiceReservationStatus(source['state'])}',
+            '${juiceReservationStatus(source['state'], confirmed: source['confirmedAt'] != null)}',
           ),
         TextButton(
           onPressed: () => _run(

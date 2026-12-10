@@ -24,8 +24,11 @@ Backend B bisa memeriksa `intake` dan `milling` untuk mengetahui tahap yang suda
 | --- | --- |
 | `GET /juice/availability?synthetic=true` | `lotId`, `synthetic`, `unit: "ml"`, `onHandMl`, `reservedMl`, `availableMl`, dan `origins` |
 | `POST /juice/reservations` | Body `{requestId, batchId, quantityMl, originLotId?, synthetic?}`. Hasil berisi data reservasi, `state`, dan metadata audit. |
+| `POST /juice/reservations/{requestId}/confirm` | Aksi **Pakai** oleh admin pada satu reservasi aktif di draf batch produksi. Mencatat `confirmedBy` dan `confirmedAt`. |
 | `POST /juice/reservations/{requestId}/consume` | Mengubah `reserved` ke `consumed` dan mendebit stok fisik. |
 | `POST /juice/reservations/{requestId}/release` | Mengubah `reserved` ke `released` dan mengembalikan jatah ke saldo tersedia. |
+
+Pada batch produksi, **Pakai** menandai reservasi **Siap dipakai** sambil mempertahankan status ledger `reserved`. Admin dapat melepas satu reservasi dari draf terbuka, termasuk reservasi yang sudah ditandai. Klik ulang aksi yang sama mengembalikan status tersimpan. Pengesahan batch mengonsumsi reservasi aktif, baik yang ditandai satu per satu maupun yang ditinjau bersama. Pembatalan draf melepas seluruh reservasi aktif. Kedua aksi batch berjalan atomik dan `consume` langsung untuk batch produksi ditolak. Kontrak `consume` dan `release` lama tetap berlaku untuk reservasi eksternal.
 
 `quantityMl` berupa string desimal positif, misalnya `"20000"` untuk 20 L. Liter dari penggilingan sah dikonversi dengan faktor 1000 di PostgreSQL tanpa pembulatan. `synthetic` bawaan `false`; di body gunakan boolean dan di query gunakan `true` atau `false`. Saldo sintetis terpisah dari saldo riil.
 
@@ -43,9 +46,9 @@ Contoh alur sintetis dengan satuan ml. Kloter A menghasilkan 250000. Setelah dua
 
 ### Transfer dari Flutter
 
-Pada mode terhubung, pilih pabrik lalu buka detail kloter dan **Transfer nira**. Pilih asal nira yang memiliki saldo tersedia, pilih kloter tujuan dalam pabrik yang sama, lalu isi volume dalam liter. Pemilih tujuan mendukung pencarian dan halaman berikutnya serta mengecualikan kloter pemegang stok. API memeriksa kembali saldo dan status kedua kloter saat mencatat transfer.
+Pintasan **Transfer nira** di Detail Kloter berada di luar cakupan Flutter saat ini. Pada fixture form, pilih asal nira yang memiliki saldo tersedia, pilih kloter tujuan dalam pabrik yang sama, lalu isi volume dalam liter. Pemilih tujuan mendukung pencarian dan halaman berikutnya serta mengecualikan kloter pemegang stok. API memeriksa kembali saldo dan status kedua kloter saat mencatat transfer.
 
-Form menerima koma atau titik desimal. Konversi liter ke string mililiter menjaga angka desimal secara eksak. Saldo sumber yang dipakai untuk validasi adalah nira tersedia per asal, yang sudah memperhitungkan reservasi. Setelah berhasil, halaman menampilkan bukti transfer dan ID permintaan. Kembali ke detail untuk memuat saldo terbaru.
+Form menerima koma atau titik desimal. Konversi liter ke string mililiter menjaga angka desimal secara eksak. Saldo sumber yang dipakai untuk validasi adalah nira tersedia per asal, yang sudah memperhitungkan reservasi. Setelah berhasil, form menampilkan bukti transfer dan ID permintaan.
 
 Jika respons terputus, gunakan **Coba lagi transfer yang sama**. UUID dan payload dipertahankan selama sesi login, termasuk saat halaman ditutup dan dibuka lagi. Kiriman yang belum mendapat hasil pasti menampilkan ringkasan dengan input terkunci. Simpan ID permintaan bila perlu keluar dari sesi untuk pemeriksaan transaksi. Penolakan format atau konflik (`400`/`409`) memungkinkan pengguna memperbaiki input dan membuat permintaan baru setelah saldo dimuat ulang.
 
@@ -70,7 +73,7 @@ Uji form sampai PostgreSQL melalui `node scripts/mobile-production-fixture.cjs -
 
 ### Penggunaan dari Flutter
 
-Pada mode terhubung, pilih pabrik, buka detail kloter, lalu pilih **Penutupan dan riwayat**. Halaman memuat status aktif serta riwayat dari API dalam kategori riil. **Tutup kloter** meminta konfirmasi dan menjalankan pemeriksaan backend. **Buka kembali kloter** meminta alasan sebelum mengirim UUID penutupan yang sedang ditampilkan. Setelah tindakan, halaman mengambil ulang status dan riwayat. Ketika kembali ke detail, detail kloter juga dimuat ulang.
+Pintasan **Penutupan dan riwayat** di Detail Kloter berada di luar cakupan Flutter saat ini. Pada fixture halaman, status aktif serta riwayat dimuat dari API. **Tutup kloter** meminta konfirmasi dan menjalankan pemeriksaan backend. **Buka kembali kloter** meminta alasan sebelum mengirim UUID penutupan yang sedang ditampilkan. Setelah tindakan, halaman mengambil ulang status dan riwayat.
 
 Riwayat menampilkan waktu dan ID pelaku penutupan, serta waktu, pelaku, dan alasan buka kembali. Waktu mengikuti zona perangkat. Gunakan **Sebelumnya** dan **Berikutnya** untuk membaca halaman riwayat lain. Penolakan pemeriksaan batch atau stok ditampilkan di halaman. Permintaan dengan respons terputus diikuti pembacaan ulang status dan riwayat sebelum tindakan berikutnya.
 

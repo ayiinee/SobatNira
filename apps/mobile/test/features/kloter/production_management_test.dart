@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sobatnira/features/kloter/lot_history_page.dart';
 import 'package:sobatnira/features/kloter/production_catalog_page.dart';
 import 'package:sobatnira/features/kloter/production_lot_editor.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
@@ -197,6 +198,8 @@ void main() {
       expect(find.text('Pilih pemasok aktif.'), findsWidgets);
       await tester.enterText(find.byType(TextField), 'UJI-LOT');
       await press(tester, 'Pemasok');
+      expect(find.text('Pilih pemasok aktif'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
       await press(tester, 'Berikutnya', tooltip: true);
       await press(tester, 'Pemasok Aktif');
       await press(tester, 'Simpan kloter');
@@ -287,6 +290,100 @@ void main() {
       api.close();
     },
   );
+
+  testWidgets('lot edit blocks a stale save and reloads the newer version', (
+    tester,
+  ) async {
+    final initial = {
+      'id': 'lot',
+      'version': 1,
+      'displayCode': 'LAMA',
+      'supplierId': 'supplier',
+      'supplierName': 'Pemasok Uji',
+      'receivedAt': '2026-11-16T01:23:45.123Z',
+    };
+    final writes = <Json>[];
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          expect(request.url.path, endsWith('/lots/lot'));
+          return http.Response(
+            jsonEncode({...initial, 'version': 2, 'displayCode': 'TERBARU'}),
+            200,
+          );
+        }
+        writes.add(jsonDecode(request.body) as Json);
+        return http.Response('{"code":"LOT_VERSION_CONFLICT"}', 409);
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProductionLotEditor(api: api, scope: scope, lot: initial),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'EDIT LAMA');
+    await press(tester, 'Simpan kloter');
+    expect(writes.single, {'version': 1, 'displayCode': 'EDIT LAMA'});
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Simpan kloter'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await press(tester, 'Muat data terbaru');
+    expect(find.widgetWithText(TextField, 'TERBARU'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'EDIT ULANG');
+    await press(tester, 'Simpan kloter');
+    expect(writes.last, {'version': 2, 'displayCode': 'EDIT ULANG'});
+  });
+
+  testWidgets('lot history displays the recorded actor and time', (
+    tester,
+  ) async {
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        expect(request.url.path, endsWith('/lots/lot/history'));
+        expect(request.url.queryParameters['offset'], '0');
+        return http.Response(
+          jsonEncode({
+            'limit': 20,
+            'total': 1,
+            'items': [
+              {
+                'action': 'updated',
+                'actorId': 'test-actor',
+                'occurredAt': '2026-11-16T01:23:45.123Z',
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LotHistoryPage(
+          api: api,
+          scope: scope,
+          lotId: 'lot',
+          lotCode: 'K-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Identitas kloter diubah'), findsOneWidget);
+    expect(
+      find.textContaining('ID akun test-actor', findRichText: true),
+      findsWidgets,
+    );
+    expect(find.textContaining('2026', findRichText: true), findsWidgets);
+  });
 
   testWidgets('unapproved lot can change supplier and local receipt time', (
     tester,

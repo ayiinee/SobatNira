@@ -81,9 +81,9 @@ test('synthetic intake flows through revisions, confirmation and atomic admin ap
       source: 'synthetic', documentId: id, revisionId: null, revisionNumber: 4,
     });
     assert.equal((await request(root + '/lots/' + ids.lot + '?synthetic=yes')).status, 400);
-    assert.equal((await request(root + '/lots/' + ids.lot, 'PATCH', { receivedAt: '2026-11-17T00:00:00Z' })).status, 409);
-    assert.equal((await request(root + '/lots/' + ids.lot, 'PATCH', { supplierId: ids.replacementSupplier })).status, 409);
-    assert.equal((await request(root + '/lots/' + ids.lot, 'PATCH', { displayCode: 'DEMO-CORRECTED' })).status, 200);
+    assert.equal((await request(root + '/lots/' + ids.lot, 'PATCH', { version: lot.body.version, receivedAt: '2026-11-17T00:00:00Z' })).status, 409);
+    assert.equal((await request(root + '/lots/' + ids.lot, 'PATCH', { version: lot.body.version, supplierId: ids.replacementSupplier })).status, 409);
+    assert.equal((await request(root + '/lots/' + ids.lot, 'PATCH', { version: lot.body.version, displayCode: 'DEMO-CORRECTED' })).status, 200);
 
     for (const other of [f.siblingRoot, f.otherRoot]) {
       for (const suffix of ['', '/history', '/revisions']) assert.equal((await request(other + '/intake-documents/' + id + suffix)).status, 404);
@@ -169,9 +169,10 @@ test('concurrent source retries, draft edits and approvals retain one receipt an
     const third = await f.create(ids.thirdLot);
     const thirdPath = root + '/intake-documents/' + third.body.id;
     await request(thirdPath + '/confirm-synthetic', 'POST', { expectedRevision: 1 });
+    const beforeThird = (await request(root + '/lots/' + ids.thirdLot)).body;
     const [approval, metadata] = await Promise.all([
       request(thirdPath + '/approve', 'POST', { expectedRevision: 1 }),
-      request(root + '/lots/' + ids.thirdLot, 'PATCH', { receivedAt: '2026-11-17T00:00:00Z' }),
+      request(root + '/lots/' + ids.thirdLot, 'PATCH', { version: beforeThird.version, receivedAt: '2026-11-17T00:00:00Z' }),
     ]);
     assert.equal(approval.status, 200, JSON.stringify(approval.body));
     assert.ok([200, 409].includes(metadata.status), JSON.stringify(metadata.body));

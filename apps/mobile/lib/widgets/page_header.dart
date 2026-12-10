@@ -36,7 +36,7 @@ class NiraPageHeader extends StatelessWidget {
     final back = backEnabled
         ? onBack ?? () => Navigator.maybePop(context)
         : null;
-    return Container(
+    final header = Container(
       color: niraPaper,
       padding: outlinedBack
           ? EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md)
@@ -114,6 +114,26 @@ class NiraPageHeader extends StatelessWidget {
           );
         },
       ),
+    );
+    if (!outlinedBack) return header;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(
+          height: 6,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x1C0B231A), Color(0x000B231A)],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

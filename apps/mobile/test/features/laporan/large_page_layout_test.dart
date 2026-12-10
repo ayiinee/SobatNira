@@ -207,16 +207,7 @@ void main() {
         for (final tab in ['Tebu masuk', 'Penggilingan']) {
           await audit(
             'process-$tab',
-            KloterProcessPage(
-              kloter: lot,
-              demo: demo,
-              onNavigate: (_) {},
-              loadStock: () async => {
-                'onHandMl': '1234567890123456',
-                'reservedMl': '123456789',
-                'availableMl': '1234567766666667',
-              },
-            ),
+            KloterProcessPage(kloter: lot, demo: demo, onNavigate: (_) {}),
             tab: tab,
           );
         }

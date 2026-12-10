@@ -348,6 +348,7 @@ class _SugarStockState extends State<SugarStockPage> {
 
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
+    detailHeader: widget.lot != null || widget.reworkBatchId != null,
     title: Text(
       widget.reworkBatchId != null
           ? 'Gula sumber rework'

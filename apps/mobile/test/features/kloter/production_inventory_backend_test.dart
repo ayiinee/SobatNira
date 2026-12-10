@@ -143,19 +143,22 @@ void main() {
       );
       final batch = ReviewApi.requestUuid();
       await backend(
-        () => api.createBatch(scope, {
-          'id': batch,
-          'kind': 'rework',
-          'lotId': _lot,
-          'code': 'FLUTTER-REWORK',
-          'wokNumber': 1,
-          'occurredAt': '2026-11-16T03:00:00Z',
-          'quantityMl': '10000',
-          'physicalWeightKg': '3',
-          'grades': [
-            {'code': 'A', 'weightKg': '3', 'pricePerKgRupiah': '100'},
-          ],
-        }),
+        () => api.writeProduction(
+          [...root, 'batches'],
+          {
+            'id': batch,
+            'kind': 'rework',
+            'lotId': _lot,
+            'code': 'FLUTTER-REWORK',
+            'wokNumber': 1,
+            'occurredAt': '2026-11-16T03:00:00Z',
+            'quantityMl': '10000',
+            'physicalWeightKg': '3',
+            'grades': [
+              {'code': 'A', 'weightKg': '3', 'pricePerKgRupiah': '100'},
+            ],
+          },
+        ),
       );
       await backend(() => api.reserveBatchJuice(scope, _lot, batch, '10000'));
       stock = await backend(() => api.sugarStock(scope));

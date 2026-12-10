@@ -11,8 +11,7 @@ import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
 import '../kloter/connected_production.dart';
 import '../kloter/official_batch_workflow.dart';
-import '../kloter/juice_transfer_page.dart';
-import '../kloter/lot_closure_page.dart';
+import '../kloter/lot_history_page.dart';
 import '../kloter/production_catalog_page.dart';
 import '../kloter/production_lot_editor.dart';
 import '../pekerjaan/pekerjaan_page.dart';
@@ -650,13 +649,6 @@ class _LotDetailState extends State<_LotDetail> {
     });
   }
 
-  Future<void> _open(Widget page) async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => page));
-    if (mounted) _reload();
-  }
-
   @override
   Widget build(BuildContext context) => FutureBuilder<Json>(
     future: _request,
@@ -674,16 +666,18 @@ class _LotDetailState extends State<_LotDetail> {
         canOpenProcess: detailReady,
         onNavigate: widget.onNavigate,
         onOpenPekerjaan: widget.onOpenPekerjaan,
-        onOpenSugarStock: snapshot.hasError || _api.usesLegacyProduction
-            ? null
-            : () => _open(
-                SugarStockPage(
-                  api: _api,
-                  scope: _scope,
-                  synthetic: _synthetic,
-                  lot: (id: _id, code: _lot.code),
+        onOpenHistory: detailReady && !_api.usesLegacyProduction
+            ? () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => LotHistoryPage(
+                    api: _api,
+                    scope: _scope,
+                    lotId: _id,
+                    lotCode: _lot.code,
+                  ),
                 ),
-              ),
+              )
+            : null,
         approvedPhoto: (revision) =>
             _api.approvedPhoto(_scope, revision, variant: 'preview'),
         approvedPhotoOriginal: (revision) =>
@@ -698,29 +692,6 @@ class _LotDetailState extends State<_LotDetail> {
                 return saved;
               }
             : null,
-        onTransfer: canManage
-            ? () => _open(
-                JuiceTransferPage(
-                  api: _api,
-                  scope: _scope,
-                  lotId: _id,
-                  onChanged: widget.live.refresh,
-                  onNavigate: widget.onNavigate,
-                ),
-              )
-            : null,
-        onClosure: snapshot.hasError || (_synthetic && _scope.role != 'admin')
-            ? null
-            : () => _open(
-                LotClosurePage(
-                  api: _api,
-                  scope: _scope,
-                  synthetic: _synthetic,
-                  lotId: _id,
-                  onNavigate: widget.onNavigate,
-                  onChanged: widget.live.refresh,
-                ),
-              ),
         production: OfficialLotBatches(
           api: _api,
           scope: _scope,
@@ -731,11 +702,6 @@ class _LotDetailState extends State<_LotDetail> {
           kloter: _lot,
           onOpenPekerjaan: widget.onOpenPekerjaan,
           millingRevision: _lot.noteRevision(intake: false),
-          canCreate:
-              _scope.role == 'admin' &&
-              !_synthetic &&
-              _lot.milling.verified &&
-              _lot.record?['status'] != 'closed',
           onNavigate: widget.onNavigate,
           onChanged: () {
             _reload();
@@ -743,7 +709,6 @@ class _LotDetailState extends State<_LotDetail> {
           },
           reportLink: _production,
         ),
-        loadStock: () => _api.juice(_scope, _id, synthetic: _synthetic),
         caneStock: KloterCaneStockBanner(
           key: ValueKey((
             _scope.tenantId,

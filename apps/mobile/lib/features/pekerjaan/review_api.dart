@@ -639,12 +639,6 @@ class ReviewApi {
     expectedStatus: 200,
   );
 
-  Future<Json> createBatch(FactoryScope scope, Json draft) =>
-      writeProduction([...scope._base, 'production', 'batches'], draft);
-
-  Future<Json> batchSources(FactoryScope scope, String lotId) => _productionGet(
-    [...scope._base, 'production', 'lots', lotId, 'batch-sources'],
-  );
   Future<Json?> lotCosts(FactoryScope scope, String lotId) async {
     try {
       return await _productionGet([
@@ -1033,6 +1027,12 @@ class ReviewApi {
 
   Future<Json> saveLot(FactoryScope scope, Json values, {String? id}) =>
       _productionWrite(scope._lots, values, id: id);
+
+  Future<Json> lotHistory(FactoryScope scope, String lotId, {int offset = 0}) =>
+      _productionGet(
+        [...scope._lots, lotId, 'history'],
+        query: {'limit': '20', 'offset': '$offset'},
+      );
 
   Future<Json> lotClosure(
     FactoryScope scope,

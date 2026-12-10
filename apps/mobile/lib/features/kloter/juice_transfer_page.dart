@@ -183,6 +183,7 @@ class _JuiceTransferPageState extends State<JuiceTransferPage> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_working,
     child: NiraPageScaffold(
+      detailHeader: true,
       onNavigate: widget.onNavigate == null
           ? null
           : (tab) {
@@ -461,6 +462,7 @@ class _TransferDestinationState extends State<_TransferDestination> {
 
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
+    detailHeader: true,
     title: const Text('Pilih kloter tujuan'),
     body: SafeArea(
       child: ListView(

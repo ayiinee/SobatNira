@@ -37,9 +37,11 @@ int compareJuiceVolumes(String left, String right) {
   ).compareTo(BigInt.parse(b.first + bFraction.padRight(length, '0')));
 }
 
-String juiceReservationStatus(Object? state) => switch (state) {
-  'reserved' => 'Direservasi',
-  'consumed' => 'Terpakai',
-  'released' => 'Dilepas',
-  _ => 'Status belum diketahui',
-};
+String juiceReservationStatus(Object? state, {bool confirmed = false}) =>
+    switch (state) {
+      'reserved' when confirmed => 'Siap dipakai',
+      'reserved' => 'Direservasi',
+      'consumed' => 'Terpakai',
+      'released' => 'Dilepas',
+      _ => 'Status belum diketahui',
+    };

@@ -12,6 +12,7 @@ import '../pekerjaan/review_api.dart';
 import '../pengaturan/settings_widgets.dart';
 import 'demo_production.dart';
 import 'juice_volume.dart';
+import 'lot_history_page.dart' show productionActor;
 
 class BatchTracePage extends StatefulWidget {
   const BatchTracePage({
@@ -38,6 +39,7 @@ class _TraceState extends State<BatchTracePage> {
 
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
+    detailHeader: true,
     title: const Text('Penelusuran batch'),
     body: FutureBuilder<Json>(
       future: _data,
@@ -219,6 +221,24 @@ class _TraceState extends State<BatchTracePage> {
           title: 'Riwayat batch',
           sections: [
             _TraceSection(
+              title: 'Aktivitas batch',
+              empty: 'Belum ada aktivitas tercatat.',
+              rows: [
+                for (final entry in rows('events'))
+                  _TraceRow(
+                    title: switch (entry['action']) {
+                      'created' => 'Batch dibuat',
+                      'approved' => 'Batch disahkan',
+                      'cancelled' => 'Draf batch dibatalkan',
+                      _ => 'Data batch diperbarui',
+                    },
+                    detail:
+                        '${_localDate(entry['occurredAt'])}\n'
+                        '${productionActor(entry['actorId'], widget.api)}',
+                  ),
+              ],
+            ),
+            _TraceSection(
               title: 'Koreksi hasil',
               empty: 'Belum ada koreksi hasil tercatat.',
               rows: [
@@ -227,7 +247,8 @@ class _TraceState extends State<BatchTracePage> {
                     internalAddSemanticForOnTap: true,
                     title: Text(entry['reason'] as String),
                     subtitle: Text(
-                      '${_statusLabel(entry['status'])} · ${_localDate(entry['updatedAt'])}',
+                      '${_statusLabel(entry['status'])} · ${_localDate(entry['updatedAt'])}\n'
+                      '${productionActor(entry['updatedBy'], widget.api)}',
                     ),
                     childrenPadding: const EdgeInsets.fromLTRB(
                       NiraSpace.lg,

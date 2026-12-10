@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/io_client.dart';
-import 'package:sobatnira/features/kloter/batch_draft_page.dart';
 import 'package:sobatnira/features/kloter/official_batch_workflow.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 
@@ -16,7 +15,7 @@ class _LocalHttpOverrides extends HttpOverrides {}
 
 void main() {
   testWidgets(
-    'draft and correction persist the same HASIL for one selected grade',
+    'fixture draft and Flutter correction persist one grade for HASIL',
     (tester) async {
       expect(Uri.parse(_base).host, '127.0.0.1');
       expect(_lot, isNotEmpty);
@@ -85,51 +84,25 @@ void main() {
       Future<Json> batch(String id) =>
           backend(() => api.factoryBatch(scope, id));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<Json>(
-                    builder: (_) =>
-                        BatchDraftPage(api: api, scope: scope, lotId: _lot),
-                  ),
-                ),
-                child: const Text('Buka draf'),
-              ),
-            ),
-          ),
+      final draftId = ReviewApi.requestUuid();
+      await backend(
+        () => api.writeProduction(
+          [...scope.basePath, 'production', 'batches'],
+          {
+            'id': draftId,
+            'lotId': _lot,
+            'code': 'PAIR-FLUTTER',
+            'wokNumber': 1,
+            'occurredAt': '2026-11-16T03:20:00Z',
+            'quantityMl': '10000',
+            'physicalWeightKg': '12.5',
+            'grades': [
+              {'code': 'A', 'weightKg': '12.5', 'pricePerKgRupiah': '100'},
+            ],
+          },
         ),
       );
-      await tester.tap(find.text('Buka draf'));
-      await tester.pumpAndSettle();
-      expect(find.text('Tambah grade'), findsNothing);
-      final manualTime = find.text('Masukkan waktu secara manual');
-      await tester.ensureVisible(manualTime);
-      await tester.tap(manualTime);
-      await tester.pumpAndSettle();
-      for (final (label, value) in [
-        ('Kode batch', 'PAIR-FLUTTER'),
-        ('Nomor wajan', '1'),
-        ('Waktu pemasakan (format ISO)', '2026-11-16T03:20:00Z'),
-        ('Volume nira (L)', '10'),
-        ('Hasil fisik (kg)', '12,5'),
-        ('Kode grade', 'A'),
-        ('Harga grade per kg (Rp)', '100'),
-      ]) {
-        await fill(find.widgetWithText(TextField, label), value);
-      }
-      await tester.ensureVisible(find.text('Simpan draf'));
-      await tester.tap(find.text('Simpan draf'));
-      await until(find.text('Buka draf').hitTestable());
-      final items =
-          (await backend(() => api.factoryBatches(scope, _lot)))['items']
-              as List;
-      final created = await batch(
-        (items.singleWhere((b) => b['code'] == 'PAIR-FLUTTER') as Json)['id']
-            as String,
-      );
+      final created = await batch(draftId);
       expect(created['physical_weight_kg'], '12.5');
       expect(created['grades'], [
         {
@@ -140,6 +113,9 @@ void main() {
         },
       ]);
 
+      final items =
+          (await backend(() => api.factoryBatches(scope, _lot)))['items']
+              as List;
       final approved =
           items.singleWhere((b) => b['code'] == 'CLOSURE-FIXTURE') as Json;
       final approvedId = approved['id'] as String;
@@ -162,7 +138,6 @@ void main() {
               caneWeight: '1250',
               onOpenPekerjaan: () {},
               millingRevision: null,
-              canCreate: true,
               onNavigate: (_) {},
               onChanged: () {},
               reportLink: ([id]) async {},
@@ -171,6 +146,7 @@ void main() {
         ),
       );
       await until(find.text('CLOSURE-FIXTURE'));
+      expect(find.text('Tambah batch'), findsNothing);
       await tester.tap(find.text('CLOSURE-FIXTURE'));
       await until(find.text('Validasi ulang'));
       await tester.pumpAndSettle();

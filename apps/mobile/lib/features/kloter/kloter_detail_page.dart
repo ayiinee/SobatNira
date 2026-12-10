@@ -17,13 +17,10 @@ class KloterDetailPage extends StatelessWidget {
     required this.demo,
     required this.onNavigate,
     this.onOpenPekerjaan,
-    this.onOpenSugarStock,
-    this.loadStock,
+    this.onOpenHistory,
     this.caneStock,
     this.production,
     this.onEdit,
-    this.onTransfer,
-    this.onClosure,
     this.onReturnFromProcess,
     this.approvedPhoto,
     this.approvedPhotoOriginal,
@@ -36,13 +33,10 @@ class KloterDetailPage extends StatelessWidget {
   final DemoProduction demo;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback? onOpenPekerjaan;
-  final VoidCallback? onOpenSugarStock;
-  final Future<Map<String, dynamic>> Function()? loadStock;
+  final VoidCallback? onOpenHistory;
   final Widget? caneStock;
   final Widget? production;
   final Future<bool> Function()? onEdit;
-  final Future<void> Function()? onTransfer;
-  final Future<void> Function()? onClosure;
   final VoidCallback? onReturnFromProcess;
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
@@ -59,10 +53,7 @@ class KloterDetailPage extends StatelessWidget {
           onOpenPekerjaan: onOpenPekerjaan,
           approvedPhoto: approvedPhoto,
           approvedPhotoOriginal: approvedPhotoOriginal,
-          loadStock: loadStock,
           onEdit: onEdit,
-          onTransfer: onTransfer,
-          onClosure: onClosure,
         ),
       ),
     );
@@ -79,21 +70,7 @@ class KloterDetailPage extends StatelessWidget {
         onNavigate: onNavigate,
         body: KloterDetailBody(
           section: 0,
-          header: const [
-            DetailTitle('Detail kloter'),
-            SizedBox(
-              height: 6,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x1C0B231A), Color(0x000B231A)],
-                  ),
-                ),
-              ),
-            ),
-          ],
+          header: const [DetailTitle('Detail kloter')],
           padding: EdgeInsets.fromLTRB(
             inset,
             NiraSpace.sm,
@@ -208,15 +185,140 @@ class KloterDetailPage extends StatelessWidget {
                     ],
                   ),
             ),
-            if (onOpenSugarStock case final openStock?) ...[
+            if (onOpenHistory case final openHistory?) ...[
               const SizedBox(height: NiraSpace.lg),
-              DocumentLink('Stok gula kloter', openStock),
+              _KloterShortcut(
+                'Riwayat perubahan kloter',
+                Icons.history_rounded,
+                openHistory,
+              ),
             ],
           ],
         ),
       );
     },
   );
+}
+
+class _KloterShortcut extends StatefulWidget {
+  const _KloterShortcut(this.label, this.icon, this.onTap);
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  State<_KloterShortcut> createState() => _KloterShortcutState();
+}
+
+class _KloterShortcutState extends State<_KloterShortcut> {
+  bool _hovered = false;
+  bool _activating = false;
+
+  void _open() {
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _activating = true);
+    }
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final arrowOffset = switch ((_activating, _hovered, reduceMotion)) {
+      (_, _, true) => Offset.zero,
+      (true, _, false) => const Offset(.35, 0),
+      (false, true, false) => const Offset(.18, 0),
+      _ => Offset.zero,
+    };
+    return Semantics(
+      container: true,
+      button: true,
+      label: widget.label,
+      excludeSemantics: true,
+      onTap: _open,
+      child: Material(
+        color: niraGreen,
+        elevation: 2,
+        shadowColor: const Color(0x4D0B231A),
+        surfaceTintColor: Colors.transparent,
+        borderRadius: BorderRadius.circular(niraRadius),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned(
+              right: -7,
+              bottom: -7,
+              child: IgnorePointer(
+                child: Image.asset(
+                  'assets/sobatnira/art/hero-cane.png',
+                  width: 104,
+                  height: 73,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomRight,
+                  opacity: const AlwaysStoppedAnimation(.18),
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
+            InkWell(
+              onTap: _open,
+              onHover: (hovered) => setState(() => _hovered = hovered),
+              overlayColor: niraGreenOverlay,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 88),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: NiraSpace.md,
+                    vertical: NiraSpace.sm,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: NiraSpace.sm,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Icon(widget.icon, color: Colors.white, size: 24),
+                          AnimatedSlide(
+                            offset: arrowOffset,
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 125),
+                            curve: Curves.easeOutCubic,
+                            onEnd: () {
+                              if (_activating) {
+                                setState(() => _activating = false);
+                              }
+                            },
+                            child: const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        widget.label,
+                        style: niraText(
+                          NiraType.body,
+                          color: Colors.white,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class KloterBatchHeading extends StatelessWidget {

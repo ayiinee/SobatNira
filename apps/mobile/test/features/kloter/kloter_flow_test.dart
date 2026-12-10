@@ -415,15 +415,8 @@ void main() {
     );
     expect(reviewButtonRect('Verifikasi penggilingan'), intakeButton);
     expect(find.text('Nira batch tercatat'), findsOneWidget);
-    expect(find.text('Nira tersedia'), findsOneWidget);
-    expect(find.text('Belum tersedia'), findsOneWidget);
-    final demoStock = find.text('Saldo nira belum tersedia.');
-    expect(demoStock.hitTestable(), findsNothing);
-    await tap(
-      tester,
-      find.widgetWithText(TextButton, 'Stok nira').hitTestable(),
-    );
-    expect(demoStock.hitTestable(), findsOneWidget);
+    expect(find.text('Nira tersedia'), findsNothing);
+    expect(find.text('Stok nira'), findsNothing);
     expect(find.text('Transfer nira'), findsNothing);
     await tap(tester, find.text('Tebu masuk'));
     await tap(tester, find.text('Penggilingan'));
