@@ -62,6 +62,8 @@ Sisa sebelum dipakai:
 
 Hasil: kondisi pilot terlihat dari data yang sudah ada. Tidak ada tabel bisnis baru dan tidak ada aksi tulis.
 
+Rencana rinci: [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md).
+
 ### Cakupan
 
 1. **Tenant dan pabrik (baca).** Daftar tenant dengan pabrik, status aktif, tanggal dibuat, dan tanggal nota sah terakhir. Detail tenant berisi pabrik, anggota, dan riwayat audit platform.
