@@ -32,8 +32,12 @@ Tinggi baris isi adalah 1,4 dan teks berukuran 20 ke atas adalah 1,2. Teks isi m
 ## Tata letak
 
 - `NiraSpace`: 4, 8, 12, 16, dan 24. Jarak kecil untuk label/nilai; jarak besar untuk pergantian bagian.
-- Margin horizontal halaman tetap 30. Padding kartu/form umumnya 12–16. Radius kartu dan input adalah 8; navigasi dan profil tetap berbentuk pil.
-- Pengaturan memakai ikon 24 dalam wadah 40, judul menu 14 dan keterangan 12. Setiap baris memiliki ruang vertikal untuk deskripsi yang membungkus.
+- Margin horizontal halaman mengikuti lebar area aman, mulai dari 16 hingga 30. Padding kartu/form umumnya 12–16. Radius kartu dan input umumnya 8. Navigasi bawah tetap berbentuk pil.
+- Pengaturan memakai header hijau bergradasi dengan tepi bawah melengkung dan kartu Pabrik aktif untuk membuka Identitas pabrik. Menu dikelompokkan dalam Operasional produksi, Pabrik & tim, Akun & notifikasi, dan Penyimpanan data sesuai peran, mode, dan dukungan API. Setiap kategori memakai judul tebal dan satu kartu putih dengan pemisah baris serta bayangan tipis. Bidang putih kategori berjarak 8 dengan pemisah abu kehijauan. Navigasi bawah Pengaturan berlatar putih. Keluar berada di bawah daftar saat ada sesi dan meminta konfirmasi.
+- Halaman Pengaturan dan halaman turunannya memakai header yang sama dengan judul rata tengah. Halaman turunan menampilkan tombol Kembali di kiri.
+- Baris Pengaturan memakai ikon 24 dalam wadah 40, judul 14 dan keterangan 12. Teks dapat membungkus mengikuti lebar layar dan ukuran teks sistem.
+- WhatsApp saya memakai header hijau dan panel yang sama dengan Pengaturan. Panel pertama menampilkan nomor tersambung beserta pabrik aktif atau formulir penyambungan. Pilihan kabar dan jam tenang memakai panel terpisah, dengan aksi Putuskan di bawah daftar.
+- Daftar master, operator, pengguna, dan antrean nota memakai satu panel per kelompok dengan pemisah antarbaris. Status aktif dan status peninjauan ditulis sebagai teks pada penanda berwarna lembut. Form identitas, harga per grade, dan biaya per kloter dikelompokkan sesuai tugas. Rincian teknis seperti pemetaan OCR, riwayat operator, dan koreksi biaya tetap dapat dibuka di bagian yang relevan.
 - Header detail tidak mendapat margin ganda ketika berada di dalam daftar yang sudah memiliki padding.
 - Area konten halaman utama berakhir sebelum navigasi bawah agar item terakhir bisa digulir dan disentuh.
 - Input dan tombol mengikuti tema bersama. Baris edit data minimal setinggi 48; tinggi baris tabel dapat bertambah mengikuti isinya.

@@ -303,9 +303,13 @@ class _NiraHomeState extends State<NiraHome> {
           settings: _settings,
           onNavigate: _navigate,
           onOpenPekerjaan: _live == null ? null : _openPekerjaan,
-          connectedProfile: _live == null
-              ? null
-              : '$_profileName · ${widget.scope!.factoryName}',
+          connectedFactoryName: _live?.scope.factoryName,
+          connectedRole: switch (_live?.scope.role) {
+            'owner' => 'Pemilik',
+            'admin' => 'Admin',
+            _ => null,
+          },
+          connectedAccountName: _live == null ? null : _profileName,
           onConnectedEntry: _live == null
               ? null
               : {
@@ -345,8 +349,23 @@ class _NiraHomeState extends State<NiraHome> {
             final push? when push.available => ListenableBuilder(
               listenable: push,
               builder: (_, _) => SwitchListTile(
-                title: const Text('Notifikasi pekerjaan Android'),
-                subtitle: push.error == null ? null : Text(push.error!),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: NiraSpace.md,
+                ),
+                secondary: const SizedBox(
+                  width: 40,
+                  child: Icon(Icons.notifications_none, color: niraGreen),
+                ),
+                title: Text(
+                  'Notifikasi pekerjaan Android',
+                  style: niraText(NiraType.body, weight: FontWeight.w600),
+                ),
+                subtitle: push.error == null
+                    ? null
+                    : Text(
+                        push.error!,
+                        style: niraText(NiraType.caption, color: niraLeaf),
+                      ),
                 value: push.enabled,
                 onChanged: push.busy ? null : (_) => push.toggle(),
               ),
@@ -590,8 +609,15 @@ class _NiraHomeState extends State<NiraHome> {
     child: ValueListenableBuilder<NiraTab>(
       valueListenable: _tab,
       builder: (context, tab, _) => NiraScaffold(
+        backgroundColor: tab == NiraTab.pengaturan
+            ? settingsMenuBackground
+            : niraPaper,
         floatingNavigation: true,
+        floatingNavigationBackgroundColor: tab == NiraTab.pengaturan
+            ? Colors.white
+            : null,
         topGap: switch (tab) {
+          NiraTab.pengaturan => 0,
           NiraTab.laporan || NiraTab.agents => NiraSpace.xs,
           _ => NiraSpace.md,
         },

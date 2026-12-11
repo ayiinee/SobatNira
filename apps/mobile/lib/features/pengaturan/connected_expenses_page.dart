@@ -275,6 +275,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
                       builder: (_) => CostCorrectionInbox(
                         api: _production.api,
                         scope: _production.scope,
+                        fromSettings: widget.fromSettings,
                       ),
                     ),
                   );
@@ -361,14 +362,19 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
                 ),
               ),
           ],
-          for (final lot in approved.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: NiraSpace.md),
-              child: SettingsPanel(
-                padding: EdgeInsets.zero,
-                child: _approvedCosts(lot),
-              ),
+          if (widget.fromSettings && approved.isNotEmpty)
+            SettingsRows(
+              rows: [for (final lot in approved.values) _approvedCosts(lot)],
             ),
+          if (!widget.fromSettings)
+            for (final lot in approved.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: NiraSpace.md),
+                child: SettingsPanel(
+                  padding: EdgeInsets.zero,
+                  child: _approvedCosts(lot),
+                ),
+              ),
           if (_canEnterCosts) ...[
             if (_pager.loading) const NiraLoading(label: 'Memuat kloter…'),
             if (_pager.error != null)
@@ -410,11 +416,17 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
       collapsedIconColor: niraGreen,
       title: Text(
         lot['code'] as String,
-        style: niraText(NiraType.section, weight: FontWeight.w700),
+        style: niraText(
+          widget.fromSettings ? NiraType.body : NiraType.section,
+          weight: widget.fromSettings ? FontWeight.w600 : FontWeight.w700,
+        ),
       ),
       subtitle: Text(
         lot['supplier'] as String,
-        style: niraText(NiraType.body, color: niraLeaf),
+        style: niraText(
+          widget.fromSettings ? NiraType.caption : NiraType.body,
+          color: niraLeaf,
+        ),
       ),
       minTileHeight: 68,
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,

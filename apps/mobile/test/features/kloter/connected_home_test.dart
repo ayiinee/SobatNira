@@ -111,7 +111,8 @@ void main() {
     expect(find.text('Sari Wulandari'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Pengaturan'));
     await tester.pumpAndSettle();
-    expect(find.text('Sari Wulandari \u00b7 Pabrik A'), findsOneWidget);
+    expect(find.text('Pabrik A'), findsOneWidget);
+    expect(find.text('Sari Wulandari · Pemilik'), findsOneWidget);
   });
 
   testWidgets('owner reopens report reminders from Beranda after dismissal', (

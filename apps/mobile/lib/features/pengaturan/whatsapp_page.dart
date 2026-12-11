@@ -198,8 +198,6 @@ class _WhatsAppPageState extends State<WhatsAppPage>
   @override
   Widget build(BuildContext context) => SettingsPageFrame(
     title: 'WhatsApp saya',
-    subtitle:
-        'Terima kabar ${widget.scope.factoryName} dan bertanya lewat chat.',
     onNavigate: widget.onNavigate,
     keepTitleVisible: true,
     hideNavigationWhileEditing: true,
@@ -245,34 +243,51 @@ class _WhatsAppPageState extends State<WhatsAppPage>
   }
 
   List<Widget> _disconnected() => [
-    Form(
-      key: _form,
-      child: TextFormField(
-        controller: _phone,
-        enabled: !_saving,
-        keyboardType: TextInputType.phone,
-        autofillHints: const [AutofillHints.telephoneNumber],
-        decoration: settingsInputDecoration(
-          'Nomor WhatsApp Anda',
-          hint: '0812…',
-        ),
-        validator: (value) => _internationalPhone(value ?? '') == null
-            ? 'Isi nomor WhatsApp yang benar, misalnya 0812…'
-            : null,
+    SettingsPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsInfoRow(
+            icon: Icons.chat_outlined,
+            title: 'Sambungkan nomor',
+            description:
+                'Terima kabar ${widget.scope.factoryName} lewat WhatsApp.',
+          ),
+          const SizedBox(height: NiraSpace.lg),
+          Form(
+            key: _form,
+            child: TextFormField(
+              controller: _phone,
+              enabled: !_saving,
+              keyboardType: TextInputType.phone,
+              autofillHints: const [AutofillHints.telephoneNumber],
+              decoration: settingsInputDecoration(
+                'Nomor WhatsApp Anda',
+                hint: '0812…',
+              ),
+              validator: (value) => _internationalPhone(value ?? '') == null
+                  ? 'Isi nomor WhatsApp yang benar, misalnya 0812…'
+                  : null,
+            ),
+          ),
+          const SizedBox(height: NiraSpace.md),
+          NiraButton(
+            _code == null ? 'Sambungkan' : 'Buat kode baru',
+            _saving ? null : _connect,
+          ),
+          if (_code == null) ...[
+            const SizedBox(height: NiraSpace.md),
+            const SettingsNote(
+              'WhatsApp akan terbuka dengan pesan yang sudah terisi. Kirim pesan itu dari nomor di atas.',
+            ),
+          ],
+        ],
       ),
     ),
-    const SizedBox(height: NiraSpace.md),
-    NiraButton(
-      _code == null ? 'Sambungkan' : 'Buat kode baru',
-      _saving ? null : _connect,
-    ),
-    const SizedBox(height: NiraSpace.md),
-    if (_code case final code?)
-      _codePanel(code)
-    else
-      const SettingsNote(
-        'WhatsApp akan terbuka dengan pesan yang sudah terisi. Kirim pesan itu dari nomor di atas.',
-      ),
+    if (_code case final code?) ...[
+      const SizedBox(height: NiraSpace.md),
+      _codePanel(code),
+    ],
   ];
 
   Widget _codePanel(Json code) {
@@ -324,80 +339,92 @@ class _WhatsAppPageState extends State<WhatsAppPage>
   List<Widget> _connected(Json link) {
     final muted = (link['muted'] as List).cast<String>();
     final quiet = link['quiet'] as Json?;
+    final news = [
+      for (final kind in (link['kinds'] as List).cast<String>())
+        if (_newsKinds[kind] case (final title, final detail))
+          _toggle(
+            title,
+            detail,
+            value: !muted.contains(kind),
+            onChanged: (on) => _change({
+              'muted': on
+                  ? [...muted.where((item) => item != kind)]
+                  : [...muted, kind],
+            }),
+          ),
+    ];
     return [
       SettingsPanel(
         child: SettingsInfoRow(
           icon: Icons.chat_outlined,
           title: link['phone'] as String,
           description:
-              'Tersambung. Tulis pertanyaan di chat SobatNira kapan saja.',
+              'Kabar ${widget.scope.factoryName} dikirim ke nomor ini. Tulis pertanyaan di chat SobatNira.',
+          status: const SettingsStatus('Tersambung'),
         ),
       ),
+      if (news.isNotEmpty) ...[
+        const SizedBox(height: NiraSpace.xl),
+        SettingsGroup(title: 'Kabar yang dikirim', rows: news),
+      ],
       const SizedBox(height: NiraSpace.xl),
-      _heading('Kabar yang dikirim'),
-      SettingsPanel(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (final kind in (link['kinds'] as List).cast<String>())
-              if (_newsKinds[kind] case (final title, final detail))
-                SwitchListTile(
-                  title: Text(title),
-                  subtitle: Text(detail),
-                  value: !muted.contains(kind),
-                  onChanged: _saving
-                      ? null
-                      : (on) => _change({
-                          'muted': on
-                              ? [...muted.where((item) => item != kind)]
-                              : [...muted, kind],
-                        }),
+      SettingsGroup(
+        title: 'Waktu istirahat',
+        rows: [
+          _toggle(
+            'Jam tenang',
+            'Kabar ditahan lalu dikirim sesudahnya',
+            value: quiet != null,
+            onChanged: (on) => _change({'quiet': on ? _defaultQuiet : null}),
+          ),
+          if (quiet != null)
+            for (final (edge, label) in const [
+              ('start', 'Mulai'),
+              ('end', 'Selesai'),
+            ])
+              ListTile(
+                title: Text(label, style: niraText(NiraType.body)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      (quiet[edge] as String).replaceFirst(':', '.'),
+                      style: niraText(NiraType.body, weight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: NiraSpace.xs),
+                    const Icon(Icons.chevron_right, color: niraGreen, size: 20),
+                  ],
                 ),
-          ],
-        ),
-      ),
-      const SizedBox(height: NiraSpace.xl),
-      _heading('Waktu istirahat'),
-      SettingsPanel(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            SwitchListTile(
-              title: const Text('Jam tenang'),
-              subtitle: const Text('Kabar ditahan lalu dikirim sesudahnya'),
-              value: quiet != null,
-              onChanged: _saving
-                  ? null
-                  : (on) => _change({'quiet': on ? _defaultQuiet : null}),
-            ),
-            if (quiet != null)
-              for (final (edge, label) in const [
-                ('start', 'Mulai'),
-                ('end', 'Selesai'),
-              ])
-                ListTile(
-                  title: Text(label),
-                  trailing: Text(
-                    (quiet[edge] as String).replaceFirst(':', '.'),
-                    style: niraText(NiraType.body, weight: FontWeight.w700),
-                  ),
-                  onTap: _saving
-                      ? null
-                      : () => _pickTime(quiet, edge, '$label jam tenang'),
-                ),
-          ],
-        ),
+                onTap: _saving
+                    ? null
+                    : () => _pickTime(quiet, edge, '$label jam tenang'),
+              ),
+        ],
       ),
       const SizedBox(height: NiraSpace.lg),
-      OutlinedButton(
+      TextButton.icon(
         onPressed: _saving ? null : _disconnect,
-        child: const Text('Putuskan'),
+        icon: const Icon(Icons.link_off, size: 20),
+        label: const Text('Putuskan'),
+        style: TextButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.error,
+          minimumSize: const Size(0, 48),
+          alignment: Alignment.centerLeft,
+        ),
       ),
     ];
   }
 
-  Widget _heading(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: NiraSpace.sm),
-    child: Text(text, style: niraText(NiraType.body, weight: FontWeight.w700)),
+  Widget _toggle(
+    String title,
+    String detail, {
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) => SwitchListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: NiraSpace.lg),
+    title: Text(title, style: niraText(NiraType.body, weight: FontWeight.w600)),
+    subtitle: Text(detail, style: niraText(NiraType.caption, color: niraLeaf)),
+    value: value,
+    onChanged: _saving ? null : onChanged,
   );
 }

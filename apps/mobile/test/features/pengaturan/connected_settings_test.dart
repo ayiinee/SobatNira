@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
+import 'package:sobatnira/features/pengaturan/pengaturan_page.dart';
+import 'package:sobatnira/features/pengaturan/settings_demo.dart';
 import 'package:sobatnira/main.dart';
+import 'package:sobatnira/widgets/page_header.dart';
 
 import '../../support/demo_login.dart';
 
@@ -155,6 +158,50 @@ Finder _menu(String label) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('Keluar hanya mengakhiri sesi setelah dikonfirmasi', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final data = SettingsDemo();
+    addTearDown(data.dispose);
+    var signOuts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PengaturanPage(
+            settings: data,
+            onNavigate: (_) {},
+            onSignOut: () => signOuts++,
+          ),
+        ),
+      ),
+    );
+
+    final signOutButton = find.widgetWithText(OutlinedButton, 'Keluar');
+    final cancelButton = find.widgetWithText(OutlinedButton, 'Batal');
+    final confirmButton = find.widgetWithText(FilledButton, 'Keluar');
+    await _tap(tester, signOutButton);
+    expect(find.text('Keluar dari akun?'), findsOneWidget);
+    expect(tester.getSize(cancelButton), tester.getSize(confirmButton));
+    expect(signOuts, 0);
+
+    await _tap(tester, cancelButton);
+    expect(confirmButton, findsNothing);
+    expect(signOuts, 0);
+
+    await _tap(tester, signOutButton);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(confirmButton, findsNothing);
+    expect(signOuts, 0);
+
+    await _tap(tester, signOutButton);
+    await _tap(tester, confirmButton);
+    expect(confirmButton, findsNothing);
+    expect(signOuts, 1);
+  });
+
   testWidgets('masa simpan data tetap terbaca saat teks diperbesar', (
     tester,
   ) async {
@@ -254,6 +301,13 @@ void main() {
     ]) {
       requests.clear();
       await _tap(tester, _menu(menu));
+      final header = find.byType(NiraPageHeader);
+      final title = find.descendant(of: header, matching: find.text(menu));
+      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+      expect(
+        tester.getCenter(title).dx,
+        closeTo(tester.getCenter(header).dx, 1),
+      );
       expect(find.text(content), findsOneWidget, reason: menu);
       expect(find.text('Simpan perubahan'), findsNothing);
       expect(find.text('Isi biaya'), findsNothing);
@@ -310,6 +364,13 @@ void main() {
     await _openApp(tester, (_) => null);
     await _tap(tester, _menu('Pengaturan'));
     await _tap(tester, _menu('WhatsApp saya'));
+    final header = find.byType(NiraPageHeader);
+    final title = find.descendant(
+      of: header,
+      matching: find.text('WhatsApp saya'),
+    );
+    expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+    expect(tester.getCenter(title).dx, closeTo(tester.getCenter(header).dx, 1));
     expect(find.text('Sambungkan'), findsOneWidget);
     await _tap(tester, _menu('Beranda'));
     await _tap(tester, find.byTooltip('Pilih pabrik'));

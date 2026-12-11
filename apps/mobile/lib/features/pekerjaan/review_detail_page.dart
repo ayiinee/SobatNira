@@ -9,9 +9,9 @@ import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/page_frame.dart';
-import '../../widgets/entity_card.dart';
 import '../../widgets/note_photo_preview.dart';
 import '../kloter/demo_production.dart' show formatDate;
+import '../../widgets/settings_page_ui.dart';
 
 import 'review_api.dart';
 import 'manual_note_form.dart';
@@ -430,10 +430,17 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
             vertical: NiraSpace.lg,
           ),
           children: [
-            NiraEntityCard(
-              title: documentType(task['document_type']),
-              subtitle: reviewTaskStatus(task['status']),
-              footnote: '${task['sender_name']} · Revisi ${task['version']}',
+            SettingsPanel(
+              child: SettingsInfoRow(
+                icon: Icons.description_outlined,
+                title: documentType(task['document_type']),
+                description:
+                    '${task['sender_name']} · Revisi ${task['version']}',
+                status: SettingsStatus(
+                  reviewTaskStatus(task['status']),
+                  active: task['status'] == 'VALIDATED',
+                ),
+              ),
             ),
             const SizedBox(height: NiraSpace.xl),
             _sectionTitle('Foto bukti'),
@@ -517,34 +524,23 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
                 onSave: (values) => _change(task, 'manual-draft', values),
               ),
             if (fields.isEmpty)
-              const Text('Belum ada nilai yang terbaca pada revisi ini.'),
+              const SettingsMessage(
+                icon: Icons.inbox_outlined,
+                message: 'Belum ada nilai yang terbaca pada revisi ini.',
+              ),
             for (final group in groups.entries) ...[
-              const SizedBox(height: NiraSpace.sm),
-              NiraOutline(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        NiraSpace.md,
-                        NiraSpace.md,
-                        NiraSpace.md,
-                        NiraSpace.xs,
-                      ),
-                      child: Text(
-                        group.key,
-                        style: niraText(NiraType.body, weight: FontWeight.w700),
-                      ),
+              const SizedBox(height: NiraSpace.lg),
+              SettingsGroup(
+                title: group.key,
+                rows: [
+                  for (final (path, field) in group.value)
+                    _resultField(
+                      task,
+                      path,
+                      field,
+                      actions.contains('CORRECT'),
                     ),
-                    for (final (path, field) in group.value)
-                      _resultField(
-                        task,
-                        path,
-                        field,
-                        actions.contains('CORRECT'),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ],
             if (_saving ||
@@ -641,13 +637,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
 
   Widget _sectionTitle(String label) => Padding(
     padding: const EdgeInsets.only(bottom: NiraSpace.sm),
-    child: Semantics(
-      header: true,
-      child: Text(
-        label,
-        style: niraText(NiraType.section, weight: FontWeight.w700),
-      ),
-    ),
+    child: SettingsHeading(label),
   );
 
   Widget _resultField(Json task, String path, Json field, bool canCorrect) {
@@ -672,9 +662,9 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
     final unit = field['unit'] == 'CUSTOM_MEASURE' ? '' : field['unit'] ?? '';
     final display = value == null ? '—' : '$value $unit'.trim();
     final evidence = (field['evidence'] as List? ?? []).cast<Json>();
-    return ListTile(
-      title: Text(name),
-      subtitle: Text('$display\n${[status, ?source].join(' · ')}'),
+    return SettingsRecordTile(
+      title: name,
+      detail: '$display\n${[status, ?source].join(' · ')}',
       trailing: evidence.isEmpty && !canCorrect
           ? null
           : Row(

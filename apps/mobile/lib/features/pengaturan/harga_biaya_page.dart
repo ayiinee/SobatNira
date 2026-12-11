@@ -122,7 +122,10 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
     ),
     children: [
       if (widget.unavailable)
-        const SettingsNote('Data harga dan biaya operasional belum tersedia.')
+        const SettingsMessage(
+          icon: Icons.receipt_long_outlined,
+          message: 'Data harga dan biaya operasional belum tersedia.',
+        )
       else ...[
         if (widget.operationalFirst) ...[
           ListenableBuilder(
@@ -159,32 +162,15 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.operationalFirst) ...[
-                ..._operationalFields(),
+                _operationalPanel(),
                 const SizedBox(height: NiraSpace.lg),
               ],
-              Text(
-                'Harga per grade',
-                style: niraText(NiraType.section, weight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              const SettingsNote('Harga jual gula per kilogram'),
-              const SizedBox(height: 12),
-              if (_grades.isEmpty) const SettingsNote('Belum ada grade aktif.'),
-              for (final grade in _grades)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 13),
-                  child: _moneyField(
-                    label: grade.value.name,
-                    controller: _prices[grade.id]!,
-                    unit: '/kg',
-                    optional: widget.settings.priceFor(grade.id) == null,
-                  ),
-                ),
+              _gradePanel(),
               if (!widget.operationalFirst) ...[
-                const SizedBox(height: 6),
-                ..._operationalFields(),
+                const SizedBox(height: NiraSpace.xl),
+                _operationalPanel(),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: NiraSpace.md),
               const SettingsNote('Perubahan tersimpan selama sesi demo.'),
               Align(
                 alignment: Alignment.centerLeft,
@@ -200,11 +186,43 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
     ],
   );
 
-  List<Widget> _operationalFields() => [
-    _moneyField(label: 'Biaya Operasional', controller: _cost, unit: '/kloter'),
-    const SizedBox(height: 7),
-    const SettingsNote('Dikenakan satu kali setiap kloter'),
-  ];
+  Widget _gradePanel() => _maybePanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: NiraSpace.md,
+      children: [
+        const SettingsHeading('Harga per grade'),
+        const SettingsNote('Harga jual gula per kilogram'),
+        if (_grades.isEmpty) const SettingsNote('Belum ada grade aktif.'),
+        for (final grade in _grades)
+          _moneyField(
+            label: grade.value.name,
+            controller: _prices[grade.id]!,
+            unit: '/kg',
+            optional: widget.settings.priceFor(grade.id) == null,
+          ),
+      ],
+    ),
+  );
+
+  Widget _operationalPanel() => _maybePanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: NiraSpace.md,
+      children: [
+        if (!widget.operationalFirst) const SettingsHeading('Biaya per kloter'),
+        _moneyField(
+          label: 'Biaya Operasional',
+          controller: _cost,
+          unit: '/kloter',
+        ),
+        const SettingsNote('Dikenakan satu kali setiap kloter'),
+      ],
+    ),
+  );
+
+  Widget _maybePanel({required Widget child}) =>
+      widget.operationalFirst ? child : SettingsPanel(child: child);
 
   Widget _moneyField({
     required String label,

@@ -95,21 +95,19 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
                   description: widget.scope.factoryName,
                 ),
               ),
-              const SizedBox(height: NiraSpace.lg),
+              const SizedBox(height: NiraSpace.xl),
               NiraPageBody(
                 height: _pageHeight,
                 firstPage: _offset == 0,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (entries.isEmpty)
-                      const SettingsMessage(
+                child: entries.isEmpty
+                    ? const SettingsMessage(
                         icon: Icons.history_outlined,
                         message: 'Belum ada riwayat operator.',
+                      )
+                    : SettingsGroup(
+                        title: 'Perubahan operator',
+                        rows: [for (final entry in entries) _event(entry)],
                       ),
-                    for (final entry in entries) _event(context, entry),
-                  ],
-                ),
               ),
               if (_offset > 0 || hasNext)
                 NiraPagination(
@@ -125,44 +123,41 @@ class _OperatorHistoryPageState extends State<OperatorHistoryPage> {
     ),
   );
 
-  Widget _event(BuildContext context, Json entry) {
+  Widget _event(Json entry) {
     final before = entry['before'] as Json?;
     final after = entry['after'] as Json;
     final time = DateTime.parse(entry['occurredAt'] as String).toLocal();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: NiraSpace.md),
-      child: SettingsPanel(
-        padding: EdgeInsets.zero,
-        child: ExpansionTile(
-          internalAddSemanticForOnTap: true,
-          leading: const Icon(Icons.history, color: niraLeaf),
-          title: Text(
-            entry['action'] == 'created'
-                ? 'Operator ditambahkan'
-                : 'Operator diperbarui',
-          ),
-          subtitle: Text(formatDateTime(time)),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          childrenPadding: const EdgeInsets.fromLTRB(
-            NiraSpace.lg,
-            0,
-            NiraSpace.lg,
-            NiraSpace.md,
-          ),
-          children: [
-            if (before == null)
-              Text('${after['displayName']} · ${_status(after)}')
-            else ...[
-              if (before['displayName'] != after['displayName'])
-                Text('${before['displayName']} → ${after['displayName']}'),
-              if (before['isActive'] != after['isActive'])
-                Text('${_status(before)} → ${_status(after)}'),
-            ],
-            const SizedBox(height: NiraSpace.xs),
-            SelectableText('ID akun ${entry['actorId']}'),
-          ],
-        ),
+    return ExpansionTile(
+      internalAddSemanticForOnTap: true,
+      leading: const Icon(Icons.history, color: niraLeaf, size: 20),
+      title: Text(
+        entry['action'] == 'created'
+            ? 'Operator ditambahkan'
+            : 'Operator diperbarui',
+        style: niraText(NiraType.body, weight: FontWeight.w600),
       ),
+      subtitle: SettingsNote(formatDateTime(time)),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      childrenPadding: const EdgeInsets.fromLTRB(
+        NiraSpace.lg,
+        0,
+        NiraSpace.lg,
+        NiraSpace.md,
+      ),
+      children: [
+        if (before == null)
+          Text('${after['displayName']} · ${_status(after)}')
+        else ...[
+          if (before['displayName'] != after['displayName'])
+            Text('${before['displayName']} → ${after['displayName']}'),
+          if (before['isActive'] != after['isActive'])
+            Text('${_status(before)} → ${_status(after)}'),
+        ],
+        const SizedBox(height: NiraSpace.xs),
+        SelectableText('ID akun ${entry['actorId']}'),
+      ],
     );
   }
 

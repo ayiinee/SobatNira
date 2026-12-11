@@ -114,6 +114,7 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
         SettingsPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: NiraSpace.md,
             children: [
               DropdownButtonFormField<int>(
                 initialValue: _selected,
@@ -128,38 +129,38 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
                 ],
                 onChanged: (value) => setState(() => _selected = value ?? 0),
               ),
-              const SizedBox(height: NiraSpace.md),
-              Text(
+              SettingsNote(
                 'Kolom wajib tetap ada meski nilainya belum diisi atau tidak terbaca.'
                 '${settings == null ? '' : ' Alias disimpan sebagai draf demo.'}',
-                style: niraText(NiraType.body, color: niraLeaf),
               ),
             ],
           ),
         ),
-        const SizedBox(height: NiraSpace.md),
-        SettingsPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var index = 0; index < mappings.length; index++) ...[
-                if (index > 0) const Divider(height: 1, color: niraLine),
-                _mappingRow(mappings[index], mappings, template),
-              ],
-            ],
-          ),
+        const SizedBox(height: NiraSpace.xl),
+        SettingsGroup(
+          title: 'Kolom nota',
+          rows: [
+            for (final mapping in mappings)
+              _mappingRow(mapping, mappings, template),
+          ],
         ),
         const SizedBox(height: NiraSpace.md),
         SettingsPanel(
           padding: EdgeInsets.zero,
           child: ExpansionTile(
             internalAddSemanticForOnTap: true,
-            title: const Text('Rincian pemetaan OCR'),
+            title: Text(
+              'Rincian pemetaan OCR',
+              style: niraText(NiraType.body, weight: FontWeight.w600),
+            ),
             children: [
               for (final mapping in mappings)
                 ListTile(
                   title: Text(mapping.label),
-                  subtitle: SelectableText(mapping.field),
+                  subtitle: SelectableText(
+                    mapping.field,
+                    style: niraText(NiraType.caption, color: niraLeaf),
+                  ),
                 ),
             ],
           ),
@@ -188,7 +189,10 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
     final settings = widget.settings;
     final aliases = settings?.aliasesFor(key) ?? const <String>[];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
+      padding: const EdgeInsets.symmetric(
+        horizontal: NiraSpace.lg,
+        vertical: NiraSpace.md,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -200,18 +204,13 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
                   children: [
                     Text(
                       mapping.label,
-                      style: niraText(
-                        NiraType.section,
-                        weight: FontWeight.w700,
-                      ),
+                      style: niraText(NiraType.body, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: NiraSpace.xs),
                     Text(
                       mapping.unit,
                       style: niraText(NiraType.body, color: niraLeaf),
                     ),
-                    if (settings != null)
-                      const SettingsNote('Wajib pada skema'),
                     if (mapping.note != null) ...[
                       const SizedBox(height: NiraSpace.xs),
                       SettingsNote(mapping.note!),
@@ -229,8 +228,8 @@ class _SettingsFormsPageState extends State<SettingsFormsPage> {
           ),
           if (settings != null && aliases.isNotEmpty)
             Wrap(
-              spacing: 6,
-              runSpacing: 3,
+              spacing: NiraSpace.sm,
+              runSpacing: NiraSpace.xs,
               children: [
                 for (final alias in aliases)
                   InputChip(

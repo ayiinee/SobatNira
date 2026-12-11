@@ -7,7 +7,7 @@ import '../../widgets/page_frame.dart';
 import '../pekerjaan/review_api.dart';
 import '../pekerjaan/production_api.dart';
 import '../pengaturan/operator_history_page.dart';
-import '../pengaturan/settings_widgets.dart';
+import '../../widgets/settings_page_ui.dart';
 
 class ProductionCatalogPage extends StatefulWidget {
   const ProductionCatalogPage({
@@ -98,55 +98,59 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
         : widget.kind.label;
     final subtitle =
         '${widget.scope.factoryName} \u00b7 ${widget.scope.tenantName}';
-    final children = <Widget>[
-      Container(
-        padding: const EdgeInsets.all(NiraSpace.md),
-        decoration: BoxDecoration(
-          color: niraGreen.withValues(alpha: .045),
-          border: Border.all(color: niraLine),
-          borderRadius: BorderRadius.circular(niraRadius * 2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: NiraSpace.md,
-          children: [
-            TextField(
-              controller: _search,
-              maxLength: 100,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: 'Cari ${widget.kind.itemLabel}',
-                counterText: '',
-                suffixIcon: IconButton(
-                  tooltip: 'Cari',
-                  icon: const Icon(Icons.search, size: 22),
-                  onPressed: () => _submitSearch(_search.text),
-                ),
-              ),
-              onSubmitted: _submitSearch,
+    final filters = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: NiraSpace.md,
+      children: [
+        TextField(
+          controller: _search,
+          maxLength: 100,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'Cari ${widget.kind.itemLabel}',
+            counterText: '',
+            suffixIcon: IconButton(
+              tooltip: 'Cari',
+              icon: const Icon(Icons.search, size: 22),
+              onPressed: () => _submitSearch(_search.text),
             ),
-            if (!widget.selectSupplier)
-              DropdownButtonFormField<String>(
-                initialValue: 'all',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Status'),
-                items: const [
-                  DropdownMenuItem(value: 'all', child: Text('Semua status')),
-                  DropdownMenuItem(value: 'active', child: Text('Aktif')),
-                  DropdownMenuItem(value: 'inactive', child: Text('Nonaktif')),
-                ],
-                onChanged: (value) {
-                  _active = switch (value) {
-                    'active' => true,
-                    'inactive' => false,
-                    _ => null,
-                  };
-                  _reload(reset: true);
-                },
-              ),
-          ],
+          ),
+          onSubmitted: _submitSearch,
         ),
-      ),
+        if (!widget.selectSupplier)
+          DropdownButtonFormField<String>(
+            initialValue: 'all',
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Status'),
+            items: const [
+              DropdownMenuItem(value: 'all', child: Text('Semua status')),
+              DropdownMenuItem(value: 'active', child: Text('Aktif')),
+              DropdownMenuItem(value: 'inactive', child: Text('Nonaktif')),
+            ],
+            onChanged: (value) {
+              _active = switch (value) {
+                'active' => true,
+                'inactive' => false,
+                _ => null,
+              };
+              _reload(reset: true);
+            },
+          ),
+      ],
+    );
+    final children = <Widget>[
+      if (widget.onNavigate != null)
+        SettingsPanel(child: filters)
+      else
+        Container(
+          padding: const EdgeInsets.all(NiraSpace.md),
+          decoration: BoxDecoration(
+            color: niraGreen.withValues(alpha: .045),
+            border: Border.all(color: niraLine),
+            borderRadius: BorderRadius.circular(niraRadius * 2),
+          ),
+          child: filters,
+        ),
       if (!widget.selectSupplier) ...[
         const SizedBox(height: NiraSpace.lg),
         FilledButton.icon(
@@ -196,25 +200,14 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
                             ? 'Ubah kata kunci atau filter status.'
                             : null,
                       )
-                    : Card(
-                        margin: EdgeInsets.zero,
-                        elevation: 0,
-                        color: Colors.white,
-                        clipBehavior: Clip.antiAlias,
-                        shape: RoundedRectangleBorder(
-                          side: const BorderSide(color: niraLine),
-                          borderRadius: BorderRadius.circular(niraRadius * 1.5),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (index, item) in items.indexed) ...[
-                              if (index > 0)
-                                const Divider(height: 1, color: niraLine),
-                              _catalogRow(item),
-                            ],
-                          ],
-                        ),
+                    : SettingsRows(
+                        dividerIndent: widget.onNavigate == null
+                            ? 0
+                            : NiraSpace.lg,
+                        dividerEndIndent: widget.onNavigate == null
+                            ? 0
+                            : NiraSpace.lg,
+                        rows: [for (final item in items) _catalogRow(item)],
                       ),
               ),
               if (_offset > 0 || total > limit)
@@ -267,26 +260,15 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
     _reload(reset: true);
   }
 
-  Widget _catalogRow(Json item) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-    minVerticalPadding: NiraSpace.md,
-    horizontalTitleGap: NiraSpace.sm,
-    title: Text(
-      item[_isOperator ? 'displayName' : 'name'] as String,
-      style: niraText(NiraType.body, weight: FontWeight.w700),
-    ),
-    subtitle: Padding(
-      padding: const EdgeInsets.only(top: NiraSpace.xs),
-      child: Text(
-        [
-          if (_isOperator) item['phoneE164'] as String,
-          if (item['code'] != null) '${item['code']}',
-          item['isActive'] == true ? 'Aktif' : 'Nonaktif',
-        ].join(' · '),
-        style: niraText(NiraType.caption, color: niraLeaf),
-      ),
-    ),
-    trailing: _isOperator
+  Widget _catalogRow(Json item) {
+    final title = item[_isOperator ? 'displayName' : 'name'] as String;
+    final detail = [
+      if (_isOperator) item['phoneE164'] as String,
+      if (item['code'] != null) '${item['code']}',
+    ];
+    final active = item['isActive'] == true;
+    final status = active ? 'Aktif' : 'Nonaktif';
+    final trailing = _isOperator
         ? Row(
             mainAxisSize: MainAxisSize.min,
             spacing: NiraSpace.sm,
@@ -309,15 +291,40 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
             widget.selectSupplier ? Icons.chevron_right : Icons.edit_outlined,
             color: niraGreen,
             size: 20,
-          ),
-    onTap: () {
+          );
+    void open() {
       if (widget.selectSupplier) {
         Navigator.pop(context, item);
       } else {
         _edit(item);
       }
-    },
-  );
+    }
+
+    if (widget.onNavigate != null) {
+      return SettingsRecordTile(
+        title: title,
+        detail: detail.join(' · '),
+        status: SettingsStatus(status, active: active),
+        trailing: trailing,
+        onTap: open,
+      );
+    }
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
+      minVerticalPadding: NiraSpace.md,
+      horizontalTitleGap: NiraSpace.sm,
+      title: Text(
+        title,
+        style: niraText(NiraType.body, weight: FontWeight.w700),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: NiraSpace.xs),
+        child: SettingsNote([...detail, status].join(' · ')),
+      ),
+      trailing: trailing,
+      onTap: open,
+    );
+  }
 
   Widget _notice({
     required IconData icon,
