@@ -79,3 +79,21 @@ export function parseMonth(raw: unknown, now: Date = new Date()): Date {
   if (index < 2024 * 12 || index > max) throw new BadRequestException('Bulan tidak valid.');
   return new Date(Date.UTC(Number(match![1]), Number(match![2]) - 1, 1));
 }
+
+// First and last Jakarta day (YYYY-MM-DD) of a month returned by parseMonth.
+export function monthDays(month: Date): { from: string; to: string } {
+  const y = month.getUTCFullYear(), m = month.getUTCMonth();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const key = month.toISOString().slice(0, 7);
+  return { from: `${key}-01`, to: `${key}-${String(last).padStart(2, '0')}` };
+}
+
+// Month range for revenue: default is the 12 months ending at the current month; at most 24 months.
+export function parseMonthRange(from?: string, to?: string, now: Date = new Date()): { from: Date; to: Date } {
+  const last = parseMonth(to, now);
+  const first = from === undefined || from === ''
+    ? new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth() - 11, 1)) : parseMonth(from, now);
+  const span = (last.getUTCFullYear() - first.getUTCFullYear()) * 12 + last.getUTCMonth() - first.getUTCMonth() + 1;
+  if (span < 1 || span > 24) throw new BadRequestException('Rentang bulan tidak valid.');
+  return { from: first, to: last };
+}
