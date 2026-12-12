@@ -5,9 +5,9 @@ import type { Invoice, Page, Tenant } from '../api/types';
 import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtDate, fmtMonth, fmtRupiah } from '../lib/format';
+import { currentMonth } from '../lib/month';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-const currentMonth = () => today().slice(0, 7);
 const STATUS: Record<Invoice['status'], string> = { DRAFT: 'Draf', ISSUED: 'Terbit', PAID: 'Lunas', VOID: 'Batal' };
 
 export function InvoicesPage({ token }: { token: string }) {

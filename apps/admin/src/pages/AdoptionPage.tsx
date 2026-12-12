@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRouteQuery } from '../routes';
 import { useEffect, useRef, useState } from 'react';
 import { apiErrorMessage, platformGet } from '../api/client';
 import type { Adoption, AdoptionFactory } from '../api/types';
 import { DataTable } from '../components/DataTable';
-import { presetRange, RangePicker, type DateRange } from '../components/RangePicker';
+import { initialRange, RangePicker, type DateRange } from '../components/RangePicker';
 import { fmtDate, fmtMinutes, fmtNumber } from '../lib/format';
 
 const FUNNEL = ['Foto', 'Draf', 'Direvisi admin', 'Disahkan'];
@@ -31,7 +32,8 @@ function FunnelChart({ values }: { values: number[] }) {
 }
 
 export function AdoptionPage({ token }: { token: string }) {
-  const [range, setRange] = useState<DateRange>(() => presetRange(30));
+  const query = useRouteQuery();
+  const [range, setRange] = useState<DateRange>(() => initialRange(query));
   const q = useQuery({
     queryKey: ['adoption', range, token],
     queryFn: () => platformGet<Adoption>('/platform/metrics/adoption', token, { from: range.from, to: range.to }),

@@ -4,6 +4,8 @@ import { apiErrorMessage, platformGet, platformSend } from '../api/client';
 import type { CostRate, Costs, Page, Tenant } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { fmtDate, fmtMonth, fmtNumber, fmtRupiah, fmtUnitRupiah, normalizeDecimal } from '../lib/format';
+import { useRouteQuery } from '../routes';
+import { currentMonth, initialMonth } from '../lib/month';
 
 const KINDS: [kind: string, label: string][] = [
   ['PHOTO', 'Foto'], ['OCR_PAGE', 'Halaman OCR'], ['GEMINI_CALL', 'Panggilan Gemini'],
@@ -11,10 +13,10 @@ const KINDS: [kind: string, label: string][] = [
 ];
 const label = (kind: string) => KINDS.find(([k]) => k === kind)?.[1] ?? kind;
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-const currentMonth = () => today().slice(0, 7);
 
 export function CostsPage({ token }: { token: string }) {
-  const [month, setMonth] = useState(currentMonth);
+  const query = useRouteQuery();
+  const [month, setMonth] = useState(() => initialMonth(query));
   const [tenantId, setTenantId] = useState('');
   const tenants = useQuery({
     queryKey: ['costs-tenants', token],

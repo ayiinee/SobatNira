@@ -7,6 +7,11 @@ export function presetRange(days: number, now = new Date()): DateRange {
   return { from: jakartaDay(new Date(now.getTime() - (days - 1) * 86_400_000)), to: jakartaDay(now) };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function initialRange(query: Record<string, string>): DateRange {
+  return DAY.test(query.from ?? '') && DAY.test(query.to ?? '') ? { from: query.from, to: query.to } : presetRange(30);
+}
+
 export function RangePicker({ value, onChange }: { value: DateRange; onChange: (v: DateRange) => void }) {
   return (
     <div role="group" aria-label="Rentang tanggal">

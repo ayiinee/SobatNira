@@ -5,8 +5,9 @@ import type { Plan, QuotaItem } from '../api/types';
 import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtMonth, fmtNumber } from '../lib/format';
+import { useRouteQuery } from '../routes';
+import { currentMonth, initialMonth } from '../lib/month';
 
-const currentMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
 const LEVEL = { WARNING: 'Hampir habis', EXCEEDED: 'Terlampaui' } as const;
 const used = (u: { used: number; quota: number | null }) => (u.quota === null ? fmtNumber(u.used) : `${fmtNumber(u.used)} / ${fmtNumber(u.quota)}`);
 // Cents-safe: amounts are 2-decimal strings.
@@ -14,8 +15,9 @@ const cents = (v: string) => Math.round(Number(v) * 100);
 const initialAmount = (q: QuotaItem, p: Plan) => ((cents(p.monthlyPrice) + q.overageNotes * cents(p.overageNotePrice)) / 100).toFixed(2);
 
 export function QuotaPage({ token }: { token: string }) {
+  const query = useRouteQuery();
   const qc = useQueryClient();
-  const [month, setMonth] = useState(currentMonth);
+  const [month, setMonth] = useState(() => initialMonth(query));
   const [action, setAction] = useState<DialogAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const quota = useQuery({

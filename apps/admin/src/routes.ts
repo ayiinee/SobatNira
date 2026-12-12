@@ -1,6 +1,8 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 export type Route =
+  | { name: 'overview' }
+  | { name: 'revenue' }
   | { name: 'tenants' }
   | { name: 'tenant'; id: string }
   | { name: 'support'; id: string }
@@ -15,19 +17,24 @@ export type Route =
   | { name: 'system' }
   | { name: 'audit' };
 
-const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'usage', 'costs', 'plans', 'quota', 'invoices', 'settings', 'system', 'audit'] as const;
+const SIMPLE = ['overview', 'revenue', 'tenants', 'adoption', 'ai-quality', 'usage', 'costs', 'plans', 'quota', 'invoices', 'settings', 'system', 'audit'] as const;
 
 export function parseRoute(hash: string): Route {
-  const [head, id] = hash.replace(/^#\/?/, '').split('/');
+  const [head, id] = hash.replace(/^#\/?/, '').split('?')[0].split('/');
   if (head === 'tenants' && id) return { name: 'tenant', id };
   if (head === 'support' && id) return { name: 'support', id };
   const name = SIMPLE.find((n) => n === head);
-  return { name: name ?? 'tenants' } as Route;
+  return { name: name ?? 'overview' } as Route;
 }
 
-export function routeHref(route: Route): string {
-  if (route.name === 'tenant') return `#/tenants/${route.id}`;
-  return route.name === 'support' ? `#/support/${route.id}` : `#/${route.name}`;
+export function routeQuery(hash: string): Record<string, string> {
+  return Object.fromEntries(new URLSearchParams(hash.split('?')[1] ?? ''));
+}
+
+export function routeHref(route: Route, query: Record<string, string> = {}): string {
+  const path = route.name === 'tenant' ? `#/tenants/${route.id}` : route.name === 'support' ? `#/support/${route.id}` : `#/${route.name}`;
+  const qs = new URLSearchParams(query).toString();
+  return qs ? `${path}?${qs}` : path;
 }
 
 const subscribe = (cb: () => void) => {
@@ -40,7 +47,13 @@ export function useRoute(): Route {
   return parseRoute(hash);
 }
 
+export function useRouteQuery(): Record<string, string> {
+  const hash = useSyncExternalStore(subscribe, () => location.hash);
+  return useMemo(() => routeQuery(hash), [hash]);
+}
+
 export const NAV_AREAS: { label: string; items: { module: string; route: Route; label: string }[] }[] = [
+  { label: 'Ringkasan', items: [{ module: 'overview', route: { name: 'overview' }, label: 'Overview' }] },
   { label: 'Pelanggan', items: [
     { module: 'tenants', route: { name: 'tenants' }, label: 'Tenant & pabrik' },
     { module: 'adoption', route: { name: 'adoption' }, label: 'Adopsi' },
@@ -53,6 +66,7 @@ export const NAV_AREAS: { label: string; items: { module: string; route: Route; 
   ] },
   { label: 'Keamanan', items: [{ module: 'audit', route: { name: 'audit' }, label: 'Log audit' }] },
   { label: 'Bisnis', items: [
+    { module: 'overview', route: { name: 'revenue' }, label: 'Pendapatan' },
     { module: 'costs', route: { name: 'costs' }, label: 'Biaya' },
     { module: 'plans', route: { name: 'plans' }, label: 'Paket' },
     { module: 'plans', route: { name: 'quota' }, label: 'Kuota' },

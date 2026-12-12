@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRouteQuery } from '../routes';
 import { useState } from 'react';
 import { apiErrorMessage, platformGet } from '../api/client';
 import type { AiQuality } from '../api/types';
 import { DataTable } from '../components/DataTable';
-import { presetRange, RangePicker, type DateRange } from '../components/RangePicker';
+import { initialRange, RangePicker, type DateRange } from '../components/RangePicker';
 import { fmtNumber, fmtPercent, share } from '../lib/format';
 
 const TYPES = [
@@ -14,7 +15,8 @@ const TYPES = [
 const ms = (n: number | null) => (n === null ? '—' : `${fmtNumber(Math.round(n))} ms`);
 
 export function AiQualityPage({ token }: { token: string }) {
-  const [range, setRange] = useState<DateRange>(() => presetRange(30));
+  const query = useRouteQuery();
+  const [range, setRange] = useState<DateRange>(() => initialRange(query));
   const [documentType, setDocumentType] = useState('');
   const q = useQuery({
     queryKey: ['ai-quality', range, documentType, token],

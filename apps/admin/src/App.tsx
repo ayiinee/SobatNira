@@ -88,6 +88,8 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
 function Page({ token, modules }: { token: string; modules: string[] }) {
   const route = useRoute();
   switch (route.name) {
+    case 'overview': return <h2>Overview</h2>;
+    case 'revenue': return <h2>Pendapatan</h2>;
     case 'tenants': return <TenantsPage token={token} modules={modules} />;
     case 'tenant': return <TenantDetailPage token={token} id={route.id} modules={modules} />;
     case 'support': return <SupportPage token={token} factoryId={route.id} />;

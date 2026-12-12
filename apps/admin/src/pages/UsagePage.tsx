@@ -4,6 +4,7 @@ import { apiErrorMessage, platformGet } from '../api/client';
 import type { Page, Tenant, Usage } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { fmtDate, fmtMonth, fmtNumber } from '../lib/format';
+import { currentMonth } from '../lib/month';
 
 const KINDS: [kind: string, label: string][] = [
   ['NOTE_APPROVED', 'Nota disahkan'], ['AI_REPORT', 'Laporan agen'], ['PHOTO', 'Foto'], ['OCR_PAGE', 'Halaman OCR'],
@@ -11,8 +12,6 @@ const KINDS: [kind: string, label: string][] = [
   ['STORAGE_GB_DAY', 'Storage (GB-hari)'],
 ];
 const STALE_MS = 30 * 60 * 1000;
-const currentMonth = () =>
-  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
 
 interface Row { factoryId: string; tenantName: string; factoryName: string; q: Record<string, number> }
 
