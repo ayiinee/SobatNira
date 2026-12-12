@@ -4,8 +4,8 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
-Rencana rinci berikutnya: Fase 4 (belum ditulis).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md).
+Rencana rinci berikutnya: Fase 5 (belum ditulis).
 
 ## Cara memakai dokumen ini
 
@@ -208,9 +208,20 @@ Semua aksi tulis menerima `reason` (wajib untuk suspend dan nonaktifkan), diaudi
 - Nota ke-(kuota+1) tetap diterima dan tercatat sebagai overage.
 - Laporan AI ditolak dengan pesan yang jelas setelah kuotanya habis.
 
-## Fase 4. Izin akses support
+## Fase 4. Izin akses support (selesai, belum diterapkan)
 
 Hasil: support bisa membantu mitra dengan izin owner, dan owner bisa melihat jejaknya.
+
+Catatan penyelesaian (13 Desember 2026): migrasi 054 ditulis dan diuji di PostgreSQL loopback, tetapi belum diterapkan ke database bersama. Penyimpangan dari rancangan di bawah:
+
+- Data mitra dibaca sebagai owner pemberi izin, memakai kode baca yang sama dengan aplikasi owner dan isolasi pabrik (037), sehingga tidak ada query baca baru.
+- Foto dialirkan lewat API dengan `no-store`, bukan lewat URL bertanda tangan.
+- Satu pabrik hanya punya satu izin aktif. Memberi izin baru mengakhiri izin sebelumnya.
+- Kedaluwarsa permintaan dihitung saat dibaca, tanpa job.
+- Aksi owner tercatat di baris izin dan permintaan, bukan di `platform_audit_events`, karena tabel itu mewajibkan pelaku superadmin.
+- Teks persetujuan masih sementara.
+
+Rencana rinci: [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md).
 
 ### Model data
 

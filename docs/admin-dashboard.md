@@ -195,3 +195,45 @@ Tagihan dicatat manual, tanpa payment gateway. Alur status: `DRAFT` → `ISSUED`
 3. Deploy API.
 4. Build dan deploy admin.
 5. Rilis APK Flutter (endpoint kuota owner).
+
+## Izin akses support (Fase 4)
+
+Detail tenant menampilkan tautan "Akses support" per pabrik (modul `support-access`). Halaman itu menampilkan izin yang sedang aktif, permintaan terakhir, dan tombol "Minta akses ke owner" dengan alasan wajib. Selama izin aktif, superadmin bisa membaca nota (isi, revisi, dan foto), laporan produksi, dan margin pabrik itu. Akses ini hanya baca.
+
+Owner mengatur izin dari aplikasi: Pengaturan › Akses support. Owner bisa memberi izin 24 jam atau 7 hari, menyetujui atau menolak permintaan, mencabut izin, dan melihat riwayat akses. Admin pabrik tidak bisa mengatur izin.
+
+### Aturan
+
+- Izin dianggap aktif bila belum lewat `expires_at` dan belum dicabut. Setiap pabrik hanya punya satu izin aktif. Memberi izin baru mengakhiri izin sebelumnya.
+- Permintaan superadmin kedaluwarsa 72 jam setelah dibuat. Satu pabrik hanya boleh punya satu permintaan yang masih menunggu.
+- Setiap pembacaan diperiksa ulang di database lewat `sobatnira.support_open` dan dicatat sebagai `support.view` di `platform_audit_events`. Metadatanya `{source, ref, grantId}`, dengan `source` bernilai `notes`, `note`, `photo`, `production-report`, atau `profit-report`. Owner melihat catatan ini di riwayatnya.
+- Bila izin tidak ada, sudah habis, sudah dicabut, atau pabriknya tidak dikenal, API menjawab 403 `Izin akses support tidak aktif.` Nota atau foto dari pabrik lain menghasilkan 404.
+- Data dibaca sebagai owner yang memberi izin, memakai kode baca yang sama dengan aplikasi owner dan isolasi pabrik bertanda tangan (migrasi 037). Bila owner itu dinonaktifkan, atau pabrik maupun tenantnya di-suspend, izinnya tidak berlaku lagi.
+- Foto dialirkan lewat API dengan `Cache-Control: private, no-store`, bukan lewat URL bertanda tangan. Halaman admin tidak menyimpan data mitra di cache dan melepas URL objek foto saat halaman ditutup.
+- Teks persetujuan di aplikasi masih sementara, menunggu keputusan tim dan legal: "Tim SobatNira dapat melihat nota, foto nota, laporan produksi, dan margin pabrik ini tanpa bisa mengubahnya. Setiap akses tercatat di riwayat."
+
+### Endpoint
+
+- Owner (`@FactoryRoles('owner')`), di bawah `/tenants/:tenantId/factories/:factoryId`:
+  - `GET support-access`
+  - `GET support-access/history`
+  - `POST support-access` `{duration: '24h'|'7d'}`
+  - `POST support-access/:grantId/revoke`
+  - `POST support-requests/:requestId/approve` `{duration}`
+  - `POST support-requests/:requestId/reject`
+- Superadmin:
+  - `GET /platform/factories/:id/support`
+  - `POST /platform/factories/:id/support-requests` `{reason}`, dengan `Idempotency-Key`
+  - `GET /platform/support/:factoryId/notes?status&page`
+  - `GET /platform/support/:factoryId/notes/:taskId`
+  - `GET /platform/support/:factoryId/notes/:taskId/assets/:assetId`
+  - `GET /platform/support/:factoryId/production-report`
+  - `GET /platform/support/:factoryId/profit-report`
+
+### Urutan rilis Fase 4
+
+1. Migrasi 054 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Build dan deploy admin.
+5. Rilis APK Flutter (Pengaturan › Akses support).
