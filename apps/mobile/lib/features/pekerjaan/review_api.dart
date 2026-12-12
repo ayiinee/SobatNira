@@ -1009,6 +1009,24 @@ class ReviewApi {
     );
   }
 
+  /// Owner support access: GET without [body] (state, history), POST with it (grant, revoke, approve, reject).
+  Future<Json> supportAccess(
+    FactoryScope scope,
+    List<String> path, {
+    Json? body,
+  }) {
+    final request = http.Request(
+      body == null ? 'GET' : 'POST',
+      Uri.parse(baseUrl).replace(pathSegments: ['', ...scope._base, ...path]),
+    );
+    request.headers.addAll(_headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    return _json(_client.send(request).then(http.Response.fromStream));
+  }
+
   /// The caller's own WhatsApp number; each method answers with its new state, POST with a code.
   Future<Json> whatsappLink(
     FactoryScope scope, {

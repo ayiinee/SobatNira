@@ -35,6 +35,7 @@ import '../pengaturan/pengaturan_page.dart';
 import '../pengaturan/connected_settings_page.dart';
 import '../pengaturan/production_masters_page.dart';
 import '../pengaturan/settings_demo.dart';
+import '../pengaturan/support_access_page.dart';
 import '../pengaturan/whatsapp_page.dart';
 import '../pengaturan/harga_biaya_page.dart';
 import '../pengaturan/connected_expenses_page.dart';
@@ -317,6 +318,7 @@ class _NiraHomeState extends State<NiraHome> {
                       SettingSection.whatsapp ||
                       SettingSection.grades => true,
                       SettingSection.access ||
+                      SettingSection.support ||
                       SettingSection.retention ||
                       SettingSection.prices => _live.scope.role == 'owner',
                       _ => false,
@@ -406,6 +408,11 @@ class _NiraHomeState extends State<NiraHome> {
                 onNavigate: _navigate,
               ),
               SettingSection.whatsapp => WhatsAppPage(
+                api: live.api,
+                scope: live.scope,
+                onNavigate: _navigate,
+              ),
+              SettingSection.support => SupportAccessPage(
                 api: live.api,
                 scope: live.scope,
                 onNavigate: _navigate,
