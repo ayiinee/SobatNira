@@ -10,6 +10,9 @@ describe('routes', () => {
     expect(parseRoute('#/usage')).toEqual({ name: 'usage' });
     expect(parseRoute('#/costs')).toEqual({ name: 'costs' });
     expect(routeHref({ name: 'tenant', id: 'x' })).toBe('#/tenants/x');
+    expect(parseRoute('#/support/f1')).toEqual({ name: 'support', id: 'f1' });
+    expect(parseRoute('#/support')).toEqual({ name: 'tenants' });
+    expect(routeHref({ name: 'support', id: 'f1' })).toBe('#/support/f1');
   });
   it('parseRoute accepts plans, quota, invoices, settings', () => {
     for (const name of ['plans', 'quota', 'invoices', 'settings']) expect(parseRoute(`#/${name}`)).toEqual({ name });

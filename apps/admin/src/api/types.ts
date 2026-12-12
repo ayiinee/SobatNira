@@ -90,3 +90,22 @@ export interface Invoice {
   issuedAt: string | null; paidAt: string | null; note: string | null;
 }
 export interface PlatformSetting { key: string; value: number; updatedAt: string | null; updatedBy: string | null }
+
+export interface SupportRequest {
+  id: string; requestedBy: string | null; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
+  createdAt: string; expiresAt: string; decidedAt: string | null;
+}
+export interface SupportStatus {
+  factoryName: string | null; tenantName: string | null;
+  active: { id: string; grantedBy: string | null; grantedAt: string; expiresAt: string; duration: '24h' | '7d' } | null;
+  requests: SupportRequest[];
+}
+// Rows of the owner's review queue (GET /api/v1/mobile/review-tasks), read through support access.
+export interface SupportNote {
+  id: string; document_id: string; status: string; document_type: string; revision_id: string; version: number;
+  received_at: string; sender_name: string | null; issue_count: number; media_asset_id: string | null;
+}
+export interface SupportNoteDetail {
+  id: string; status: string; document_type: string; version: number; extraction: unknown;
+  revisions: { id: string; version: number; media_asset_id: string | null; created_at: string; confirmed_by: string | null }[];
+}

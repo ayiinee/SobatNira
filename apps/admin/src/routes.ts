@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 export type Route =
   | { name: 'tenants' }
   | { name: 'tenant'; id: string }
+  | { name: 'support'; id: string }
   | { name: 'adoption' }
   | { name: 'ai-quality' }
   | { name: 'usage' }
@@ -19,12 +20,14 @@ const SIMPLE = ['tenants', 'adoption', 'ai-quality', 'usage', 'costs', 'plans', 
 export function parseRoute(hash: string): Route {
   const [head, id] = hash.replace(/^#\/?/, '').split('/');
   if (head === 'tenants' && id) return { name: 'tenant', id };
+  if (head === 'support' && id) return { name: 'support', id };
   const name = SIMPLE.find((n) => n === head);
   return { name: name ?? 'tenants' } as Route;
 }
 
 export function routeHref(route: Route): string {
-  return route.name === 'tenant' ? `#/tenants/${route.id}` : `#/${route.name}`;
+  if (route.name === 'tenant') return `#/tenants/${route.id}`;
+  return route.name === 'support' ? `#/support/${route.id}` : `#/${route.name}`;
 }
 
 const subscribe = (cb: () => void) => {

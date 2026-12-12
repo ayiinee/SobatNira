@@ -141,6 +141,8 @@ test('requests: one pending per factory, idempotent, approved into a grant, reje
   assert.equal((await grant(f, '24h', randomUUID())).error, 'REQUEST_NOT_FOUND');
   const status = await call('platform_support_status', [f.factoryId]);
   assert.equal(status.active.id, g.grantId);
+  assert.equal(status.factoryName, 'Pabrik Support');
+  assert.equal(status.tenantName, 'Tenant Support');
   assert.equal(status.requests[0].status, 'APPROVED');
 
   const r2 = await write('platform_support_request', [f.factoryId, 'Kedua']);

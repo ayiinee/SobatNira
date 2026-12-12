@@ -17,6 +17,7 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
   const [action, setAction] = useState<Action | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const canTenants = modules.includes('tenants'), canUsers = modules.includes('users'), canPlans = modules.includes('plans');
+  const canSupport = modules.includes('support-access');
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['tenants'] }),
     qc.invalidateQueries({ queryKey: ['tenant', id] }),
@@ -131,6 +132,7 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
         return (
           <section key={f.id}>
             <h3>User: {f.name}</h3>
+            {canSupport && <p><a href={routeHref({ name: 'support', id: f.id })}>Akses support</a></p>}
             {canPlans && (() => {
               const sub = quota.data?.items.find((x) => x.factoryId === f.id);
               return (

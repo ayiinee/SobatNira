@@ -185,6 +185,8 @@ CREATE FUNCTION sobatnira.platform_support_status(p_factory uuid)
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   SELECT jsonb_build_object(
+    'factoryName', (SELECT f.name FROM sobatnira.factories f WHERE f.id = p_factory),
+    'tenantName', (SELECT t.name FROM sobatnira.factories f JOIN sobatnira.tenants t ON t.id = f.tenant_id WHERE f.id = p_factory),
     'active', (SELECT jsonb_build_object('id', g.id, 'grantedBy', sobatnira.support_email(g.granted_by), 'grantedAt', g.starts_at,
         'expiresAt', g.expires_at, 'duration', g.duration)
       FROM sobatnira.support_access_grants g

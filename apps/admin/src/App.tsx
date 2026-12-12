@@ -19,6 +19,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { UsagePage } from './pages/UsagePage';
 import { SystemPage } from './pages/SystemPage';
 import { TenantDetailPage } from './pages/TenantDetailPage';
+import { SupportPage } from './pages/SupportPage';
 import { TenantsPage } from './pages/TenantsPage';
 import { useRoute } from './routes';
 
@@ -89,6 +90,7 @@ function Page({ token, modules }: { token: string; modules: string[] }) {
   switch (route.name) {
     case 'tenants': return <TenantsPage token={token} modules={modules} />;
     case 'tenant': return <TenantDetailPage token={token} id={route.id} modules={modules} />;
+    case 'support': return <SupportPage token={token} factoryId={route.id} />;
     case 'adoption': return <AdoptionPage token={token} />;
     case 'ai-quality': return <AiQualityPage token={token} />;
     case 'usage': return <UsagePage token={token} />;
