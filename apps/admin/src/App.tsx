@@ -21,7 +21,9 @@ import { SystemPage } from './pages/SystemPage';
 import { TenantDetailPage } from './pages/TenantDetailPage';
 import { SupportPage } from './pages/SupportPage';
 import { TenantsPage } from './pages/TenantsPage';
-import { useRoute } from './routes';
+import { OverviewPage } from './pages/OverviewPage';
+import { RevenuePage } from './pages/RevenuePage';
+import { useRoute, useRouteQuery } from './routes';
 
 type AuthState = { step: AuthStep; token: string | null; email: string | null };
 
@@ -80,16 +82,24 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
   }
   return (
     <Shell me={me.data} email={email}>
-      <Page token={token} modules={me.data.modules} />
+      <PageByPeriod token={token} modules={me.data.modules} />
     </Shell>
   );
+}
+
+// Re-mount the page when the route or its period query changes, so state re-initialises from the new query.
+function PageByPeriod({ token, modules }: { token: string; modules: string[] }) {
+  const route = useRoute();
+  const query = useRouteQuery();
+  const key = `${route.name}:${'id' in route ? route.id : ''}:${new URLSearchParams(query).toString()}`;
+  return <Page key={key} token={token} modules={modules} />;
 }
 
 function Page({ token, modules }: { token: string; modules: string[] }) {
   const route = useRoute();
   switch (route.name) {
-    case 'overview': return <h2>Overview</h2>;
-    case 'revenue': return <h2>Pendapatan</h2>;
+    case 'overview': return <OverviewPage token={token} />;
+    case 'revenue': return <RevenuePage token={token} />;
     case 'tenants': return <TenantsPage token={token} modules={modules} />;
     case 'tenant': return <TenantDetailPage token={token} id={route.id} modules={modules} />;
     case 'support': return <SupportPage token={token} factoryId={route.id} />;

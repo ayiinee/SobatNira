@@ -237,3 +237,46 @@ Owner mengatur izin dari aplikasi: Pengaturan › Akses support. Owner bisa memb
 3. Deploy API.
 4. Build dan deploy admin.
 5. Rilis APK Flutter (Pengaturan › Akses support).
+
+## Overview BI (Fase 5)
+
+Halaman depan admin adalah Overview (hash kosong atau tidak dikenal membuka `#/overview`). Pendapatan ada di `#/revenue`. Keduanya memakai modul `overview` dan hanya membaca, tanpa audit.
+
+### Endpoint
+
+- `GET /platform/overview?month=YYYY-MM` (default bulan ini, zona Asia/Jakarta). Bulan diubah menjadi rentang hari pertama sampai hari terakhir bulan untuk adopsi dan kualitas AI.
+- `GET /platform/metrics/revenue?from=YYYY-MM&to=YYYY-MM`. Default `to` bulan ini dan `from` 11 bulan sebelumnya. Rentang terbalik atau lebih dari 24 bulan dijawab 400 `Rentang bulan tidak valid.`
+
+### Sumber tiap kartu
+
+Setiap angka diambil dari layar detailnya dan kartunya menautkan ke sana dengan periode yang sama.
+
+- Pabrik aktif mingguan: Adopsi (`weeklyActiveFactories`, selalu 7 hari terakhir dari sekarang).
+- Nota disahkan dan persen tanpa koreksi: Kualitas AI (`approved`, `approvedWithoutCorrection / approved`, kosong bila belum ada nota).
+- Biaya per nota, biaya variabel, dan tarif yang belum diisi: Biaya.
+- Status kuota: Kuota (jumlah pabrik berlevel `EXCEEDED`, `WARNING`, tanpa paket, dan total).
+- MRR, tenant berbayar, logo churn, dan NRR: Pendapatan, baris bulan itu.
+
+### Definisi
+
+Kalimat berikut sama dengan `apps/admin/src/pages/revenue-definitions.ts` dan tampil sebagai tooltip di kedua layar.
+
+- MRR: MRR adalah jumlah harga bulanan paket dari pabrik berbayar pada bulan itu. Pabrik berbayar punya langganan berjalan yang bukan TRIAL, dan pabrik serta tenantnya aktif.
+- Logo churn: Logo churn adalah jumlah tenant berbayar bulan sebelumnya yang tidak berbayar lagi bulan ini, dibagi jumlah tenant berbayar bulan sebelumnya.
+- NRR: NRR adalah MRR bulan ini dari tenant yang berbayar bulan sebelumnya, dibagi MRR bulan sebelumnya dari tenant yang sama. Tenant baru tidak dihitung.
+- Margin kotor: Margin kotor adalah tagihan berstatus ISSUED atau PAID pada bulan itu dikurangi biaya variabel tenant pada bulan yang sama.
+- Pabrik aktif mingguan: Pabrik aktif mingguan adalah pabrik dengan nota disahkan dalam 7 hari terakhir dari sekarang, tidak mengikuti bulan yang dipilih.
+
+Tanggal acuan langganan adalah hari ini untuk bulan berjalan dan hari terakhir bulan untuk bulan lalu, memakai aturan jendela tanggal yang sama dengan kuota (053). Nilai tanpa pembagi ditampilkan `—`. Kedua layar memuat catatan "Angka pendapatan belum bermakna selama tenant masih sedikit."
+
+### Batasan yang diketahui
+
+- Langganan `TRIAL` yang kemudian ditutup oleh pergantian paket berstatus `ENDED`, sehingga terhitung berbayar untuk jendela lamanya.
+- Hanya status aktif saat ini yang disimpan. Meng-suspend pabrik atau tenant menghapusnya dari MRR dan churn bulan-bulan lalu juga, bukan hanya sejak tanggal suspend.
+
+### Urutan rilis Fase 5
+
+1. Migrasi 055 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Build dan deploy admin.

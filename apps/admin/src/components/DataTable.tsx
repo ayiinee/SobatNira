@@ -3,6 +3,7 @@ import { downloadCsv, toCsv } from '../lib/csv';
 
 interface Props<T> {
   rows: T[];
+  // Optional `meta: { title }` becomes the header tooltip.
   // Column ids come from `id` or `accessorKey`; `header` must be a string so it doubles as the CSV header.
   columns: ColumnDef<T, any>[];
   csvName: string;
@@ -28,7 +29,7 @@ export function DataTable<T>({ rows, columns, csvName, empty, onRowClick }: Prop
           <thead>
             {table.getHeaderGroups().map((g) => (
               <tr key={g.id}>
-                {g.headers.map((h) => <th key={h.id}>{flexRender(h.column.columnDef.header, h.getContext())}</th>)}
+                {g.headers.map((h) => <th key={h.id} title={(h.column.columnDef.meta as { title?: string } | undefined)?.title}>{flexRender(h.column.columnDef.header, h.getContext())}</th>)}
               </tr>
             ))}
           </thead>

@@ -109,3 +109,18 @@ export interface SupportNoteDetail {
   id: string; status: string; document_type: string; version: number; extraction: unknown;
   revisions: { id: string; version: number; media_asset_id: string | null; created_at: string; confirmed_by: string | null }[];
 }
+
+export interface Overview {
+  month: string; from: string; to: string;
+  weeklyActiveFactories: number; approvedNotes: number; approvedWithoutCorrection: number;
+  noCorrectionShare: number | null; variableCost: string; costPerNote: string | null; missingRates: string[];
+  quota: { exceeded: number; warning: number; noPlan: number; total: number };
+  revenue: { mrr: string; payingTenants: number; logoChurn: number | null; nrr: number | null };
+}
+export interface RevenueMonth {
+  month: string; mrr: string; payingTenants: number; churnedTenants: number; logoChurn: number | null; nrr: number | null;
+}
+export interface RevenueTenant {
+  tenantId: string; tenantName: string; mrr: string; invoiced: string; variableCost: string; grossMargin: string;
+}
+export interface Revenue { from: string; to: string; currency: 'IDR'; months: RevenueMonth[]; tenants: RevenueTenant[] }

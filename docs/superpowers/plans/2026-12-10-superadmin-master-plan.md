@@ -4,8 +4,8 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md).
-Rencana rinci berikutnya: Fase 5 (belum ditulis).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 (selesai, belum diterapkan; rencana rinci di `.superpowers`, tidak dikomit).
+Rencana rinci berikutnya: tidak ada fase berikutnya di rencana induk.
 
 ## Cara memakai dokumen ini
 
@@ -253,9 +253,16 @@ Rencana rinci: [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-s
 - Semua pembukaan data muncul di riwayat owner.
 - Tidak ada endpoint support yang bisa mengubah data mitra.
 
-## Fase 5. Overview BI
+## Fase 5. Overview BI (selesai, belum diterapkan)
 
 Hasil: ringkasan bisnis dalam satu layar sebagai halaman depan.
+
+Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin selesai dan lulus tes, tetapi migrasi belum diterapkan ke database bersama dan API serta admin belum dirilis. Dokumentasi: bagian "Overview BI (Fase 5)" di `docs/admin-dashboard.md`. Penyimpangan dan batasan:
+
+- Periode overview satu bulan kalender Jakarta. Adopsi dan kualitas AI memakai rentang hari bulan itu, sedangkan pabrik aktif mingguan selalu 7 hari terakhir dari sekarang.
+- Pabrik berbayar adalah pabrik dengan langganan berjalan bukan `TRIAL`, dengan pabrik dan tenant aktif. Tanggal acuan bulan berjalan adalah hari ini.
+- Baris `TRIAL` yang ditutup oleh pergantian paket menjadi `ENDED` terhitung berbayar untuk jendela lamanya.
+- Hanya status aktif saat ini yang disimpan, sehingga suspend menghapus pabrik atau tenant dari MRR dan churn bulan-bulan lalu.
 
 ### Cakupan
 
