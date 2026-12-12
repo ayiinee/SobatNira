@@ -84,7 +84,7 @@ export function parseMonth(raw: unknown, now: Date = new Date()): Date {
 export function monthDays(month: Date): { from: string; to: string } {
   const y = month.getUTCFullYear(), m = month.getUTCMonth();
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  const key = month.toISOString().slice(0, 7);
+  const key = monthKey(month);
   return { from: `${key}-01`, to: `${key}-${String(last).padStart(2, '0')}` };
 }
 
@@ -97,3 +97,5 @@ export function parseMonthRange(from?: string, to?: string, now: Date = new Date
   if (span < 1 || span > 24) throw new BadRequestException('Rentang bulan tidak valid.');
   return { from: first, to: last };
 }
+
+export const monthKey = (d: Date): string => d.toISOString().slice(0, 7);

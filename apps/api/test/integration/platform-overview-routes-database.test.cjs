@@ -46,6 +46,24 @@ test('overview numbers match the detail endpoints', async (t) => {
   await client.query(`INSERT INTO sobatnira.usage_events(tenant_id, factory_id, kind, quantity, idempotency_key, occurred_at)
     VALUES ($1, $2, 'NOTE_APPROVED', 1, $3, $4::date + interval '10 days')`, [tenantId, factoryId, randomUUID(), `${last}-01`]);
 
+  // 4 approved notes in the tested month: 3 uncorrected, 1 with an admin correction.
+  const field = (value, source) => ({ raw_value: String(value), normalized_value: value, status: 'READ', source });
+  const extraction = (source) => ({ document_type: 'TRUCK_ARRIVAL_NOTE',
+    header: { truck_plate: field('B 1234 XY', 'OCR'), arrival_date: field(`${last}-10`, 'OCR') },
+    cane_blocks: [{ block_code: field('A1', 'OCR'), net_weight_kg: field(1, source) }] });
+  const operatorId = (await client.query("INSERT INTO operator_contacts(factory_id, display_name, phone_e164) VALUES ($1, 'Op', $2) RETURNING id",
+    [factoryId, '+62' + String(Math.floor(Math.random() * 1e9)).padStart(9, '1')])).rows[0].id;
+  for (const source of ['OCR', 'OCR', 'OCR', 'ADMIN_CORRECTION']) {
+    const doc = randomUUID(), message = randomUUID(), media = randomUUID(), submission = randomUUID(), revision = randomUUID();
+    const at = `${last}-10T10:00+07`;
+    await client.query("INSERT INTO source_documents(id, factory_id, document_type) VALUES ($1, $2, 'TRUCK_ARRIVAL_NOTE')", [doc, factoryId]);
+    await client.query("INSERT INTO whatsapp_inbound_messages(id, operator_id, provider_message_id, event, fingerprint) VALUES ($1::uuid, $2, $1::text, '{}', 'synthetic')", [message, operatorId]);
+    await client.query("INSERT INTO media_assets(id, factory_id, object_key, mime_type, size_bytes, sha256) VALUES ($1::uuid, $2, $1::text, 'image/png', 1, 'synthetic')", [media, factoryId]);
+    await client.query('INSERT INTO document_submissions(id, document_id, inbound_message_id, media_asset_id, created_at) VALUES ($1, $2, $3, $4, $5)', [submission, doc, message, media, at]);
+    await client.query('INSERT INTO document_revisions(id, document_id, submission_id, version, extraction, created_at) VALUES ($1, $2, $3, 1, $4, $5)', [revision, doc, submission, extraction(source), at]);
+    await client.query('INSERT INTO document_approvals(document_id, revision_id, user_id, approved_at) VALUES ($1, $2, $3, $4)', [doc, revision, adminId, at]);
+  }
+
   const authServer = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ id: current, aud: 'authenticated', email: 'synthetic@example.invalid' }));
@@ -56,7 +74,8 @@ test('overview numbers match the detail endpoints', async (t) => {
     DATABASE_URL: config.postgres.url,
     SUPABASE_URL: `http://127.0.0.1:${authServer.address().port}`,
     SUPABASE_PUBLISHABLE_KEY: 'synthetic-publishable-key', LOG_LEVEL: 'silent', CONNECTION_TIMEOUT_MS: '2000' } });
-  app.get(DatabaseService).query = (sql, values) => client.query(sql, values);
+  let queue = Promise.resolve(); // the controller queries in parallel; one pg client needs them in sequence
+  app.get(DatabaseService).query = (sql, values) => (queue = queue.catch(() => {}).then(() => client.query(sql, values)));
   await app.listen(0, '127.0.0.1');
   const base = await app.getUrl();
   t.after(async () => {
@@ -79,7 +98,11 @@ test('overview numbers match the detail endpoints', async (t) => {
     const quota = await ok(await get(`/platform/quota?month=${last}`));
     const revenue = await ok(await get(`/platform/metrics/revenue?from=${last}&to=${last}`));
     assert.equal(o.weeklyActiveFactories, adoption.weeklyActiveFactories);
+    assert.equal(o.approvedNotes, 4);
     assert.equal(o.approvedNotes, quality.approved);
+    assert.equal(o.noCorrectionShare, 0.75);
+    assert.equal(o.noCorrectionShare, quality.approvedWithoutCorrection / quality.approved);
+    assert.notEqual(o.revenue.mrr, '0.00');
     assert.equal(o.approvedWithoutCorrection, quality.approvedWithoutCorrection);
     assert.deepEqual([o.variableCost, o.costPerNote, o.missingRates], [costs.totals.variableCost, costs.totals.costPerNote, costs.totals.missingRates]);
     assert.deepEqual(o.quota, { exceeded: quota.items.filter((i) => i.level === 'EXCEEDED').length,
