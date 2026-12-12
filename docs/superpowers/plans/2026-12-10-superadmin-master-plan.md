@@ -208,11 +208,11 @@ Semua aksi tulis menerima `reason` (wajib untuk suspend dan nonaktifkan), diaudi
 - Nota ke-(kuota+1) tetap diterima dan tercatat sebagai overage.
 - Laporan AI ditolak dengan pesan yang jelas setelah kuotanya habis.
 
-## Fase 4. Izin akses support (selesai, belum diterapkan)
+## Fase 4. Izin akses support (selesai)
 
 Hasil: support bisa membantu mitra dengan izin owner, dan owner bisa melihat jejaknya.
 
-Catatan penyelesaian (13 Desember 2026): migrasi 054 ditulis dan diuji di PostgreSQL loopback, tetapi belum diterapkan ke database bersama. Penyimpangan dari rancangan di bawah:
+Catatan penyelesaian (13 Desember 2026): migrasi 054 diuji di PostgreSQL loopback, lalu diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API, admin, dan APK belum dirilis. Penyimpangan dari rancangan di bawah:
 
 - Data mitra dibaca sebagai owner pemberi izin, memakai kode baca yang sama dengan aplikasi owner dan isolasi pabrik (037), sehingga tidak ada query baca baru.
 - Foto dialirkan lewat API dengan `no-store`, bukan lewat URL bertanda tangan.
