@@ -4,7 +4,7 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 (selesai, belum diterapkan; rencana rinci di `.superpowers`, tidak dikomit).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 (selesai, belum diterapkan; [superadmin-phase5-overview](2026-12-13-superadmin-phase5-overview.md)).
 Rencana rinci berikutnya: tidak ada fase berikutnya di rencana induk.
 
 ## Cara memakai dokumen ini
@@ -263,6 +263,7 @@ Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin se
 - Pabrik berbayar adalah pabrik dengan langganan berjalan bukan `TRIAL`, dengan pabrik dan tenant aktif. Tanggal acuan bulan berjalan adalah hari ini.
 - Baris `TRIAL` yang ditutup oleh pergantian paket menjadi `ENDED` terhitung berbayar untuk jendela lamanya.
 - Hanya status aktif saat ini yang disimpan, sehingga suspend menghapus pabrik atau tenant dari MRR dan churn bulan-bulan lalu.
+- Harga paket dihitung dari `plans.monthly_price` saat ini dan `platform_save_plan` mengubah harga di tempat, sehingga mengedit harga menulis ulang MRR bulan-bulan lalu dan NRR hanya mencerminkan pergantian paket, bukan perubahan harga.
 
 ### Cakupan
 

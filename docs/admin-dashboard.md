@@ -273,6 +273,7 @@ Tanggal acuan langganan adalah hari ini untuk bulan berjalan dan hari terakhir b
 
 - Langganan `TRIAL` yang kemudian ditutup oleh pergantian paket berstatus `ENDED`, sehingga terhitung berbayar untuk jendela lamanya.
 - Hanya status aktif saat ini yang disimpan. Meng-suspend pabrik atau tenant menghapusnya dari MRR dan churn bulan-bulan lalu juga, bukan hanya sejak tanggal suspend.
+- Harga paket dihitung dari `plans.monthly_price` saat ini dan `platform_save_plan` mengubah harga di tempat, sehingga mengedit harga menulis ulang MRR bulan-bulan lalu dan NRR hanya mencerminkan pergantian paket, bukan perubahan harga.
 
 ### Urutan rilis Fase 5
 

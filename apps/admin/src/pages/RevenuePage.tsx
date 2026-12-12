@@ -4,15 +4,11 @@ import { apiErrorMessage, platformGet } from '../api/client';
 import type { Revenue, RevenueMonth, RevenueTenant } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { fmtMonth, fmtNumber, fmtRupiah } from '../lib/format';
-import { currentMonth } from '../lib/month';
+import { currentMonth, minFromMonth, shiftMonth } from '../lib/month';
 import { useRouteQuery } from '../routes';
 import { DEFINITIONS, formatRatio, SMALL_SAMPLE_NOTE } from './revenue-definitions';
 
 const MONTH = /^\d{4}-\d{2}$/;
-const shiftMonth = (m: string, delta: number) => {
-  const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + delta, 1));
-  return d.toISOString().slice(0, 7);
-};
 
 // ECharts is imported on demand so it lands in its own chunk.
 function MrrChart({ months }: { months: RevenueMonth[] }) {
@@ -48,7 +44,7 @@ export function RevenuePage({ token }: { token: string }) {
   return (
     <div>
       <h2>Pendapatan</h2>
-      <label>Dari <input type="month" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>{' '}
+      <label>Dari <input type="month" value={from} min={minFromMonth(to)} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>{' '}
       <label>Sampai <input type="month" value={to} min={from} max={currentMonth()} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
       <p>{SMALL_SAMPLE_NOTE}</p>
       {q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : <Body data={q.data} />}

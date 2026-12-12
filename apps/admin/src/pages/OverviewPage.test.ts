@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Overview } from '../api/types';
+import { minFromMonth } from '../lib/month';
 import { DEFINITIONS, formatRatio, overviewLinks } from './revenue-definitions';
 
 describe('overview helpers', () => {
@@ -21,5 +22,12 @@ describe('overview helpers', () => {
     for (const v of Object.values(DEFINITIONS)) expect(v.length).toBeGreaterThan(0);
     expect(Object.keys(DEFINITIONS)).toHaveLength(5);
     expect(DEFINITIONS.nrr).toContain('bulan sebelumnya');
+  });
+});
+
+describe('minFromMonth', () => {
+  it('limits the range to 24 months and 2024-01', () => {
+    expect(minFromMonth('2026-12')).toBe('2025-01');
+    expect(minFromMonth('2024-06')).toBe('2024-01');
   });
 });
