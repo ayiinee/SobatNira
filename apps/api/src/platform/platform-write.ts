@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { UUID_PATTERN } from '../auth/auth.types';
 
 // One map for every platform write function error code (Task 1 and Part B), shared by all write routes.
-export const PLATFORM_ERRORS: Record<string, { status: 400 | 404 | 409; message: string }> = {
+export const PLATFORM_ERRORS: Record<string, { status: 400 | 403 | 404 | 409; message: string }> = {
   KEY_REUSED: { status: 409, message: 'Idempotency-Key sudah dipakai untuk permintaan lain.' },
   TENANT_NOT_FOUND: { status: 404, message: 'Tenant tidak ditemukan.' },
   FACTORY_NOT_FOUND: { status: 404, message: 'Pabrik tidak ditemukan.' },
@@ -17,6 +17,11 @@ export const PLATFORM_ERRORS: Record<string, { status: 400 | 404 | 409; message:
   INVOICE_NOT_FOUND: { status: 404, message: 'Tagihan tidak ditemukan.' },
   INVALID_TRANSITION: { status: 409, message: 'Perubahan status tagihan tidak diizinkan.' },
   INVALID_SETTING: { status: 400, message: 'Nilai pengaturan tidak valid.' },
+  NOT_OWNER: { status: 403, message: 'Hanya owner pabrik yang bisa mengatur akses support.' },
+  GRANT_NOT_FOUND: { status: 404, message: 'Izin tidak ditemukan.' },
+  REQUEST_NOT_FOUND: { status: 404, message: 'Permintaan tidak ditemukan.' },
+  REQUEST_CLOSED: { status: 409, message: 'Permintaan ini sudah dijawab atau kedaluwarsa.' },
+  REQUEST_PENDING: { status: 409, message: 'Masih ada permintaan yang menunggu jawaban owner.' },
 };
 
 export function idempotencyKey(raw: unknown): string {
