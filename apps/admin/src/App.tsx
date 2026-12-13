@@ -65,7 +65,7 @@ export function App() {
   if (!state) return <div className="boot"><Skeleton width={240} height={20} /></div>;
   switch (state.step) {
     case 'login':
-      return <LoginPage />;
+      return <LoginPage onDone={PREVIEW ? refresh : undefined} />;
     case 'enroll-mfa':
       return <MfaEnrollPage onDone={refresh} />;
     case 'verify-mfa':

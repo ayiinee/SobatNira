@@ -1,0 +1,6 @@
+.otp { display: flex; gap: 8px; justify-content: center; }
+.otp-box { width: 48px; height: 56px; text-align: center; font: inherit; font-size: var(--text-xl, 20px); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-control); outline: 0; transition: border-color .2s, box-shadow .2s; }
+.otp-box:focus { border-color: var(--green); box-shadow: 0 0 0 4px rgba(23, 75, 53, .1); }
+.otp-box:disabled { opacity: .5; }
+.otp.is-bad { animation: ui-shake .35s; }
+.otp.is-bad .otp-box { border-color: var(--danger); }
