@@ -38,11 +38,19 @@ export function MfaEnrollPage({ onDone }: { onDone: () => void }) {
     } else onDone();
   }
 
-  function copy() {
+  const copyTimer = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  async function copy() {
     if (!enrollment) return;
-    void navigator.clipboard.writeText(enrollment.secret);
+    try {
+      await navigator.clipboard.writeText(enrollment.secret);
+    } catch {
+      return; // clipboard blocked: the key stays visible for manual copy
+    }
     setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
   }
 
   return (
@@ -57,7 +65,7 @@ export function MfaEnrollPage({ onDone }: { onDone: () => void }) {
           <div className="auth-secret">
             <span>Kunci manual</span>
             <code>{enrollment.secret}</code>
-            <Button size="sm" variant="secondary" icon={copied ? Check : Copy} onClick={copy}>{copied ? 'Disalin' : 'Salin'}</Button>
+            <Button size="sm" variant="secondary" icon={copied ? Check : Copy} onClick={() => void copy()}>{copied ? 'Disalin' : 'Salin'}</Button>
           </div>
         )}
         <OtpInput value={code} onChange={(v) => { setCode(v); if (v) setError(null); }} onComplete={verify} invalid={!!error && !!enrollment} disabled={!enrollment || busy} />

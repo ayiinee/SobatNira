@@ -29,8 +29,14 @@ export function OtpInput({ value, onChange, onComplete, invalid, disabled }: Pro
   function type(i: number, raw: string) {
     const digits = normalizeOtp(raw);
     if (!digits) return;
+    // Autofill / IME can drop the whole code into one box: treat it like a paste.
+    if (digits.length > 1) {
+      commit(digits);
+      focus(digits.length);
+      return;
+    }
     const cur = latest.current;
-    const next = (cur.slice(0, i) + digits.slice(-1) + cur.slice(i + 1)).slice(0, 6);
+    const next = (cur.slice(0, i) + digits + cur.slice(i + 1)).slice(0, 6);
     commit(next);
     focus(i + 1);
   }
@@ -44,12 +50,15 @@ export function OtpInput({ value, onChange, onComplete, invalid, disabled }: Pro
   }
 
   function key(i: number, e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Backspace' && !value[i]) {
+    const cur = latest.current;
+    if (e.key === 'Backspace') {
       e.preventDefault();
-      onChange(value.slice(0, Math.max(i - 1, 0)));
-      focus(i - 1);
-    } else if (e.key === 'Backspace') onChange(value.slice(0, i));
-    else if (e.key === 'ArrowLeft') focus(i - 1);
+      const at = cur[i] ? i : i - 1; // empty box: delete the previous digit and step back
+      if (at < 0) return;
+      latest.current = cur.slice(0, at) + cur.slice(at + 1);
+      onChange(latest.current);
+      focus(at);
+    } else if (e.key === 'ArrowLeft') focus(i - 1);
     else if (e.key === 'ArrowRight') focus(i + 1);
   }
 
