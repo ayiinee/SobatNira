@@ -157,17 +157,22 @@ const systemStatus: SystemStatus = {
   },
 };
 
-const users = (): FactoryUser[] => [
+const defaultUsers = (): FactoryUser[] => [
   { kind: 'member', id: 'u1', display: 'owner@example.com', role: 'owner', isActive: true, reviewActive: true, lastActivityAt: iso('2026-12-12'), mismatch: false },
   { kind: 'member', id: 'u2', display: 'admin@example.com', role: 'admin', isActive: true, reviewActive: false, lastActivityAt: iso('2026-12-10'), mismatch: true },
   { kind: 'operator', id: 'u3', display: 'Operator timbang', role: 'operator', isActive: false, reviewActive: null, lastActivityAt: null, mismatch: false },
 ];
 
-const support = (): SupportStatus => ({
+const supportState: SupportStatus = {
   factoryName: 'Pabrik Sumber Manis 1', tenantName: 'PG Sumber Manis',
   active: { id: 's1', grantedBy: 'owner@example.com', grantedAt: iso('2026-12-12'), expiresAt: iso('2026-12-19'), duration: '7d' },
   requests: [{ id: 'r1', requestedBy: 'tim@example.com', reason: 'Cek nota yang selisih', status: 'APPROVED', createdAt: iso('2026-12-11'), expiresAt: iso('2026-12-14'), decidedAt: iso('2026-12-12') }],
-});
+};
+const usersByFactory = new Map<string, FactoryUser[]>();
+const usersOf = (fid: string) => {
+  if (!usersByFactory.has(fid)) usersByFactory.set(fid, defaultUsers());
+  return usersByFactory.get(fid)!;
+};
 const notes = { items: [
   { id: 'n1', document_id: 'd1', status: 'VALIDATED', document_type: 'NOTA_TEBU', revision_id: 'rv1', version: 2, received_at: iso('2026-12-11'), sender_name: 'Pak Budi', issue_count: 1, media_asset_id: null },
 ] as SupportNote[], page: 1, page_size: 20 };
@@ -202,8 +207,8 @@ export function previewResponse(method: 'GET' | 'PUT' | 'POST', pathWithQuery: s
       const t = tenants.find((x) => x.id === m![1]);
       if (t) return t;
     }
-    if (/^\/platform\/factories\/[^/]+\/users$/.test(path)) return { items: users() };
-    if (/^\/platform\/factories\/[^/]+\/support$/.test(path)) return support();
+    if (/^\/platform\/factories\/[^/]+\/users$/.test(path)) return { items: usersOf(path.split('/')[3]) };
+    if (/^\/platform\/factories\/[^/]+\/support$/.test(path)) return supportState;
     if (/^\/platform\/(factories\/[^/]+\/support|support\/[^/]+)\/notes$/.test(path)) return notes;
     if (/^\/platform\/support\/[^/]+\/notes\/[^/]+$/.test(path)) return noteDetail;
     if (/^\/platform\/support\/[^/]+\/(production|profit)-report$/.test(path)) return { month: MONTH, total: 0 };
@@ -216,15 +221,98 @@ export function previewResponse(method: 'GET' | 'PUT' | 'POST', pathWithQuery: s
     throw notFound();
   }
 
-  if (method === 'POST' && path === '/platform/tenants') {
+  return write(method, path, b);
+}
+
+function findOr404<T>(x: T | undefined): T { if (!x) throw notFound(); return x; }
+const setActive = (path: string, on: boolean, kind: 'tenants' | 'factories') => {
+  const id = path.split('/')[3];
+  if (kind === 'tenants') findOr404(tenants.find((t) => t.id === id)).isActive = on;
+  else findOr404(tenants.flatMap((t) => t.factories).find((f) => f.id === id)).isActive = on;
+  return { ok: true };
+};
+
+function write(method: 'PUT' | 'POST', path: string, b: Record<string, unknown>): unknown {
+  let m: RegExpMatchArray | null;
+  const key = `${method} ${path}`;
+  if (key === 'POST /platform/tenants') {
     const id = `t${tenants.length + 1}`;
     tenants.push({ id, name: String(b.name ?? 'Tenant baru'), isActive: true, createdAt: NOW, lastApprovedAt: null, factories: [], memberCount: 0 });
     return { id };
   }
-  if (method === 'POST' && path === '/platform/invitations') return { inviteSent: true };
-  if (method === 'POST' && path === '/platform/invoices') return { invoiceId: 'i-new', number: 'INV-2026-12-099' };
-  if (method === 'POST' || method === 'PUT') {
-    if (/^\/platform\/(tenants|factories|plans|invoices|settings|cost-rates|support)/.test(path)) return { ok: true };
+  if ((m = key.match(/^POST \/platform\/tenants\/([^/]+)\/(suspend|activate)$/))) return setActive(path, m[2] === 'activate', 'tenants');
+  if ((m = key.match(/^POST \/platform\/factories\/([^/]+)\/(suspend|activate)$/))) return setActive(path, m[2] === 'activate', 'factories');
+  if ((m = key.match(/^POST \/platform\/tenants\/([^/]+)\/factories$/))) {
+    const t = findOr404(tenants.find((x) => x.id === m![1]));
+    const id = `f${factories.length + 1}`;
+    const f = { id, name: String(b.name ?? 'Pabrik baru'), isActive: true, lastApprovedAt: null };
+    t.factories.push(f);
+    factories.push({ ...f, tenantId: t.id, tenantName: t.name });
+    return { id };
+  }
+  if ((m = key.match(/^POST \/platform\/factories\/([^/]+)\/members\/([^/]+)\/(activate|deactivate)$/))) {
+    findOr404(usersOf(m[1]).find((u) => u.id === m![2])).isActive = m[3] === 'activate';
+    return { ok: true };
+  }
+  if (key === 'POST /platform/invitations') {
+    const fid = String(b.factoryId);
+    const t = findOr404(tenants.find((x) => x.factories.some((f) => f.id === fid)));
+    usersOf(fid).push({ kind: 'member', id: `u${Date.now()}`, display: String(b.email), role: String(b.role), isActive: true, reviewActive: null, lastActivityAt: null, mismatch: false });
+    t.memberCount = (t.memberCount ?? 0) + 1;
+    return { inviteSent: true };
+  }
+  if ((m = key.match(/^POST \/platform\/factories\/([^/]+)\/subscriptions$/))) {
+    const q = findOr404(quota.find((x) => x.factoryId === m![1]));
+    const plan = findOr404(plans.find((x) => x.id === b.planId));
+    q.plan = { id: plan.id, code: plan.code, name: plan.name };
+    q.status = String(b.status);
+    q.notes.quota = plan.noteQuota; q.aiReports.quota = plan.aiReportQuota;
+    return { ok: true };
+  }
+  if (key === 'POST /platform/plans') {
+    const id = `p${plans.length + 1}`;
+    plans.push({ id, ...planFields(b), isActive: true });
+    return { id };
+  }
+  if ((m = key.match(/^PUT \/platform\/plans\/([^/]+)$/))) {
+    const i = plans.findIndex((x) => x.id === m![1]);
+    if (i < 0) throw notFound();
+    plans[i] = { ...plans[i], ...planFields(b), isActive: Boolean(b.isActive) };
+    return plans[i];
+  }
+  if ((m = key.match(/^PUT \/platform\/settings\/([^/]+)$/))) {
+    const st = findOr404(settings.find((x) => x.key === m![1]));
+    st.value = Number(b.value); st.updatedAt = NOW; st.updatedBy = 'tim@example.com';
+    return st;
+  }
+  if (key === 'PUT /platform/cost-rates') {
+    for (const r of rates) if (r.kind === b.kind) r.current = false;
+    rates.push({ kind: String(b.kind), unitCost: String(b.unitCost), currency: 'IDR', effectiveFrom: String(b.effectiveFrom), createdAt: NOW, createdBy: 'tim@example.com', current: true });
+    return { ok: true };
+  }
+  if (key === 'POST /platform/invoices') {
+    const f = findOr404(factories.find((x) => x.id === b.factoryId));
+    const number = `INV-${String(b.period)}-${String(invoices.length + 1).padStart(3, '0')}`;
+    invoices.push({ id: `i${invoices.length + 1}`, number, tenantId: f.tenantId, tenantName: f.tenantName, factoryId: f.id, factoryName: f.name,
+      period: String(b.period), amount: String(b.amount), status: 'DRAFT', issuedAt: null, paidAt: null, note: (b.note as string) ?? null });
+    return { invoiceId: invoices[invoices.length - 1].id, number };
+  }
+  if ((m = key.match(/^PUT \/platform\/invoices\/([^/]+)$/))) {
+    const inv = findOr404(invoices.find((x) => x.id === m![1]));
+    if (b.status) inv.status = b.status as Invoice['status'];
+    if (b.amount) inv.amount = String(b.amount);
+    if (b.status === 'ISSUED') inv.issuedAt = NOW;
+    if (b.status === 'PAID') inv.paidAt = NOW;
+    return inv;
+  }
+  if ((m = key.match(/^POST \/platform\/factories\/([^/]+)\/support-requests$/))) {
+    supportState.requests.unshift({ id: `r${supportState.requests.length + 1}`, requestedBy: 'tim@example.com', reason: String(b.reason), status: 'PENDING', createdAt: NOW, expiresAt: '2026-12-16T08:00:00.000Z', decidedAt: null });
+    return { ok: true };
   }
   throw notFound();
 }
+
+const planFields = (b: Record<string, unknown>) => ({
+  code: String(b.code), name: String(b.name), noteQuota: Number(b.noteQuota), aiReportQuota: Number(b.aiReportQuota),
+  monthlyPrice: String(b.monthlyPrice), overageNotePrice: String(b.overageNotePrice),
+});
