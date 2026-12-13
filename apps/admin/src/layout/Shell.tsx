@@ -1,5 +1,4 @@
-import { skipToken, useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { PlatformMe } from '../api/platform';
 import type { Page, Tenant } from '../api/types';
 import { supabase } from '../auth/supabase';
@@ -8,12 +7,8 @@ import { CommandPalette } from './CommandPalette';
 import { breadcrumb } from './nav';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
+import { useCached } from './useCached';
 import './Shell.css';
-
-// Read-only observers of data other pages already fetched; this never triggers a request.
-function useCached<T>(key: unknown[]) {
-  return useQuery<T>({ queryKey: key, queryFn: skipToken }).data;
-}
 
 export function Shell({ me, email, token, children }: { me: PlatformMe; email: string | null; token: string; children: ReactNode }) {
   const route = useRoute();
@@ -22,11 +17,13 @@ export function Shell({ me, email, token, children }: { me: PlatformMe; email: s
   const support = useCached<{ factoryName?: string }>(['support-status', id, token]);
   const list = useCached<{ pages: Page<Tenant>[] }>(['tenants', token]);
   const tenants = list?.pages.flatMap((p) => p.items).map((t) => ({ id: t.id, name: t.name }));
+  const sheet = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { sheet.current?.scrollTo(0, 0); }, [route.name, id]);
   const crumbs = breadcrumb(route, { tenant: tenant?.name, factory: support?.factoryName });
   return (
     <div className="frame">
       <Sidebar modules={me.modules} route={route} email={email} onSignOut={() => void supabase.auth.signOut()} />
-      <main className="sheet">
+      <main className="sheet" ref={sheet}>
         <Topbar crumbs={crumbs} search={<CommandPalette modules={me.modules} tenants={tenants} />} />
         <div className="sheet-body">{children}</div>
       </main>
