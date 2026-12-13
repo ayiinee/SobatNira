@@ -37,6 +37,7 @@ class NiraPageScaffold extends StatelessWidget {
           actions: actions,
           actionsWidth: actionsWidth,
           outlinedBack: detailHeader,
+          gradient: tab == NiraTab.pengaturan,
         ),
         Expanded(
           child: MediaQuery.removePadding(
@@ -63,7 +64,12 @@ class NiraPageScaffold extends StatelessWidget {
       child: content,
     );
     if (onNavigate case final navigate?) {
-      return NiraScaffold(tab: tab, onNavigate: navigate, body: themedContent);
+      return NiraScaffold(
+        tab: tab,
+        topGap: tab == NiraTab.pengaturan ? 0 : NiraSpace.md,
+        onNavigate: navigate,
+        body: themedContent,
+      );
     }
     final short =
         MediaQuery.sizeOf(context).height -

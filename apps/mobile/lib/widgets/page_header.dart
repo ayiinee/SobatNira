@@ -12,6 +12,8 @@ class NiraPageHeader extends StatelessWidget {
     this.backEnabled = true,
     this.showBack = true,
     this.outlinedBack = false,
+    this.gradient = false,
+    this.summary,
     this.leadingIcon,
     this.leadingTooltip = 'Kembali',
     super.key,
@@ -27,18 +29,21 @@ class NiraPageHeader extends StatelessWidget {
   final bool backEnabled;
   final bool showBack;
   final bool outlinedBack;
+  final bool gradient;
+  final Widget? summary;
   final IconData? leadingIcon;
   final String leadingTooltip;
 
   @override
   Widget build(BuildContext context) {
     final gutter = inset ?? niraPageInset(context);
+    final useOutlinedBack = outlinedBack && !gradient;
     final back = backEnabled
         ? onBack ?? () => Navigator.maybePop(context)
         : null;
     final header = Container(
-      color: niraPaper,
-      padding: outlinedBack
+      color: gradient ? null : niraPaper,
+      padding: useOutlinedBack
           ? EdgeInsets.fromLTRB(gutter, NiraSpace.xs, gutter, NiraSpace.md)
           : EdgeInsets.symmetric(horizontal: gutter),
       child: LayoutBuilder(
@@ -56,7 +61,7 @@ class NiraPageHeader extends StatelessWidget {
                         alignment: AlignmentDirectional.centerStart,
                         child: SizedBox.square(
                           dimension: 48,
-                          child: outlinedBack
+                          child: useOutlinedBack
                               ? IconButton.outlined(
                                   tooltip: leadingTooltip,
                                   onPressed: back,
@@ -72,11 +77,32 @@ class NiraPageHeader extends StatelessWidget {
                               : IconButton(
                                   tooltip: leadingTooltip,
                                   onPressed: back,
-                                  color: niraGreen,
-                                  alignment: AlignmentDirectional.centerStart,
+                                  color: gradient ? niraPaper : niraGreen,
+                                  alignment: gradient
+                                      ? Alignment.center
+                                      : AlignmentDirectional.centerStart,
                                   padding: EdgeInsets.zero,
+                                  style: gradient
+                                      ? null
+                                      : ButtonStyle(
+                                          overlayColor:
+                                              WidgetStateProperty.resolveWith(
+                                                (states) =>
+                                                    states.contains(
+                                                          WidgetState.hovered,
+                                                        ) ||
+                                                        states.contains(
+                                                          WidgetState.pressed,
+                                                        )
+                                                    ? Colors.transparent
+                                                    : null,
+                                              ),
+                                        ),
                                   icon: Icon(
-                                    leadingIcon ?? Icons.chevron_left,
+                                    leadingIcon ??
+                                        (gradient
+                                            ? Icons.arrow_back_rounded
+                                            : Icons.chevron_left),
                                     size: 23,
                                   ),
                                 ),
@@ -93,7 +119,12 @@ class NiraPageHeader extends StatelessWidget {
                     child: DefaultTextStyle(
                       textAlign: TextAlign.center,
                       style: niraText(
-                        outlinedBack ? NiraType.metric : titleSize,
+                        gradient
+                            ? NiraType.title
+                            : useOutlinedBack
+                            ? NiraType.metric
+                            : titleSize,
+                        color: gradient ? niraPaper : niraGreen,
                         weight: FontWeight.w700,
                       ),
                       child: Center(child: title),
@@ -115,7 +146,47 @@ class NiraPageHeader extends StatelessWidget {
         },
       ),
     );
-    if (!outlinedBack) return header;
+    if (gradient) {
+      return Stack(
+        children: [
+          Positioned.fill(
+            bottom: summary == null ? 0 : NiraSpace.xl,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(36),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF102E24), niraGreen],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(
+              top: showBack ? NiraSpace.sm : NiraSpace.xl,
+              bottom: summary == null ? NiraSpace.lg : 0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                if (summary case final card?) ...[
+                  const SizedBox(height: NiraSpace.lg),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    child: card,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    if (!useOutlinedBack) return header;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

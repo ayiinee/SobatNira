@@ -161,9 +161,11 @@ class NiraScaffold extends StatelessWidget {
     required this.tab,
     required this.onNavigate,
     required this.body,
+    this.backgroundColor = niraPaper,
     this.bottomAction,
     this.actionGap = 14,
     this.floatingNavigation = false,
+    this.floatingNavigationBackgroundColor,
     this.extendBehindNavigation = false,
     this.topGap = 12,
     this.hideNavigationWhileEditing = false,
@@ -173,9 +175,11 @@ class NiraScaffold extends StatelessWidget {
   final NiraTab tab;
   final ValueChanged<NiraTab> onNavigate;
   final Widget body;
+  final Color backgroundColor;
   final Widget? bottomAction;
   final double actionGap;
   final bool floatingNavigation;
+  final Color? floatingNavigationBackgroundColor;
   final bool extendBehindNavigation;
   final double topGap;
   final bool hideNavigationWhileEditing;
@@ -203,6 +207,10 @@ class NiraScaffold extends StatelessWidget {
     const navigationHeight = _BottomNavigation.height;
     final navigationBottom =
         math.max(padding.bottom, short ? 4.0 : 16.0) + (short ? 4 : 8);
+    final navigationClearance =
+        floatingNavigation && !hideNavigation && !extendBehindNavigation
+        ? navigationHeight + navigationBottom + NiraSpace.md
+        : 0.0;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
         statusBarColor: Colors.transparent,
@@ -210,7 +218,7 @@ class NiraScaffold extends StatelessWidget {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: niraPaper,
+        backgroundColor: backgroundColor,
         body: SafeArea(
           top: false,
           bottom: false,
@@ -221,6 +229,15 @@ class NiraScaffold extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  if (floatingNavigationBackgroundColor case final color?
+                      when navigationClearance > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: navigationClearance,
+                      child: ColoredBox(color: color),
+                    ),
                   Column(
                     children: [
                       SizedBox(
@@ -231,16 +248,9 @@ class NiraScaffold extends StatelessWidget {
                       Expanded(
                         child: Padding(
                           padding: EdgeInsets.only(
-                            bottom:
-                                floatingNavigation &&
-                                    !hideNavigation &&
-                                    !extendBehindNavigation
-                                ? navigationHeight +
-                                      navigationBottom +
-                                      NiraSpace.md
-                                : hideNavigation && !keyboard
+                            bottom: hideNavigation && !keyboard
                                 ? padding.bottom
-                                : 0,
+                                : navigationClearance,
                           ),
                           child: ClipRect(child: RepaintBoundary(child: body)),
                         ),

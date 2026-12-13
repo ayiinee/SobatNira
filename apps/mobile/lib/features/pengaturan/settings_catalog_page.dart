@@ -320,40 +320,37 @@ class SettingsCatalogPage extends StatelessWidget {
         onNavigate: onNavigate,
         children: [
           ...notes,
-          if (notes.isNotEmpty) const SizedBox(height: 12),
+          if (notes.isNotEmpty) const SizedBox(height: NiraSpace.md),
           Align(
             alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
+            child: FilledButton.icon(
               onPressed: () => edit(null),
               icon: const Icon(Icons.add, size: 18),
               label: Text('Tambah $itemLabel'),
             ),
           ),
-          const SizedBox(height: 10),
-          if (items.isEmpty) SettingsNote('Belum ada $itemLabel.'),
-          for (final item in items) ...[
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                title(item),
-                style: niraText(NiraType.section, weight: FontWeight.w700),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '${summary(item)}\n${item.active ? _active : _inactive}',
-                  style: niraText(
-                    NiraType.caption,
-                    color: niraLeaf,
-                    height: 1.4,
+          const SizedBox(height: NiraSpace.lg),
+          if (items.isEmpty)
+            SettingsMessage(
+              icon: Icons.inbox_outlined,
+              message: 'Belum ada $itemLabel.',
+            )
+          else
+            SettingsGroup(
+              title: 'Daftar $itemLabel',
+              rows: [
+                for (final item in items)
+                  SettingsRecordTile(
+                    title: title(item),
+                    detail: summary(item),
+                    status: SettingsStatus(
+                      item.active ? _active : _inactive,
+                      active: item.active,
+                    ),
+                    onTap: () => edit(item),
                   ),
-                ),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: niraGreen),
-              onTap: () => edit(item),
+              ],
             ),
-            const Divider(height: 1, color: niraLine),
-          ],
         ],
       );
     },
