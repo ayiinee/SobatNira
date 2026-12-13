@@ -145,3 +145,47 @@ test('names cannot forge the layout', () => {
   assert.equal(safe('~a~ _b_ `c`‮\u0007'), 'a b c');
   assert.equal(safe('x'.repeat(100), 10), `${'x'.repeat(9)}…`);
 });
+
+const { clock, dayOf } = require('../dist/whatsapp/copy.js');
+const platform = (kind, data) => ({ id: 'p', kind, occurredAt: at('09:00'), data });
+const support = event => platform('SUPPORT', { event, expiresAt: at('10:00', 12).toISOString() });
+const ask = 'Balas pesan ini untuk bertanya.';
+
+test('quota news at 80 and 100 percent', () => {
+  const note = newsText(platform('QUOTA', { event: 'QUOTA', quotaKind: 'NOTE', threshold: 80, used: 400, quota: 500 }), owner).split('\n');
+  assert.deepEqual(note, ['📊 Kuota nota bulan ini sudah 80%', 'Terpakai 400 dari 500.', '', 'Hubungi tim SobatNira bila perlu mengganti paket.']);
+  const full = (quotaKind, closing) => assert.deepEqual(newsText(platform('QUOTA', { event: 'QUOTA', quotaKind, threshold: 100, used: 500, quota: 500 }),
+    { ...owner, factoryName: 'Pabrik A' }).split('\n'),
+  ['🏭 Pabrik A', `🚫 Kuota ${quotaKind === 'NOTE' ? 'nota' : 'laporan AI'} bulan ini habis`, 'Terpakai 500 dari 500.', '', closing]);
+  full('NOTE', 'Nota tetap diterima dan dihitung sebagai kelebihan pemakaian. Hubungi tim SobatNira bila perlu mengganti paket.');
+  full('AI_REPORT', 'Laporan AI baru bisa dibuat lagi bulan depan. Hubungi tim SobatNira bila perlu mengganti paket.');
+});
+
+test('support request text cleans the reason', () => {
+  const text = newsText(platform('SUPPORT', { event: 'REQUESTED', reason: '*Cek* stok\nlot', expiresAt: at('10:00', 12).toISOString() }), owner);
+  assert.deepEqual(text.split('\n'), ['🔐 Tim SobatNira meminta izin membuka data pabrik', 'Alasan: Cek stok lot',
+    `Permintaan berlaku sampai ${dayOf(at('10:00', 12))} ${clock(at('10:00', 12))}.`, '', '👉 Setujui atau tolak di aplikasi: Pengaturan › Akses support.']);
+  assert.deepEqual(newsText(support('OPENED'), owner).split('\n'), ['👀 Tim SobatNira mulai membuka data pabrik',
+    `Izin berlaku sampai ${dayOf(at('10:00', 12))} ${clock(at('10:00', 12))}.`, '', '👉 Cabut izin kapan saja di aplikasi: Pengaturan › Akses support.']);
+});
+
+test('support ended counts views', () => {
+  const ended = (views, revoked = false) => newsText(platform('SUPPORT', { event: 'ENDED', revoked, views }), owner).split('\n');
+  assert.deepEqual(ended(3), ['🔒 Akses support berakhir', 'Selama izin, tim membuka data 3 kali.', '', 'Riwayat lengkap ada di aplikasi: Pengaturan › Akses support.']);
+  assert.deepEqual(ended(0, true).slice(0, 2), ['🔒 Akses support dicabut', 'Tim tidak membuka data selama izin.']);
+  assert.ok(!ended(3).includes(ask));
+});
+
+test('bundle lines for QUOTA and SUPPORT', () => {
+  const text = bundleText([platform('QUOTA', { event: 'QUOTA', quotaKind: 'NOTE', threshold: 80, used: 400, quota: 500 }),
+    platform('QUOTA', { event: 'QUOTA', quotaKind: 'AI_REPORT', threshold: 100, used: 5, quota: 5 }),
+    platform('SUPPORT', { event: 'REQUESTED', reason: 'x', expiresAt: at('10:00', 12).toISOString() }), support('OPENED'),
+    platform('SUPPORT', { event: 'ENDED', revoked: false, views: 3 })], { ...owner, missed: false });
+  for (const row of ['• Kuota nota 80%', '• Kuota laporan AI habis', '• Tim SobatNira meminta izin akses', '• Tim SobatNira mulai membuka data',
+    '• Akses support berakhir, dibuka 3 kali']) assert.ok(text.split('\n').includes(row), row);
+});
+
+test('muted SUPPORT is dropped', () => {
+  const item = { ...support('OPENED'), id: 's' };
+  assert.deepEqual(planDelivery([item], link({ muted: ['SUPPORT'] }), at('09:00')), { drop: ['s'], waitUntil: null });
+});

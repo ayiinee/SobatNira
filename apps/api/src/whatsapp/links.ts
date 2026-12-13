@@ -4,7 +4,7 @@ import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseService, DatabaseSession } from '../database/database.service';
 import { object } from '../production/production.dto';
 
-export const NEWS_KINDS = ['TRUCK_IN', 'COOKING', 'LOT_DONE', 'NOTE_OLD', 'CANE_WAITING', 'NO_REPORT', 'SUMMARY'] as const;
+export const NEWS_KINDS = ['TRUCK_IN', 'COOKING', 'LOT_DONE', 'NOTE_OLD', 'CANE_WAITING', 'NO_REPORT', 'SUMMARY', 'QUOTA', 'SUPPORT'] as const;
 export type NewsKind = typeof NEWS_KINDS[number];
 /** Who is told directly; the others read it in the shift summary. */
 export const AUDIENCE: Record<NewsKind, { owner: boolean; admin: boolean }> = {
@@ -15,6 +15,8 @@ export const AUDIENCE: Record<NewsKind, { owner: boolean; admin: boolean }> = {
   CANE_WAITING: { owner: true, admin: true },
   NO_REPORT: { owner: false, admin: true },
   SUMMARY: { owner: true, admin: true },
+  QUOTA: { owner: true, admin: false },
+  SUPPORT: { owner: true, admin: false },
 };
 
 /** A link carries the live access of its member, so it can be used wherever a factory access is needed. */

@@ -36,6 +36,8 @@ function firstPan({ data, occurredAt }: Pending) {
   if (data.firstPanAt) return `Wajan pertama turun ${when(data.firstPanAt, occurredAt)}`;
   return data.productionDate ? `Tanggal produksi ${shortDay(data.productionDate)}` : 'Jam masak belum tercatat';
 }
+const noun = ({ data }: Pending) => data.quotaKind === 'AI_REPORT' ? 'laporan AI' : 'nota';
+const until = ({ data }: Pending) => `${dayOf(data.expiresAt!)} ${clock(data.expiresAt!)}`;
 const sugar = ({ data }: Pending) => (data.grades ?? []).reduce((sum, grade) => sum + Number(grade.kg), 0);
 
 function body(item: Pending): string[] {
@@ -50,6 +52,14 @@ function body(item: Pending): string[] {
     case 'NOTE_OLD': return ['⏰ Nota belum diperiksa', safe(data.note ?? ''), `Sudah menunggu ${hours(data.waitHours ?? OLD_NOTE_HOURS)}`];
     case 'CANE_WAITING': return ['⚠️ Tebu lama menunggu', code, `Sudah ${hours(data.waitHours ?? 0)} belum digiling`, '👉 Dahulukan kloter ini.'];
     case 'NO_REPORT': return [`📋 Belum ada laporan produksi sif ${data.note}`, 'Foto halaman produksi belum masuk, padahal masih ada kloter berjalan.'];
+    case 'QUOTA': return [data.threshold! >= 100 ? `🚫 Kuota ${noun(item)} bulan ini habis` : `📊 Kuota ${noun(item)} bulan ini sudah ${data.threshold}%`,
+      `Terpakai ${data.used} dari ${data.quota}.`];
+    case 'SUPPORT': switch (data.event) {
+      case 'REQUESTED': return ['🔐 Tim SobatNira meminta izin membuka data pabrik', `Alasan: ${safe(data.reason ?? '', 200)}`, `Permintaan berlaku sampai ${until(item)}.`];
+      case 'OPENED': return ['👀 Tim SobatNira mulai membuka data pabrik', `Izin berlaku sampai ${until(item)}.`];
+      default: return [data.revoked ? '🔒 Akses support dicabut' : '🔒 Akses support berakhir',
+        data.views ? `Selama izin, tim membuka data ${data.views} kali.` : 'Tim tidak membuka data selama izin.'];
+    }
     default: return [];
   }
 }
@@ -64,11 +74,25 @@ function line(item: Pending): string {
     case 'NOTE_OLD': return `• ${safe(data.note ?? '')} belum diperiksa`;
     case 'CANE_WAITING': return `• ${code} lama menunggu, ${hours(data.waitHours ?? 0)}`;
     case 'NO_REPORT': return `• Belum ada laporan produksi sif ${data.note}`;
+    case 'QUOTA': return data.threshold! >= 100 ? `• Kuota ${noun(item)} habis` : `• Kuota ${noun(item)} ${data.threshold}%`;
+    case 'SUPPORT': return data.event === 'REQUESTED' ? '• Tim SobatNira meminta izin akses' : data.event === 'OPENED' ? '• Tim SobatNira mulai membuka data'
+      : `• Akses support berakhir, dibuka ${data.views ?? 0} kali`;
     default: return '';
   }
 }
 
+/** The agent does not answer about quota or access, so these end with where to act instead of an invitation to ask. */
+function platformClosing({ data }: Pending) {
+  if (data.event === 'REQUESTED') return '👉 Setujui atau tolak di aplikasi: Pengaturan › Akses support.';
+  if (data.event === 'OPENED') return '👉 Cabut izin kapan saja di aplikasi: Pengaturan › Akses support.';
+  if (data.event === 'ENDED') return 'Riwayat lengkap ada di aplikasi: Pengaturan › Akses support.';
+  const change = 'Hubungi tim SobatNira bila perlu mengganti paket.';
+  if ((data.threshold ?? 0) < 100) return change;
+  return `${data.quotaKind === 'AI_REPORT' ? 'Laporan AI baru bisa dibuat lagi bulan depan.' : 'Nota tetap diterima dan dihitung sebagai kelebihan pemakaian.'} ${change}`;
+}
+
 export function newsText(item: Pending, o: CopyOptions) {
+  if (item.kind === 'QUOTA' || item.kind === 'SUPPORT') return [...factory(o), ...body(item), '', platformClosing(item)].join('\n');
   const review = item.kind === 'NOTE_OLD' || item.data.unapproved;
   const next = item.kind === 'NO_REPORT' ? '👉 Minta operator mengirim foto halaman terbaru.'
     : o.role === 'admin' && review ? '👉 Periksa notanya di aplikasi.' : 'Balas pesan ini untuk bertanya.';

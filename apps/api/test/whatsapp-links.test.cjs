@@ -30,6 +30,8 @@ test('an admin links once and stays linked', options, async t => {
   const mine = (await f.api('whatsapp-link')).body;
   assert.deepEqual([mine.connected, mine.phone, mine.kinds.includes('NOTE_OLD'), mine.kinds.includes('LOT_DONE')], [true, ADMIN, true, false]);
   assert.equal((await f.api('whatsapp-link', { as: 'owner' })).body.connected, false);
+  const platformKinds = body => ['QUOTA', 'SUPPORT'].map(kind => body.kinds.includes(kind));
+  assert.deepEqual([platformKinds(mine), platformKinds((await f.api('whatsapp-link', { as: 'owner' })).body)], [[false, false], [true, true]]);
 
   await f.links.disconnect(ADMIN);
   assert.deepEqual(await f.links.forPhone(ADMIN), []);

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { shiftEnd } = require('../dist/whatsapp/delivery-plan.js');
 const { ADMIN, MKM, OWNER, makmur, pageNote, rejo, rolesFixture } = require('./helpers/whatsapp-flow.cjs');
 
 const options = { skip: process.env.TEST_DATABASE_URL ? false : 'TEST_DATABASE_URL not set' };
@@ -121,4 +122,47 @@ test('one failing factory does not stop the others and old questions are deleted
   assert.equal((await f.news('SUMMARY')).length, 1);
   const { rows } = await f.admin.query('SELECT question FROM sobatnira.whatsapp_unanswered WHERE factory_id=$1', [f.factory]);
   assert.deepEqual(rows, [{ question: 'umur 29' }]);
+});
+
+/** Synthetic platform admin, quota alert and support request of this fixture's factory; `clean` must run before the fixture goes. */
+async function platform(f) {
+  const { rows: [{ id }] } = await f.admin.query(`INSERT INTO auth.users(id,aud,role,email,created_at,updated_at)
+    VALUES (gen_random_uuid(),'authenticated','authenticated','platform-' || gen_random_uuid() || '@example.invalid',now(),now()) RETURNING id`);
+  await f.admin.query('INSERT INTO sobatnira.platform_admins(user_id) VALUES ($1)', [id]);
+  return id;
+}
+const clean = async (f, admin) => {
+  await f.admin.query('DELETE FROM sobatnira.quota_alerts WHERE factory_id=$1', [f.factory]);
+  await f.admin.query('DELETE FROM sobatnira.support_access_requests WHERE factory_id=$1', [f.factory]);
+  if (admin) {
+    await f.admin.query('DELETE FROM sobatnira.platform_admins WHERE user_id=$1', [admin]);
+    await f.admin.query('DELETE FROM auth.users WHERE id=$1', [admin]);
+  }
+};
+const alert = (f, created) => f.admin.query(`INSERT INTO sobatnira.quota_alerts(factory_id,period,kind,threshold,used,quota,created_at)
+  VALUES ($1,'2026-12-01','NOTE',80,400,500,$2)`, [f.factory, created]);
+
+test('quota alert and support request reach the owner once', options, async t => {
+  const f = await fixture(t), admin = await platform(f);
+  try {
+    const [alertedAt, askedAt] = [new Date(Date.now() - 600_000), new Date(Date.now() - 300_000)];
+    await alert(f, alertedAt);
+    const { rows: [request] } = await f.admin.query(`INSERT INTO sobatnira.support_access_requests(tenant_id,factory_id,requested_by,reason,status,created_at,expires_at)
+      VALUES ($1,$2,$3,'Cek stok','PENDING',$4,now()+interval '72 hours') RETURNING id`, [f.tenant, f.factory, admin, askedAt]);
+    await f.tick(new Date(), new Date());
+    const quota = await f.news('QUOTA'), support = await f.news('SUPPORT');
+    assert.deepEqual(quota.map(item => [item.key, item.receivers, item.data.threshold, item.data.used]), [['2026-12-01:NOTE:80', 1, 80, 400]]);
+    assert.deepEqual(support.map(item => [item.key, item.receivers, item.data.event, item.data.reason]), [[`requested:${request.id}`, 1, 'REQUESTED', 'Cek stok']]);
+  } finally { await clean(f, admin); }
+});
+
+test('platform news alone does not make a shift summary', options, async t => {
+  const f = await fixture(t);
+  try {
+    const end = shiftEnd(new Date());
+    await alert(f, new Date(end.getTime() - 60_000));
+    await f.tick(new Date(end.getTime() + 60_000));
+    assert.equal((await f.news('QUOTA')).length, 1);
+    assert.deepEqual(await f.news('SUMMARY'), []);
+  } finally { await clean(f); }
 });

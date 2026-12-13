@@ -12,7 +12,10 @@ export type NewsData = { code?: string; lotId?: string; documentId?: string; tas
   firstPanAt?: string | null; productionDate?: string | null; unapproved?: boolean; updated?: boolean;
   grades?: Array<{ code: string; kg: string }>; waitHours?: number; note?: string;
   /** For a summary: what else happened in the shift. */
-  done?: string[]; noReport?: boolean };
+  done?: string[]; noReport?: boolean;
+  /** Platform news: quota alerts and support access. */
+  event?: 'QUOTA' | 'REQUESTED' | 'OPENED' | 'ENDED'; quotaKind?: 'NOTE' | 'AI_REPORT'; threshold?: number; used?: number; quota?: number;
+  views?: number; period?: string; reason?: string; expiresAt?: string; revoked?: boolean };
 
 type Reported = { factoryId: string; documentId: string; taskId: string; note: Note; unapproved: boolean; at: Date };
 
