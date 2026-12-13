@@ -10,7 +10,7 @@ export function Stat({ label, value, format, note, tone = 'plain', href, tip }: 
   const body = (
     <>
       <span className="ui-stat-label">{label}</span>
-      <b className="ui-stat-value">{n === null ? '—' : format(n === value ? n : Math.round(n))}</b>
+      <b className="ui-stat-value">{n === null ? '—' : format(n === value || !Number.isInteger(value) ? n : Math.round(n))}</b>
       {note && <span className="ui-stat-note">{note}</span>}
     </>
   );

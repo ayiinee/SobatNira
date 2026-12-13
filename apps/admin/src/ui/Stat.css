@@ -7,3 +7,4 @@ a.ui-stat:hover { border-color: var(--leaf); }
 .ui-stat-hero { background: var(--green); border-color: var(--green); color: #fff; }
 .ui-stat-hero .ui-stat-label, .ui-stat-hero .ui-stat-note { color: rgba(255, 255, 255, .75); }
 a.ui-stat-hero:hover { border-color: var(--green-hover); background: var(--green-hover); }
+.ui-stat-hero .ui-stat-value { font-size: var(--text-3xl); }

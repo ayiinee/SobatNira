@@ -23,3 +23,13 @@ describe('Stat fractions', () => {
     await waitFor(() => expect(screen.getByText('98.4%')).toBeTruthy(), { timeout: 2000 });
   });
 });
+
+describe('Stat count-up', () => {
+  it('does not round intermediate frames of a fractional target', async () => {
+    const seen: number[] = [];
+    render(<Stat label="Rasio" value={0.984} format={(n) => { seen.push(n); return `${(n * 100).toFixed(1)}%`; }} />);
+    await waitFor(() => expect(screen.getByText('98.4%')).toBeTruthy(), { timeout: 2000 });
+    expect(seen).not.toContain(1);
+    expect(seen.some((n) => n > 0 && n < 0.984)).toBe(true);
+  });
+});

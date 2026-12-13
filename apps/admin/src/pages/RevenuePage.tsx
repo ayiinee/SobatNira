@@ -1,35 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { apiErrorMessage, platformGet } from '../api/client';
+import { LineChart } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { platformGet } from '../api/client';
 import type { Revenue, RevenueMonth, RevenueTenant } from '../api/types';
 import { DataTable } from '../components/DataTable';
+import { useChart } from '../lib/chart-theme';
 import { fmtMonth, fmtNumber, fmtRupiah } from '../lib/format';
 import { currentMonth, minFromMonth, shiftMonth } from '../lib/month';
 import { useRouteQuery } from '../routes';
+import { Card, EmptyState, PageHeader, Stat } from '../ui';
+import { cols, num, PageSkeleton, QueryBody, Section } from './analytics';
 import { DEFINITIONS, formatRatio, SMALL_SAMPLE_NOTE } from './revenue-definitions';
 
 const MONTH = /^\d{4}-\d{2}$/;
 
-// ECharts is imported on demand so it lands in its own chunk.
 function MrrChart({ months }: { months: RevenueMonth[] }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let dispose = () => {};
-    let cancelled = false;
-    void import('echarts').then((echarts) => {
-      if (cancelled || !el.current) return;
-      const chart = echarts.init(el.current);
-      chart.setOption({
-        tooltip: {},
-        xAxis: { type: 'category', data: months.map((m) => m.month) },
-        yAxis: { type: 'value' },
-        series: [{ type: 'line', data: months.map((m) => Number(m.mrr)) }],
-      });
-      dispose = () => chart.dispose();
-    });
-    return () => { cancelled = true; dispose(); };
-  }, [months]);
-  return <div ref={el} role="img" aria-label="MRR per bulan" style={{ height: 280 }} />;
+  const option = useMemo(() => ({
+    tooltip: { trigger: 'axis' as const, valueFormatter: (v: unknown) => fmtRupiah(String(v)) },
+    xAxis: { type: 'category' as const, data: months.map((m) => fmtMonth(m.month)) },
+    yAxis: { type: 'value' as const, axisLabel: { formatter: (v: number) => `${fmtNumber(v / 1e6)} jt` } },
+    series: [{ name: 'MRR', type: 'line' as const, smooth: true, symbolSize: 6, data: months.map((m) => Number(m.mrr)), areaStyle: { opacity: 0.08 } }],
+  }), [months]);
+  const el = useChart<HTMLDivElement>(option);
+  return <div ref={el} className="an-chart" role="img" aria-label="MRR per bulan" />;
 }
 
 export function RevenuePage({ token }: { token: string }) {
@@ -43,11 +36,13 @@ export function RevenuePage({ token }: { token: string }) {
   });
   return (
     <div>
-      <h2>Pendapatan</h2>
-      <label>Dari <input type="month" value={from} min={minFromMonth(to)} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>{' '}
-      <label>Sampai <input type="month" value={to} min={from} max={currentMonth()} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-      <p>{SMALL_SAMPLE_NOTE}</p>
-      {q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : <Body data={q.data} />}
+      <PageHeader title="Pendapatan" subtitle={SMALL_SAMPLE_NOTE} actions={(
+        <div className="an-controls">
+          <label>Dari <input type="month" value={from} min={minFromMonth(to)} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+          <label>Sampai <input type="month" value={to} min={from} max={currentMonth()} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        </div>
+      )} />
+      <QueryBody q={q} skeleton={<PageSkeleton stats={4} hero chart />}>{(d) => <Body data={d} />}</QueryBody>
     </div>
   );
 }
@@ -55,36 +50,47 @@ export function RevenuePage({ token }: { token: string }) {
 const tip = (key: keyof typeof DEFINITIONS) => ({ title: DEFINITIONS[key] });
 
 function Body({ data }: { data: Revenue }) {
+  const last = data.months.at(-1);
   return (
-    <>
-      <MrrChart months={data.months} />
-      <DataTable<RevenueMonth>
-        rows={data.months}
-        csvName={`pendapatan-${data.from}-${data.to}.csv`}
-        empty="Belum ada data pada rentang ini."
-        columns={[
-          { id: 'month', header: 'Bulan', accessorFn: (m) => m.month, cell: (c) => fmtMonth(c.getValue<string>()) },
-          { id: 'mrr', header: 'MRR', meta: tip('mrr'), accessorFn: (m) => m.mrr, cell: (c) => fmtRupiah(c.getValue<string>()) },
-          { id: 'paying', header: 'Tenant berbayar', accessorFn: (m) => m.payingTenants },
-          { id: 'churned', header: 'Tenant churn', accessorFn: (m) => m.churnedTenants },
-          { id: 'churn', header: 'Logo churn', meta: tip('logoChurn'), accessorFn: (m) => m.logoChurn, cell: (c) => formatRatio(c.getValue<number | null>()) },
-          { id: 'nrr', header: 'NRR', meta: tip('nrr'), accessorFn: (m) => m.nrr, cell: (c) => formatRatio(c.getValue<number | null>()) },
-        ]}
-      />
-      <h3>Margin kotor per tenant ({fmtMonth(data.to)})</h3>
-      <DataTable<RevenueTenant>
-        rows={data.tenants}
-        csvName={`margin-tenant-${data.to}.csv`}
-        empty="Belum ada tenant dengan pendapatan atau biaya pada bulan ini."
-        columns={[
-          { id: 'tenant', header: 'Tenant', accessorFn: (t) => t.tenantName },
-          { id: 'mrr', header: 'MRR', meta: tip('mrr'), accessorFn: (t) => t.mrr, cell: (c) => fmtRupiah(c.getValue<string>()) },
-          { id: 'invoiced', header: 'Ditagih', accessorFn: (t) => t.invoiced, cell: (c) => fmtRupiah(c.getValue<string>()) },
-          { id: 'cost', header: 'Biaya variabel', accessorFn: (t) => t.variableCost, cell: (c) => fmtRupiah(c.getValue<string>()) },
-          { id: 'margin', header: 'Margin kotor', meta: tip('grossMargin'), accessorFn: (t) => t.grossMargin, cell: (c) => fmtRupiah(c.getValue<string>()) },
-        ]}
-      />
-      <p>{fmtNumber(data.tenants.length)} tenant.</p>
-    </>
+    <div className="an">
+      <div className="an-stats an-stats-hero" style={cols(4)}>
+        <Stat tone="hero" label={`MRR ${fmtMonth(data.to)}`} value={last ? num(last.mrr) : null} format={(n) => fmtRupiah(String(n))} tip={DEFINITIONS.mrr} />
+        <Stat label="Tenant berbayar" value={last?.payingTenants ?? null} format={fmtNumber} note={last ? `${fmtNumber(last.churnedTenants)} churn bulan ini` : undefined} />
+        <Stat label="Logo churn" value={last?.logoChurn ?? null} format={formatRatio} tip={DEFINITIONS.logoChurn} />
+        <Stat label="NRR" value={last?.nrr ?? null} format={formatRatio} tip={DEFINITIONS.nrr} />
+      </div>
+      <Card title="MRR per bulan">
+        {data.months.length ? <MrrChart months={data.months} /> : <EmptyState icon={LineChart} title="Belum ada data pada rentang ini." />}
+      </Card>
+      <Section title="Rincian bulanan">
+        <DataTable<RevenueMonth>
+          rows={data.months}
+          csvName={`pendapatan-${data.from}-${data.to}.csv`}
+          empty="Belum ada data pada rentang ini."
+          columns={[
+            { id: 'month', header: 'Bulan', accessorFn: (m) => m.month, cell: (c) => fmtMonth(c.getValue<string>()) },
+            { id: 'mrr', header: 'MRR', meta: tip('mrr'), accessorFn: (m) => m.mrr, cell: (c) => fmtRupiah(c.getValue<string>()) },
+            { id: 'paying', header: 'Tenant berbayar', accessorFn: (m) => m.payingTenants },
+            { id: 'churned', header: 'Tenant churn', accessorFn: (m) => m.churnedTenants },
+            { id: 'churn', header: 'Logo churn', meta: tip('logoChurn'), accessorFn: (m) => m.logoChurn, cell: (c) => formatRatio(c.getValue<number | null>()) },
+            { id: 'nrr', header: 'NRR', meta: tip('nrr'), accessorFn: (m) => m.nrr, cell: (c) => formatRatio(c.getValue<number | null>()) },
+          ]}
+        />
+      </Section>
+      <Section title={`Margin kotor per tenant · ${fmtMonth(data.to)}`} meta={`${fmtNumber(data.tenants.length)} tenant`}>
+        <DataTable<RevenueTenant>
+          rows={data.tenants}
+          csvName={`margin-tenant-${data.to}.csv`}
+          empty="Belum ada tenant dengan pendapatan atau biaya pada bulan ini."
+          columns={[
+            { id: 'tenant', header: 'Tenant', accessorFn: (t) => t.tenantName },
+            { id: 'mrr', header: 'MRR', meta: tip('mrr'), accessorFn: (t) => t.mrr, cell: (c) => fmtRupiah(c.getValue<string>()) },
+            { id: 'invoiced', header: 'Ditagih', accessorFn: (t) => t.invoiced, cell: (c) => fmtRupiah(c.getValue<string>()) },
+            { id: 'cost', header: 'Biaya variabel', accessorFn: (t) => t.variableCost, cell: (c) => fmtRupiah(c.getValue<string>()) },
+            { id: 'margin', header: 'Margin kotor', meta: tip('grossMargin'), accessorFn: (t) => t.grossMargin, cell: (c) => fmtRupiah(c.getValue<string>()) },
+          ]}
+        />
+      </Section>
+    </div>
   );
 }
