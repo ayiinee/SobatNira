@@ -1,43 +1,51 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-// No DOM in this suite: run hooks against a tiny slot store so the component can be called like a renderer.
-const slots: unknown[] = [];
-let cursor = 0;
-vi.mock('react', async (orig) => ({
-  ...(await orig<typeof import('react')>()),
-  useRef: (init: unknown) => (slots[cursor] ??= { current: init }, slots[cursor++]),
-  useState: (init: unknown) => {
-    const i = cursor++;
-    if (!(i in slots)) slots[i] = typeof init === 'function' ? (init as () => unknown)() : init;
-    return [slots[i], (v: unknown) => { slots[i] = v; }];
-  },
-  useEffect: () => {},
-}));
-
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '../ui';
 import { ActionDialog } from './ActionDialog';
 
-type El = { props: { children?: unknown; onSubmit?: (e: unknown) => Promise<void> } };
-const findForm = (n: unknown): El | null => {
-  const el = n as El;
-  if (!el || typeof el !== 'object' || !('props' in el)) return null;
-  if (el.props.onSubmit) return el;
-  for (const c of [el.props.children].flat()) { const f = findForm(c); if (f) return f; }
-  return null;
+beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const setup = (props: Partial<React.ComponentProps<typeof ActionDialog>> = {}) => {
+  const onSubmit = props.onSubmit ?? vi.fn().mockResolvedValue(undefined);
+  const onClose = vi.fn();
+  render(<ToastProvider><ActionDialog title="Tangguhkan" confirmLabel="Tangguhkan" reasonRequired={false} onSubmit={onSubmit} onClose={onClose} {...props} /></ToastProvider>);
+  return { onSubmit: onSubmit as ReturnType<typeof vi.fn>, onClose };
 };
 
 describe('ActionDialog', () => {
-  beforeEach(() => { slots.length = 0; });
+  it('retries with the same Idempotency-Key and stays open after a failure', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined);
+    const { onClose } = setup({ onSubmit });
+    fireEvent.click(screen.getByRole('button', { name: 'Tangguhkan' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Tangguhkan' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[0][2]).toBe(onSubmit.mock.calls[1][2]);
+  });
 
-  it('reuses the same Idempotency-Key when the user retries after a failure', async () => {
-    const keys: string[] = [];
-    const onSubmit = vi.fn(async (_v: Record<string, string>, _r: string, key: string) => {
-      keys.push(key);
-      if (keys.length === 1) throw new Error('boom');
-    });
-    const render = () => { cursor = 0; return findForm(ActionDialog({ title: 't', confirmLabel: 'Ok', reasonRequired: false, onSubmit, onClose: () => {} }))!; };
-    await render().props.onSubmit!({ preventDefault() {} });
-    await render().props.onSubmit!({ preventDefault() {} });
-    expect(keys).toHaveLength(2);
-    expect(keys[1]).toBe(keys[0]);
+  it('blocks an empty required reason', async () => {
+    const { onSubmit } = setup({ reasonRequired: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Tangguhkan' }));
+    expect(await screen.findByText('Wajib diisi.')).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('does not advance past an empty field', async () => {
+    setup({ fields: [{ name: 'email', label: 'Email' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }));
+    expect(await screen.findByText('Wajib diisi.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Lanjut' })).toBeTruthy();
+  });
+
+  it('shows success then closes after 1100 ms', async () => {
+    const { onClose } = setup({ successMessage: 'Tenant ditangguhkan.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tangguhkan' }));
+    expect(await screen.findByText('Tenant ditangguhkan.')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
