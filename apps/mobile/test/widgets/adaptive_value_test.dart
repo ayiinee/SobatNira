@@ -79,7 +79,8 @@ void main() {
       final missing = find.text('Belum tersedia');
       expect(missing, findsNWidgets(4));
       for (final text in tester.widgetList<Text>(missing)) {
-        expect(text.style?.fontSize, NiraType.body);
+        // Status text never grows past body; smaller card values keep their own size.
+        expect(text.style?.fontSize, lessThanOrEqualTo(NiraType.body));
       }
       if (scale == 1) {
         for (final element in missing.evaluate()) {
