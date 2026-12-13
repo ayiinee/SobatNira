@@ -7,7 +7,7 @@ import { OLD_NOTE_HOURS, photoReminder } from './copy';
 import { nextShiftEnd, shiftEnd, shiftName } from './delivery-plan';
 import { FactoryStatus, FactoryStatusReader } from './factory-status';
 import { Link, rolesEnabled, WhatsAppLinks } from './links';
-import { NewsData, recordNews } from './news';
+import { beside, NewsData, recordNews } from './news';
 import { Outbox } from './outbox';
 import { Requests } from './requests';
 
@@ -56,7 +56,7 @@ export class WhatsAppSchedule implements OnModuleInit, OnModuleDestroy {
         [`whatsapp-schedule:${access.factoryId}`]);
       if (!locked) return;
       await this.requests.overdue(db, access, now);
-      await this.platformNews(db, access, now);
+      await beside(db, () => this.platformNews(db, access, now));
       await this.oldNotes(db, access, status, now);
       await this.waitingCane(db, access, status, now);
       const reported = await this.missingReport(db, access, status, now);

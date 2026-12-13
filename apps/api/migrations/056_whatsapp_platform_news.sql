@@ -6,6 +6,9 @@ ALTER TABLE sobatnira.whatsapp_links DROP CONSTRAINT whatsapp_links_muted_check;
 ALTER TABLE sobatnira.whatsapp_links ADD CONSTRAINT whatsapp_links_muted_check CHECK (muted <@
   ARRAY['TRUCK_IN','COOKING','LOT_DONE','NOTE_OLD','CANE_WAITING','NO_REPORT','SUMMARY','QUOTA','SUPPORT']);
 
+CREATE INDEX platform_audit_events_support_view_idx ON sobatnira.platform_audit_events
+  (target_factory_id, (metadata->>'grantId'), created_at) WHERE action = 'support.view';
+
 -- Events up to now() that happened at or after p_since. Grants the owner made themselves are not news.
 CREATE FUNCTION sobatnira.whatsapp_platform_news(p_factory uuid, p_since timestamptz)
 RETURNS TABLE(kind text, dedupe_key text, data jsonb, occurred_at timestamptz)
@@ -23,14 +26,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
     AND r.created_at >= p_since AND r.created_at <= now()
   UNION ALL
   SELECT 'SUPPORT', 'opened:' || f.grant_id,
-    jsonb_build_object('event', 'OPENED', 'expiresAt', g.expires_at), f.created_at
+    jsonb_build_object('event', 'OPENED', 'expiresAt', f.expires_at), f.created_at
   FROM (
-    SELECT DISTINCT ON (e.metadata->>'grantId') (e.metadata->>'grantId')::uuid AS grant_id, e.created_at
-    FROM sobatnira.platform_audit_events e
-    WHERE e.action = 'support.view' AND e.target_factory_id = p_factory AND e.metadata->>'grantId' IS NOT NULL
-    ORDER BY e.metadata->>'grantId', e.created_at, e.id
+    -- First view over all views of grants that can still matter, so a later view is never taken as the first.
+    SELECT DISTINCT ON (g.id) g.id AS grant_id, g.expires_at, e.created_at
+    FROM sobatnira.support_access_grants g
+    JOIN sobatnira.platform_audit_events e ON e.action = 'support.view' AND e.target_factory_id = p_factory
+      AND e.metadata->>'grantId' = g.id::text
+    WHERE g.factory_id = p_factory AND g.expires_at >= p_since
+    ORDER BY g.id, e.created_at, e.id
   ) f
-  JOIN sobatnira.support_access_grants g ON g.id = f.grant_id AND g.factory_id = p_factory
   WHERE f.created_at >= p_since AND f.created_at <= now()
   UNION ALL
   SELECT 'SUPPORT', 'ended:' || g.id,

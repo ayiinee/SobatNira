@@ -183,6 +183,8 @@ test('bundle lines for QUOTA and SUPPORT', () => {
     platform('SUPPORT', { event: 'ENDED', revoked: false, views: 3 })], { ...owner, missed: false });
   for (const row of ['• Kuota nota 80%', '• Kuota laporan AI habis', '• Tim SobatNira meminta izin akses', '• Tim SobatNira mulai membuka data',
     '• Akses support berakhir, dibuka 3 kali']) assert.ok(text.split('\n').includes(row), row);
+  assert.ok(!text.includes('Balas pesan ini'));
+  assert.ok(bundleText([support('OPENED'), truck('1', at('09:00'))], { ...owner, missed: true }).includes('Balas pesan ini untuk bertanya.'));
 });
 
 test('muted SUPPORT is dropped', () => {

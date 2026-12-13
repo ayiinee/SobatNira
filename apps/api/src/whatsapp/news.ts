@@ -38,7 +38,7 @@ export async function recordNews(db: Queryable, news: { factoryId: string; kind:
 }
 
 /** News is an extra: when it cannot be saved, KIRIM, approval and closing go on without it. */
-async function beside(db: Queryable, work: () => Promise<void>) {
+export async function beside(db: Queryable, work: () => Promise<void>) {
   if (!rolesEnabled()) return;
   await db.query('SAVEPOINT whatsapp_news');
   try { await work(); } catch (error) {

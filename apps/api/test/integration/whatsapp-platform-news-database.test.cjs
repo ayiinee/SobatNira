@@ -100,6 +100,14 @@ test('only the first view of a grant is OPENED', { skip }, async () => {
   assert.ok(Math.abs(r.occurred_at.getTime() - (Date.now() - 30 * 60000)) < 60000);
 });
 
+test('a first view before the window and a second inside it is not OPENED', { skip }, async () => {
+  const f = await setup();
+  const g = await grantRow(f, '-30 hours', '23 hours');
+  await view(f, g, '-26 hours');
+  await view(f, g, '-10 minutes');
+  assert.deepEqual((await news(f)).filter((r) => r.data.event === 'OPENED'), []);
+});
+
 test('expired and revoked grants are ENDED with their view count', { skip }, async () => {
   const f = await setup();
   const expired = await grantRow(f, '-25 hours', '-1 hour');

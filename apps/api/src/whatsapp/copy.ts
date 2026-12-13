@@ -100,8 +100,8 @@ export function newsText(item: Pending, o: CopyOptions) {
 }
 
 export function bundleText(items: Pending[], o: CopyOptions & { missed: boolean }) {
-  return [...factory(o), o.missed ? '🗞️ Kabar yang terlewat' : `🗞️ ${items.length} kabar baru`, ...list(items.map(line)), '',
-    'Balas pesan ini untuk bertanya.'].join('\n');
+  return [...factory(o), o.missed ? '🗞️ Kabar yang terlewat' : `🗞️ ${items.length} kabar baru`, ...list(items.map(line)),
+    ...items.every(item => item.kind === 'QUOTA' || item.kind === 'SUPPORT') ? [] : ['', 'Balas pesan ini untuk bertanya.']].join('\n');
 }
 
 const amount = ({ kg: weight, lots }: Amount) => `${kg(weight)} (${lots} kloter)`;

@@ -301,8 +301,6 @@ Owner pabrik menerima kabar WhatsApp untuk kuota dan akses support. Kabar ini me
 
 ### Contoh teks
 
-Satu baris judul per jenis.
-
 - Kuota di bawah 100%: `📊 Kuota nota bulan ini sudah 80%`
 - Kuota habis: `🚫 Kuota nota bulan ini habis` (atau `laporan AI`)
 - Permintaan izin: `🔐 Tim SobatNira meminta izin membuka data pabrik`
@@ -316,7 +314,8 @@ Satu baris judul per jenis.
 ### Batasan
 
 - Jendela baca 1 hari. Kejadian yang lebih tua tidak dikabarkan, misalnya setelah server mati lebih dari sehari. Saat pertama dirilis, kejadian sehari terakhir ikut dikabarkan sekali.
-- Kabar bisa tertunda oleh rangkuman sif, sampai sekitar satu jam. Permintaan izin berlaku 72 jam, jadi tertunda masih aman.
+- Kabar bisa tertunda oleh jendela bundel 10 menit dan pesan yang sedang dikirim. Kabar yang tiba saat jam tenang dialihkan ke rangkuman sif bila rangkuman itu dekat. Permintaan izin berlaku 72 jam, jadi tertunda masih aman.
+- Owner yang menyambungkan nomor setelah suatu kejadian tidak menerima kabar lama itu. Kabar dicatat sekali, dan pengiriman hanya ke nomor yang sudah tersambung saat itu.
 - Owner tanpa nomor tersambung tidak menerima kabar. Persetujuan izin tetap di aplikasi, bukan lewat balasan WhatsApp.
 
 ### Urutan rilis Fase 6
