@@ -7,7 +7,6 @@ import type { SupportNote, SupportNoteDetail, SupportStatus } from '../api/types
 import { ActionDialog } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtDate } from '../lib/format';
-import { routeHref } from '../routes';
 import { Badge, Button, Card, ErrorState, PageHeader, Segmented, SkeletonRows } from '../ui';
 import './ops.css';
 
