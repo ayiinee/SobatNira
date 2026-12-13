@@ -108,7 +108,8 @@ class PengaturanPage extends StatelessWidget {
     final callbacks = onConnectedEntry;
     if (callbacks == null) {
       if (entry.section == SettingSection.retention ||
-          entry.section == SettingSection.whatsapp) {
+          entry.section == SettingSection.whatsapp ||
+          entry.section == SettingSection.support) {
         return const SizedBox.shrink();
       }
       return _menuRow(

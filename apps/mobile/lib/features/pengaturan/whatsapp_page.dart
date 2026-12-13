@@ -15,6 +15,8 @@ const _newsKinds = {
   'CANE_WAITING': ('Tebu lama menunggu', 'Kloter yang belum juga digiling'),
   'NO_REPORT': ('Belum ada laporan', 'Foto produksi belum masuk di sif ini'),
   'SUMMARY': ('Rangkuman sif', 'Stok tebu dan kejadian tiap pergantian sif'),
+  'QUOTA': ('Kuota paket', 'Saat kuota nota atau laporan AI mencapai 80% dan 100%'),
+  'SUPPORT': ('Akses support', 'Permintaan izin dan pemakaian akses oleh tim SobatNira'),
 };
 const _defaultQuiet = {'start': '22:30', 'end': '05:30'};
 

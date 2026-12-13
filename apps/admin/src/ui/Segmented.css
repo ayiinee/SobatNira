@@ -1,0 +1,5 @@
+.ui-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.ui-seg-opt { position: relative; border: 0; background: transparent; font: inherit; font-weight: 500; color: var(--muted); padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+.ui-seg-opt[aria-pressed='true'] { color: var(--ink); }
+.ui-seg-ind { position: absolute; inset: 0; background: var(--surface); border-radius: 8px; border: 1px solid var(--line); }
+.ui-seg-text { position: relative; }

@@ -397,6 +397,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
       case SettingSection.additives:
       case SettingSection.operators:
       case SettingSection.whatsapp:
+      case SettingSection.support:
       case SettingSection.facilities:
       case SettingSection.grades:
       case SettingSection.forms:

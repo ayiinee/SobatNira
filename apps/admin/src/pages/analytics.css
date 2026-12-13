@@ -1,0 +1,33 @@
+/* Shared layout for the analytics pages (Overview, Pendapatan, Adopsi, Kualitas AI, Pemakaian, Biaya). */
+.an { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.an-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.an-section > h3 { margin: 0; font-size: var(--text-md); font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+.an-section > h3 small { font-weight: 400; color: var(--muted); font-size: var(--text-xs); }
+
+/* Stat rows: `an-stats-hero` gives the first card a wider column. */
+.an-stats { display: grid; gap: 12px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+.an-stats-hero { grid-template-columns: 1.6fr repeat(calc(var(--cols, 4) - 1), minmax(0, 1fr)); }
+.an-span-2 { grid-column: span 2; }
+.an-cell { display: grid; }
+.an-tall { grid-row: span 2; }
+.an-tall .ui-stat-note { margin-top: auto; padding-top: 12px; }
+.an-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.an-note [title] { cursor: help; }
+
+/* Period and filter controls in the page header. */
+.ui-ph:has(.an-controls) > div:first-child { flex: 1 1 320px; min-width: 0; }
+.an-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+.an-controls label, .an-controls .range-picker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-xs); }
+.an-controls .range-picker { gap: 12px; }
+.an-controls input, .an-controls select { height: 32px; padding: 0 10px; font: inherit; font-size: var(--text-sm); color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-control); outline: 0; transition: border-color .2s, box-shadow .2s; }
+.an-controls input:focus, .an-controls select:focus { border-color: var(--green); box-shadow: 0 0 0 4px rgba(23, 75, 53, .1); }
+.an-controls select { max-width: 260px; }
+
+.an-chart { height: 280px; }
+.an-meta { margin: 0; color: var(--muted); font-size: var(--text-xs); display: flex; align-items: center; gap: 8px; }
+
+/* Cost-rate form: fields in one row, button aligned with the inputs. */
+.an-form { display: grid; grid-template-columns: 1fr 1fr 1fr 1.6fr auto; gap: 12px; align-items: start; }
+.an-form > .ui-btn { margin-top: 22px; height: 42px; }
+
+.an-skel-card { display: grid; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }

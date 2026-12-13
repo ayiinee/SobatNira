@@ -4,8 +4,8 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
-Rencana rinci berikutnya: Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 [superadmin-phase5-overview](2026-12-13-superadmin-phase5-overview.md), Fase 6 [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
+Rencana rinci berikutnya: tidak ada fase berikutnya di rencana induk.
 
 ## Cara memakai dokumen ini
 
@@ -158,9 +158,11 @@ Rencana rinci: [superadmin-phase2-metering](2026-12-10-superadmin-phase2-meterin
 - Mematikan tabel `usage_events` (simulasi gagal tulis) tidak menghentikan intake.
 - Perubahan kontrak `apps/ai` diverifikasi dengan data sintetis dari intake sampai `usage_events`.
 
-## Fase 3. Kelola
+## Fase 3. Kelola (selesai)
 
 Hasil: onboarding, paket, dan kuota berjalan tanpa SQL manual.
+
+Catatan penyelesaian (10 Desember 2026): migrasi 052 dan 053 sudah diterapkan. Penyimpangan yang disetujui: langganan berjalan ditentukan dari rentang tanggal, sehingga langganan yang diakhiri karena ganti paket tetap berlaku di tanggalnya sendiri, dan baris terbaru menang bila tumpang tindih. Respons kuota memuat `notesLevel` dan `aiLevel` selain `level` gabungan. Semua route tulis mengembalikan 200. Undangan akun baru aktif hanya dengan `PLATFORM_INVITES_ENABLED=true`.
 
 Rencana rinci: [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
 
@@ -206,9 +208,20 @@ Semua aksi tulis menerima `reason` (wajib untuk suspend dan nonaktifkan), diaudi
 - Nota ke-(kuota+1) tetap diterima dan tercatat sebagai overage.
 - Laporan AI ditolak dengan pesan yang jelas setelah kuotanya habis.
 
-## Fase 4. Izin akses support
+## Fase 4. Izin akses support (selesai)
 
 Hasil: support bisa membantu mitra dengan izin owner, dan owner bisa melihat jejaknya.
+
+Catatan penyelesaian (13 Desember 2026): migrasi 054 diuji di PostgreSQL loopback, lalu diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API, admin, dan APK belum dirilis. Penyimpangan dari rancangan di bawah:
+
+- Data mitra dibaca sebagai owner pemberi izin, memakai kode baca yang sama dengan aplikasi owner dan isolasi pabrik (037), sehingga tidak ada query baca baru.
+- Foto dialirkan lewat API dengan `no-store`, bukan lewat URL bertanda tangan.
+- Satu pabrik hanya punya satu izin aktif. Memberi izin baru mengakhiri izin sebelumnya.
+- Kedaluwarsa permintaan dihitung saat dibaca, tanpa job.
+- Aksi owner tercatat di baris izin dan permintaan, bukan di `platform_audit_events`, karena tabel itu mewajibkan pelaku superadmin.
+- Teks persetujuan masih sementara.
+
+Rencana rinci: [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md).
 
 ### Model data
 
@@ -240,9 +253,17 @@ Hasil: support bisa membantu mitra dengan izin owner, dan owner bisa melihat jej
 - Semua pembukaan data muncul di riwayat owner.
 - Tidak ada endpoint support yang bisa mengubah data mitra.
 
-## Fase 5. Overview BI
+## Fase 5. Overview BI (selesai)
 
 Hasil: ringkasan bisnis dalam satu layar sebagai halaman depan.
+
+Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin selesai dan lulus tes, lalu migrasi 055 diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API dan admin belum dirilis. Dokumentasi: bagian "Overview BI (Fase 5)" di `docs/admin-dashboard.md`. Penyimpangan dan batasan:
+
+- Periode overview satu bulan kalender Jakarta. Adopsi dan kualitas AI memakai rentang hari bulan itu, sedangkan pabrik aktif mingguan selalu 7 hari terakhir dari sekarang.
+- Pabrik berbayar adalah pabrik dengan langganan berjalan bukan `TRIAL`, dengan pabrik dan tenant aktif. Tanggal acuan bulan berjalan adalah hari ini.
+- Baris `TRIAL` yang ditutup oleh pergantian paket menjadi `ENDED` terhitung berbayar untuk jendela lamanya.
+- Hanya status aktif saat ini yang disimpan, sehingga suspend menghapus pabrik atau tenant dari MRR dan churn bulan-bulan lalu.
+- Harga paket dihitung dari `plans.monthly_price` saat ini dan `platform_save_plan` mengubah harga di tempat, sehingga mengedit harga menulis ulang MRR bulan-bulan lalu dan NRR hanya mencerminkan pergantian paket, bukan perubahan harga.
 
 ### Cakupan
 
@@ -260,6 +281,24 @@ Hasil: ringkasan bisnis dalam satu layar sebagai halaman depan.
 - Setiap angka di overview sama dengan angka di layar detailnya untuk periode yang sama.
 - Definisi MRR, churn, dan NRR tertulis di dokumentasi dan di tooltip layar.
 
+## Fase 6. Notifikasi WhatsApp (selesai)
+
+Hasil: owner menerima kabar WhatsApp untuk kuota dan akses support.
+
+Catatan penyelesaian (13 Desember 2026): migrasi 056 dan kode API serta Flutter selesai dan lulus tes. Migrasi 056 sudah diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API dan APK belum dirilis. Dokumentasi: bagian "Notifikasi WhatsApp (Fase 6)" di `docs/admin-dashboard.md`. Rencana rinci: [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
+
+### Cakupan
+
+- Jenis kabar `QUOTA` (80% dan 100%) dan `SUPPORT` (permintaan izin, izin mulai dipakai, izin berakhir atau dicabut), hanya untuk owner.
+- Kejadian dibaca dari `sobatnira.whatsapp_platform_news` (migrasi 056) oleh jadwal WhatsApp yang sudah ada, dengan jendela baca 1 hari.
+- Owner bisa membisukan kedua jenis di Pengaturan › WhatsApp.
+
+### Kriteria terima
+
+- Satu kejadian sampai satu kali ke owner, meski jadwal berjalan berulang.
+- Kabar menghormati bisukan dan jam tenang.
+- Admin pabrik tidak menerima kabar kuota atau akses support.
+
 ## Ketergantungan antarfase
 
 - Fase 1 hanya butuh Fase 0.
@@ -267,6 +306,7 @@ Hasil: ringkasan bisnis dalam satu layar sebagai halaman depan.
 - Fase 3 butuh Fase 2 untuk kuota, overage, dan tagihan. Bagian tenant, pabrik, dan undangan bisa mulai paralel setelah Fase 1.
 - Fase 4 hanya butuh Fase 0, dan bisa dikerjakan paralel dengan Fase 2–3 bila ada orang Flutter.
 - Fase 5 butuh Fase 2 dan 3.
+- Fase 6 butuh Fase 3 dan 4.
 
 ## Risiko
 

@@ -7,7 +7,7 @@ import { OLD_NOTE_HOURS, photoReminder } from './copy';
 import { nextShiftEnd, shiftEnd, shiftName } from './delivery-plan';
 import { FactoryStatus, FactoryStatusReader } from './factory-status';
 import { Link, rolesEnabled, WhatsAppLinks } from './links';
-import { recordNews } from './news';
+import { beside, NewsData, recordNews } from './news';
 import { Outbox } from './outbox';
 import { Requests } from './requests';
 
@@ -56,11 +56,19 @@ export class WhatsAppSchedule implements OnModuleInit, OnModuleDestroy {
         [`whatsapp-schedule:${access.factoryId}`]);
       if (!locked) return;
       await this.requests.overdue(db, access, now);
+      await beside(db, () => this.platformNews(db, access, now));
       await this.oldNotes(db, access, status, now);
       await this.waitingCane(db, access, status, now);
       const reported = await this.missingReport(db, access, status, now);
       await this.summary(db, access, status, now, reported);
     }));
+  }
+
+  /** Quota alerts and support access are decided in the database; only the last day is told, so a long outage does not flood the owner. */
+  private async platformNews(db: PoolClient, { factoryId }: Link, now: Date) {
+    const { rows } = await db.query<{ kind: 'QUOTA' | 'SUPPORT'; dedupe_key: string; data: NewsData; occurred_at: Date }>(
+      'SELECT kind,dedupe_key,data,occurred_at FROM sobatnira.whatsapp_platform_news($1,$2)', [factoryId, new Date(now.getTime() - 24 * HOUR)]);
+    for (const row of rows) await recordNews(db, { factoryId, kind: row.kind, key: row.dedupe_key, data: row.data, occurredAt: row.occurred_at });
   }
 
   private async oldNotes(db: PoolClient, { factoryId }: Link, status: FactoryStatus, now: Date) {
@@ -123,7 +131,7 @@ export class WhatsAppSchedule implements OnModuleInit, OnModuleDestroy {
     const end = shiftEnd(now);
     if (now.getTime() - end.getTime() >= SUMMARY_WITHIN) return;
     const { rows: news } = await db.query<{ kind: string; code: string | null }>(`SELECT kind,data->>'code' AS code FROM sobatnira.whatsapp_news
-      WHERE factory_id=$1 AND kind<>'SUMMARY' AND occurred_at>$2 AND occurred_at<=$3 ORDER BY occurred_at`,
+      WHERE factory_id=$1 AND kind NOT IN ('SUMMARY','QUOTA','SUPPORT') AND occurred_at>$2 AND occurred_at<=$3 ORDER BY occurred_at`,
     [factoryId, shiftEnd(new Date(end.getTime() - 1)), end]);
     if (!news.length && !status.positions.length && !status.tasks.length && !status.unmilled.lots && !status.milled24h.lots) return;
     await recordNews(db, { factoryId, kind: 'SUMMARY', key: end.toISOString(), occurredAt: end,

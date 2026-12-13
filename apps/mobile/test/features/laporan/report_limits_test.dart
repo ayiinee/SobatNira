@@ -107,6 +107,9 @@ void main() {
               'limitation': 'Pengiriman belum dicatat.',
             });
           }
+          if (request.url.path.endsWith('/quota')) {
+            return response({'plan': null});
+          }
           if (request.url.path.endsWith('/expiry-reminders')) {
             return response({'items': []});
           }

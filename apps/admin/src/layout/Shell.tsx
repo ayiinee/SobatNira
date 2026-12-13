@@ -1,39 +1,32 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { PlatformMe } from '../api/platform';
-import { NAV_AREAS, routeHref, useRoute } from '../routes';
+import type { Page, Tenant } from '../api/types';
 import { supabase } from '../auth/supabase';
+import { useRoute } from '../routes';
+import { CommandPalette } from './CommandPalette';
+import { breadcrumb } from './nav';
+import { Sidebar } from './Sidebar';
+import { Topbar } from './Topbar';
+import { useCached } from './useCached';
+import './Shell.css';
 
-export function Shell({ me, email, children }: { me: PlatformMe; email: string | null; children: ReactNode }) {
+export function Shell({ me, email, token, children }: { me: PlatformMe; email: string | null; token: string; children: ReactNode }) {
   const route = useRoute();
-  const current = route.name === 'tenant' ? 'tenants' : route.name;
+  const id = 'id' in route ? route.id : '';
+  const tenant = useCached<Tenant>(['tenant', id, token]);
+  const support = useCached<{ factoryName?: string }>(['support-status', id, token]);
+  const list = useCached<{ pages: Page<Tenant>[] }>(['tenants', token]);
+  const tenants = list?.pages.flatMap((p) => p.items).map((t) => ({ id: t.id, name: t.name }));
+  const sheet = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { sheet.current?.scrollTo(0, 0); }, [route.name, id]);
+  const crumbs = breadcrumb(route, { tenant: tenant?.name, factory: support?.factoryName });
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <h1>SobatNira Superadmin</h1>
-        <nav aria-label="Navigasi utama">
-          {NAV_AREAS.map((area) => {
-            const items = area.items.filter((i) => me.modules.includes(i.module));
-            if (area.items.length > 0 && items.length === 0) return null;
-            return (
-              <section key={area.label}>
-                <h2>{area.label}</h2>
-                {items.length === 0 ? <p className="muted">Segera hadir</p> : (
-                  <ul>
-                    {items.map((i) => (
-                      <li key={i.route.name}>
-                        <a href={routeHref(i.route)} aria-current={current === i.route.name ? 'page' : undefined}>{i.label}</a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </nav>
-        <p className="muted">{email}</p>
-        <button onClick={() => void supabase.auth.signOut()}>Keluar</button>
-      </aside>
-      <main>{children}</main>
+    <div className="frame">
+      <Sidebar modules={me.modules} route={route} email={email} onSignOut={() => void supabase.auth.signOut()} />
+      <main className="sheet" ref={sheet}>
+        <Topbar crumbs={crumbs} search={<CommandPalette modules={me.modules} tenants={tenants} />} />
+        <div className="sheet-body">{children}</div>
+      </main>
     </div>
   );
 }

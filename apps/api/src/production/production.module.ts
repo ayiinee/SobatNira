@@ -37,6 +37,6 @@ import { OrphanRetention } from '../storage/orphan-retention';
   providers: [ProductionMasters, ProductionRework, SugarInventory, CostCorrections, SuppliersRepository, LotsRepository, CaneTypesRepository, ProductionHistoryRepository, Batches, JuiceRepository,
     Capabilities, OwnerAssistant, Insights, OwnerAgentSessions, ReportExports, ReportDelivery, CatalogCache, ExecutionLedger,
     ReportRetention, OrphanRetention],
-  exports: [Capabilities, Insights, OwnerAssistant, ReportExports],
+  exports: [Capabilities, Insights, OwnerAssistant, ReportExports, Batches],
 })
 export class ProductionModule {}

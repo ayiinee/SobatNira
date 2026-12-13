@@ -1,10 +1,13 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { apiErrorMessage, platformGet } from '../api/client';
+import { ScrollText } from 'lucide-react';
+import { platformGet } from '../api/client';
 import type { AuditEntry, Page } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { presetRange, RangePicker, type DateRange } from '../components/RangePicker';
 import { fmtDate } from '../lib/format';
+import { Button, ErrorState, PageHeader, SkeletonRows } from '../ui';
+import './ops.css';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,18 +28,23 @@ export function AuditPage({ token }: { token: string }) {
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div>
-      <h2>Log audit</h2>
-      <RangePicker value={range} onChange={setRange} />
-      <label>ID tenant (opsional)
-        <input value={tenantInput} onChange={(e) => setTenantInput(e.target.value)} placeholder="UUID tenant" />
-      </label>
-      {invalid && <p role="alert">ID tenant harus berupa UUID.</p>}
-      {!invalid && (q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : (
-        <>
+      <PageHeader title="Log audit" subtitle="Setiap aksi tulis tercatat dengan pelaku dan alasannya." actions={(
+        <div className="an-controls">
+          <RangePicker value={range} onChange={setRange} />
+          <label>ID tenant
+            <input value={tenantInput} onChange={(e) => setTenantInput(e.target.value)} placeholder="UUID tenant (opsional)"
+              aria-invalid={invalid || undefined} />
+          </label>
+        </div>
+      )} />
+      {invalid && <p className="op-error" role="alert">ID tenant harus berupa UUID.</p>}
+      {!invalid && (q.isPending ? <SkeletonRows rows={6} /> : q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
+        <div className="an">
           <DataTable<AuditEntry>
             rows={rows}
             csvName={`audit-${range.from}_${range.to}.csv`}
             empty="Belum ada catatan audit pada rentang ini."
+            emptyIcon={ScrollText}
             columns={[
               { id: 'action', header: 'Aksi', accessorFn: (a) => a.action },
               { id: 'actor', header: 'Pelaku', accessorFn: (a) => a.actorEmail ?? '—' },
@@ -45,8 +53,8 @@ export function AuditPage({ token }: { token: string }) {
               { id: 'at', header: 'Waktu', accessorFn: (a) => a.createdAt, cell: (c) => fmtDate(c.getValue<string>()) },
             ]}
           />
-          {q.hasNextPage && <button onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>Muat lagi</button>}
-        </>
+          {q.hasNextPage && <Button className="op-more" variant="secondary" onClick={() => void q.fetchNextPage()} loading={q.isFetchingNextPage}>Muat lagi</Button>}
+        </div>
       ))}
     </div>
   );

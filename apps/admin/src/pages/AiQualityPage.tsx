@@ -1,20 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { apiErrorMessage, platformGet } from '../api/client';
+import { platformGet } from '../api/client';
 import type { AiQuality } from '../api/types';
 import { DataTable } from '../components/DataTable';
-import { presetRange, RangePicker, type DateRange } from '../components/RangePicker';
+import { initialRange, RangePicker, type DateRange } from '../components/RangePicker';
 import { fmtNumber, fmtPercent, share } from '../lib/format';
+import { useRouteQuery } from '../routes';
+import { Badge, PageHeader, Stat } from '../ui';
+import { cols, PageSkeleton, QueryBody, Section } from './analytics';
 
 const TYPES = [
   { value: '', label: 'Semua' },
   { value: 'TRUCK_ARRIVAL_NOTE', label: 'Nota Kedatangan Truk' },
   { value: 'PRODUCTION_NOTE', label: 'Nota Produksi' },
 ];
-const ms = (n: number | null) => (n === null ? '—' : `${fmtNumber(Math.round(n))} ms`);
+const ms = (n: number) => `${fmtNumber(Math.round(n))} ms`;
+const decimal = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 export function AiQualityPage({ token }: { token: string }) {
-  const [range, setRange] = useState<DateRange>(() => presetRange(30));
+  const query = useRouteQuery();
+  const [range, setRange] = useState<DateRange>(() => initialRange(query));
   const [documentType, setDocumentType] = useState('');
   const q = useQuery({
     queryKey: ['ai-quality', range, documentType, token],
@@ -24,42 +29,43 @@ export function AiQualityPage({ token }: { token: string }) {
   });
   return (
     <div>
-      <h2>Kualitas AI</h2>
-      <RangePicker value={range} onChange={setRange} />
-      <label>Tipe nota
-        <select value={documentType} onChange={(e) => setDocumentType(e.target.value)}>
-          {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-        </select>
-      </label>
-      {q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : <Body d={q.data} />}
+      <PageHeader title="Kualitas AI" subtitle="Akurasi ekstraksi nota dan kinerja OCR." actions={(
+        <div className="an-controls">
+          <label>Tipe nota
+            <select value={documentType} onChange={(e) => setDocumentType(e.target.value)}>
+              {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </label>
+          <RangePicker value={range} onChange={setRange} />
+        </div>
+      )} />
+      <QueryBody q={q} skeleton={<PageSkeleton stats={4} hero />}>{(d) => <Body d={d} />}</QueryBody>
     </div>
   );
 }
 
 function Body({ d }: { d: AiQuality }) {
-  const cards: [string, string][] = [
-    ['Tanpa koreksi', fmtPercent(share(d.approvedWithoutCorrection, d.approved))],
-    ['Dikoreksi admin', fmtNumber(d.adminCorrected)],
-    ['Dikoreksi operator', fmtNumber(d.operatorCorrected)],
-    ['Gagal OCR', fmtPercent(share(d.failedAttempts, d.attempts))],
-    ['Latensi p50', ms(d.latencyP50Ms)],
-    ['Latensi p95', ms(d.latencyP95Ms)],
-    ['Fallback Gemini', fmtPercent(d.geminiFallbackShare)],
-    ['Foto per nota', d.photosPerApprovedNote === null ? '—' : d.photosPerApprovedNote.toLocaleString('id-ID', { maximumFractionDigits: 2 })],
-  ];
   return (
-    <>
-      <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(11rem, 1fr))', gap: '0.75rem' }}>
-        {cards.map(([label, value]) => (
-          <div key={label} style={{ border: '1px solid #ddd', padding: '0.5rem' }}>
-            <dt className="muted">{label}</dt>
-            <dd style={{ margin: 0, fontSize: '1.4rem' }}>{value}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className="an">
+      <div className="an-stats an-stats-hero" style={cols(4)}>
+        <Stat tone="hero" label="Tanpa koreksi" value={share(d.approvedWithoutCorrection, d.approved)} format={fmtPercent}
+          note={`${fmtNumber(d.approvedWithoutCorrection)} dari ${fmtNumber(d.approved)} nota disahkan`} />
+        <Stat label="Dikoreksi admin" value={d.adminCorrected} format={fmtNumber} />
+        <Stat label="Dikoreksi operator" value={d.operatorCorrected} format={fmtNumber} />
+        <Stat label="Gagal OCR" value={share(d.failedAttempts, d.attempts)} format={fmtPercent}
+          note={`${fmtNumber(d.failedAttempts)} dari ${fmtNumber(d.attempts)} percobaan`} />
+      </div>
+      <Section title="Kinerja OCR">
+        <div className="an-stats" style={cols(4)}>
+          <Stat label="Latensi p50" value={d.latencyP50Ms} format={ms} />
+          <Stat label="Latensi p95" value={d.latencyP95Ms} format={ms} />
+          <Stat label="Fallback Gemini" value={d.geminiFallbackShare} format={fmtPercent} />
+          <Stat label="Foto per nota" value={d.photosPerApprovedNote} format={decimal}
+            note={d.photosAlarm ? <Badge tone="warn">Melebihi ambang</Badge> : undefined} />
+        </div>
+      </Section>
       {d.photosAlarm && (
-        <div role="alert">
-          <p>Rata-rata foto per nota melebihi ambang. Pabrik berikut perlu dicek:</p>
+        <Section title="Pabrik di atas ambang foto" meta="Rata-rata foto per nota melebihi ambang. Pabrik berikut perlu dicek.">
           <DataTable<AiQuality['factoriesOverPhotoAlarm'][number]>
             rows={d.factoriesOverPhotoAlarm}
             csvName={`foto-per-nota-${d.from}_${d.to}.csv`}
@@ -69,20 +75,21 @@ function Body({ d }: { d: AiQuality }) {
               { id: 'ppn', header: 'Foto per nota', accessorFn: (f) => f.photosPerNote },
             ]}
           />
-        </div>
+        </Section>
       )}
-      <h3>Field yang paling sering dikoreksi</h3>
-      <DataTable<AiQuality['topCorrectedFields'][number]>
-        rows={d.topCorrectedFields}
-        csvName={`field-dikoreksi-${d.from}_${d.to}.csv`}
-        empty="Belum ada koreksi pada rentang ini."
-        columns={[
-          { id: 'type', header: 'Tipe nota', accessorFn: (f) => f.documentType },
-          { id: 'path', header: 'Field', accessorFn: (f) => f.path },
-          { id: 'admin', header: 'Admin', accessorFn: (f) => f.admin },
-          { id: 'operator', header: 'Operator', accessorFn: (f) => f.operator },
-        ]}
-      />
-    </>
+      <Section title="Field yang paling sering dikoreksi">
+        <DataTable<AiQuality['topCorrectedFields'][number]>
+          rows={d.topCorrectedFields}
+          csvName={`field-dikoreksi-${d.from}_${d.to}.csv`}
+          empty="Belum ada koreksi pada rentang ini."
+          columns={[
+            { id: 'type', header: 'Tipe nota', accessorFn: (f) => f.documentType },
+            { id: 'path', header: 'Field', accessorFn: (f) => f.path },
+            { id: 'admin', header: 'Admin', accessorFn: (f) => f.admin },
+            { id: 'operator', header: 'Operator', accessorFn: (f) => f.operator },
+          ]}
+        />
+      </Section>
+    </div>
   );
 }

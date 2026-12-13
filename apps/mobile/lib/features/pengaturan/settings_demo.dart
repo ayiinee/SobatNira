@@ -140,6 +140,7 @@ enum SettingSection {
   whatsapp,
   shifts,
   access,
+  support,
   retention,
   rules,
   grades,
@@ -192,6 +193,12 @@ const factoryEntries = [
     SettingSection.access,
     'Hak akses & pengguna',
     'Tambah akun dan atur kewenangan',
+    'security',
+  ),
+  SettingEntry(
+    SettingSection.support,
+    'Akses support',
+    'Izinkan tim SobatNira membantu memeriksa data',
     'security',
   ),
   SettingEntry(

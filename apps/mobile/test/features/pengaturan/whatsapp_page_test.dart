@@ -182,6 +182,17 @@ void main() {
     expect(_switch('Kloter selesai'), findsNothing);
   });
 
+  testWidgets('owner sees quota and support switches', (tester) async {
+    final server = _Server()..kinds = ['TRUCK_IN', 'QUOTA', 'SUPPORT'];
+    await _open(tester, server);
+    expect(find.text('Kuota paket'), findsOneWidget);
+    expect(find.text('Akses support'), findsOneWidget);
+    await _tap(tester, _switch('Akses support'));
+    expect(server.sent('PATCH').single.$2, {
+      'muted': ['SUPPORT'],
+    });
+  });
+
   testWidgets('pilihan kabar mengirim satu PATCH dan kembali bila gagal', (
     tester,
   ) async {

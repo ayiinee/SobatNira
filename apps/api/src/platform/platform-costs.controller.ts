@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Put, Query } from '@nestjs/common';
 import { CurrentPlatformAdmin, PlatformOnly } from '../auth/auth.decorators';
-import { parseMonth, parseUuid } from './platform-query';
+import { monthKey, parseMonth, parseUuid } from './platform-query';
 import { PlatformCostsRepository } from './platform-costs.repository';
 import { COST_KINDS, PlatformAccess } from './platform.types';
 
@@ -10,7 +10,6 @@ const validDate = (raw: unknown): raw is string => {
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.toISOString().slice(0, 10) === raw;
 };
-const monthKey = (d: Date) => d.toISOString().slice(0, 7);
 
 @Controller('platform')
 export class PlatformCostsController {

@@ -122,6 +122,8 @@ jobs:
         run: npm test
       - name: Build admin app
         run: npm run build
+      - name: Check production bundle
+        run: npm run check:bundle
 
   ai:
     name: FastAPI unit tests

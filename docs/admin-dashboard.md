@@ -42,6 +42,30 @@ Semua halaman hanya-baca (`GET /platform/...`), dijaga `@PlatformOnly(<modul>)`.
 
 Respons tidak pernah memuat `extraction`, `envelope`, isi nota, nomor telepon utuh, angka produksi, atau margin.
 
+## Tampilan dan mode pratinjau
+
+Tampilan memakai bingkai hijau dengan "lembar" konten melayang, sidebar dengan pill aktif, topbar berisi breadcrumb dan pencarian (`Ctrl+K`), serta toast dan dialog bertahap untuk aksi. Lebar minimum 1024 px, tanpa mode gelap dan tanpa tata letak HP.
+
+### Menjalankan pratinjau
+
+`cd apps/admin && npm run dev:preview` menyajikan aplikasi dengan data sintetis tanpa login dan tanpa Supabase. Mode ini hanya aktif di dev (`import.meta.env.DEV` dan `VITE_ADMIN_PREVIEW=1`). Build produksi tidak membawa data pratinjau. Setelah `npm run build`, jalankan `npm run check:bundle`; skrip ini gagal bila bundel produksi memuat `PREVIEWSECRET`, `preview-api`, `example.com`, atau `installPreview` (CI menjalankannya). `vite build --mode preview` bukan build yang didukung.
+
+- `?screen=login`, `?screen=enroll`, atau `?screen=verify` menampilkan layar autentikasi.
+- `?fail=1` membuat semua permintaan `GET` ke `/platform/*` dijawab 500, kecuali `/platform/me`, untuk memeriksa tampilan error dan tombol `Coba lagi`.
+- Aksi tulis (buat tenant, suspend, tagihan, dan sebagainya) mengubah data di memori. Muat ulang halaman untuk mengembalikannya.
+
+Data pratinjau ada di `src/preview/fixtures.ts` dan hanya berisi data sintetis. Angka Overview mengikuti bulan terakhir di Pendapatan, jadi ubah keduanya bersama.
+
+### Letak token dan aturan komponen
+
+- Token (warna, radius, ukuran teks) ada di `src/ui/tokens.css` sebagai CSS variable. Pakai variabel itu, bukan warna tetap.
+- Komponen dasar ada di `src/ui/` (Button, Card, Stat, Field, Badge, Toast, dan lainnya), masing-masing dengan CSS di sebelah file-nya. Tabel memakai `src/components/DataTable.tsx`. Aksi tulis memakai `ActionDialog`.
+- Teks Bahasa Indonesia, sentence case, tanpa huruf besar semua dan tanpa emoji. Pesan error API lewat `apiErrorMessage`.
+- Kartu memakai border 1 px; bayangan hanya untuk dialog, toast, dan palette.
+- Satu `Idempotency-Key` per pembukaan dialog, dipakai ulang saat kirim ulang. Dialog tetap terbuka bila gagal.
+- Fokus keyboard harus terlihat dan animasi menghormati `prefers-reduced-motion`.
+- Tabel yang lebih lebar dari lembar bergulir ke samping di dalam kartunya. Halaman tidak boleh punya scroll horizontal.
+
 ## Arti metrik
 
 - Nota disahkan = baris `public.document_approvals`. "Pertama kali disahkan" = `MIN(approved_at)` per `document_id`. Pabrik nota = `public.source_documents.factory_id`. Data `intake_documents` tidak dipakai.
@@ -195,3 +219,132 @@ Tagihan dicatat manual, tanpa payment gateway. Alur status: `DRAFT` → `ISSUED`
 3. Deploy API.
 4. Build dan deploy admin.
 5. Rilis APK Flutter (endpoint kuota owner).
+
+## Izin akses support (Fase 4)
+
+Detail tenant menampilkan tautan "Akses support" per pabrik (modul `support-access`). Halaman itu menampilkan izin yang sedang aktif, permintaan terakhir, dan tombol "Minta akses ke owner" dengan alasan wajib. Selama izin aktif, superadmin bisa membaca nota (isi, revisi, dan foto), laporan produksi, dan margin pabrik itu. Akses ini hanya baca.
+
+Owner mengatur izin dari aplikasi: Pengaturan › Akses support. Owner bisa memberi izin 24 jam atau 7 hari, menyetujui atau menolak permintaan, mencabut izin, dan melihat riwayat akses. Admin pabrik tidak bisa mengatur izin.
+
+### Aturan
+
+- Izin dianggap aktif bila belum lewat `expires_at` dan belum dicabut. Setiap pabrik hanya punya satu izin aktif. Memberi izin baru mengakhiri izin sebelumnya.
+- Permintaan superadmin kedaluwarsa 72 jam setelah dibuat. Satu pabrik hanya boleh punya satu permintaan yang masih menunggu.
+- Setiap pembacaan diperiksa ulang di database lewat `sobatnira.support_open` dan dicatat sebagai `support.view` di `platform_audit_events`. Metadatanya `{source, ref, grantId}`, dengan `source` bernilai `notes`, `note`, `photo`, `production-report`, atau `profit-report`. Owner melihat catatan ini di riwayatnya.
+- Bila izin tidak ada, sudah habis, sudah dicabut, atau pabriknya tidak dikenal, API menjawab 403 `Izin akses support tidak aktif.` Nota atau foto dari pabrik lain menghasilkan 404.
+- Data dibaca sebagai owner yang memberi izin, memakai kode baca yang sama dengan aplikasi owner dan isolasi pabrik bertanda tangan (migrasi 037). Bila owner itu dinonaktifkan, atau pabrik maupun tenantnya di-suspend, izinnya tidak berlaku lagi.
+- Foto dialirkan lewat API dengan `Cache-Control: private, no-store`, bukan lewat URL bertanda tangan. Halaman admin tidak menyimpan data mitra di cache dan melepas URL objek foto saat halaman ditutup.
+- Teks persetujuan di aplikasi masih sementara, menunggu keputusan tim dan legal: "Tim SobatNira dapat melihat nota, foto nota, laporan produksi, dan margin pabrik ini tanpa bisa mengubahnya. Setiap akses tercatat di riwayat."
+
+### Endpoint
+
+- Owner (`@FactoryRoles('owner')`), di bawah `/tenants/:tenantId/factories/:factoryId`:
+  - `GET support-access`
+  - `GET support-access/history`
+  - `POST support-access` `{duration: '24h'|'7d'}`
+  - `POST support-access/:grantId/revoke`
+  - `POST support-requests/:requestId/approve` `{duration}`
+  - `POST support-requests/:requestId/reject`
+- Superadmin:
+  - `GET /platform/factories/:id/support`
+  - `POST /platform/factories/:id/support-requests` `{reason}`, dengan `Idempotency-Key`
+  - `GET /platform/support/:factoryId/notes?status&page`
+  - `GET /platform/support/:factoryId/notes/:taskId`
+  - `GET /platform/support/:factoryId/notes/:taskId/assets/:assetId`
+  - `GET /platform/support/:factoryId/production-report`
+  - `GET /platform/support/:factoryId/profit-report`
+
+### Urutan rilis Fase 4
+
+1. Migrasi 054 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Build dan deploy admin.
+5. Rilis APK Flutter (Pengaturan › Akses support).
+
+## Overview BI (Fase 5)
+
+Halaman depan admin adalah Overview (hash kosong atau tidak dikenal membuka `#/overview`). Pendapatan ada di `#/revenue`. Keduanya memakai modul `overview` dan hanya membaca, tanpa audit.
+
+### Endpoint
+
+- `GET /platform/overview?month=YYYY-MM` (default bulan ini, zona Asia/Jakarta). Bulan diubah menjadi rentang hari pertama sampai hari terakhir bulan untuk adopsi dan kualitas AI.
+- `GET /platform/metrics/revenue?from=YYYY-MM&to=YYYY-MM`. Default `to` bulan ini dan `from` 11 bulan sebelumnya. Rentang terbalik atau lebih dari 24 bulan dijawab 400 `Rentang bulan tidak valid.`
+
+### Sumber tiap kartu
+
+Setiap angka diambil dari layar detailnya dan kartunya menautkan ke sana dengan periode yang sama.
+
+- Pabrik aktif mingguan: Adopsi (`weeklyActiveFactories`, selalu 7 hari terakhir dari sekarang).
+- Nota disahkan dan persen tanpa koreksi: Kualitas AI (`approved`, `approvedWithoutCorrection / approved`, kosong bila belum ada nota).
+- Biaya per nota, biaya variabel, dan tarif yang belum diisi: Biaya.
+- Status kuota: Kuota (jumlah pabrik berlevel `EXCEEDED`, `WARNING`, tanpa paket, dan total).
+- MRR, tenant berbayar, logo churn, dan NRR: Pendapatan, baris bulan itu.
+
+### Definisi
+
+Kalimat berikut sama dengan `apps/admin/src/pages/revenue-definitions.ts` dan tampil sebagai tooltip di kedua layar.
+
+- MRR: MRR adalah jumlah harga bulanan paket dari pabrik berbayar pada bulan itu. Pabrik berbayar punya langganan berjalan yang bukan TRIAL, dan pabrik serta tenantnya aktif.
+- Logo churn: Logo churn adalah jumlah tenant berbayar bulan sebelumnya yang tidak berbayar lagi bulan ini, dibagi jumlah tenant berbayar bulan sebelumnya.
+- NRR: NRR adalah MRR bulan ini dari tenant yang berbayar bulan sebelumnya, dibagi MRR bulan sebelumnya dari tenant yang sama. Tenant baru tidak dihitung.
+- Margin kotor: Margin kotor adalah tagihan berstatus ISSUED atau PAID pada bulan itu dikurangi biaya variabel tenant pada bulan yang sama.
+- Pabrik aktif mingguan: Pabrik aktif mingguan adalah pabrik dengan nota disahkan dalam 7 hari terakhir dari sekarang, tidak mengikuti bulan yang dipilih.
+
+Tanggal acuan langganan adalah hari ini untuk bulan berjalan dan hari terakhir bulan untuk bulan lalu, memakai aturan jendela tanggal yang sama dengan kuota (053). Nilai tanpa pembagi ditampilkan `—`. Kedua layar memuat catatan "Angka pendapatan belum bermakna selama tenant masih sedikit."
+
+### Batasan yang diketahui
+
+- Langganan `TRIAL` yang kemudian ditutup oleh pergantian paket berstatus `ENDED`, sehingga terhitung berbayar untuk jendela lamanya.
+- Hanya status aktif saat ini yang disimpan. Meng-suspend pabrik atau tenant menghapusnya dari MRR dan churn bulan-bulan lalu juga, bukan hanya sejak tanggal suspend.
+- Harga paket dihitung dari `plans.monthly_price` saat ini dan `platform_save_plan` mengubah harga di tempat, sehingga mengedit harga menulis ulang MRR bulan-bulan lalu dan NRR hanya mencerminkan pergantian paket, bukan perubahan harga.
+
+### Urutan rilis Fase 5
+
+1. Migrasi 055 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Build dan deploy admin.
+
+## Notifikasi WhatsApp (Fase 6)
+
+Owner pabrik menerima kabar WhatsApp untuk kuota dan akses support. Kabar ini memakai jalur kabar WhatsApp yang sudah ada, tanpa jalur kirim baru. Dua jenis kabarnya adalah `QUOTA` dan `SUPPORT`.
+
+### Kejadian dan penerima
+
+- Kuota: peringatan 80% dan 100% untuk kuota nota atau laporan AI (dari `quota_alerts`).
+- Akses support: superadmin meminta izin, tim mulai membuka data, dan izin berakhir atau dicabut dengan jumlah kali data dibuka. Izin yang berakhir karena diganti izin baru tidak dikabarkan, dan izin yang diberikan owner sendiri tidak dikabarkan.
+- Hanya owner yang menerima. Admin pabrik tidak menerima kabar ini.
+- Alasan permintaan dari superadmin ikut dikirim (maksimal 200 karakter, sudah dibersihkan). Email superadmin tidak ikut.
+
+### Aturan kirim
+
+- Jadwal WhatsApp membaca kejadian lewat `sobatnira.whatsapp_platform_news` (migrasi 056) dan mencatatnya sebagai kabar. Satu kejadian hanya dikabarkan sekali.
+- Pengiriman mengikuti aturan kabar yang ada: owner bisa membisukan tiap jenis di Pengaturan › WhatsApp, kabar ditahan saat jam tenang, kabar berdekatan dibundel, dan kabar di dekat akhir sif masuk rangkuman sif.
+- Rangkuman sif tidak dibuat hanya karena ada kabar kuota atau support. Bila rangkuman tetap dibuat, kabarnya ikut tampil.
+
+### Contoh teks
+
+- Kuota di bawah 100%: `📊 Kuota nota bulan ini sudah 80%`
+- Kuota habis: `🚫 Kuota nota bulan ini habis` (atau `laporan AI`)
+- Permintaan izin: `🔐 Tim SobatNira meminta izin membuka data pabrik`
+- Izin mulai dipakai: `👀 Tim SobatNira mulai membuka data pabrik`
+- Izin berakhir: `🔒 Akses support berakhir` (atau `🔒 Akses support dicabut`)
+
+### Syarat aktif
+
+`WHATSAPP_ROLES_ENABLED=true` dan `DOCUMENT_WORKER_ENABLED=true`. Pabrik juga harus punya nomor owner yang tersambung.
+
+### Batasan
+
+- Jendela baca 1 hari. Kejadian yang lebih tua tidak dikabarkan, misalnya setelah server mati lebih dari sehari. Saat pertama dirilis, kejadian sehari terakhir ikut dikabarkan sekali.
+- Kabar bisa tertunda oleh jendela bundel 10 menit dan pesan yang sedang dikirim. Kabar yang tiba saat jam tenang dialihkan ke rangkuman sif bila rangkuman itu dekat. Permintaan izin berlaku 72 jam, jadi tertunda masih aman.
+- Owner yang menyambungkan nomor setelah suatu kejadian tidak menerima kabar lama itu. Kabar dicatat sekali, dan pengiriman hanya ke nomor yang sudah tersambung saat itu.
+- Owner tanpa nomor tersambung tidak menerima kabar. Persetujuan izin tetap di aplikasi, bukan lewat balasan WhatsApp.
+
+### Urutan rilis Fase 6
+
+1. Migrasi 056 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Rilis APK Flutter (label Kuota paket dan Akses support di Pengaturan › WhatsApp).

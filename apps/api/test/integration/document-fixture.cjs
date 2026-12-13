@@ -98,6 +98,24 @@ async function documentFixture(t) {
   process.env.AI_SERVICE_BASE_URL = process.env.SUPABASE_URL = `http://127.0.0.1:${upstream.address().port}`;
   const app = await createApplication({ envFile: false, env: { LOG_LEVEL: 'silent', DATABASE_URL: process.env.DATABASE_URL,
     SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: 'synthetic-key' } });
+  // Registered before any setup step that can fail, so a failed setup never leaves the server or pools open.
+  t.after(async () => {
+    await app.close();
+    await new Promise(done => upstream.close(done));
+    await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+    await admin.query('BEGIN');
+    await admin.query(`DELETE FROM sobatnira.batch_grade_results WHERE batch_id IN
+      (SELECT id FROM sobatnira.production_batches WHERE tenant_id=$1)`, [tenant]);
+    for (const table of ['report_exports', 'owner_targets', 'production_batches', 'whatsapp_unanswered', 'whatsapp_requests', 'whatsapp_deliveries', 'whatsapp_messages', 'whatsapp_news',
+      'whatsapp_links', 'stock_reconciliations', 'production_audit_events', 'juice_reservations', 'sugarcane_stock_movements',
+      'juice_stock_movements', 'milling_records', 'lot_closures', 'intake_records', 'lots', 'suppliers', 'factory_memberships',
+      'tenant_memberships', 'factories']) await admin.query(`DELETE FROM sobatnira.${table} WHERE tenant_id=$1`, [tenant]);
+    await admin.query('DELETE FROM sobatnira.tenants WHERE id=$1', [tenant]);
+    await admin.query('DELETE FROM auth.users WHERE id=ANY($1)', [[reviewer, owner]]);
+    await admin.query('COMMIT');
+    await admin.end();
+    rmSync(folder, { recursive: true, force: true });
+  });
   const db = app.get(Database);
   await prepareIsolatedOcrCache(db);
   await db.migrate();
@@ -124,24 +142,6 @@ async function documentFixture(t) {
 
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
-
-  t.after(async () => {
-    await app.close();
-    await new Promise(done => upstream.close(done));
-    await admin.query(`DROP SCHEMA ${schema} CASCADE`);
-    await admin.query('BEGIN');
-    await admin.query(`DELETE FROM sobatnira.batch_grade_results WHERE batch_id IN
-      (SELECT id FROM sobatnira.production_batches WHERE tenant_id=$1)`, [tenant]);
-    for (const table of ['report_exports', 'owner_targets', 'production_batches', 'whatsapp_unanswered', 'whatsapp_requests', 'whatsapp_deliveries', 'whatsapp_messages', 'whatsapp_news',
-      'whatsapp_links', 'stock_reconciliations', 'production_audit_events', 'juice_reservations', 'sugarcane_stock_movements',
-      'juice_stock_movements', 'milling_records', 'lot_closures', 'intake_records', 'lots', 'suppliers', 'factory_memberships',
-      'tenant_memberships', 'factories']) await admin.query(`DELETE FROM sobatnira.${table} WHERE tenant_id=$1`, [tenant]);
-    await admin.query('DELETE FROM sobatnira.tenants WHERE id=$1', [tenant]);
-    await admin.query('DELETE FROM auth.users WHERE id=ANY($1)', [[reviewer, owner]]);
-    await admin.query('COMMIT');
-    await admin.end();
-    rmSync(folder, { recursive: true, force: true });
-  });
 
   const processor = app.get(DocumentProcessor);
   let sequence = 0;

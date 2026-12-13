@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fmtMonth, fmtRupiah, fmtUnitRupiah, fmtDate, fmtNumber, fmtPercent, normalizeDecimal, share } from './format';
+import { fmtAgo, fmtMonth, fmtRupiah, fmtUnitRupiah, fmtDate, fmtNumber, fmtPercent, normalizeDecimal, share } from './format';
 
 test('format helpers show a dash for missing values', () => {
   expect(fmtPercent(null)).toBe('—');
@@ -31,4 +31,11 @@ test('normalizeDecimal accepts a comma decimal and trims', () => {
   expect(normalizeDecimal(' 0,25 ')).toBe('0.25');
   expect(normalizeDecimal('0.25')).toBe('0.25');
   expect(normalizeDecimal('100')).toBe('100');
+});
+
+test('fmtAgo picks the largest unit that fits', () => {
+  const now = Date.parse('2026-12-13T08:00:00Z');
+  expect(fmtAgo('2026-12-10T08:00:00Z', now)).toBe('3 hari yang lalu');
+  expect(fmtAgo('2026-12-13T07:15:00Z', now)).toBe('45 menit yang lalu');
+  expect(fmtAgo('2026-12-13T07:59:50Z', now)).toBe('10 detik yang lalu');
 });

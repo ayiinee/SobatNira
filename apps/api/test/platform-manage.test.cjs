@@ -104,7 +104,10 @@ test('every PLATFORM_ERRORS code maps to its status and message', () => {
     PLATFORM_ADMIN: [409, 'Akun superadmin tidak boleh menjadi anggota pabrik.'], PLAN_NOT_FOUND: [404, 'Paket tidak ditemukan.'],
     PLAN_INACTIVE: [409, 'Paket tidak aktif.'], CODE_TAKEN: [409, 'Kode paket sudah dipakai.'],
     INVOICE_NOT_FOUND: [404, 'Tagihan tidak ditemukan.'], INVALID_TRANSITION: [409, 'Perubahan status tagihan tidak diizinkan.'],
-    INVALID_SETTING: [400, 'Nilai pengaturan tidak valid.'] };
+    INVALID_SETTING: [400, 'Nilai pengaturan tidak valid.'],
+    NOT_OWNER: [403, 'Hanya owner pabrik yang bisa mengatur akses support.'], GRANT_NOT_FOUND: [404, 'Izin tidak ditemukan.'],
+    REQUEST_NOT_FOUND: [404, 'Permintaan tidak ditemukan.'], REQUEST_CLOSED: [409, 'Permintaan ini sudah dijawab atau kedaluwarsa.'],
+    REQUEST_PENDING: [409, 'Masih ada permintaan yang menunggu jawaban owner.'] };
   assert.deepEqual(Object.keys(PLATFORM_ERRORS).sort(), Object.keys(expected).sort());
   for (const [code, [status, message]] of Object.entries(expected)) assert.throws(() => unwrap({ error: code }), { status, message });
   assert.deepEqual(unwrap({ ok: true }), { ok: true });
