@@ -7,6 +7,7 @@ import { MfaEnrollPage } from './auth/MfaEnrollPage';
 import { MfaVerifyPage } from './auth/MfaVerifyPage';
 import { nextAuthStep, type AuthLevel, type AuthStep } from './auth/auth-step';
 import { supabase } from './auth/supabase';
+import { PREVIEW, previewScreen } from './preview/flag';
 import { Shell } from './layout/Shell';
 import { AdoptionPage } from './pages/AdoptionPage';
 import { AiQualityPage } from './pages/AiQualityPage';
@@ -27,10 +28,19 @@ import { useRoute, useRouteQuery } from './routes';
 
 type AuthState = { step: AuthStep; token: string | null; email: string | null };
 
+const PREVIEW_READY: AuthState = { step: 'ready', token: 'preview', email: 'tim@example.com' };
+
+// Preview skips Supabase: ?screen= picks an auth screen, otherwise go straight to the dashboard.
+function previewInitial(): AuthState {
+  const step = ({ login: 'login', enroll: 'enroll-mfa', verify: 'verify-mfa' } as const)[previewScreen() ?? 'login'];
+  return previewScreen() ? { ...PREVIEW_READY, step } : PREVIEW_READY;
+}
+
 export function App() {
-  const [state, setState] = useState<AuthState | null>(null);
+  const [state, setState] = useState<AuthState | null>(PREVIEW ? previewInitial() : null);
 
   const refresh = useCallback(async () => {
+    if (PREVIEW) { setState(PREVIEW_READY); return; } // auth screens in preview just continue to the dashboard
     const { data: { session } } = await supabase.auth.getSession();
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     setState({
@@ -45,6 +55,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (PREVIEW) return;
     void refresh();
     const { data } = supabase.auth.onAuthStateChange(() => void refresh());
     return () => data.subscription.unsubscribe();

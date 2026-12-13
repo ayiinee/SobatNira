@@ -6,6 +6,7 @@ __pycache__/
 .env.*
 !.env.example
 !.env.connected.example
+!.env.preview
 .tmp/
 /output/playwright/
 /docs/internal/
@@ -18,3 +19,5 @@ knowledge-pack/
 *.keystore
 
 *.tsbuildinfo
+!apps/admin/public/art/
+!apps/admin/public/fonts/

@@ -1,0 +1,30 @@
+:root {
+  --green: #174B35;
+  --green-hover: #2B624B;
+  --leaf: #4A7160;
+  --gold: #D3A734;
+  --ink: #14231C;
+  --muted: #6B7A73;
+  --line: #E3E8E4;
+  --canvas: #F6F7F4;
+  --surface: #FFFFFF;
+  --danger: #B3261E;
+  --warn-bg: #FBF1D6;
+  --warn: #8A5A00;
+  --ok: #2F7A52;
+
+  --radius-sheet: 20px;
+  --radius-dialog: 22px;
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+
+  --font: 'Inter', system-ui, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+}
