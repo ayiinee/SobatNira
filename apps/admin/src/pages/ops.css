@@ -1,0 +1,65 @@
+/* Shared pieces of the operations pages (tenants, support, system, billing). */
+.op-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+a.ui-btn { text-decoration: none; }
+.op-more { justify-self: center; }
+.op-link { color: var(--green); font-weight: 500; text-decoration: none; }
+.op-link:hover { text-decoration: underline; }
+.op-link:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 4px; }
+.op-error { margin: 0; color: var(--danger); font-size: var(--text-xs); }
+
+/* Tenant detail: one row per factory. */
+.op-rows { display: grid; }
+.op-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.op-row:last-child { border-bottom: 0; }
+.op-row strong { display: block; font-weight: 600; }
+.op-row small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-xs); }
+.op-cell { display: grid; gap: 4px; min-width: 0; }
+
+/* Thin quota bar; colour follows the quota level. */
+.op-bar { height: 4px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
+.op-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width .45s ease-out; }
+.op-bar-warn > i { background: var(--gold); }
+.op-bar-danger > i { background: var(--danger); }
+
+/* Activity feed and support steps. */
+.op-feed { list-style: none; margin: 0; padding: 0; display: grid; }
+.op-feed li { position: relative; display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: baseline; padding: 8px 0; }
+.op-feed li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 22px; bottom: -8px; width: 2px; background: var(--line); }
+.op-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--leaf); position: relative; top: 1px; }
+.op-feed code { font-family: inherit; font-weight: 500; }
+.op-feed small { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+
+.op-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+.op-steps li { display: grid; justify-items: start; gap: 6px; position: relative; color: var(--muted); font-size: var(--text-xs); }
+.op-steps li::before { content: ''; position: absolute; left: 22px; right: 4px; top: 8px; height: 2px; background: var(--line); }
+.op-steps li:last-child::before { display: none; }
+.op-steps li.is-done::before { background: var(--green); }
+.op-steps .op-dot { top: 0; width: 18px; height: 18px; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--line); color: var(--surface); }
+.op-steps li.is-done .op-dot { background: var(--green); border-color: var(--green); }
+.op-steps li.is-done, .op-steps li.is-current { color: var(--ink); font-weight: 500; }
+.op-steps li.is-current .op-dot { border-color: var(--green); }
+.op-steps li.is-bad { color: var(--danger); }
+.op-steps li.is-bad .op-dot { background: var(--danger); border-color: var(--danger); }
+.op-status { margin: 0 0 4px; }
+
+/* System services. */
+.op-services { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.op-service { display: grid; gap: 6px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.op-service header { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.op-service header .ui-badge { margin-left: auto; }
+.op-service .op-dot { top: 0; background: var(--muted); }
+.op-service .op-dot.is-ok { background: var(--ok); }
+.op-service .op-dot.is-failed { background: var(--danger); }
+.op-service small { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.op-stuck { color: var(--danger); font-weight: 600; }
+.op-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+.op-pre { margin: 0; padding: 14px 16px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: auto; font-size: var(--text-xs); }
+.op-pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { .op-bar > i { transition: none; } }
+.op-filters { justify-content: flex-start; }
+.op-muted { margin: 0; color: var(--muted); }
+/* Inside tables, buttons and badges keep one line; plain text wraps instead. */
+.dt .ui-btn, .dt .ui-badge, .op-nowrap { white-space: nowrap; }
+.dt .op-acts { flex-wrap: nowrap; }

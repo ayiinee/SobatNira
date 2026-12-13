@@ -1,14 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { apiErrorMessage, platformGet, platformSend } from '../api/client';
+import { Receipt } from 'lucide-react';
+import { platformGet, platformSend } from '../api/client';
 import type { Invoice, Page, Tenant } from '../api/types';
 import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtDate, fmtMonth, fmtRupiah } from '../lib/format';
 import { currentMonth } from '../lib/month';
+import { Badge, Button, ErrorState, PageHeader, SkeletonRows } from '../ui';
+import './ops.css';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 const STATUS: Record<Invoice['status'], string> = { DRAFT: 'Draf', ISSUED: 'Terbit', PAID: 'Lunas', VOID: 'Batal' };
+const TONE = { DRAFT: 'neutral', ISSUED: 'neutral', PAID: 'ok', VOID: 'neutral' } as const;
+// shortcut: no due date in the API yet, so "telat" = issued and still unpaid 30 days later; switch to a due date once invoices carry one.
+export const isLate = (i: Invoice, now = Date.now()) => i.status === 'ISSUED' && !!i.issuedAt && now - Date.parse(i.issuedAt) > 30 * 86_400_000;
 
 export function InvoicesPage({ token }: { token: string }) {
   const qc = useQueryClient();
@@ -25,51 +31,58 @@ export function InvoicesPage({ token }: { token: string }) {
     queryFn: () => platformGet<{ items: Invoice[] }>('/platform/invoices', token, { month: month || undefined, tenantId }),
     retry: false,
   });
-  const update = (i: Invoice, patch: Record<string, unknown>, title: string, confirmLabel: string, fields: DialogAction['fields'] = [],
+  const update = (i: Invoice, patch: Record<string, unknown>, title: string, confirmLabel: string, successMessage: string, fields: DialogAction['fields'] = [],
     pick: (v: Record<string, string>) => Record<string, unknown> = () => ({})): DialogAction => ({
-    title: `${title} ${i.number}`, confirmLabel, reasonRequired: false, fields,
+    title: `${title} ${i.number}`, confirmLabel, reasonRequired: false, successMessage, fields,
     run: async (v, reason, key) => {
       await platformSend('PUT', `/platform/invoices/${i.id}`, token, { ...patch, ...pick(v), reason }, { idempotencyKey: key });
       await Promise.all([qc.invalidateQueries({ queryKey: ['invoices'] }), qc.invalidateQueries({ queryKey: ['audit'] })]);
     },
   });
-  const actions = (i: Invoice) => <>
-    {i.status === 'DRAFT' && <button onClick={() => setAction(update(i, { status: 'ISSUED' }, 'Terbitkan', 'Terbitkan'))}>Terbitkan</button>}{' '}
-    {i.status === 'DRAFT' && <button onClick={() => setAction(update(i, {}, 'Ubah jumlah', 'Simpan',
-      [{ name: 'amount', label: 'Jumlah (Rp)', initial: i.amount }], (v) => ({ amount: v.amount.trim().replace(',', '.') })))}>Ubah jumlah</button>}{' '}
-    {i.status === 'ISSUED' && <button onClick={() => setAction(update(i, { status: 'PAID' }, 'Tandai lunas', 'Tandai lunas',
-      [{ name: 'paidAt', label: 'Tanggal bayar', initial: today() }], (v) => ({ paidAt: v.paidAt })))}>Tandai lunas</button>}{' '}
-    {(i.status === 'DRAFT' || i.status === 'ISSUED') && <button onClick={() => setAction(update(i, { status: 'VOID' }, 'Batalkan', 'Batalkan'))}>Batalkan</button>}
-  </>;
+  const btn = (label: string, a: DialogAction) => <Button size="sm" variant="ghost" onClick={() => setAction(a)}>{label}</Button>;
+  const actions = (i: Invoice) => <div className="op-acts">
+    {i.status === 'DRAFT' && btn('Terbitkan', update(i, { status: 'ISSUED' }, 'Terbitkan', 'Terbitkan', 'Tagihan diterbitkan.'))}
+    {i.status === 'DRAFT' && btn('Ubah jumlah', update(i, {}, 'Ubah jumlah', 'Simpan jumlah', 'Jumlah disimpan.',
+      [{ name: 'amount', label: 'Jumlah (Rp)', initial: i.amount }], (v) => ({ amount: v.amount.trim().replace(',', '.') })))}
+    {i.status === 'ISSUED' && btn('Tandai lunas', update(i, { status: 'PAID' }, 'Tandai lunas', 'Tandai lunas', 'Tagihan ditandai lunas.',
+      [{ name: 'paidAt', label: 'Tanggal bayar', initial: today() }], (v) => ({ paidAt: v.paidAt })))}
+    {(i.status === 'DRAFT' || i.status === 'ISSUED') && btn('Batalkan', update(i, { status: 'VOID' }, 'Batalkan', 'Batalkan', 'Tagihan dibatalkan.'))}
+  </div>;
   return (
     <div>
-      <h2>Tagihan</h2>
-      <p className="muted">Tagihan dicatat manual, tanpa payment gateway. Buat tagihan dari halaman Kuota.</p>
-      <label>Bulan <input type="month" value={month} min="2024-01" onChange={(e) => setMonth(e.target.value)} /></label>{' '}
-      <label>Tenant{' '}
-        <select value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
-          <option value="">Semua tenant</option>
-          {tenants.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </label>
-      {tenants.isError && <p role="alert">{apiErrorMessage(tenants.error)}</p>}
-      {q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : (
-        <DataTable<Invoice>
-          rows={q.data.items}
-          csvName={`tagihan-${month || 'semua'}.csv`}
-          empty="Belum ada tagihan."
-          columns={[
-            { id: 'number', header: 'Nomor', accessorFn: (i) => i.number },
-            { id: 'period', header: 'Periode', accessorFn: (i) => i.period.slice(0, 7), cell: (c) => fmtMonth(c.getValue<string>()) },
-            { id: 'tenant', header: 'Tenant', accessorFn: (i) => i.tenantName },
-            { id: 'factory', header: 'Pabrik', accessorFn: (i) => i.factoryName },
-            { id: 'amount', header: 'Jumlah', accessorFn: (i) => i.amount, cell: (c) => fmtRupiah(c.row.original.amount) },
-            { id: 'status', header: 'Status', accessorFn: (i) => STATUS[i.status] },
-            { id: 'paidAt', header: 'Dibayar', accessorFn: (i) => i.paidAt, cell: (c) => fmtDate(c.row.original.paidAt) },
-            { id: 'actions', header: 'Aksi', accessorFn: (i) => i.id, enableSorting: false, cell: (c) => actions(c.row.original) },
-          ]}
-        />
-      )}
+      <PageHeader title="Tagihan" subtitle="Tagihan dicatat manual, tanpa payment gateway. Buat tagihan dari halaman Kuota." actions={(
+        <div className="an-controls">
+          <label>Tenant
+            <select value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+              <option value="">Semua tenant</option>
+              {tenants.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <label>Bulan <input type="month" value={month} min="2024-01" onChange={(e) => setMonth(e.target.value)} /></label>
+        </div>
+      )} />
+      <div className="an">
+        {tenants.isError && <ErrorState error={tenants.error} onRetry={() => void tenants.refetch()} />}
+        {q.isPending ? <SkeletonRows rows={5} /> : q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
+          <DataTable<Invoice>
+            rows={q.data.items}
+            csvName={`tagihan-${month || 'semua'}.csv`}
+            empty="Belum ada tagihan."
+            emptyIcon={Receipt}
+            columns={[
+              { id: 'number', header: 'Nomor', accessorFn: (i) => i.number, cell: (c) => <span className="op-nowrap">{c.getValue<string>()}</span> },
+              { id: 'period', header: 'Periode', accessorFn: (i) => i.period.slice(0, 7), cell: (c) => fmtMonth(c.getValue<string>()) },
+              { id: 'tenant', header: 'Tenant', accessorFn: (i) => i.tenantName },
+              { id: 'factory', header: 'Pabrik', accessorFn: (i) => i.factoryName },
+              { id: 'amount', header: 'Jumlah', accessorFn: (i) => i.amount, cell: (c) => fmtRupiah(c.row.original.amount) },
+              { id: 'status', header: 'Status', accessorFn: (i) => (isLate(i) ? `${STATUS[i.status]}, telat` : STATUS[i.status]),
+                cell: (c) => { const i = c.row.original; return isLate(i) ? <Badge tone="warn">Telat</Badge> : <Badge tone={TONE[i.status]}>{STATUS[i.status]}</Badge>; } },
+              { id: 'paidAt', header: 'Dibayar', accessorFn: (i) => i.paidAt, cell: (c) => fmtDate(c.row.original.paidAt) },
+              { id: 'actions', header: 'Aksi', accessorFn: (i) => i.id, enableSorting: false, cell: (c) => actions(c.row.original) },
+            ]}
+          />
+        )}
+      </div>
       {action && <ActionDialog {...action} onClose={() => setAction(null)} onSubmit={action.run} />}
     </div>
   );

@@ -1,23 +1,43 @@
 import { useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Factory as FactoryIcon, History, Users } from 'lucide-react';
 import { apiErrorMessage, platformGet, platformSend } from '../api/client';
 import type { AuditEntry, FactoryUser, Page, Plan, QuotaItem, Tenant } from '../api/types';
-import { ActionDialog, type DialogField } from '../components/ActionDialog';
+import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
-import { fmtDate } from '../lib/format';
+import { fmtAgo, fmtDate, fmtNumber } from '../lib/format';
 import { routeHref } from '../routes';
+import { Badge, Button, Card, EmptyState, ErrorState, Skeleton, SkeletonRows } from '../ui';
+import './ops.css';
 
-interface Action {
-  title: string; confirmLabel: string; reasonRequired: boolean; fields?: DialogField[];
-  run: (values: Record<string, string>, reason: string, key: string) => Promise<void>;
+type Factory = Tenant['factories'][number];
+type UserRow = FactoryUser & { factoryId: string; factoryName: string };
+
+const LEVEL_TONE = { EXCEEDED: 'danger', WARNING: 'warn' } as const;
+const LEVEL_LABEL = { EXCEEDED: 'Terlampaui', WARNING: 'Hampir habis' } as const;
+
+function QuotaBar({ q }: { q: QuotaItem }) {
+  const { used, quota } = q.notes;
+  if (quota === null) return <small>{fmtNumber(used)} nota, tanpa batas</small>;
+  const pct = Math.min(100, quota === 0 ? 100 : (used / quota) * 100);
+  return (
+    <div className="op-cell">
+      <small>{fmtNumber(used)} / {fmtNumber(quota)} nota {q.level && <Badge tone={LEVEL_TONE[q.level]}>{LEVEL_LABEL[q.level]}</Badge>}</small>
+      <div className={`op-bar${q.level ? ` op-bar-${LEVEL_TONE[q.level]}` : ''}`} role="meter" aria-label="Kuota nota" aria-valuenow={used} aria-valuemin={0} aria-valuemax={quota}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
 }
 
 export function TenantDetailPage({ token, id, modules }: { token: string; id: string; modules: string[] }) {
   const qc = useQueryClient();
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<DialogAction | null>(null);
+  // Set by a run whose result picks the toast text (invitations).
   const [notice, setNotice] = useState<string | null>(null);
   const canTenants = modules.includes('tenants'), canUsers = modules.includes('users'), canPlans = modules.includes('plans');
   const canSupport = modules.includes('support-access');
+  const open = (a: DialogAction) => { setNotice(null); setAction(a); };
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['tenants'] }),
     qc.invalidateQueries({ queryKey: ['tenant', id] }),
@@ -30,11 +50,12 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
     await refresh();
     return res;
   };
-  const toggle = (what: string, path: string, active: boolean): Action => ({
+  const toggle = (noun: string, what: string, path: string, active: boolean): DialogAction => ({
     title: `${active ? 'Aktifkan' : 'Suspend'} ${what}`,
     confirmLabel: active ? 'Aktifkan' : 'Suspend',
     reasonRequired: !active,
-    run: async (_v, reason, key) => { setNotice(null); await post(`${path}/${active ? 'activate' : 'suspend'}`, { reason }, key); },
+    successMessage: `${noun} ${active ? 'diaktifkan' : 'disuspend'}.`,
+    run: async (_v, reason, key) => { await post(`${path}/${active ? 'activate' : 'suspend'}`, { reason }, key); },
   });
   const tenant = useQuery({
     queryKey: ['tenant', id, token],
@@ -61,152 +82,156 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
     retry: false,
   });
   const activePlans = plans.data?.items.filter((p) => p.isActive) ?? [];
-  const subscribe = (f: { id: string; name: string }): Action => ({
-    title: `Atur paket: ${f.name}`, confirmLabel: 'Simpan paket', reasonRequired: false,
+  const subscribe = (f: Factory): DialogAction => ({
+    title: `Atur paket: ${f.name}`, confirmLabel: 'Simpan paket', reasonRequired: false, successMessage: 'Paket disimpan.',
     fields: [
       { name: 'planId', label: 'Paket', type: 'select', options: activePlans.map((p): [string, string] => [p.id, `${p.name} (${p.code})`]) },
       { name: 'status', label: 'Status', type: 'select', options: [['ACTIVE', 'Aktif'], ['TRIAL', 'Uji coba']] },
       { name: 'startsOn', label: 'Mulai', type: 'date', initial: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) },
     ],
     run: async (v, reason, key) => {
-      setNotice(null);
       await post(`/platform/factories/${f.id}/subscriptions`, { planId: v.planId, status: v.status, startsOn: v.startsOn, reason }, key);
       await qc.invalidateQueries({ queryKey: ['quota'] });
     },
   });
+  const invite = (f: Factory): DialogAction => ({
+    title: `Undang anggota: ${f.name}`, confirmLabel: 'Undang', reasonRequired: false,
+    fields: [
+      { name: 'email', label: 'Email', type: 'email' },
+      { name: 'role', label: 'Peran', type: 'select', options: [['owner', 'Owner'], ['admin', 'Admin']] },
+    ],
+    run: async (v, reason, key) => {
+      const r = await post('/platform/invitations', { factoryId: f.id, email: v.email, role: v.role, reason }, key);
+      setNotice(r.inviteSent ? 'Undangan terkirim.' : 'Akun sudah ada; akses ditambahkan.');
+    },
+  });
+  const factories = tenant.data?.factories ?? [];
   const users = useQueries({
-    queries: (tenant.data?.factories ?? []).map((f) => ({
+    queries: factories.map((f) => ({
       queryKey: ['factory-users', f.id, token],
       queryFn: () => platformGet<{ items: FactoryUser[] }>(`/platform/factories/${f.id}/users`, token),
       retry: false,
     })),
   });
 
-  if (tenant.isPending) return <p>Memuat…</p>;
-  if (tenant.isError) return <p role="alert">{apiErrorMessage(tenant.error)}</p>;
+  if (tenant.isPending) return <SkeletonRows rows={8} />;
+  if (tenant.isError) return <ErrorState error={tenant.error} onRetry={() => void tenant.refetch()} />;
   const t = tenant.data;
+  const userRows: UserRow[] = factories.flatMap((f, i) => (users[i]?.data?.items ?? []).map((x) => ({ ...x, factoryId: f.id, factoryName: f.name })));
+  const userError = users.find((u) => u.isError);
   return (
     <div>
-      <p><a href={routeHref({ name: 'tenants' })}>← Daftar tenant</a></p>
-      <h2>{t.name}</h2>
-      <dl>
-        <dt>Status</dt><dd>{t.isActive ? 'Aktif' : 'Nonaktif'}</dd>
-        <dt>Anggota</dt><dd>{t.memberCount ?? '—'}</dd>
-        <dt>Dibuat</dt><dd>{fmtDate(t.createdAt)}</dd>
-        <dt>Nota sah terakhir</dt><dd>{fmtDate(t.lastApprovedAt)}</dd>
-      </dl>
-      {notice && <p role="status">{notice}</p>}
-      {canTenants && (
-        <p>
-          <button onClick={() => setAction(toggle('tenant', `/platform/tenants/${id}`, !t.isActive))}>{t.isActive ? 'Suspend' : 'Aktifkan'}</button>{' '}
-          <button onClick={() => setAction({
-            title: 'Tambah pabrik', confirmLabel: 'Tambah pabrik', reasonRequired: false,
-            fields: [{ name: 'name', label: 'Nama pabrik' }],
-            run: async (v, reason, key) => { setNotice(null); await post(`/platform/tenants/${id}/factories`, { name: v.name, reason }, key); },
-          })}>Tambah pabrik</button>
-        </p>
-      )}
+      <header className="ui-ph">
+        <div>
+          <h2>{t.name}</h2>
+          <p><Badge tone={t.isActive ? 'ok' : 'danger'}>{t.isActive ? 'Aktif' : 'Disuspend'}</Badge>{' '}
+            Dibuat {fmtDate(t.createdAt)} · {t.memberCount ?? '—'} anggota · nota sah terakhir {fmtDate(t.lastApprovedAt)}</p>
+        </div>
+        {canTenants && (
+          <div className="ui-ph-actions">
+            <Button variant="secondary" onClick={() => open({
+              title: 'Tambah pabrik', confirmLabel: 'Tambah pabrik', reasonRequired: false, successMessage: 'Pabrik ditambahkan.',
+              fields: [{ name: 'name', label: 'Nama pabrik' }],
+              run: async (v, reason, key) => { await post(`/platform/tenants/${id}/factories`, { name: v.name, reason }, key); },
+            })}>Tambah pabrik</Button>
+            <Button variant={t.isActive ? 'danger' : 'primary'} onClick={() => open(toggle('Tenant', 'tenant', `/platform/tenants/${id}`, !t.isActive))}>
+              {t.isActive ? 'Suspend' : 'Aktifkan'}
+            </Button>
+          </div>
+        )}
+      </header>
 
-      <h3>Pabrik</h3>
-      <DataTable
-        rows={t.factories}
-        csvName={`pabrik-${id}.csv`}
-        empty="Belum ada pabrik."
-        columns={[
-          { id: 'name', header: 'Nama', accessorFn: (f) => f.name },
-          { id: 'status', header: 'Status', accessorFn: (f) => (f.isActive ? 'Aktif' : 'Nonaktif') },
-          { id: 'lastApproved', header: 'Nota sah terakhir', accessorFn: (f) => f.lastApprovedAt, cell: (c) => fmtDate(c.getValue<string | null>()) },
-          ...(canTenants ? [{
-            id: 'actions', header: 'Aksi', accessorFn: (f: Tenant['factories'][number]) => f.id,
-            enableSorting: false,
-            cell: (c: { row: { original: Tenant['factories'][number] } }) => {
-              const f = c.row.original;
-              return <button onClick={() => setAction(toggle(`pabrik ${f.name}`, `/platform/factories/${f.id}`, !f.isActive))}>{f.isActive ? 'Suspend' : 'Aktifkan'}</button>;
-            },
-          }] : []),
-        ]}
-      />
+      <div className="an">
+        <Card title="Pabrik" padded={false}>
+          {factories.length === 0 ? <EmptyState icon={FactoryIcon} title="Belum ada pabrik." /> : (
+            <div className="op-rows">
+              {factories.map((f) => {
+                const sub = quota.data?.items.find((x) => x.factoryId === f.id);
+                return (
+                  <div className="op-row" key={f.id}>
+                    <div className="op-cell">
+                      <strong>{f.name} <Badge tone={f.isActive ? 'ok' : 'danger'}>{f.isActive ? 'Aktif' : 'Disuspend'}</Badge></strong>
+                      <small>Nota sah terakhir {fmtDate(f.lastApprovedAt)}</small>
+                    </div>
+                    <div className="op-cell">
+                      {canPlans && (quota.isError ? <p className="op-error" role="alert">{apiErrorMessage(quota.error)}</p>
+                        : quota.isPending ? <Skeleton width="60%" />
+                        : <span>{sub?.plan ? sub.plan.name : 'Tanpa paket'} {sub?.status === 'TRIAL' && <Badge tone="neutral">Uji coba</Badge>}</span>)}
+                      {canPlans && sub && <QuotaBar q={sub} />}
+                    </div>
+                    <div className="op-acts">
+                      {canPlans && <Button size="sm" variant="ghost" disabled={activePlans.length === 0} onClick={() => open(subscribe(f))}>Atur paket</Button>}
+                      {canUsers && <Button size="sm" variant="ghost" onClick={() => open(invite(f))}>Undang anggota</Button>}
+                      {canSupport && <a className="ui-btn ui-btn-ghost ui-btn-sm" href={routeHref({ name: 'support', id: f.id })}><span>Akses support</span></a>}
+                      {canTenants && (
+                        <Button size="sm" variant="ghost" onClick={() => open(toggle('Pabrik', `pabrik ${f.name}`, `/platform/factories/${f.id}`, !f.isActive))}>
+                          {f.isActive ? 'Suspend' : 'Aktifkan'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
 
-      {t.factories.map((f, i) => {
-        const u = users[i];
-        return (
-          <section key={f.id}>
-            <h3>User: {f.name}</h3>
-            {canSupport && <p><a href={routeHref({ name: 'support', id: f.id })}>Akses support</a></p>}
-            {canPlans && (() => {
-              const sub = quota.data?.items.find((x) => x.factoryId === f.id);
-              return (
-                <p>
-                  {quota.isError ? <span role="alert">{apiErrorMessage(quota.error)}</span>
-                    : <>Paket: {quota.isPending ? 'Memuat…' : sub?.plan ? `${sub.plan.name} (${sub.status})` : 'Tanpa paket'}</>}{' '}
-                  <button disabled={activePlans.length === 0} onClick={() => setAction(subscribe(f))}>Atur paket</button>
-                </p>
-              );
-            })()}
-            {canUsers && (
-              <p><button onClick={() => setAction({
-                title: `Undang anggota: ${f.name}`, confirmLabel: 'Undang', reasonRequired: false,
-                fields: [
-                  { name: 'email', label: 'Email', type: 'email' },
-                  { name: 'role', label: 'Peran', type: 'select', options: [['owner', 'Owner'], ['admin', 'Admin']] },
-                ],
-                run: async (v, reason, key) => {
-                  const r = await post('/platform/invitations', { factoryId: f.id, email: v.email, role: v.role, reason }, key);
-                  setNotice(r.inviteSent ? 'Undangan terkirim.' : 'Akun sudah ada; akses ditambahkan.');
-                },
-              })}>Undang anggota</button></p>
+        <section className="an-section">
+          <h3>Anggota & operator</h3>
+          {userError && <ErrorState error={userError.error} onRetry={() => void userError.refetch()} />}
+          {users.some((u) => u.isPending) ? <SkeletonRows rows={4} /> : (
+            <DataTable<UserRow>
+              rows={userRows}
+              csvName={`user-${id}.csv`}
+              empty="Belum ada user."
+              emptyIcon={Users}
+              columns={[
+                { id: 'display', header: 'User', accessorFn: (x) => x.display },
+                { id: 'factory', header: 'Pabrik', accessorFn: (x) => x.factoryName },
+                { id: 'kind', header: 'Jenis', accessorFn: (x) => (x.kind === 'member' ? 'Anggota' : 'Operator') },
+                { id: 'role', header: 'Peran', accessorFn: (x) => x.role },
+                { id: 'status', header: 'Status', accessorFn: (x) => (x.isActive ? 'Aktif' : 'Nonaktif'),
+                  cell: (c) => <Badge tone={c.row.original.isActive ? 'ok' : 'neutral'}>{c.getValue<string>()}</Badge> },
+                { id: 'lastActivity', header: 'Aktivitas terakhir', accessorFn: (x) => x.lastActivityAt, cell: (c) => fmtDate(c.getValue<string | null>()) },
+                { id: 'mismatch', header: 'Catatan', accessorFn: (x) => (x.mismatch ? 'Akses review tidak sinkron' : ''),
+                  cell: (c) => (c.row.original.mismatch ? <Badge tone="warn">{c.getValue<string>()}</Badge> : null) },
+                ...(canUsers ? [{
+                  id: 'actions', header: 'Aksi', accessorFn: (x: UserRow) => x.id, enableSorting: false,
+                  cell: (c: { row: { original: UserRow } }) => {
+                    const x = c.row.original;
+                    if (x.kind !== 'member') return null; // operators are managed via operator_contacts
+                    const base = `/platform/factories/${x.factoryId}/members/${x.id}`;
+                    return <Button size="sm" variant="ghost" onClick={() => open({
+                      title: `${x.isActive ? 'Nonaktifkan' : 'Aktifkan'} anggota ${x.display}`,
+                      confirmLabel: x.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                      reasonRequired: x.isActive,
+                      successMessage: `Anggota ${x.isActive ? 'dinonaktifkan' : 'diaktifkan'}.`,
+                      run: async (_v, reason, key) => { await post(`${base}/${x.isActive ? 'deactivate' : 'activate'}`, { reason }, key); },
+                    })}>{x.isActive ? 'Nonaktifkan' : 'Aktifkan'}</Button>;
+                  },
+                }] : []),
+              ]}
+            />
+          )}
+        </section>
+
+        <Card title="Aktivitas">
+          {audit.isPending ? <SkeletonRows rows={4} /> : audit.isError ? <ErrorState error={audit.error} onRetry={() => void audit.refetch()} />
+            : audit.data.items.length === 0 ? <EmptyState icon={History} title="Belum ada entri audit." /> : (
+              <ol className="op-feed">
+                {audit.data.items.map((a) => (
+                  <li key={a.id}>
+                    <span className="op-dot" aria-hidden />
+                    <span><code>{a.action}</code> · {a.actorEmail ?? '—'}{a.reason ? ` · ${a.reason}` : ''}</span>
+                    <small title={fmtDate(a.createdAt)}>{fmtAgo(a.createdAt)}</small>
+                  </li>
+                ))}
+              </ol>
             )}
-            {!u || u.isPending ? <p>Memuat…</p> : u.isError ? <p role="alert">{apiErrorMessage(u.error)}</p> : (
-              <DataTable<FactoryUser>
-                rows={u.data.items}
-                csvName={`user-${f.id}.csv`}
-                empty="Belum ada user."
-                columns={[
-                  { id: 'display', header: 'User', accessorFn: (x) => x.display },
-                  { id: 'kind', header: 'Jenis', accessorFn: (x) => (x.kind === 'member' ? 'Anggota' : 'Operator') },
-                  { id: 'role', header: 'Peran', accessorFn: (x) => x.role },
-                  { id: 'status', header: 'Status', accessorFn: (x) => (x.isActive ? 'Aktif' : 'Nonaktif') },
-                  { id: 'lastActivity', header: 'Aktivitas terakhir', accessorFn: (x) => x.lastActivityAt, cell: (c) => fmtDate(c.getValue<string | null>()) },
-                  { id: 'mismatch', header: 'Catatan', accessorFn: (x) => (x.mismatch ? 'Akses review tidak sinkron' : '') },
-                  ...(canUsers ? [{
-                    id: 'actions', header: 'Aksi', accessorFn: (x: FactoryUser) => x.id, enableSorting: false,
-                    cell: (c: { row: { original: FactoryUser } }) => {
-                      const x = c.row.original;
-                      if (x.kind !== 'member') return null; // operators are managed via operator_contacts
-                      const base = `/platform/factories/${f.id}/members/${x.id}`;
-                      return <button onClick={() => setAction({ ...toggle(`anggota ${x.display}`, base, !x.isActive),
-                        title: `${x.isActive ? 'Nonaktifkan' : 'Aktifkan'} anggota ${x.display}`,
-                        confirmLabel: x.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                        run: async (_v, reason, key) => { setNotice(null); await post(`${base}/${x.isActive ? 'deactivate' : 'activate'}`, { reason }, key); },
-                      })}>{x.isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>;
-                    },
-                  }] : []),
-                ]}
-              />
-            )}
-          </section>
-        );
-      })}
-
-      <h3>Audit terbaru</h3>
-      {audit.isPending ? <p>Memuat…</p> : audit.isError ? <p role="alert">{apiErrorMessage(audit.error)}</p> : (
-        <DataTable<AuditEntry>
-          rows={audit.data.items}
-          csvName={`audit-${id}.csv`}
-          empty="Belum ada entri audit."
-          columns={[
-            { id: 'createdAt', header: 'Waktu', accessorFn: (a) => a.createdAt, cell: (c) => fmtDate(c.getValue<string>()) },
-            { id: 'actor', header: 'Aktor', accessorFn: (a) => a.actorEmail },
-            { id: 'action', header: 'Aksi', accessorFn: (a) => a.action },
-            { id: 'reason', header: 'Alasan', accessorFn: (a) => a.reason },
-          ]}
-        />
-      )}
+        </Card>
+      </div>
       {action && (
-        <ActionDialog
-          title={action.title} confirmLabel={action.confirmLabel} reasonRequired={action.reasonRequired}
-          fields={action.fields} onClose={() => setAction(null)} onSubmit={action.run}
-        />
+        <ActionDialog {...action} successMessage={notice ?? action.successMessage} onClose={() => setAction(null)} onSubmit={action.run} />
       )}
     </div>
   );

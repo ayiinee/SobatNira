@@ -38,3 +38,12 @@ export const fmtUnitRupiah = (v: string | null): string =>
 
 // Rate input typed the Indonesian way ("0,25") is sent as the API's dot decimal ("0.25").
 export const normalizeDecimal = (v: string): string => v.trim().replace(',', '.');
+
+const rtf = new Intl.RelativeTimeFormat('id', { numeric: 'auto' });
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['hour', 3_600], ['minute', 60]];
+// "3 hari yang lalu": the largest unit that fits, rounded.
+export function fmtAgo(iso: string, now = Date.now()): string {
+  const s = (Date.parse(iso) - now) / 1000;
+  const [unit, size] = UNITS.find(([, n]) => Math.abs(s) >= n) ?? ['second', 1];
+  return rtf.format(Math.round(s / size), unit);
+}

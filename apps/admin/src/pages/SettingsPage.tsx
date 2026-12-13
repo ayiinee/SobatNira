@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { apiErrorMessage, platformGet, platformSend } from '../api/client';
+import { SlidersHorizontal } from 'lucide-react';
+import { platformGet, platformSend } from '../api/client';
 import type { PlatformSetting } from '../api/types';
 import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtDate } from '../lib/format';
 import { routeHref } from '../routes';
+import { Button, ErrorState, PageHeader, SkeletonRows } from '../ui';
+import './ops.css';
 
 // Ranges mirror platform_set_setting in migration 053; the API stays the authority.
 const META: Record<string, { label: string; unit: string; min: number; max: number }> = {
@@ -26,7 +29,7 @@ export function SettingsPage({ token }: { token: string }) {
   const edit = (s: PlatformSetting): DialogAction => {
     const m = META[s.key];
     return {
-      title: `Ubah ${m.label.toLowerCase()}`, confirmLabel: 'Simpan', reasonRequired: false,
+      title: `Ubah ${m.label.toLowerCase()}`, confirmLabel: 'Simpan', reasonRequired: false, successMessage: 'Pengaturan disimpan.',
       fields: [{ name: 'value', label: `Nilai (${m.min}–${m.max} ${m.unit})`, initial: String(s.value) }],
       run: async (v, reason, key) => {
         const n = Number(v.value.trim());
@@ -39,13 +42,14 @@ export function SettingsPage({ token }: { token: string }) {
   const rows = (q.data?.items ?? []).filter((s) => s.key in META);
   return (
     <div>
-      <h2>Pengaturan</h2>
-      <p>Tarif biaya ada di <a href={routeHref({ name: 'costs' })}>Bisnis › Biaya</a>.</p>
-      {q.isPending ? <p>Memuat…</p> : q.isError ? <p role="alert">{apiErrorMessage(q.error)}</p> : (
+      <PageHeader title="Pengaturan" subtitle="Ambang yang dipakai pemantauan dan peringatan."
+        actions={<a className="op-link" href={routeHref({ name: 'costs' })}>Tarif biaya ada di Bisnis › Biaya</a>} />
+      {q.isPending ? <SkeletonRows rows={4} /> : q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
         <DataTable<PlatformSetting>
           rows={rows}
           csvName="pengaturan.csv"
           empty="Belum ada pengaturan."
+          emptyIcon={SlidersHorizontal}
           columns={[
             { id: 'label', header: 'Pengaturan', accessorFn: (s) => META[s.key].label },
             { id: 'value', header: 'Nilai', accessorFn: (s) => `${s.value} ${META[s.key].unit}` },
@@ -53,7 +57,7 @@ export function SettingsPage({ token }: { token: string }) {
             { id: 'updatedAt', header: 'Diubah', accessorFn: (s) => s.updatedAt, cell: (c) => fmtDate(c.row.original.updatedAt) },
             { id: 'updatedBy', header: 'Oleh', accessorFn: (s) => s.updatedBy },
             { id: 'actions', header: 'Aksi', accessorFn: (s) => s.key, enableSorting: false,
-              cell: (c) => <button onClick={() => setAction(edit(c.row.original))}>Ubah</button> },
+              cell: (c) => <Button size="sm" variant="ghost" onClick={() => setAction(edit(c.row.original))}>Ubah</Button> },
           ]}
         />
       )}

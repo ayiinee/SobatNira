@@ -11,7 +11,7 @@ import './ActionDialog.css';
 export interface DialogField { name: string; label: string; type?: 'text' | 'email' | 'date' | 'select'; options?: [string, string][]; initial?: string; rules?: Rule[]; }
 
 export interface DialogAction {
-  title: string; confirmLabel: string; reasonRequired: boolean; fields?: DialogField[];
+  title: string; confirmLabel: string; reasonRequired: boolean; fields?: DialogField[]; successMessage?: string;
   run: (values: Record<string, string>, reason: string, key: string) => Promise<void>;
 }
 
