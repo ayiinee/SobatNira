@@ -18,7 +18,9 @@ async function rolesFixture(t, { make = documentFixture } = {}) {
   await turn.query("SELECT pg_advisory_lock(hashtext('whatsapp-roles-tests'))");
   // Numbers left behind by an interrupted run.
   await turn.query('UPDATE sobatnira.whatsapp_links SET revoked_at=now() WHERE revoked_at IS NULL');
-  const f = await make(t);
+  // A failed fixture must still free the lock, else the process and every other WhatsApp test file wait forever.
+  const f = await make(t).catch(async error => { await turn.end(); throw error; });
+  // After hooks run in order, so the lock is freed only after the fixture has cleaned up.
   t.after(() => turn.end());
   const { WhatsAppLinks } = require('../../dist/whatsapp/links.js');
   const links = f.app.get(WhatsAppLinks);
