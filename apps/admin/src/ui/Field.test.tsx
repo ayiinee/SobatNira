@@ -20,3 +20,19 @@ describe('TextField', () => {
     expect(screen.getByText('Wajib diisi.')).toBeTruthy();
   });
 });
+
+describe('TextField email hint and onBlur', () => {
+  it('only claims valid for a real email', () => {
+    const { rerender } = render(<TextField label="Email" type="email" value="abc" onChange={() => {}} />);
+    fireEvent.blur(screen.getByLabelText('Email'));
+    expect(screen.queryByText('Format email benar.')).toBeNull();
+    rerender(<TextField label="Email" type="email" value="a@b.co" onChange={() => {}} />);
+    expect(screen.getByText('Format email benar.')).toBeTruthy();
+  });
+  it('keeps the caller onBlur', () => {
+    let called = 0;
+    render(<TextField label="Nama" value="" onChange={() => {}} onBlur={() => { called++; }} />);
+    fireEvent.blur(screen.getByLabelText('Nama'));
+    expect(called).toBe(1);
+  });
+});
