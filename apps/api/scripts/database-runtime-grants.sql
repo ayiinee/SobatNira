@@ -161,7 +161,8 @@ GRANT EXECUTE ON FUNCTION sobatnira.api_lock_batch(uuid,uuid,uuid,uuid,boolean),
   sobatnira.support_owner_grant(uuid,uuid,uuid,text,uuid),sobatnira.support_owner_revoke(uuid,uuid,uuid,uuid),
   sobatnira.support_owner_reject(uuid,uuid,uuid,uuid),sobatnira.support_owner_state(uuid,uuid,uuid),
   sobatnira.support_owner_history(uuid,uuid,uuid),sobatnira.platform_support_request(uuid,uuid,text,uuid,text),
-  sobatnira.platform_support_status(uuid),sobatnira.support_open(uuid,uuid,text,text)
+  sobatnira.platform_support_status(uuid),sobatnira.support_open(uuid,uuid,text,text),
+  sobatnira.whatsapp_platform_news(uuid,timestamptz)
 TO sobatnira_app;
 
 -- Cutover activation authority (business migration 040). Only the activation runner group may call the
