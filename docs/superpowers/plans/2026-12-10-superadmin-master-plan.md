@@ -285,7 +285,7 @@ Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin se
 
 Hasil: owner menerima kabar WhatsApp untuk kuota dan akses support.
 
-Catatan penyelesaian (13 Desember 2026): migrasi 056 dan kode API serta Flutter selesai dan lulus tes. Migrasi 056 belum diterapkan ke database Supabase bersama. API dan APK belum dirilis. Dokumentasi: bagian "Notifikasi WhatsApp (Fase 6)" di `docs/admin-dashboard.md`. Rencana rinci: [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
+Catatan penyelesaian (13 Desember 2026): migrasi 056 dan kode API serta Flutter selesai dan lulus tes. Migrasi 056 sudah diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API dan APK belum dirilis. Dokumentasi: bagian "Notifikasi WhatsApp (Fase 6)" di `docs/admin-dashboard.md`. Rencana rinci: [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
 
 ### Cakupan
 
