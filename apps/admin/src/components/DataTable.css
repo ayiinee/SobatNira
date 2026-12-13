@@ -1,7 +1,7 @@
-.dt { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: auto; }
+.dt { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: clip; }
 .dt-bar { display: flex; justify-content: flex-end; padding: 8px 10px 0; }
 .dt table { width: 100%; border-collapse: collapse; }
-.dt th { position: sticky; top: 0; background: var(--surface); text-align: left; color: var(--muted); font-size: var(--text-xs); font-weight: 500; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.dt th { position: sticky; top: 56px; z-index: 1; background: var(--surface); text-align: left; color: var(--muted); font-size: var(--text-xs); font-weight: 500; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .dt td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .dt tbody tr:last-child td { border-bottom: 0; }
 .dt tbody tr:hover { background: #F3F6F4; }

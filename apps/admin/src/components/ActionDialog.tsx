@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../api/client';
-import { Button, SelectField, TextAreaField, TextField, maxLength, required, useToast, validate } from '../ui';
+import { Button, SelectField, TextAreaField, TextField, email, maxLength, required, useToast, validate } from '../ui';
 import type { Rule } from '../ui';
 import { dialogSteps } from './dialog-steps';
 import './ActionDialog.css';
@@ -25,15 +25,18 @@ interface Props {
   onClose: () => void;
 }
 
-const fieldRules = (f: DialogField): Rule[] => f.rules ?? (f.type === 'select' ? [] : [required()]);
+const fieldRules = (f: DialogField): Rule[] => f.rules ?? (f.type === 'select' ? [] : f.type === 'email' ? [required(), email] : [required()]);
 
-function Stepper({ count, current }: { count: number; current: number }) {
+const STEP_LABEL = { fields: 'Isi data', review: 'Periksa' };
+
+function Stepper({ steps, current }: { steps: ('fields' | 'review')[]; current: number }) {
   return (
     <ol className="ad-steps" aria-label="Langkah">
-      {Array.from({ length: count }, (_, i) => (
+      {steps.map((st, i) => (
         <li key={i} className={i < current ? 'is-done' : i === current ? 'is-current' : ''} aria-current={i === current ? 'step' : undefined}>
           <span className="ad-dot">{i < current ? <Check size={14} aria-label="Selesai" /> : i + 1}</span>
-          {i < count - 1 && <span className="ad-line"><motion.span className="ad-line-fill" initial={false} animate={{ scaleX: i < current ? 1 : 0 }} transition={{ duration: 0.3 }} /></span>}
+          <span className="ad-label">{STEP_LABEL[st]}</span>
+          {i < steps.length - 1 && <span className="ad-line"><motion.span className="ad-line-fill" initial={false} animate={{ scaleX: i < current ? 1 : 0 }} transition={{ duration: 0.3 }} /></span>}
         </li>
       ))}
     </ol>
@@ -98,7 +101,7 @@ export function ActionDialog({ title, confirmLabel, reasonRequired, fields = [],
               ) : (
                 <form onSubmit={submit} noValidate>
                   <Dialog.Title className="ad-title">{title}</Dialog.Title>
-                  {steps.length > 1 && <Stepper count={steps.length} current={step} />}
+                  {steps.length > 1 && <Stepper steps={steps} current={step} />}
                   {steps[step] === 'fields' ? fields.map((f) => {
                     const common = { label: f.label, value: values[f.name], showErrors, onChange: (v: string) => setValues({ ...values, [f.name]: v }) };
                     return f.type === 'select' ? (

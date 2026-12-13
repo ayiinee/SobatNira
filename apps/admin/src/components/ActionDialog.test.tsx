@@ -40,6 +40,19 @@ describe('ActionDialog', () => {
     expect(screen.getByRole('button', { name: 'Lanjut' })).toBeTruthy();
   });
 
+  it('blocks a malformed email field', async () => {
+    setup({ fields: [{ name: 'email', label: 'Email', type: 'email', initial: 'abc' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjut' }));
+    expect(await screen.findByText(/Email belum lengkap/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Lanjut' })).toBeTruthy();
+  });
+
+  it('shows step labels only for multi-step dialogs', () => {
+    setup({ fields: [{ name: 'n', label: 'Nama' }] });
+    expect(screen.getByText('Isi data')).toBeTruthy();
+    expect(screen.getByText('Periksa')).toBeTruthy();
+  });
+
   it('shows success then closes after 1100 ms', async () => {
     const { onClose } = setup({ successMessage: 'Tenant ditangguhkan.' });
     fireEvent.click(screen.getByRole('button', { name: 'Tangguhkan' }));
