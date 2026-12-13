@@ -1,0 +1,5 @@
+.ui-badge { display: inline-block; padding: 2px 9px; border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 500; }
+.ui-badge-neutral { background: var(--canvas); color: var(--muted); }
+.ui-badge-ok { background: #E4F1E9; color: var(--ok); }
+.ui-badge-warn { background: var(--warn-bg); color: var(--warn); }
+.ui-badge-danger { background: #FBE6E4; color: var(--danger); }
