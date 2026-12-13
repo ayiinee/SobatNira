@@ -149,7 +149,8 @@ test('quota alert and support request reach the owner once', options, async t =>
     await alert(f, alertedAt);
     const { rows: [request] } = await f.admin.query(`INSERT INTO sobatnira.support_access_requests(tenant_id,factory_id,requested_by,reason,status,created_at,expires_at)
       VALUES ($1,$2,$3,'Cek stok','PENDING',$4,now()+interval '72 hours') RETURNING id`, [f.tenant, f.factory, admin, askedAt]);
-    await f.tick(new Date(), new Date());
+    await f.tick(new Date());
+    await f.tick(new Date());
     const quota = await f.news('QUOTA'), support = await f.news('SUPPORT');
     assert.deepEqual(quota.map(item => [item.key, item.receivers, item.data.threshold, item.data.used]), [['2026-12-01:NOTE:80', 1, 80, 400]]);
     assert.deepEqual(support.map(item => [item.key, item.receivers, item.data.event, item.data.reason]), [[`requested:${request.id}`, 1, 'REQUESTED', 'Cek stok']]);
