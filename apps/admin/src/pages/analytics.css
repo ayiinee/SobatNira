@@ -1,6 +1,6 @@
 /* Shared layout for the analytics pages (Overview, Pendapatan, Adopsi, Kualitas AI, Pemakaian, Biaya). */
-.an { display: grid; gap: 28px; }
-.an-section { display: grid; gap: 10px; }
+.an { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.an-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .an-section > h3 { margin: 0; font-size: var(--text-md); font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
 .an-section > h3 small { font-weight: 400; color: var(--muted); font-size: var(--text-xs); }
 
@@ -15,7 +15,7 @@
 .an-note [title] { cursor: help; }
 
 /* Period and filter controls in the page header. */
-.ui-ph:has(.an-controls) > div:first-child { flex: none; }
+.ui-ph:has(.an-controls) > div:first-child { flex: 1 1 320px; min-width: 0; }
 .an-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 .an-controls label, .an-controls .range-picker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-xs); }
 .an-controls .range-picker { gap: 12px; }

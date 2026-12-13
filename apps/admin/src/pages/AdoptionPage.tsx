@@ -5,7 +5,7 @@ import type { Adoption, AdoptionFactory } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { initialRange, RangePicker, type DateRange } from '../components/RangePicker';
 import { useChart } from '../lib/chart-theme';
-import { fmtDate, fmtMinutes, fmtNumber, fmtPercent, share } from '../lib/format';
+import { fmtDate, fmtMinutes, fmtNumber, share } from '../lib/format';
 import { useRouteQuery } from '../routes';
 import { Card, PageHeader, Stat } from '../ui';
 import { cols, PageSkeleton, QueryBody, Section } from './analytics';
@@ -26,6 +26,8 @@ function FunnelChart({ values }: { values: number[] }) {
   const el = useChart<HTMLDivElement>(option);
   return <div ref={el} className="an-chart" role="img" aria-label="Funnel total: foto, draf, revisi admin, disahkan" />;
 }
+
+const fmtRatio = (n: number) => n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function AdoptionPage({ token }: { token: string }) {
   const query = useRouteQuery();
@@ -57,7 +59,7 @@ function Body({ data }: { data: Adoption }) {
           note={`${fmtNumber(inactive.length)} pabrik tidak aktif`} />
         <Stat label="Foto masuk" value={funnel[0]} format={fmtNumber} />
         <Stat label="Nota disahkan" value={funnel[3]} format={fmtNumber} />
-        <Stat label="Foto sampai disahkan" value={share(funnel[3], funnel[0])} format={fmtPercent} note="Nota disahkan dibagi foto masuk" />
+        <Stat label="Nota per foto" value={share(funnel[3], funnel[0])} format={fmtRatio} note="Nota disahkan dibagi foto masuk" />
       </div>
       <Card title="Funnel total"><FunnelChart values={funnel} /></Card>
       <Section title="Funnel per pabrik" meta={`${fmtNumber(data.factories.length)} pabrik`}>

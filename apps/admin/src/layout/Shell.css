@@ -12,6 +12,7 @@
 .side-item.on { color: var(--green); font-weight: 600; }
 .side-item > svg, .side-item > span { position: relative; z-index: 1; }
 .side-item:focus-visible { outline-color: #fff; outline-offset: -2px; }
+.side-item.on:focus-visible { outline-color: var(--green); }
 .side-pill { position: absolute; inset: 0; z-index: 0; background: var(--canvas); border-radius: 12px 0 0 12px; }
 .side-pill::before, .side-pill::after { content: ''; position: absolute; right: 0; width: 16px; height: 16px; pointer-events: none; }
 .side-pill::before { top: -16px; border-bottom-right-radius: 16px; box-shadow: 6px 6px 0 6px var(--canvas); }

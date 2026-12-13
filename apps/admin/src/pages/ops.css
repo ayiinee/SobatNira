@@ -62,4 +62,3 @@ a.ui-btn { text-decoration: none; }
 .op-muted { margin: 0; color: var(--muted); }
 /* Inside tables, buttons and badges keep one line; plain text wraps instead. */
 .dt .ui-btn, .dt .ui-badge, .op-nowrap { white-space: nowrap; }
-.dt .op-acts { flex-wrap: nowrap; }

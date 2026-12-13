@@ -42,6 +42,30 @@ Semua halaman hanya-baca (`GET /platform/...`), dijaga `@PlatformOnly(<modul>)`.
 
 Respons tidak pernah memuat `extraction`, `envelope`, isi nota, nomor telepon utuh, angka produksi, atau margin.
 
+## Tampilan dan mode pratinjau
+
+Tampilan memakai bingkai hijau dengan "lembar" konten melayang, sidebar dengan pill aktif, topbar berisi breadcrumb dan pencarian (`Ctrl+K`), serta toast dan dialog bertahap untuk aksi. Lebar minimum 1024 px, tanpa mode gelap dan tanpa tata letak HP.
+
+### Menjalankan pratinjau
+
+`cd apps/admin && npm run dev:preview` menyajikan aplikasi dengan data sintetis tanpa login dan tanpa Supabase. Mode ini hanya aktif di dev (`import.meta.env.DEV` dan `VITE_ADMIN_PREVIEW=1`). Build produksi tidak membawa data pratinjau. Setelah `npm run build`, `grep -r "example.com" dist/assets` harus kosong.
+
+- `?screen=login`, `?screen=enroll`, atau `?screen=verify` menampilkan layar autentikasi.
+- `?fail=1` membuat semua permintaan `GET` ke `/platform/*` dijawab 500, kecuali `/platform/me`, untuk memeriksa tampilan error dan tombol `Coba lagi`.
+- Aksi tulis (buat tenant, suspend, tagihan, dan sebagainya) mengubah data di memori. Muat ulang halaman untuk mengembalikannya.
+
+Data pratinjau ada di `src/preview/fixtures.ts` dan hanya berisi data sintetis. Angka Overview mengikuti bulan terakhir di Pendapatan, jadi ubah keduanya bersama.
+
+### Letak token dan aturan komponen
+
+- Token (warna, radius, ukuran teks) ada di `src/ui/tokens.css` sebagai CSS variable. Pakai variabel itu, bukan warna tetap.
+- Komponen dasar ada di `src/ui/` (Button, Card, Stat, Field, Badge, Toast, dan lainnya), masing-masing dengan CSS di sebelah file-nya. Tabel memakai `src/components/DataTable.tsx`. Aksi tulis memakai `ActionDialog`.
+- Teks Bahasa Indonesia, sentence case, tanpa huruf besar semua dan tanpa emoji. Pesan error API lewat `apiErrorMessage`.
+- Kartu memakai border 1 px; bayangan hanya untuk dialog, toast, dan palette.
+- Satu `Idempotency-Key` per pembukaan dialog, dipakai ulang saat kirim ulang. Dialog tetap terbuka bila gagal.
+- Fokus keyboard harus terlihat dan animasi menghormati `prefers-reduced-motion`.
+- Tabel yang lebih lebar dari lembar bergulir ke samping di dalam kartunya. Halaman tidak boleh punya scroll horizontal.
+
 ## Arti metrik
 
 - Nota disahkan = baris `public.document_approvals`. "Pertama kali disahkan" = `MIN(approved_at)` per `document_id`. Pabrik nota = `public.source_documents.factory_id`. Data `intake_documents` tidak dipakai.

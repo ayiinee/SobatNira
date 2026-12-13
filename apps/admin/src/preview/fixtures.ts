@@ -80,11 +80,12 @@ const audit: AuditEntry[] = [
 const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
 
 function overview(): Overview {
+  const last = revenue.months[revenue.months.length - 1]; // keep Overview in step with Revenue
   return {
     month: MONTH, from: '2026-12-01', to: '2026-12-31', weeklyActiveFactories: 6, approvedNotes: 5420,
     approvedWithoutCorrection: 4310, noCorrectionShare: 0.795, variableCost: '1850000', costPerNote: '341', missingRates: ['WHATSAPP_MESSAGE'],
     quota: { exceeded: 1, warning: 2, noPlan: 1, total: factories.length },
-    revenue: { mrr: '21000000', payingTenants: 4, logoChurn: 0.05, nrr: 1.04 },
+    revenue: { mrr: last.mrr, payingTenants: last.payingTenants, logoChurn: last.logoChurn, nrr: last.nrr },
   };
 }
 
