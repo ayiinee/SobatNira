@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { downloadCsv } from '../lib/csv';
 import { previewResponse } from '../preview/fixtures';
 import { ToastProvider } from '../ui';
 import { AdoptionPage } from './AdoptionPage';
@@ -21,6 +22,7 @@ import { SystemPage } from './SystemPage';
 import { TenantDetailPage } from './TenantDetailPage';
 import { TenantsPage } from './TenantsPage';
 
+vi.mock('../lib/csv', async (orig) => ({ ...(await orig<typeof import('../lib/csv')>()), downloadCsv: vi.fn() }));
 vi.mock('echarts', () => ({ init: () => ({ setOption() {}, dispose() {}, resize() {} }) }));
 afterEach(cleanup);
 
@@ -91,9 +93,26 @@ describe('operations pages', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('marks an invoice still unpaid 30 days after issue as late', async () => {
-    renderWithApp(<InvoicesPage token="preview" />);
-    expect(await screen.findByText('Telat')).toBeTruthy(); // INV-2026-11-002, issued 2026-10-15
+  it('tenant detail exports factories and activity as CSV', async () => {
+    renderWithApp(<TenantDetailPage token="preview" id="t1" modules={ALL} />);
+    const factories = await screen.findByRole('button', { name: 'Ekspor CSV pabrik' });
+    const activity = await screen.findByRole('button', { name: 'Ekspor CSV aktivitas' });
+    await waitFor(() => expect((activity as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(factories);
+    fireEvent.click(activity);
+    const [[fName, fCsv], [aName, aCsv]] = vi.mocked(downloadCsv).mock.calls.slice(-2);
+    expect(fName).toBe('pabrik-t1.csv');
+    expect(fCsv.split('\r\n')[0]).toBe('Nama,Status,Nota sah terakhir,Aksi');
+    expect(fCsv).toContain('Pabrik Sumber Manis 1,Aktif,');
+    expect(aName).toBe('audit-t1.csv');
+    expect(aCsv.split('\r\n')[0]).toBe('Waktu,Aktor,Aksi,Alasan');
+  });
+
+  it('disables the factory export when a tenant has no factories', async () => {
+    const { id } = previewResponse('POST', '/platform/tenants', { name: 'PG Tanpa Pabrik' }) as { id: string };
+    renderWithApp(<TenantDetailPage token="preview" id={id} modules={ALL} />);
+    const btn = await screen.findByRole('button', { name: 'Ekspor CSV pabrik' });
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('creating a tenant shows it in the list with a toast', async () => {

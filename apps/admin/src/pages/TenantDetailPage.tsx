@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Factory as FactoryIcon, History, Users } from 'lucide-react';
+import { Download, Factory as FactoryIcon, History, Users } from 'lucide-react';
 import { apiErrorMessage, platformGet, platformSend } from '../api/client';
 import type { AuditEntry, FactoryUser, Page, Plan, QuotaItem, Tenant } from '../api/types';
 import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
+import { downloadCsv, toCsv, type CsvColumn } from '../lib/csv';
 import { fmtAgo, fmtDate, fmtNumber } from '../lib/format';
 import { routeHref } from '../routes';
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton, SkeletonRows } from '../ui';
@@ -12,6 +13,21 @@ import './ops.css';
 
 type Factory = Tenant['factories'][number];
 type UserRow = FactoryUser & { factoryId: string; factoryName: string };
+
+// Same columns (raw values) as the former DataTables, so the CSV files keep their shape.
+const AUDIT_CSV: CsvColumn<AuditEntry>[] = [
+  { header: 'Waktu', value: (a) => a.createdAt }, { header: 'Aktor', value: (a) => a.actorEmail },
+  { header: 'Aksi', value: (a) => a.action }, { header: 'Alasan', value: (a) => a.reason },
+];
+const factoryCsv = (withActions: boolean): CsvColumn<Factory>[] => [
+  { header: 'Nama', value: (f) => f.name }, { header: 'Status', value: (f) => (f.isActive ? 'Aktif' : 'Nonaktif') },
+  { header: 'Nota sah terakhir', value: (f) => f.lastApprovedAt }, ...(withActions ? [{ header: 'Aksi', value: (f: Factory) => f.id }] : []),
+];
+
+function CsvButton<T>({ label, name, rows, columns }: { label: string; name: string; rows: T[]; columns: CsvColumn<T>[] }) {
+  return <Button variant="ghost" size="sm" icon={Download} aria-label={label} disabled={rows.length === 0}
+    onClick={() => downloadCsv(name, toCsv(rows, columns))}>Ekspor CSV</Button>;
+}
 
 const LEVEL_TONE = { EXCEEDED: 'danger', WARNING: 'warn' } as const;
 const LEVEL_LABEL = { EXCEEDED: 'Terlampaui', WARNING: 'Hampir habis' } as const;
@@ -142,7 +158,8 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
       </header>
 
       <div className="an">
-        <Card title="Pabrik" padded={false}>
+        <Card title="Pabrik" padded={false}
+          actions={<CsvButton label="Ekspor CSV pabrik" name={`pabrik-${id}.csv`} rows={factories} columns={factoryCsv(canTenants)} />}>
           {factories.length === 0 ? <EmptyState icon={FactoryIcon} title="Belum ada pabrik." /> : (
             <div className="op-rows">
               {factories.map((f) => {
@@ -215,7 +232,8 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
           )}
         </section>
 
-        <Card title="Aktivitas">
+        <Card title="Aktivitas"
+          actions={<CsvButton label="Ekspor CSV aktivitas" name={`audit-${id}.csv`} rows={audit.data?.items ?? []} columns={AUDIT_CSV} />}>
           {audit.isPending ? <SkeletonRows rows={4} /> : audit.isError ? <ErrorState error={audit.error} onRetry={() => void audit.refetch()} />
             : audit.data.items.length === 0 ? <EmptyState icon={History} title="Belum ada entri audit." /> : (
               <ol className="op-feed">

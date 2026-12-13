@@ -13,8 +13,6 @@ import './ops.css';
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 const STATUS: Record<Invoice['status'], string> = { DRAFT: 'Draf', ISSUED: 'Terbit', PAID: 'Lunas', VOID: 'Batal' };
 const TONE = { DRAFT: 'neutral', ISSUED: 'neutral', PAID: 'ok', VOID: 'neutral' } as const;
-// shortcut: no due date in the API yet, so "telat" = issued and still unpaid 30 days later; switch to a due date once invoices carry one.
-export const isLate = (i: Invoice, now = Date.now()) => i.status === 'ISSUED' && !!i.issuedAt && now - Date.parse(i.issuedAt) > 30 * 86_400_000;
 
 export function InvoicesPage({ token }: { token: string }) {
   const qc = useQueryClient();
@@ -75,8 +73,8 @@ export function InvoicesPage({ token }: { token: string }) {
               { id: 'tenant', header: 'Tenant', accessorFn: (i) => i.tenantName },
               { id: 'factory', header: 'Pabrik', accessorFn: (i) => i.factoryName },
               { id: 'amount', header: 'Jumlah', accessorFn: (i) => i.amount, cell: (c) => fmtRupiah(c.row.original.amount) },
-              { id: 'status', header: 'Status', accessorFn: (i) => (isLate(i) ? `${STATUS[i.status]}, telat` : STATUS[i.status]),
-                cell: (c) => { const i = c.row.original; return isLate(i) ? <Badge tone="warn">Telat</Badge> : <Badge tone={TONE[i.status]}>{STATUS[i.status]}</Badge>; } },
+              { id: 'status', header: 'Status', accessorFn: (i) => STATUS[i.status],
+                cell: (c) => <Badge tone={TONE[c.row.original.status]}>{c.getValue<string>()}</Badge> },
               { id: 'paidAt', header: 'Dibayar', accessorFn: (i) => i.paidAt, cell: (c) => fmtDate(c.row.original.paidAt) },
               { id: 'actions', header: 'Aksi', accessorFn: (i) => i.id, enableSorting: false, cell: (c) => actions(c.row.original) },
             ]}
