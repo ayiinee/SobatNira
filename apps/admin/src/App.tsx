@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { apiErrorMessage } from './api/client';
 import { fetchPlatformMe } from './api/platform';
 import { LoginPage } from './auth/LoginPage';
 import { MfaEnrollPage } from './auth/MfaEnrollPage';
@@ -8,7 +7,9 @@ import { MfaVerifyPage } from './auth/MfaVerifyPage';
 import { nextAuthStep, type AuthLevel, type AuthStep } from './auth/auth-step';
 import { supabase } from './auth/supabase';
 import { PREVIEW, previewScreen } from './preview/flag';
+import { PageTransition } from './layout/PageTransition';
 import { Shell } from './layout/Shell';
+import { Button, ErrorState, Skeleton, ToastProvider } from './ui';
 import { AdoptionPage } from './pages/AdoptionPage';
 import { AiQualityPage } from './pages/AiQualityPage';
 import { AuditPage } from './pages/AuditPage';
@@ -24,7 +25,7 @@ import { SupportPage } from './pages/SupportPage';
 import { TenantsPage } from './pages/TenantsPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { RevenuePage } from './pages/RevenuePage';
-import { useRoute, useRouteQuery } from './routes';
+import { useRoute, useRouteQuery, type Route } from './routes';
 
 type AuthState = { step: AuthStep; token: string | null; email: string | null };
 
@@ -61,7 +62,7 @@ export function App() {
     return () => data.subscription.unsubscribe();
   }, [refresh]);
 
-  if (!state) return <p>Memuat…</p>;
+  if (!state) return <div className="boot"><Skeleton width={240} height={20} /></div>;
   switch (state.step) {
     case 'login':
       return <LoginPage />;
@@ -70,7 +71,7 @@ export function App() {
     case 'verify-mfa':
       return <MfaVerifyPage onDone={refresh} />;
     case 'ready':
-      return <Dashboard token={state.token!} email={state.email} />;
+      return <ToastProvider><Dashboard token={state.token!} email={state.email} /></ToastProvider>;
   }
 }
 
@@ -82,32 +83,35 @@ function Dashboard({ token, email }: { token: string; email: string | null }) {
   });
   const signOut = () => void supabase.auth.signOut();
 
-  if (me.isPending) return <p>Memuat…</p>;
+  if (me.isPending) return <div className="boot"><Skeleton width={240} height={20} /></div>;
   if (me.isError) {
     return (
-      <div>
-        <p role="alert">{apiErrorMessage(me.error)}</p>
-        <button onClick={signOut}>Keluar</button>
+      <div className="boot">
+        <ErrorState error={me.error} onRetry={() => void me.refetch()} />
+        <Button variant="ghost" onClick={signOut}>Keluar</Button>
       </div>
     );
   }
   return (
-    <Shell me={me.data} email={email}>
+    <Shell me={me.data} email={email} token={token}>
       <PageByPeriod token={token} modules={me.data.modules} />
     </Shell>
   );
 }
 
-// Re-mount the page when the route or its period query changes, so state re-initialises from the new query.
+// Fade between routes; re-mount the page when its period query changes so state re-initialises from the new query.
 function PageByPeriod({ token, modules }: { token: string; modules: string[] }) {
   const route = useRoute();
   const query = useRouteQuery();
-  const key = `${route.name}:${'id' in route ? route.id : ''}:${new URLSearchParams(query).toString()}`;
-  return <Page key={key} token={token} modules={modules} />;
+  const id = 'id' in route ? route.id : '';
+  return (
+    <PageTransition id={`${route.name}:${id}`}>
+      <Page key={new URLSearchParams(query).toString()} route={route} token={token} modules={modules} />
+    </PageTransition>
+  );
 }
 
-function Page({ token, modules }: { token: string; modules: string[] }) {
-  const route = useRoute();
+function Page({ route, token, modules }: { route: Route; token: string; modules: string[] }) {
   switch (route.name) {
     case 'overview': return <OverviewPage token={token} />;
     case 'revenue': return <RevenuePage token={token} />;

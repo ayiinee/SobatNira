@@ -1,3 +1,4 @@
+import { Activity, Building2, FileText, Gauge, LayoutDashboard, Package, Receipt, ServerCog, Settings, ShieldCheck, Sparkles, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 import { useMemo, useSyncExternalStore } from 'react';
 
 export type Route =
@@ -52,24 +53,24 @@ export function useRouteQuery(): Record<string, string> {
   return useMemo(() => routeQuery(hash), [hash]);
 }
 
-export const NAV_AREAS: { label: string; items: { module: string; route: Route; label: string }[] }[] = [
-  { label: 'Ringkasan', items: [{ module: 'overview', route: { name: 'overview' }, label: 'Overview' }] },
+export const NAV_AREAS: { label: string; items: { module: string; route: Route; label: string; icon: LucideIcon }[] }[] = [
+  { label: 'Ringkasan', items: [{ module: 'overview', route: { name: 'overview' }, label: 'Overview', icon: LayoutDashboard }] },
   { label: 'Pelanggan', items: [
-    { module: 'tenants', route: { name: 'tenants' }, label: 'Tenant & pabrik' },
-    { module: 'adoption', route: { name: 'adoption' }, label: 'Adopsi' },
+    { module: 'tenants', route: { name: 'tenants' }, label: 'Tenant & pabrik', icon: Building2 },
+    { module: 'adoption', route: { name: 'adoption' }, label: 'Adopsi', icon: TrendingUp },
   ] },
   { label: 'Operasional', items: [
-    { module: 'ai-quality', route: { name: 'ai-quality' }, label: 'Kualitas AI' },
-    { module: 'usage', route: { name: 'usage' }, label: 'Pemakaian' },
-    { module: 'system', route: { name: 'system' }, label: 'Status sistem' },
-    { module: 'system', route: { name: 'settings' }, label: 'Pengaturan' },
+    { module: 'ai-quality', route: { name: 'ai-quality' }, label: 'Kualitas AI', icon: Sparkles },
+    { module: 'usage', route: { name: 'usage' }, label: 'Pemakaian', icon: Activity },
+    { module: 'system', route: { name: 'system' }, label: 'Status sistem', icon: ServerCog },
+    { module: 'system', route: { name: 'settings' }, label: 'Pengaturan', icon: Settings },
   ] },
-  { label: 'Keamanan', items: [{ module: 'audit', route: { name: 'audit' }, label: 'Log audit' }] },
+  { label: 'Keamanan', items: [{ module: 'audit', route: { name: 'audit' }, label: 'Log audit', icon: ShieldCheck }] },
   { label: 'Bisnis', items: [
-    { module: 'overview', route: { name: 'revenue' }, label: 'Pendapatan' },
-    { module: 'costs', route: { name: 'costs' }, label: 'Biaya' },
-    { module: 'plans', route: { name: 'plans' }, label: 'Paket' },
-    { module: 'plans', route: { name: 'quota' }, label: 'Kuota' },
-    { module: 'plans', route: { name: 'invoices' }, label: 'Tagihan' },
+    { module: 'overview', route: { name: 'revenue' }, label: 'Pendapatan', icon: Wallet },
+    { module: 'costs', route: { name: 'costs' }, label: 'Biaya', icon: Receipt },
+    { module: 'plans', route: { name: 'plans' }, label: 'Paket', icon: Package },
+    { module: 'plans', route: { name: 'quota' }, label: 'Kuota', icon: Gauge },
+    { module: 'plans', route: { name: 'invoices' }, label: 'Tagihan', icon: FileText },
   ] },
 ];
