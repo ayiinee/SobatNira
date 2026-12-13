@@ -5,12 +5,15 @@ export function Topbar({ crumbs, search }: { crumbs: { label: string; href?: str
   return (
     <header className="topbar">
       <nav aria-label="Lokasi" className="crumbs">
-        {crumbs.map((c, i) => (
+        {crumbs.map((c, i) => {
+          const cur = i === crumbs.length - 1 ? 'page' : undefined;
+          return (
           <span key={i} className="crumb">
             {i > 0 && <ChevronRight size={14} aria-hidden />}
-            {c.href ? <a href={c.href}>{c.label}</a> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</span>}
+            {c.href ? <a href={c.href} aria-current={cur}>{c.label}</a> : <span aria-current={cur}>{c.label}</span>}
           </span>
-        ))}
+          );
+        })}
       </nav>
       {search}
     </header>

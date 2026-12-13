@@ -45,7 +45,7 @@ const PAGES: [string, (p: { token: string }) => ReactElement][] = [
 describe('analytics pages', () => {
   it.each(PAGES)('%s renders its data without alerts', async (title, Page) => {
     const { container } = renderWithApp(<Page token="preview" />);
-    expect(await screen.findByRole('heading', { name: title, level: 2 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: title, level: 1 })).toBeTruthy();
     await waitFor(() => expect(container.querySelector('.ui-stat')).not.toBeNull());
     await waitFor(() => expect(container.querySelector('[role="status"][aria-label="Memuat"]')).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
@@ -71,6 +71,27 @@ describe('cost rate form', () => {
   });
 });
 
+it('keeps an inline alert when saving a rate fails', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  renderWithApp(<CostsPage token="preview" />);
+  const ok = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (init?.method === 'PUT' ? new Response('{}', { status: 500 }) : ok(input, init))) as typeof fetch;
+  const save = await screen.findByRole('button', { name: 'Simpan tarif' });
+  fireEvent.change(screen.getByLabelText('Tarif per unit (Rp)'), { target: { value: '0,5' } });
+  fireEvent.change(screen.getByLabelText('Alasan'), { target: { value: 'Tarif vendor baru' } });
+  fireEvent.click(save);
+  const alerts = await screen.findAllByRole('alert');
+  expect(alerts.some((a) => a.tagName === 'P')).toBe(true);
+});
+
+it('quota billing dialog advances with an empty optional note', async () => {
+  renderWithApp(<QuotaPage token="preview" />);
+  const btns = await screen.findAllByRole('button', { name: 'Buat tagihan' });
+  fireEvent.click(btns[0]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Lanjut' }));
+  expect(await screen.findByLabelText('Alasan (opsional)')).toBeTruthy();
+});
+
 const ALL = ['tenants', 'users', 'plans', 'support-access'];
 const OPS: [string, () => ReactElement][] = [
   ['Tenant & pabrik', () => <TenantsPage token="preview" modules={ALL} />],
@@ -87,7 +108,7 @@ const OPS: [string, () => ReactElement][] = [
 describe('operations pages', () => {
   it.each(OPS)('%s renders its data without alerts', async (title, page) => {
     const { container } = renderWithApp(page());
-    expect(await screen.findByRole('heading', { name: title, level: 2 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: title, level: 1 })).toBeTruthy();
     await waitFor(() => expect(container.querySelector('[role="status"][aria-label="Memuat"]')).toBeNull());
     expect(container.querySelector('.ui-ph')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();

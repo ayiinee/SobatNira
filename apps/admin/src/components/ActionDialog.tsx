@@ -48,7 +48,7 @@ export function ActionDialog({ title, confirmLabel, reasonRequired, fields = [],
   const key = useRef(crypto.randomUUID());
   const toast = useToast();
   const message = successMessage ?? `${confirmLabel} berhasil.`;
-  const steps = dialogSteps({ fields: fields.length, reasonRequired });
+  const steps = dialogSteps({ fields: fields.length });
   const [values, setValues] = useState<Record<string, string>>(
     () => Object.fromEntries(fields.map((f) => [f.name, f.initial ?? (f.type === 'select' ? f.options?.[0][0] ?? '' : '')])),
   );
@@ -91,7 +91,7 @@ export function ActionDialog({ title, confirmLabel, reasonRequired, fields = [],
             <motion.div className="ad-card" initial={{ opacity: 0, scale: 0.96, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 32 }}>
               {done ? (
                 <div className="ad-success" role="status">
-                  <Dialog.Title className="ad-sr">{title}</Dialog.Title>
+                  <Dialog.Title className="sr-only">{title}</Dialog.Title>
                   <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden>
                     <circle cx="28" cy="28" r="26" fill="none" stroke="var(--ok)" strokeWidth="3" />
                     <motion.path d="M17 29l8 8 14-16" fill="none" stroke="var(--ok)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6 }} />

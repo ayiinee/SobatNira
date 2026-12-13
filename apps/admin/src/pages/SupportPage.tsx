@@ -59,8 +59,7 @@ export function SupportPage({ token, factoryId }: { token: string; factoryId: st
   const pending = s?.requests.some((r) => r.status === 'PENDING');
   return (
     <div>
-      <PageHeader title="Akses support" subtitle={[s?.factoryName, s?.tenantName].filter(Boolean).join(' · ') || undefined}
-        actions={<a className="op-link" href={routeHref({ name: 'tenants' })}>← Daftar tenant</a>} />
+      <PageHeader title="Akses support" subtitle={[s?.factoryName, s?.tenantName].filter(Boolean).join(' · ') || undefined} />
       {status.isPending ? <SkeletonRows rows={5} /> : status.isError ? <ErrorState error={status.error} onRetry={() => void status.refetch()} /> : (
         <div className="an">
           <Card title="Izin akses">

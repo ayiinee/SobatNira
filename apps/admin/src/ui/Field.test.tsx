@@ -36,3 +36,13 @@ describe('TextField email hint and onBlur', () => {
     expect(called).toBe(1);
   });
 });
+
+describe('TextField ids', () => {
+  it('keeps a caller id and merges aria-describedby', () => {
+    render(<TextField label="Nama" id="mine" aria-describedby="extra" value="" onChange={() => {}} />);
+    const input = screen.getByLabelText('Nama');
+    expect(input.id).toBe('mine');
+    expect(input.getAttribute('aria-describedby')).toMatch(/^extra .+-h$/);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!.split(' ')[1])).toBeTruthy();
+  });
+});

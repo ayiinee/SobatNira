@@ -20,6 +20,7 @@ describe('breadcrumb', () => {
   it('support has three items', () => {
     const b = breadcrumb({ name: 'support', id: 'f1' }, { factory: 'Pabrik A' });
     expect(b.map((x) => x.label)).toEqual(['Tenant & pabrik', 'Pabrik A', 'Akses support']);
+    expect(b[0].href).toBe('#/tenants');
   });
   it('other routes are a single item', () => {
     expect(breadcrumb({ name: 'costs' }, {})).toEqual([{ label: 'Biaya' }]);

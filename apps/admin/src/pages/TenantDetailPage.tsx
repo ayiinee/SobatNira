@@ -8,7 +8,8 @@ import { DataTable } from '../components/DataTable';
 import { downloadCsv, toCsv, type CsvColumn } from '../lib/csv';
 import { fmtAgo, fmtDate, fmtNumber } from '../lib/format';
 import { routeHref } from '../routes';
-import { Badge, Button, Card, EmptyState, ErrorState, Skeleton, SkeletonRows } from '../ui';
+import { LEVEL, LEVEL_TONE } from './level';
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonRows } from '../ui';
 import './ops.css';
 
 type Factory = Tenant['factories'][number];
@@ -29,8 +30,6 @@ function CsvButton<T>({ label, name, rows, columns }: { label: string; name: str
     onClick={() => downloadCsv(name, toCsv(rows, columns))}>Ekspor CSV</Button>;
 }
 
-const LEVEL_TONE = { EXCEEDED: 'danger', WARNING: 'warn' } as const;
-const LEVEL_LABEL = { EXCEEDED: 'Terlampaui', WARNING: 'Hampir habis' } as const;
 
 function QuotaBar({ q }: { q: QuotaItem }) {
   const { used, quota } = q.notes;
@@ -38,7 +37,7 @@ function QuotaBar({ q }: { q: QuotaItem }) {
   const pct = Math.min(100, quota === 0 ? 100 : (used / quota) * 100);
   return (
     <div className="op-cell">
-      <small>{fmtNumber(used)} / {fmtNumber(quota)} nota {q.level && <Badge tone={LEVEL_TONE[q.level]}>{LEVEL_LABEL[q.level]}</Badge>}</small>
+      <small>{fmtNumber(used)} / {fmtNumber(quota)} nota {q.level && <Badge tone={LEVEL_TONE[q.level]}>{LEVEL[q.level]}</Badge>}</small>
       <div className={`op-bar${q.level ? ` op-bar-${LEVEL_TONE[q.level]}` : ''}`} role="meter" aria-label="Kuota nota" aria-valuenow={used} aria-valuemin={0} aria-valuemax={quota}>
         <i style={{ width: `${pct}%` }} />
       </div>
@@ -137,14 +136,11 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
   const userError = users.find((u) => u.isError);
   return (
     <div>
-      <header className="ui-ph">
-        <div>
-          <h2>{t.name}</h2>
-          <p><Badge tone={t.isActive ? 'ok' : 'danger'}>{t.isActive ? 'Aktif' : 'Disuspend'}</Badge>{' '}
-            Dibuat {fmtDate(t.createdAt)} · {t.memberCount ?? '—'} anggota · nota sah terakhir {fmtDate(t.lastApprovedAt)}</p>
-        </div>
-        {canTenants && (
-          <div className="ui-ph-actions">
+      <PageHeader title={t.name}
+        subtitle={<><Badge tone={t.isActive ? 'ok' : 'danger'}>{t.isActive ? 'Aktif' : 'Disuspend'}</Badge>{' '}
+          Dibuat {fmtDate(t.createdAt)} · {t.memberCount ?? '—'} anggota · nota sah terakhir {fmtDate(t.lastApprovedAt)}</>}
+        actions={canTenants && (
+          <>
             <Button variant="secondary" onClick={() => open({
               title: 'Tambah pabrik', confirmLabel: 'Tambah pabrik', reasonRequired: false, successMessage: 'Pabrik ditambahkan.',
               fields: [{ name: 'name', label: 'Nama pabrik' }],
@@ -153,9 +149,8 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
             <Button variant={t.isActive ? 'danger' : 'primary'} onClick={() => open(toggle('Tenant', 'tenant', `/platform/tenants/${id}`, !t.isActive))}>
               {t.isActive ? 'Suspend' : 'Aktifkan'}
             </Button>
-          </div>
-        )}
-      </header>
+          </>
+        )} />
 
       <div className="an">
         <Card title="Pabrik" padded={false}

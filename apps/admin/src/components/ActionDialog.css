@@ -2,7 +2,6 @@
 .ad-center { position: fixed; inset: 0; display: grid; place-items: center; z-index: 51; pointer-events: none; }
 .ad-card { pointer-events: auto; width: min(440px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; background: var(--surface); border-radius: var(--radius-dialog); padding: 24px; box-shadow: 0 24px 60px rgba(20, 35, 28, .22); }
 .ad-title { margin: 0 0 16px; font-size: var(--text-lg, 16px); font-weight: 600; letter-spacing: -.01em; }
-.ad-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ad-steps { display: flex; align-items: center; list-style: none; margin: 0 0 20px; padding: 0; }
 .ad-steps li { display: flex; align-items: center; flex: 1; }
 .ad-steps li:last-child { flex: 0; }

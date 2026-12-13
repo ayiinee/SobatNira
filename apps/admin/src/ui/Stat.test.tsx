@@ -33,3 +33,10 @@ describe('Stat count-up', () => {
     expect(seen.some((n) => n > 0 && n < 0.984)).toBe(true);
   });
 });
+
+describe('Stat tip', () => {
+  it('is keyboard-focusable when it has a tip and no link', () => {
+    render(<Stat label="MRR" value={1} format={fmt} tip="Definisi" />);
+    expect(screen.getByText('MRR').closest('.ui-stat')!.getAttribute('tabindex')).toBe('0');
+  });
+});

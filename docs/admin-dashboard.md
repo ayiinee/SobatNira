@@ -48,7 +48,7 @@ Tampilan memakai bingkai hijau dengan "lembar" konten melayang, sidebar dengan p
 
 ### Menjalankan pratinjau
 
-`cd apps/admin && npm run dev:preview` menyajikan aplikasi dengan data sintetis tanpa login dan tanpa Supabase. Mode ini hanya aktif di dev (`import.meta.env.DEV` dan `VITE_ADMIN_PREVIEW=1`). Build produksi tidak membawa data pratinjau. Setelah `npm run build`, `grep -r "example.com" dist/assets` harus kosong.
+`cd apps/admin && npm run dev:preview` menyajikan aplikasi dengan data sintetis tanpa login dan tanpa Supabase. Mode ini hanya aktif di dev (`import.meta.env.DEV` dan `VITE_ADMIN_PREVIEW=1`). Build produksi tidak membawa data pratinjau. Setelah `npm run build`, jalankan `npm run check:bundle`; skrip ini gagal bila bundel produksi memuat `PREVIEWSECRET`, `preview-api`, `example.com`, atau `installPreview` (CI menjalankannya). `vite build --mode preview` bukan build yang didukung.
 
 - `?screen=login`, `?screen=enroll`, atau `?screen=verify` menampilkan layar autentikasi.
 - `?fail=1` membuat semua permintaan `GET` ke `/platform/*` dijawab 500, kecuali `/platform/me`, untuk memeriksa tampilan error dan tombol `Coba lagi`.

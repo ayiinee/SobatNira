@@ -18,7 +18,7 @@ body {
 }
 
 h1, h2 { margin: 0; letter-spacing: -0.02em; font-weight: 600; }
-h2 { font-size: var(--text-2xl); }
+h1, h2 { font-size: var(--text-2xl); }
 
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 

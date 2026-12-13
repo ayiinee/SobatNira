@@ -9,6 +9,7 @@ import { useRouteQuery } from '../routes';
 import { Badge, Button, Card, ErrorState, PageHeader, SelectField, Stat, TextField, required, useToast, validate } from '../ui';
 import type { Rule } from '../ui';
 import { cols, num, PageSkeleton, QueryBody, Section } from './analytics';
+import './ops.css';
 
 const KINDS: [kind: string, label: string][] = [
   ['PHOTO', 'Foto'], ['OCR_PAGE', 'Halaman OCR'], ['GEMINI_CALL', 'Panggilan Gemini'],
@@ -145,6 +146,7 @@ function Rates({ token }: { token: string }) {
           <TextField label="Tarif per unit (Rp)" inputMode="decimal" value={unitCost} onChange={setUnitCost} rules={RULES.unitCost} showErrors={showErrors} />
           <TextField label="Tanggal berlaku" type="date" value={effectiveFrom} onChange={setEffectiveFrom} rules={RULES.effectiveFrom} showErrors={showErrors} />
           <TextField label="Alasan" value={reason} onChange={setReason} rules={RULES.reason} showErrors={showErrors} />
+          {save.isError && <p className="op-error" role="alert">{apiErrorMessage(save.error)}</p>}
           <Button type="submit" loading={save.isPending}>Simpan tarif</Button>
         </form>
       </Card>

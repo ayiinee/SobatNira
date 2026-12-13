@@ -10,11 +10,14 @@ export function CommandPalette({ modules, tenants = [] }: { modules: string[]; t
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((o) => !o); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        // Another modal (e.g. an action dialog) owns the keyboard; the palette's own dialog may still toggle shut.
+        if (!open && document.querySelector('[role="dialog"]')) return;
+        e.preventDefault(); setOpen((o) => !o); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [open]);
 
   const go = (hash: string) => { location.hash = hash; setOpen(false); };
 

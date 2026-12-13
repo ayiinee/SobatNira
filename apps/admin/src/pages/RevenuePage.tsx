@@ -54,7 +54,7 @@ function Body({ data }: { data: Revenue }) {
   return (
     <div className="an">
       <div className="an-stats an-stats-hero" style={cols(4)}>
-        <Stat tone="hero" label={`MRR ${fmtMonth(data.to)}`} value={last ? num(last.mrr) : null} format={(n) => fmtRupiah(String(n))} tip={DEFINITIONS.mrr} />
+        <Stat tone="hero" label={`MRR ${last ? fmtMonth(last.month) : fmtMonth(data.to)}`} value={last ? num(last.mrr) : null} format={(n) => fmtRupiah(String(n))} tip={DEFINITIONS.mrr} />
         <Stat label="Tenant berbayar" value={last?.payingTenants ?? null} format={fmtNumber} note={last ? `${fmtNumber(last.churnedTenants)} churn bulan ini` : undefined} />
         <Stat label="Logo churn" value={last?.logoChurn ?? null} format={formatRatio} tip={DEFINITIONS.logoChurn} />
         <Stat label="NRR" value={last?.nrr ?? null} format={formatRatio} tip={DEFINITIONS.nrr} />

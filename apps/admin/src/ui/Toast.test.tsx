@@ -19,6 +19,20 @@ describe('Toast', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4500); });
     await waitFor(() => expect(screen.queryByText('Paket disimpan')).toBeNull());
   });
+  it('keeps a polite live region and marks errors as alerts', () => {
+    function Err() { const t = useToast(); return <button onClick={() => t.error('Gagal')}>e</button>; }
+    const { container } = render(<ToastProvider><Err /></ToastProvider>);
+    expect(container.ownerDocument.querySelector('.ui-toasts')!.getAttribute('aria-live')).toBe('polite');
+    act(() => screen.getByText('e').click());
+    expect(screen.getByRole('alert').textContent).toBe('Gagal');
+  });
+  it('clears pending timers on unmount', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<ToastProvider><Trigger /></ToastProvider>);
+    act(() => screen.getByText('go').click());
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('throws outside provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<Trigger />)).toThrow(/ToastProvider/);

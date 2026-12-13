@@ -14,6 +14,6 @@ const label = (name: Route['name']) => NAV_AREAS.flatMap((a) => a.items).find((i
 export function breadcrumb(route: Route, names: { tenant?: string; factory?: string }): { label: string; href?: string }[] {
   const root = { label: 'Tenant & pabrik', href: routeHref({ name: 'tenants' }) };
   if (route.name === 'tenant') return [root, ...(names.tenant ? [{ label: names.tenant }] : [])];
-  if (route.name === 'support') return [{ label: root.label }, ...(names.factory ? [{ label: names.factory }] : []), { label: 'Akses support' }];
+  if (route.name === 'support') return [root, ...(names.factory ? [{ label: names.factory }] : []), { label: 'Akses support' }];
   return [{ label: label(route.name) }];
 }

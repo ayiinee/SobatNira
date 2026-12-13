@@ -11,6 +11,7 @@ export function chartTheme(): object {
     color: ['#174B35', '#4A7160', '#D3A734', '#9DB8AA', '#6B7A73'],
     backgroundColor: 'transparent',
     textStyle: { fontFamily: 'Inter, system-ui, sans-serif', fontSize: 12, color: MUTED },
+    animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     animationDuration: 600,
     grid: { left: 8, right: 32, top: 16, bottom: 8, containLabel: true },
     categoryAxis: { axisLine: { lineStyle: { color: LINE } }, axisTick: { show: false }, axisLabel: { color: MUTED }, splitLine: { show: false } },

@@ -15,6 +15,6 @@ export function Stat({ label, value, format, note, tone = 'plain', href, tip }: 
     </>
   );
   const cls = `ui-stat ui-stat-${tone}`;
-  const el = href ? <a className={cls} href={href}>{body}</a> : <div className={cls}>{body}</div>;
+  const el = href ? <a className={cls} href={href}>{body}</a> : <div className={cls} tabIndex={tip ? 0 : undefined}>{body}</div>;
   return tip ? <Tip content={tip}>{el}</Tip> : el;
 }

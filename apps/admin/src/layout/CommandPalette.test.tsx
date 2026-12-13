@@ -23,4 +23,14 @@ describe('CommandPalette', () => {
     await user.keyboard('{Enter}');
     expect(location.hash).toBe('#/tenants/t1');
   });
+
+  it('ignores Ctrl+K while another dialog is open', async () => {
+    const user = userEvent.setup();
+    render(<CommandPalette modules={['tenants']} />);
+    const other = document.body.appendChild(document.createElement('div'));
+    other.setAttribute('role', 'dialog');
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.queryByPlaceholderText(/Cari halaman/)).toBeNull();
+    other.remove();
+  });
 });

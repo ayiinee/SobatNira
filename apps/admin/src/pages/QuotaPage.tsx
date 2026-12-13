@@ -6,13 +6,12 @@ import type { Plan, QuotaItem } from '../api/types';
 import { ActionDialog, type DialogAction } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtMonth, fmtNumber } from '../lib/format';
+import { LEVEL, LEVEL_TONE } from './level';
 import { useRouteQuery } from '../routes';
 import { currentMonth, initialMonth } from '../lib/month';
 import { Badge, Button, ErrorState, PageHeader, SkeletonRows } from '../ui';
 import './ops.css';
 
-const LEVEL = { WARNING: 'Hampir habis', EXCEEDED: 'Terlampaui' } as const;
-const LEVEL_TONE = { WARNING: 'warn', EXCEEDED: 'danger' } as const;
 const used = (u: { used: number; quota: number | null }) => (u.quota === null ? fmtNumber(u.used) : `${fmtNumber(u.used)} / ${fmtNumber(u.quota)}`);
 // Cents-safe: amounts are 2-decimal strings.
 const cents = (v: string) => Math.round(Number(v) * 100);
@@ -41,7 +40,7 @@ export function QuotaPage({ token }: { token: string }) {
     return {
       title: `Buat tagihan ${q.factoryName} · ${fmtMonth(month || currentMonth())}`, confirmLabel: 'Buat tagihan', reasonRequired: false,
       successMessage: 'Tagihan dibuat.',
-      fields: [{ name: 'amount', label: 'Jumlah (Rp)', initial: initialAmount(q, plan) }, { name: 'note', label: 'Catatan (opsional)' }],
+      fields: [{ name: 'amount', label: 'Jumlah (Rp)', initial: initialAmount(q, plan) }, { name: 'note', label: 'Catatan (opsional)', rules: [] }],
       run: async (v, reason, key) => {
         const r = await platformSend<{ invoiceId: string; number: string }>('POST', '/platform/invoices', token,
           { factoryId: q.factoryId, period: month || currentMonth(), amount: v.amount.trim().replace(',', '.'), note: v.note.trim() || undefined, reason },
