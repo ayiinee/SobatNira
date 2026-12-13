@@ -281,3 +281,47 @@ Tanggal acuan langganan adalah hari ini untuk bulan berjalan dan hari terakhir b
 2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
 3. Deploy API.
 4. Build dan deploy admin.
+
+## Notifikasi WhatsApp (Fase 6)
+
+Owner pabrik menerima kabar WhatsApp untuk kuota dan akses support. Kabar ini memakai jalur kabar WhatsApp yang sudah ada, tanpa jalur kirim baru. Dua jenis kabarnya adalah `QUOTA` dan `SUPPORT`.
+
+### Kejadian dan penerima
+
+- Kuota: peringatan 80% dan 100% untuk kuota nota atau laporan AI (dari `quota_alerts`).
+- Akses support: superadmin meminta izin, tim mulai membuka data, dan izin berakhir atau dicabut dengan jumlah kali data dibuka. Izin yang berakhir karena diganti izin baru tidak dikabarkan, dan izin yang diberikan owner sendiri tidak dikabarkan.
+- Hanya owner yang menerima. Admin pabrik tidak menerima kabar ini.
+- Alasan permintaan dari superadmin ikut dikirim (maksimal 200 karakter, sudah dibersihkan). Email superadmin tidak ikut.
+
+### Aturan kirim
+
+- Jadwal WhatsApp membaca kejadian lewat `sobatnira.whatsapp_platform_news` (migrasi 056) dan mencatatnya sebagai kabar. Satu kejadian hanya dikabarkan sekali.
+- Pengiriman mengikuti aturan kabar yang ada: owner bisa membisukan tiap jenis di Pengaturan › WhatsApp, kabar ditahan saat jam tenang, kabar berdekatan dibundel, dan kabar di dekat akhir sif masuk rangkuman sif.
+- Rangkuman sif tidak dibuat hanya karena ada kabar kuota atau support. Bila rangkuman tetap dibuat, kabarnya ikut tampil.
+
+### Contoh teks
+
+Satu baris judul per jenis.
+
+- Kuota di bawah 100%: `📊 Kuota nota bulan ini sudah 80%`
+- Kuota habis: `🚫 Kuota nota bulan ini habis` (atau `laporan AI`)
+- Permintaan izin: `🔐 Tim SobatNira meminta izin membuka data pabrik`
+- Izin mulai dipakai: `👀 Tim SobatNira mulai membuka data pabrik`
+- Izin berakhir: `🔒 Akses support berakhir` (atau `🔒 Akses support dicabut`)
+
+### Syarat aktif
+
+`WHATSAPP_ROLES_ENABLED=true` dan `DOCUMENT_WORKER_ENABLED=true`. Pabrik juga harus punya nomor owner yang tersambung.
+
+### Batasan
+
+- Jendela baca 1 hari. Kejadian yang lebih tua tidak dikabarkan, misalnya setelah server mati lebih dari sehari. Saat pertama dirilis, kejadian sehari terakhir ikut dikabarkan sekali.
+- Kabar bisa tertunda oleh rangkuman sif, sampai sekitar satu jam. Permintaan izin berlaku 72 jam, jadi tertunda masih aman.
+- Owner tanpa nomor tersambung tidak menerima kabar. Persetujuan izin tetap di aplikasi, bukan lewat balasan WhatsApp.
+
+### Urutan rilis Fase 6
+
+1. Migrasi 056 (`npm run db:migrate` di `apps/api`).
+2. Jalankan ulang `apps/api/scripts/database-runtime-grants.sql` bila memakai role runtime terpisah.
+3. Deploy API.
+4. Rilis APK Flutter (label Kuota paket dan Akses support di Pengaturan › WhatsApp).

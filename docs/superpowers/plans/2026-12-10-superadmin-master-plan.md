@@ -4,7 +4,7 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 [superadmin-phase5-overview](2026-12-13-superadmin-phase5-overview.md).
+Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 [superadmin-phase5-overview](2026-12-13-superadmin-phase5-overview.md), Fase 6 [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
 Rencana rinci berikutnya: tidak ada fase berikutnya di rencana induk.
 
 ## Cara memakai dokumen ini
@@ -281,6 +281,24 @@ Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin se
 - Setiap angka di overview sama dengan angka di layar detailnya untuk periode yang sama.
 - Definisi MRR, churn, dan NRR tertulis di dokumentasi dan di tooltip layar.
 
+## Fase 6. Notifikasi WhatsApp (selesai)
+
+Hasil: owner menerima kabar WhatsApp untuk kuota dan akses support.
+
+Catatan penyelesaian (13 Desember 2026): migrasi 056 dan kode API serta Flutter selesai dan lulus tes. Migrasi 056 belum diterapkan ke database Supabase bersama. API dan APK belum dirilis. Dokumentasi: bagian "Notifikasi WhatsApp (Fase 6)" di `docs/admin-dashboard.md`. Rencana rinci: [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
+
+### Cakupan
+
+- Jenis kabar `QUOTA` (80% dan 100%) dan `SUPPORT` (permintaan izin, izin mulai dipakai, izin berakhir atau dicabut), hanya untuk owner.
+- Kejadian dibaca dari `sobatnira.whatsapp_platform_news` (migrasi 056) oleh jadwal WhatsApp yang sudah ada, dengan jendela baca 1 hari.
+- Owner bisa membisukan kedua jenis di Pengaturan › WhatsApp.
+
+### Kriteria terima
+
+- Satu kejadian sampai satu kali ke owner, meski jadwal berjalan berulang.
+- Kabar menghormati bisukan dan jam tenang.
+- Admin pabrik tidak menerima kabar kuota atau akses support.
+
 ## Ketergantungan antarfase
 
 - Fase 1 hanya butuh Fase 0.
@@ -288,6 +306,7 @@ Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin se
 - Fase 3 butuh Fase 2 untuk kuota, overage, dan tagihan. Bagian tenant, pabrik, dan undangan bisa mulai paralel setelah Fase 1.
 - Fase 4 hanya butuh Fase 0, dan bisa dikerjakan paralel dengan Fase 2–3 bila ada orang Flutter.
 - Fase 5 butuh Fase 2 dan 3.
+- Fase 6 butuh Fase 3 dan 4.
 
 ## Risiko
 
