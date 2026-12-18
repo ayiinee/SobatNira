@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { kloterLinks } = require('../dist/documents/kloter-links');
+const { Review } = require('../dist/documents/review');
 
 const field = normalized_value => ({ raw_value: String(normalized_value), normalized_value, status: 'READ',
   source: 'PADDLE_OCR', unit: null, confidence: 1, evidence: [] });
@@ -42,4 +43,36 @@ test('a truck note code is new, waiting for its lot, or already used', async () 
   assert.equal(await status([{ kind: 'note', code: 'K247', item: { document_id: 'other', lot_id: null, header: {} } }]), 'DUPLICATE');
   assert.deepEqual(await kloterLinks(database([]), 'factory', 'document',
     { document_type: 'TRUCK_ARRIVAL_NOTE', header: {} }), []);
+});
+
+test('review list exposes linked lots, provisional codes and unresolved notes separately', async () => {
+  const tasks = [
+    { id: 'linked', document_id: 'production', factory_id: 'factory', document_type: 'PRODUCTION_NOTE',
+      extraction: { document_type: 'PRODUCTION_NOTE', header: { production_date: field('2026-11-16') },
+        cane_blocks: [{ cane_label: field('K-123'), batches: [] }] } },
+    { id: 'draft', document_id: 'truck', factory_id: 'factory', document_type: 'TRUCK_ARRIVAL_NOTE',
+      extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: {} } },
+    { id: 'unresolved', document_id: 'unknown', factory_id: 'factory', document_type: 'UNKNOWN', extraction: null },
+  ];
+  const review = new Review({
+    query: async (sql, args) => {
+      if (sql.includes('WITH page AS MATERIALIZED')) return { rows: tasks };
+      if (sql.includes('SELECT k.code')) {
+        return { rows: args[0] === 'truck' ? [{ code: 'K-124', arrived_at: new Date('2026-11-16T00:00:00Z') }] : [] };
+      }
+      if (sql.includes('WITH codes AS')) {
+        return { rows: [{ kind: 'lot', code: 'K123',
+          item: { id: 'lot-123', code: 'K-123', received_at: '2026-11-16T00:00:00Z' } }] };
+      }
+      if (sql.includes('SELECT l.id,i.ocr_document_id')) return { rows: [] };
+      assert.fail('Unexpected query');
+    },
+  });
+  const result = await review.list('user', 'PENDING_VALIDATION', 1, 20, undefined, undefined, { lotContext: true });
+  assert.deepEqual(result.items.map(task => task.lot_context), [
+    { references: [{ code: 'K-123', lot_id: 'lot-123' }], unresolved: false },
+    { references: [{ code: 'K-124', lot_id: null }], unresolved: false },
+    { references: [], unresolved: true },
+  ]);
+  assert.ok(result.items.every(task => !('extraction' in task)));
 });

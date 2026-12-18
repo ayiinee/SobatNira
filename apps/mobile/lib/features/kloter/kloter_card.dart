@@ -5,12 +5,19 @@ import '../../widgets/adaptive_value.dart';
 import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/review_status_label.dart';
 import 'demo_production.dart';
+import 'kloter_review_notes.dart';
 
 class KloterCard extends StatelessWidget {
-  const KloterCard({required this.kloter, required this.onTap, super.key});
+  const KloterCard({
+    required this.kloter,
+    required this.onTap,
+    this.reviewStatuses = const [],
+    super.key,
+  });
 
   final DemoKloter kloter;
   final VoidCallback onTap;
+  final List<String> reviewStatuses;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +84,17 @@ class KloterCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: NiraSpace.xs),
+                        if (reviewStatuses.isNotEmpty) ...[
+                          Wrap(
+                            spacing: NiraSpace.xs,
+                            runSpacing: NiraSpace.xs,
+                            children: [
+                              for (final status in reviewStatuses)
+                                NotaReviewStatus(status),
+                            ],
+                          ),
+                          const SizedBox(height: NiraSpace.xs),
+                        ],
                         Text(
                           kloter.supplier,
                           style: niraText(

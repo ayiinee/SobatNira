@@ -219,7 +219,7 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
                 OutlinedButton.icon(
                   onPressed: () => open(widget.item['task_id'] as String),
                   icon: const Icon(Icons.assignment_outlined),
-                  label: const Text('Buka di Pekerjaan'),
+                  label: const Text('Tinjau nota'),
                 ),
               ],
               const SizedBox(height: NiraSpace.lg),

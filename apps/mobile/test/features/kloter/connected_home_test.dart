@@ -52,18 +52,21 @@ http.Response _json(Object result) => http.Response(
 );
 
 void main() {
-  test('account label uses profile name then email without inventing a name', () {
-    final api = ReviewApi('synthetic');
-    api.accountEmail = 'other@example.invalid';
-    expect(api.accountLabel, 'other@example.invalid');
-    api.accountDisplayName = '  Budi Santoso  ';
-    expect(api.accountLabel, 'Budi Santoso');
-    api.accountDisplayName = '   ';
-    expect(api.accountLabel, 'other@example.invalid');
-    api.accountEmail = null;
-    expect(api.accountLabel, 'Akun saya');
-    api.close();
-  });
+  test(
+    'account label uses profile name then email without inventing a name',
+    () {
+      final api = ReviewApi('synthetic');
+      api.accountEmail = 'other@example.invalid';
+      expect(api.accountLabel, 'other@example.invalid');
+      api.accountDisplayName = '  Budi Santoso  ';
+      expect(api.accountLabel, 'Budi Santoso');
+      api.accountDisplayName = '   ';
+      expect(api.accountLabel, 'other@example.invalid');
+      api.accountEmail = null;
+      expect(api.accountLabel, 'Akun saya');
+      api.close();
+    },
+  );
 
   testWidgets('verified profile name appears on Beranda and Pengaturan', (
     tester,
@@ -76,7 +79,10 @@ void main() {
       client: MockClient((request) async {
         return switch (request.url.path) {
           '/auth/me' => _json({
-            'user': {'email': 'akun@example.invalid', 'displayName': 'Sari Wulandari'},
+            'user': {
+              'email': 'akun@example.invalid',
+              'displayName': 'Sari Wulandari',
+            },
             'access': [
               {..._factory('A'), 'role': 'owner'},
             ],
@@ -177,7 +183,7 @@ void main() {
     await tester.tap(bell);
     await tester.pumpAndSettle();
     expect(find.text('Laporan bisa diunduh 2 hari lagi'), findsOneWidget);
-    expect(find.text('Pekerjaan'), findsOneWidget);
+    expect(find.text('Kloter'), findsWidgets);
 
     Navigator.of(
       tester.element(find.text('Laporan bisa diunduh 2 hari lagi')),
@@ -327,6 +333,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final nextFactory = Completer<http.Response>();
       var sessionRejected = false;
+      var rejectReview = false;
       final api = ReviewApi(
         'local-token',
         client: MockClient((request) async {
@@ -420,6 +427,7 @@ void main() {
           if (request.url.path.endsWith('/review-notifications') ||
               request.url.path.endsWith('/review-tasks')) {
             expect(request.url.queryParameters['factory_id'], 'B');
+            if (!rejectReview) return _json({'items': [], 'unread_count': 0});
             sessionRejected = true;
             return http.Response('{}', 401);
           }
@@ -531,11 +539,12 @@ void main() {
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
-      final pekerjaan = find.text('Pekerjaan');
+      final pekerjaan = find.text('Nota perlu diperbaiki');
       expect(pekerjaan, findsNothing);
       await tester.tap(find.bySemanticsLabel('Pengaturan'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(pekerjaan, 150);
+      rejectReview = true;
       await tester.tap(pekerjaan);
       await tester.pumpAndSettle();
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsOneWidget);
@@ -762,7 +771,7 @@ void main() {
       expect(headingIcon(Icons.badge_outlined), findsOneWidget);
       expect(headingIcon(Icons.calendar_month_outlined), findsOneWidget);
       expect(find.text('Buka Pekerjaan'), findsNothing);
-      expect(find.text('Foto, bukti, dan revisi di Pekerjaan'), findsOneWidget);
+      expect(find.text('Tinjau nota dan revisi'), findsOneWidget);
       final editLot = find.text('Edit kloter');
       await tester.ensureVisible(editLot);
       await tester.pumpAndSettle();

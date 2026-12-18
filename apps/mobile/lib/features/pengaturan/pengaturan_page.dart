@@ -99,8 +99,8 @@ class PengaturanPage extends StatelessWidget {
                   ?_section('Operasional produksi', inset, [
                     if (onOpenPekerjaan case final open?)
                       _menuRow(
-                        'Pekerjaan',
-                        'Tinjau nota dari pabrik aktif',
+                        'Nota perlu diperbaiki',
+                        'Nota belum terbaca jelas atau belum terhubung',
                         'form',
                         open,
                       ),

@@ -1039,6 +1039,10 @@ test('PostgreSQL intake, OCR, revisions, confirmation and mobile review',
       mobile(`review-tasks?factory_id=${factory}&${query}`, user).then(response => response.json());
     const sameType = `document_type=TRUCK_ARRIVAL_NOTE&received_from=${received}&page_size=1`;
     assert.deepEqual((await filtered(sameType)).items.map(task => task.id), [taskId]);
+    const contextualTasks = await filtered(sameType + '&lot_context=true');
+    assert.equal(contextualTasks.items[0].lot_context.unresolved, false);
+    assert.ok(contextualTasks.items[0].lot_context.references.length > 0);
+    assert.deepEqual((await filtered(sameType + '&lot_context=true', 'other-user')).items, []);
     assert.deepEqual((await filtered(sameType + '&page=2')).items, []);
     assert.deepEqual((await filtered(sameType, 'other-user')).items, []);
     assert.deepEqual((await filtered('document_type=PRODUCTION_NOTE')).items, []);

@@ -26,6 +26,7 @@ class KloterProcessPage extends StatefulWidget {
     required this.kloter,
     required this.onNavigate,
     this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     this.approvedPhoto,
     this.approvedPhotoOriginal,
     this.onEdit,
@@ -36,6 +37,7 @@ class KloterProcessPage extends StatefulWidget {
   final DemoKloter kloter;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback? onOpenPekerjaan;
+  final ValueChanged<bool>? onOpenSourceNote;
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Future<bool> Function()? onEdit;
@@ -184,8 +186,10 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           onPressed: onRetry,
           child: const Text('Coba lagi foto nota'),
         ),
-      if (widget.onOpenPekerjaan case final open?)
-        DocumentLink('Foto, bukti, dan revisi di Pekerjaan', open),
+      if (widget.onOpenSourceNote case final open?)
+        DocumentLink('Tinjau nota dan revisi', () => open(_selected == 0))
+      else if (widget.onOpenPekerjaan case final open?)
+        DocumentLink('Tinjau nota dan revisi', open),
     ],
   );
 

@@ -10,6 +10,7 @@ import 'batch_detail_page.dart';
 import 'demo_production.dart';
 import 'kloter_detail_widgets.dart';
 import 'kloter_process_page.dart';
+import 'kloter_review_notes.dart';
 
 class KloterDetailPage extends StatelessWidget {
   const KloterDetailPage({
@@ -17,6 +18,9 @@ class KloterDetailPage extends StatelessWidget {
     required this.demo,
     required this.onNavigate,
     this.onOpenPekerjaan,
+    this.reviewNotes = const [],
+    this.onOpenReview,
+    this.onOpenSourceNote,
     this.onOpenHistory,
     this.caneStock,
     this.production,
@@ -33,6 +37,9 @@ class KloterDetailPage extends StatelessWidget {
   final DemoProduction demo;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback? onOpenPekerjaan;
+  final List<KloterReviewNote> reviewNotes;
+  final ValueChanged<KloterReviewNote>? onOpenReview;
+  final ValueChanged<bool>? onOpenSourceNote;
   final VoidCallback? onOpenHistory;
   final Widget? caneStock;
   final Widget? production;
@@ -51,6 +58,7 @@ class KloterDetailPage extends StatelessWidget {
           kloter: kloter,
           onNavigate: onNavigate,
           onOpenPekerjaan: onOpenPekerjaan,
+          onOpenSourceNote: onOpenSourceNote,
           approvedPhoto: approvedPhoto,
           approvedPhotoOriginal: approvedPhotoOriginal,
           onEdit: onEdit,
@@ -135,6 +143,13 @@ class KloterDetailPage extends StatelessWidget {
             if (statusMessage case final status?) ...[
               const SizedBox(height: NiraSpace.lg),
               status,
+            ],
+            if (reviewNotes.isNotEmpty && onOpenReview != null) ...[
+              const SizedBox(height: NiraSpace.lg),
+              const DetailSectionTitle('Nota yang perlu ditinjau'),
+              const SizedBox(height: NiraSpace.sm),
+              for (final note in reviewNotes)
+                NotaReviewTile(note: note, onTap: () => onOpenReview!(note)),
             ],
             const SizedBox(height: NiraSpace.lg),
             Container(

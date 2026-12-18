@@ -29,6 +29,7 @@ class OfficialLotBatches extends StatefulWidget {
     required this.caneWeight,
     this.kloter,
     required this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.onChanged,
@@ -44,6 +45,7 @@ class OfficialLotBatches extends StatefulWidget {
   final String caneWeight;
   final DemoKloter? kloter;
   final VoidCallback onOpenPekerjaan;
+  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback onChanged;
@@ -87,6 +89,7 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           caneWeight: widget.caneWeight,
           kloter: widget.kloter,
           onOpenPekerjaan: widget.onOpenPekerjaan,
+          onOpenSourceNote: widget.onOpenSourceNote,
           millingRevision: widget.millingRevision,
           onNavigate: widget.onNavigate,
           reportLink: widget.reportLink,
@@ -206,6 +209,7 @@ class _OfficialBatchDetail extends StatefulWidget {
     required this.caneWeight,
     this.kloter,
     required this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.reportLink,
@@ -219,6 +223,7 @@ class _OfficialBatchDetail extends StatefulWidget {
   final String caneWeight;
   final DemoKloter? kloter;
   final VoidCallback onOpenPekerjaan;
+  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final Future<void> Function([String? batchId]) reportLink;
@@ -258,8 +263,14 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           child: const Text('Coba lagi memuat foto'),
         ),
       TextButton(
-        onPressed: widget.onOpenPekerjaan,
-        child: const Text('Lihat nota di Pekerjaan'),
+        onPressed: widget.onOpenSourceNote == null
+            ? widget.onOpenPekerjaan
+            : () => widget.onOpenSourceNote!(
+                retryRevision ??
+                    widget.initial['source_revision_id'] as String? ??
+                    widget.millingRevision,
+              ),
+        child: const Text('Tinjau nota sumber'),
       ),
     ],
   );
@@ -767,17 +778,24 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         officialGradeCorrection: correction == null
             ? null
             : _correctionGrade(correction, canCorrect),
-        officialActions: current != null
-            ? _actions(current)
-            : [
-                if (legacy && reportedBatch == null)
-                  const Text('Rincian grade dan harga batch belum tersedia.'),
-                if (legacy && approved)
-                  DocumentLink(
-                    'Nilai produksi dan margin kloter',
-                    () => widget.reportLink(_id),
-                  ),
-              ],
+        officialActions: [
+          if (widget.onOpenSourceNote != null && revision != null)
+            DocumentLink(
+              'Tinjau nota sumber',
+              () => widget.onOpenSourceNote!(revision),
+            ),
+          if (current != null)
+            ..._actions(current)
+          else ...[
+            if (legacy && reportedBatch == null)
+              const Text('Rincian grade dan harga batch belum tersedia.'),
+            if (legacy && approved)
+              DocumentLink(
+                'Nilai produksi dan margin kloter',
+                () => widget.reportLink(_id),
+              ),
+          ],
+        ],
         officialStatus: snapshot.hasError
             ? Column(
                 children: [

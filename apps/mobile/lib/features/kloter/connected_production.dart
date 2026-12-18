@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../pekerjaan/review_api.dart';
 import 'demo_production.dart';
 import 'connected_lot_pager.dart';
+import 'kloter_review_notes.dart';
 import '../laporan/connected_reports.dart';
 
 class ConnectedProduction extends ChangeNotifier {
@@ -14,6 +15,7 @@ class ConnectedProduction extends ChangeNotifier {
     bool synthetic = false,
     this.onSyntheticChanged,
   }) : reports = ConnectedReports(api, scope, synthetic: synthetic),
+       reviewNotes = KloterReviewNotes(api, scope),
        home = ConnectedLotPager(
          api,
          scope,
@@ -26,12 +28,14 @@ class ConnectedProduction extends ChangeNotifier {
     reports.summary.addListener(notifyListeners);
     home.addListener(notifyListeners);
     browser.addListener(notifyListeners);
+    reviewNotes.addListener(notifyListeners);
   }
   final ReviewApi api;
   final FactoryScope scope;
   final ConnectedReports reports;
   final ConnectedLotPager home;
   final ConnectedLotPager browser;
+  final KloterReviewNotes reviewNotes;
   final ValueChanged<bool>? onSyntheticChanged;
   bool _synthetic;
   bool _disposed = false;
@@ -62,6 +66,7 @@ class ConnectedProduction extends ChangeNotifier {
             reports.refreshHome(),
           home.refresh(),
           if (browser.initialized) browser.refresh(),
+          if (reviewNotes.initialized && !_synthetic) reviewNotes.refresh(),
         ]);
 
   @override
@@ -71,8 +76,10 @@ class ConnectedProduction extends ChangeNotifier {
     reports.summary.removeListener(notifyListeners);
     home.removeListener(notifyListeners);
     browser.removeListener(notifyListeners);
+    reviewNotes.removeListener(notifyListeners);
     home.dispose();
     browser.dispose();
+    reviewNotes.dispose();
     reports.dispose();
     super.dispose();
   }

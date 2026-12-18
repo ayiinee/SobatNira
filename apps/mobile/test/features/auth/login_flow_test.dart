@@ -475,8 +475,8 @@ void main() {
       expect(find.text('Data tidak tersedia untuk akun ini.'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Pengaturan'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Pekerjaan'), 200);
-      await tester.tap(find.text('Pekerjaan'));
+      await tester.scrollUntilVisible(find.text('Nota perlu diperbaiki'), 200);
+      await tester.tap(find.text('Nota perlu diperbaiki'));
       await tester.pumpAndSettle();
       expect(authChecks, 2);
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsNothing);

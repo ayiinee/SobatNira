@@ -19,7 +19,7 @@ import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
 import { assignKloterCode, findKloter } from './kloter-code';
 import { noteReported } from '../whatsapp/news';
-import { kloterLinks } from './kloter-links';
+import { codeKey, kloterLinks } from './kloter-links';
 
 @Injectable()
 export class Review {
@@ -117,7 +117,7 @@ export class Review {
   }
 
   async list(user: string, status: string, page: number, limit: number, factory?: string, revision?: string,
-    filters: { documentType?: string; receivedFrom?: string; receivedBefore?: string } = {}) {
+    filters: { documentType?: string; receivedFrom?: string; receivedBefore?: string; lotContext?: boolean } = {}) {
     if (!['PENDING_VALIDATION', 'VALIDATED', 'RETURNED_FOR_CORRECTION', 'MANUAL_REVIEW_REQUIRED'].includes(status) ||
         !Number.isSafeInteger(page) || page < 1 || page > 10000 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
       throw new BadRequestException('Filter antrean tidak valid');
@@ -130,11 +130,19 @@ export class Review {
     const before = receivedBefore === undefined ? null : timestamp(receivedBefore, 'received_before');
     if (from && before && from >= before) throw new BadRequestException('Rentang penerimaan tidak valid');
     const { rows } = await this.db.query(`WITH page AS MATERIALIZED (
-      SELECT t.id,t.document_id,t.status,t.revision_id,t.created_at,d.document_type
+      SELECT t.id,t.document_id,t.status,t.revision_id,t.created_at,d.document_type,d.factory_id
       FROM admin_review_tasks t JOIN source_documents d ON d.id=t.document_id
       JOIN review_memberships a ON a.factory_id=d.factory_id AND a.user_id=$1 AND a.active AND ${ACTIVE_REVIEW_ACCESS_SQL}
       WHERE t.status=$2 AND ($5::uuid IS NULL OR d.factory_id=$5) AND ($6::uuid IS NULL OR t.revision_id=$6)
         AND ($7::text IS NULL OR d.document_type=$7)
+        AND (NOT $10::boolean OR t.revision_id=d.current_revision_id OR
+          (t.status='RETURNED_FOR_CORRECTION' AND NOT EXISTS (
+            SELECT 1 FROM admin_review_tasks newer
+            JOIN document_revisions nr ON nr.id=newer.revision_id
+            JOIN document_revisions tr ON tr.id=t.revision_id
+            WHERE newer.document_id=t.document_id AND nr.version>tr.version
+              AND newer.status<>'SUPERSEDED'
+          )))
         AND (($8::timestamptz IS NULL AND $9::timestamptz IS NULL) OR EXISTS (
           SELECT 1 FROM document_revisions rf JOIN document_submissions sf ON sf.id=rf.submission_id
           JOIN whatsapp_inbound_messages mf ON mf.id=sf.inbound_message_id
@@ -142,14 +150,50 @@ export class Review {
             AND ($9::timestamptz IS NULL OR mf.received_at < $9)))
       ORDER BY t.created_at DESC,t.id LIMIT $3 OFFSET $4
     ) SELECT t.id,t.document_id,t.status,t.document_type,r.id AS revision_id,r.version,
-      m.received_at,o.display_name AS sender_name,jsonb_array_length(r.issues) AS issue_count,s.media_asset_id
+      m.received_at,o.display_name AS sender_name,jsonb_array_length(r.issues) AS issue_count,s.media_asset_id,
+      t.factory_id,CASE WHEN $10::boolean THEN r.extraction END AS extraction
       FROM page t
       JOIN document_revisions r ON r.id=t.revision_id JOIN document_submissions s ON s.id=r.submission_id
       JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id JOIN operator_contacts o ON o.id=m.operator_id
       ORDER BY t.created_at DESC,t.id`,
       [user, status, limit, (page - 1) * limit, factory === undefined ? null : requireUuid(factory),
-        revision === undefined ? null : requireUuid(revision), documentType ?? null, from, before]);
-    return { items: rows, page, page_size: limit };
+        revision === undefined ? null : requireUuid(revision), documentType ?? null, from, before, filters.lotContext === true]);
+    const items = await Promise.all(rows.map(async ({ factory_id, extraction, ...task }) => {
+      if (!filters.lotContext) return task;
+      const [kloter, links] = await Promise.all([
+        findKloter(this.db, task.document_id),
+        kloterLinks(this.db, factory_id, task.document_id, extraction),
+      ]);
+      const references = links.flatMap<{ code: string; lot_id: string | null }>(link => {
+        if (link.status === 'MATCHED' && link.lot) {
+          return [{ code: link.lot.code ?? link.code, lot_id: link.lot.id }];
+        }
+        if (link.status === 'PENDING') return [{ code: link.code, lot_id: null }];
+        return [];
+      });
+      const blocks = extraction?.document_type === 'PRODUCTION_NOTE' ? extraction.cane_blocks?.length ?? 0 : 0;
+      let unresolved = !references.length || links.some(link => !['MATCHED', 'PENDING'].includes(link.status))
+        || blocks > links.length;
+      // The confirmed truck receives an official kloter code before its lot is booked.
+      if (task.document_type === 'TRUCK_ARRIVAL_NOTE' && kloter && extraction &&
+          !links.some(link => ['AMBIGUOUS', 'DUPLICATE'].includes(link.status))) {
+        if (references.length) unresolved = false;
+        else {
+          const { rows: candidates } = await this.db.query<{ id: string; intake_document_id: string | null }>(`
+            SELECT l.id,i.ocr_document_id AS intake_document_id FROM sobatnira.lots l
+            LEFT JOIN sobatnira.intake_records i ON i.lot_id=l.id AND i.factory_id=l.factory_id AND NOT i.is_synthetic
+            WHERE l.factory_id=$1 AND upper(regexp_replace(l.display_code,'[^[:alnum:]]','','g'))=$2
+            LIMIT 2`, [factory_id, codeKey(kloter.code)]);
+          if (candidates.length === 0 || (candidates.length === 1 &&
+              (!candidates[0].intake_document_id || candidates[0].intake_document_id === task.document_id))) {
+            references.push({ code: kloter.code, lot_id: candidates[0]?.id ?? null });
+            unresolved = false;
+          }
+        }
+      }
+      return { ...task, lot_context: { references, unresolved } };
+    }));
+    return { items, page, page_size: limit };
   }
 
   async detail(user: string, id: string) {

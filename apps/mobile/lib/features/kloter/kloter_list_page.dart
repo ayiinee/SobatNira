@@ -12,6 +12,7 @@ import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
 import 'connected_lot_pager.dart';
 import 'lot_page_footer.dart';
+import 'kloter_review_notes.dart';
 
 class KloterListPage extends StatefulWidget {
   const KloterListPage({
@@ -20,6 +21,8 @@ class KloterListPage extends StatefulWidget {
     this.onCreate,
     this.filterToday,
     this.pager,
+    this.reviewNotes,
+    this.onOpenReview,
     super.key,
   });
 
@@ -28,6 +31,8 @@ class KloterListPage extends StatefulWidget {
   final VoidCallback? onCreate;
   final DateTime? filterToday;
   final ConnectedLotPager? pager;
+  final KloterReviewNotes? reviewNotes;
+  final ValueChanged<KloterReviewNote>? onOpenReview;
 
   @override
   State<KloterListPage> createState() => _KloterListPageState();
@@ -55,6 +60,11 @@ class _KloterListPageState extends State<KloterListPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.reviewNotes case final reviews? when !reviews.initialized) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) reviews.refresh();
+      });
+    }
     if (widget.pager case final pager? when !pager.initialized) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) pager.refresh(reset: true);
@@ -218,6 +228,27 @@ class _KloterListPageState extends State<KloterListPage> {
         !(suggestions.length == 1 && _idRank(suggestions.single, idTerm) == 0);
     final status = _statuses[_activeTab];
     final groups = <DateTime, List<DemoKloter>>{};
+    final draftNotes = <(String, KloterReviewNote)>[
+      if (widget.reviewNotes != null && _selectedId == null)
+        for (final note in widget.reviewNotes!.notes)
+          for (final code in note.draftCodes)
+            if (!(pager?.datePageItems ?? widget.kloter).any(
+                  (lot) => _normalizeId(lot.code) == _normalizeId(code),
+                ) &&
+                (term.isEmpty ||
+                    _normalizeId(code).contains(idTerm) ||
+                    note.sender.toLowerCase().contains(term)) &&
+                (_dateFilter == null ||
+                    (note.received != null &&
+                        _dateFilter!.contains(note.received!))))
+              (code, note),
+    ];
+    final drafts = <String, List<KloterReviewNote>>{};
+    if (status != KloterStatus.done) {
+      for (final (code, note) in draftNotes) {
+        drafts.putIfAbsent(code, () => []).add(note);
+      }
+    }
     var pending = 0;
     for (final item in pager?.datePageItems ?? widget.kloter) {
       final matchesSearch = _selectedId != null
@@ -248,7 +279,9 @@ class _KloterListPageState extends State<KloterListPage> {
       inset: 12,
       selected: _activeTab,
       badgeIndex: 1,
-      badgeCount: pager == null ? pending : pager.counts?['open'] as int? ?? 0,
+      badgeCount:
+          (pager == null ? pending : pager.counts?['open'] as int? ?? 0) +
+          draftNotes.map((entry) => entry.$1).toSet().length,
       onSelected: (index) {
         FocusScope.of(context).unfocus();
         _scrollToTop();
@@ -345,7 +378,11 @@ class _KloterListPageState extends State<KloterListPage> {
                   Expanded(
                     child: RefreshIndicator(
                       onRefresh: () async {
-                        if (pager != null) await pager.refresh();
+                        await Future.wait([
+                          if (pager != null) pager.refresh(),
+                          if (widget.reviewNotes case final reviews?)
+                            reviews.refresh(),
+                        ]);
                       },
                       child: CustomScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -371,8 +408,31 @@ class _KloterListPageState extends State<KloterListPage> {
                               sliver: SliverList.list(
                                 children: [
                                   ?statusMessage,
+                                  if (widget.reviewNotes?.error != null)
+                                    TextButton.icon(
+                                      onPressed: () =>
+                                          widget.reviewNotes!.refresh(),
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text(
+                                        'Nota belum bisa dimuat. Coba lagi',
+                                      ),
+                                    ),
+                                  if (drafts.isNotEmpty) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: NiraSpace.sm,
+                                      ),
+                                      child: Text(
+                                        'Kloter menunggu validasi',
+                                        style: niraText(NiraType.section),
+                                      ),
+                                    ),
+                                    for (final entry in drafts.entries)
+                                      _draftCard(entry.key, entry.value),
+                                  ],
                                   if (pageDates.isEmpty &&
-                                      statusMessage == null)
+                                      statusMessage == null &&
+                                      drafts.isEmpty)
                                     _empty()
                                   else if (pageDates.isNotEmpty) ...[
                                     for (final date in pageDates)
@@ -653,12 +713,64 @@ class _KloterListPageState extends State<KloterListPage> {
     padding: const EdgeInsets.only(bottom: NiraSpace.sm),
     child: KloterCard(
       kloter: item,
+      reviewStatuses:
+          widget.reviewNotes
+              ?.forLot(item)
+              .map((note) => note.status)
+              .toSet()
+              .toList() ??
+          const [],
       onTap: () {
         FocusScope.of(context).unfocus();
         widget.onOpenKloter(item);
       },
     ),
   );
+
+  Widget _draftCard(String code, List<KloterReviewNote> notes) {
+    if (notes.length == 1) {
+      return NotaReviewTile(
+        note: notes.single,
+        title: code,
+        onTap: () => widget.onOpenReview?.call(notes.single),
+      );
+    }
+    return Card(
+      color: Colors.white,
+      child: ListTile(
+        title: Text(code),
+        subtitle: Wrap(
+          spacing: NiraSpace.xs,
+          runSpacing: NiraSpace.xs,
+          children: [
+            for (final status in notes.map((note) => note.status).toSet())
+              NotaReviewStatus(status),
+          ],
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final selected = await showModalBottomSheet<KloterReviewNote>(
+            context: context,
+            builder: (context) => SafeArea(
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.all(niraPageInset(context)),
+                children: [
+                  Text(code, style: niraText(NiraType.section)),
+                  for (final note in notes)
+                    NotaReviewTile(
+                      note: note,
+                      onTap: () => Navigator.pop(context, note),
+                    ),
+                ],
+              ),
+            ),
+          );
+          if (mounted && selected != null) widget.onOpenReview?.call(selected);
+        },
+      ),
+    );
+  }
 
   Widget _empty() => Padding(
     padding: const EdgeInsets.only(top: 39),

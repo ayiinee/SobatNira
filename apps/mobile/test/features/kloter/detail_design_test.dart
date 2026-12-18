@@ -1190,7 +1190,7 @@ void main() {
     expect(find.text('Foto belum tersedia').hitTestable(), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    final pekerjaan = find.text('Foto, bukti, dan revisi di Pekerjaan');
+    final pekerjaan = find.text('Tinjau nota dan revisi');
     expect(Focus.of(tester.element(pekerjaan)).hasPrimaryFocus, isTrue);
   });
 
@@ -1265,7 +1265,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edit kloter'), findsNothing);
     final photo = find.text('Foto belum tersedia');
-    final jobs = find.text('Foto, bukti, dan revisi di Pekerjaan');
+    final jobs = find.text('Tinjau nota dan revisi');
     final processScroll = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable && widget.axisDirection == AxisDirection.down,

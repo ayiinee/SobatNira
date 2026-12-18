@@ -23,9 +23,11 @@ class ReviewDetailPage extends StatefulWidget {
     required this.api,
     required this.taskId,
     this.onNavigate,
+    this.tab = NiraTab.kloter,
     super.key,
   });
   final ValueChanged<NiraTab>? onNavigate;
+  final NiraTab tab;
   final ReviewApi api;
   final String taskId;
 
@@ -377,7 +379,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         : (tab) {
             if (!_saving) widget.onNavigate!(tab);
           },
-    tab: NiraTab.pengaturan,
+    tab: widget.tab,
     title: const Text('Detail nota'),
     body: FutureBuilder<Json>(
       future: _task,

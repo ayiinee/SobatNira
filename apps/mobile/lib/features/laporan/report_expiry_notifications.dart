@@ -37,7 +37,7 @@ Future<void> openReportExpiryNotifications(
               if (openWork != null)
                 ListTile(
                   leading: const Icon(Icons.assignment_outlined),
-                  title: const Text('Pekerjaan'),
+                  title: const Text('Kloter'),
                   subtitle: const Text('Buka nota yang perlu ditinjau'),
                   onTap: () => Navigator.pop(context, 'work'),
                 ),
