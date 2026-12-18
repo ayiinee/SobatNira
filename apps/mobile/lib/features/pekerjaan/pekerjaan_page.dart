@@ -16,7 +16,6 @@ class PekerjaanPage extends StatefulWidget {
   const PekerjaanPage({
     this.api,
     this.factoryId,
-    this.factoryName,
     this.onNavigate,
     required this.active,
     super.key,
@@ -24,7 +23,6 @@ class PekerjaanPage extends StatefulWidget {
   final ValueChanged<NiraTab>? onNavigate;
   final ReviewApi? api;
   final String? factoryId;
-  final String? factoryName;
   final bool active;
 
   @override
@@ -210,26 +208,16 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   Widget build(BuildContext context) => ListView(
     padding: EdgeInsets.fromLTRB(
       niraPageInset(context),
-      NiraSpace.lg,
+      NiraSpace.sm,
       niraPageInset(context),
       NiraSpace.lg,
     ),
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              widget.factoryName ?? 'Pekerjaan',
-              style: widget.factoryName == null
-                  ? Theme.of(context).textTheme.headlineSmall
-                  : niraText(NiraType.body, color: niraLeaf),
-            ),
-          ),
-          if (_session != null)
-            TextButton(onPressed: _signOut, child: const Text('Keluar')),
-        ],
-      ),
-      const SizedBox(height: NiraSpace.lg),
+      if (_session != null)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(onPressed: _signOut, child: const Text('Keluar')),
+        ),
       if (_api == null)
         ..._login()
       else ...[
@@ -374,6 +362,21 @@ class _PekerjaanPageState extends State<PekerjaanPage>
         key: const PageStorageKey('pekerjaan-filter-nota'),
         internalAddSemanticForOnTap: true,
         tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(
+          top: NiraSpace.sm,
+          bottom: NiraSpace.xs,
+        ),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        clipBehavior: Clip.hardEdge,
+        expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 200),
+                reverseDuration: Duration(milliseconds: 180),
+                curve: Curves.easeInOutCubic,
+                reverseCurve: Curves.easeInOutCubic,
+              ),
         title: Text(
           _documentType == null && _received == null
               ? 'Filter nota'

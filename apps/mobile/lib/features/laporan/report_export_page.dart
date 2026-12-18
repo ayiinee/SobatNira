@@ -80,6 +80,7 @@ class _ReportOverview extends StatelessWidget {
             : null);
     return ReportSummaryCard(
       title: report.totalLabel,
+      compact: !report.isProfit,
       value: ready ? recapQuantity(report.totalDisplay) : '—',
       factoryName: report.factory,
       period: _periodLabel,

@@ -229,6 +229,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           const DetailTitle('Detail kloter'),
           KloterHeading(
             kloter,
+            compact: true,
             statusBadge: review.verified
                 ? Semantics(
                     container: true,
@@ -296,6 +297,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                                 if (!review.verified)
                                   ReviewStatusLabel(
                                     pending: true,
+                                    onGreenSurface: true,
                                     label: connected
                                         ? 'Belum disahkan'
                                         : 'Perlu ditinjau',

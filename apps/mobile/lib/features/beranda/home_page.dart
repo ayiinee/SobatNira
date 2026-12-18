@@ -20,7 +20,6 @@ import '../pekerjaan/android_review_push.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/demo_lot_fixture.dart';
 import '../kloter/kloter_detail_page.dart';
-import '../kloter/kloter_detail_widgets.dart' show KloterCaneStockBanner;
 import '../kloter/kloter_list_page.dart';
 import '../laporan/demo_analytics.dart';
 import '../laporan/laporan_page.dart';
@@ -474,7 +473,6 @@ class _NiraHomeState extends State<NiraHome> {
             child: PekerjaanPage(
               api: widget.api!,
               factoryId: widget.scope!.factoryId,
-              factoryName: widget.scope!.factoryName,
               active: true,
               onNavigate: _navigate,
             ),
@@ -744,23 +742,6 @@ class _LotDetailState extends State<_LotDetail> {
             widget.live.refresh();
           },
           reportLink: _production,
-        ),
-        caneStock: KloterCaneStockBanner(
-          key: ValueKey((
-            _scope.tenantId,
-            _scope.factoryId,
-            _id,
-            _synthetic,
-            _request,
-          )),
-          loadStock: () async {
-            final stock = await _api.caneStock(
-              _scope,
-              _id,
-              synthetic: _synthetic,
-            );
-            return stock['quantityKg'] as String?;
-          },
         ),
         statusMessage: !detailComplete
             ? Semantics(

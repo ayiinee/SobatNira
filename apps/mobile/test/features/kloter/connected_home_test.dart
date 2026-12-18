@@ -119,7 +119,8 @@ void main() {
     expect(find.text('Sari Wulandari'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Pengaturan'));
     await tester.pumpAndSettle();
-    expect(find.text('Pabrik A'), findsOneWidget);
+    expect(find.text('Pabrik A'), findsNothing);
+    expect(find.text('Identitas pabrik'), findsOneWidget);
     expect(find.text('Sari Wulandari · Pemilik'), findsNothing);
   });
 
@@ -736,13 +737,7 @@ void main() {
       expect(headingIcon(Icons.badge_outlined), findsOneWidget);
       expect(headingIcon(Icons.calendar_month_outlined), findsOneWidget);
       expect(find.text('Ringkasan kloter'), findsOneWidget);
-      final caneStock = find.text('Stok tebu tersisa');
-      expect(
-        tester.getCenter(caneStock).dy,
-        lessThan(tester.getCenter(find.text('Ringkasan kloter')).dy),
-      );
-      expect(find.text('0 kg'), findsOneWidget);
-      await tap(caneStock);
+      expect(find.text('Stok tebu tersisa'), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Lihat detail'), findsNothing);
       expect(find.text('Coba lagi'), findsNothing);
@@ -826,7 +821,7 @@ void main() {
 
       await tap(find.text('Pemasok second'));
       expect(find.text('875 kg'), findsOneWidget);
-      expect(find.text('24,5 kg'), findsOneWidget);
+      expect(find.text('24,5 kg'), findsNothing);
       final emptyBatch = find.text('Belum ada catatan pemasakan');
       await tester.scrollUntilVisible(
         emptyBatch,
@@ -847,7 +842,7 @@ void main() {
       expect(find.text('Stok gula kloter'), findsNothing);
       expect(find.text('BATCH-UJI-1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
-      expect(caneLotIds.toSet(), {'first', 'second'});
+      expect(caneLotIds, isEmpty);
       expect(removedReads, isEmpty);
       // Beranda and the independently filtered Kloter tab each fetch one page.
       expect(listReads, 2);

@@ -95,14 +95,14 @@ void main() {
       if (status == KloterStatus.review) {
         expect(surface, const Color(0xFFCFA331));
         final badgeLabel = find.text('Perlu ditinjau');
-        expect(tester.widget<Text>(badgeLabel).style!.color, niraGreen);
+        expect(tester.widget<Text>(badgeLabel).style!.color, Colors.white);
         expect(find.byIcon(Icons.watch_later_rounded), findsOneWidget);
         final badge = tester.widget<Container>(
           find.ancestor(of: badgeLabel, matching: find.byType(Container)).first,
         );
         expect(
           (badge.decoration as BoxDecoration).color,
-          const Color(0xFFF1E5C8),
+          const Color(0xFFB08B2A),
         );
       }
       expect(tester.takeException(), isNull);

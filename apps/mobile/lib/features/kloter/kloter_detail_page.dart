@@ -18,7 +18,6 @@ class KloterDetailPage extends StatelessWidget {
     required this.onNavigate,
     this.onOpenPekerjaan,
     this.onOpenHistory,
-    this.caneStock,
     this.production,
     this.onEdit,
     this.onReturnFromProcess,
@@ -34,7 +33,6 @@ class KloterDetailPage extends StatelessWidget {
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback? onOpenPekerjaan;
   final VoidCallback? onOpenHistory;
-  final Widget? caneStock;
   final Widget? production;
   final Future<bool> Function()? onEdit;
   final VoidCallback? onReturnFromProcess;
@@ -87,23 +85,17 @@ class KloterDetailPage extends StatelessWidget {
                 borderRadius: BorderRadius.circular(niraRadius),
                 boxShadow: kloterPanelShadows,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: NiraSpace.sm,
-                children: [
-                  KloterHeading(
-                    kloter,
-                    inset: 0,
-                    statusBadge: ReviewStatusLabel(
-                      pending: kloter.status == KloterStatus.review,
-                      label: kloter.statusLabel,
-                    ),
-                  ),
-                  caneStock ?? const KloterCaneStockBanner(),
-                ],
+              child: KloterHeading(
+                kloter,
+                inset: 0,
+                statusBadge: ReviewStatusLabel(
+                  pending: kloter.status == KloterStatus.review,
+                  label: kloter.statusLabel,
+                  onGreenSurface: true,
+                ),
               ),
             ),
-            const SizedBox(height: NiraSpace.lg),
+            const SizedBox(height: NiraSpace.md),
             KloterSummaryCard(
               metrics: [
                 (

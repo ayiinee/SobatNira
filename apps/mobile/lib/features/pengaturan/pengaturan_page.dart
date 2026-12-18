@@ -282,17 +282,11 @@ class PengaturanPage extends StatelessWidget {
       padding: const EdgeInsets.all(NiraSpace.md),
       child: Row(
         children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              color: Color(0xFFEBF2EB),
-              borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-            ),
-            child: _SettingIcon('factory'),
-          ),
+          const _SettingIcon('factory'),
           const SizedBox(width: NiraSpace.md),
           Expanded(
             child: Text(
-              factory,
+              'Identitas pabrik',
               style: niraText(NiraType.section, weight: FontWeight.w600),
             ),
           ),
@@ -303,6 +297,7 @@ class PengaturanPage extends StatelessWidget {
     );
     return NiraPageHeader(
       title: const Text('Pengaturan'),
+      showTitle: false,
       showBack: false,
       gradient: true,
       summary: SettingsPanel(

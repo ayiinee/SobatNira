@@ -1,11 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/kloter/sugar_stock_page.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/widgets/summary_card.dart';
@@ -173,45 +171,6 @@ void main() {
     expect(find.text('Mutasi kloter A halaman kedua'), findsOneWidget);
     expect(find.byTooltip('Berikutnya'), findsNothing);
     expect(offsets, [0, 20]);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('cane stock retries inline with enlarged text at 320px', (
-    tester,
-  ) async {
-    var reads = 0;
-    final result = Completer<String?>();
-    await _show(
-      tester,
-      Scaffold(
-        body: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: SingleChildScrollView(
-            child: KloterCaneStockBanner(
-              loadStock: () async {
-                if (++reads == 1) throw StateError('Gagal memuat');
-                return result.future;
-              },
-            ),
-          ),
-        ),
-      ),
-      const Size(320, 800),
-    );
-    expect(find.text('Stok tebu tersisa'), findsOneWidget);
-    expect(find.text('Belum tersedia'), findsOneWidget);
-    final retry = find.widgetWithText(OutlinedButton, 'Coba lagi');
-    expect(retry.hitTestable(), findsOneWidget);
-    await tester.tap(retry);
-    await tester.pump();
-    expect(find.text('Memuat…'), findsOneWidget);
-    expect(retry, findsNothing);
-    result.complete('25.5');
-    await tester.pumpAndSettle();
-    expect(find.text('25,5 kg'), findsOneWidget);
-    expect(retry, findsNothing);
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(reads, 2);
     expect(tester.takeException(), isNull);
   });
 

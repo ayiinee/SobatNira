@@ -266,6 +266,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
                     : !_official || _data != null
                     ? ReviewStatusLabel(
                         pending: !reviewed,
+                        onGreenSurface: true,
                         label: _correcting ? 'Koreksi perlu ditinjau' : null,
                       )
                     : null,

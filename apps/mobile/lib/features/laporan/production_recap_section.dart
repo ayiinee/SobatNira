@@ -169,9 +169,24 @@ class _KloterRecap extends StatelessWidget {
                 lot.code,
                 style: niraText(NiraType.section, weight: FontWeight.w700),
               ),
-              subtitle: Text(
-                '${lot.supplier}\n${formatDate(lot.date)}',
-                style: niraText(NiraType.caption, color: niraLeaf),
+              subtitle: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: NiraSpace.sm,
+                children: [
+                  Expanded(
+                    child: Text(
+                      lot.supplier,
+                      style: niraText(NiraType.caption, color: niraLeaf),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      formatDate(lot.date),
+                      textAlign: TextAlign.end,
+                      style: niraText(NiraType.caption, color: niraLeaf),
+                    ),
+                  ),
+                ],
               ),
               trailing: Icon(
                 expanded ? Icons.expand_less : Icons.expand_more,

@@ -16,6 +16,7 @@ class ReportSummaryCard extends StatelessWidget {
     this.note,
     this.action,
     this.synthetic = false,
+    this.compact = false,
     super.key,
   });
 
@@ -28,15 +29,22 @@ class ReportSummaryCard extends StatelessWidget {
   final String? note;
   final Widget? action;
   final bool synthetic;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final label = niraText(NiraType.caption, color: Colors.white);
+    final label = niraText(
+      NiraType.caption,
+      color: Colors.white,
+      height: compact ? 1.2 : null,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(niraRadius - 2),
+          borderRadius: BorderRadius.circular(
+            compact ? niraRadius : niraRadius - 2,
+          ),
           child: DecoratedBox(
             decoration: const BoxDecoration(gradient: niraSummaryGradient),
             child: Column(
@@ -52,8 +60,8 @@ class ReportSummaryCard extends StatelessWidget {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: NiraSpace.md,
+                      padding: EdgeInsets.symmetric(
+                        vertical: compact ? NiraSpace.sm : NiraSpace.md,
                         horizontal: NiraSpace.lg,
                       ),
                       child: Row(
@@ -71,6 +79,7 @@ class ReportSummaryCard extends StatelessWidget {
                                     NiraType.section,
                                     color: Colors.white,
                                     weight: FontWeight.w700,
+                                    height: compact ? 1.2 : null,
                                   ),
                                 ),
                                 NiraValue(
@@ -80,6 +89,7 @@ class ReportSummaryCard extends StatelessWidget {
                                     NiraType.metric,
                                     color: niraYellow,
                                     weight: FontWeight.w700,
+                                    height: compact ? 1.2 : null,
                                   ),
                                 ),
                                 if (coverage case final text?)
@@ -101,7 +111,12 @@ class ReportSummaryCard extends StatelessWidget {
                     border: Border(top: BorderSide(color: Colors.white24)),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(NiraSpace.md),
+                    padding: compact
+                        ? const EdgeInsets.symmetric(
+                            horizontal: NiraSpace.lg,
+                            vertical: NiraSpace.sm,
+                          )
+                        : const EdgeInsets.all(NiraSpace.md),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: NiraSpace.xs,

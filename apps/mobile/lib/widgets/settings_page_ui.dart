@@ -29,6 +29,7 @@ class SettingsPageFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final fromHome = tab == NiraTab.beranda;
     final gradientHeader = tab == NiraTab.pengaturan;
+    final visibleSubtitle = gradientHeader ? null : subtitle;
     final pinHeading =
         keepTitleVisible ||
         (fromHome &&
@@ -38,6 +39,7 @@ class SettingsPageFrame extends StatelessWidget {
                 36);
     final heading = NiraPageHeader(
       title: Text(title),
+      showTitle: !gradientHeader,
       gradient: gradientHeader,
     );
     final content = ListView(
@@ -54,11 +56,11 @@ class SettingsPageFrame extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (subtitle != null)
+              if (visibleSubtitle != null)
                 Padding(
                   padding: const EdgeInsets.only(top: NiraSpace.xs),
                   child: Text(
-                    subtitle!,
+                    visibleSubtitle,
                     style: niraText(
                       keepTitleVisible ? NiraType.body : NiraType.caption,
                       color: niraLeaf,
@@ -66,7 +68,9 @@ class SettingsPageFrame extends StatelessWidget {
                   ),
                 ),
               SizedBox(
-                height: subtitle == null && (keepTitleVisible || fromHome)
+                height:
+                    visibleSubtitle == null &&
+                        (gradientHeader || keepTitleVisible || fromHome)
                     ? NiraSpace.xs
                     : NiraSpace.lg,
               ),
@@ -292,22 +296,18 @@ class SettingsInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.center,
     children: [
       ExcludeSemantics(
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: niraGreen.withValues(alpha: .08),
-            borderRadius: BorderRadius.circular(niraRadius),
-          ),
+        child: SizedBox.square(
+          dimension: 36,
           child: Icon(icon, color: niraGreen, size: 20),
         ),
       ),
       const SizedBox(width: NiraSpace.md),
       Expanded(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(

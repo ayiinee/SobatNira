@@ -335,16 +335,16 @@ void main() {
       final code = tester.getRect(find.text(lot.code));
       final supplier = tester.getRect(find.text('Pemasok'));
       expect(badge.bottom, lessThan(supplier.top));
-      final stockLabel = tester.getRect(find.text('Stok tebu tersisa'));
-      final stockValue = tester.getRect(find.text('Belum tersedia'));
+      expect(find.text('Stok tebu tersisa'), findsNothing);
+      if (label == 'Perlu ditinjau') {
+        expect(tester.widget<Text>(status).style!.color, Colors.white);
+      }
       if (scale == 1) {
         expect(badge.center.dy, closeTo(code.center.dy, 1));
         expect(badge.left, greaterThan(code.right));
-        expect(stockLabel.center.dy, closeTo(stockValue.center.dy, 1));
       } else {
         expect(badge.top, greaterThanOrEqualTo(code.bottom));
         expect(badge.right, lessThan(width));
-        expect(stockValue.top, greaterThanOrEqualTo(stockLabel.bottom));
       }
       expect(tester.takeException(), isNull);
     }
