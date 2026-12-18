@@ -141,23 +141,13 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
       bool needsReview(Json batch) =>
           batch['status'] != 'cancelled' &&
           (batch['status'] == 'draft' || batch['hasCorrection'] == true);
-      final pendingCount = batches.where(needsReview).length;
-      final cancelledCount = batches
-          .where((batch) => batch['status'] == 'cancelled')
-          .length;
       final paginated = _offset > 0 || hasMore;
       final emptyKloter = batches.isEmpty && _offset == 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: NiraSpace.md,
         children: [
-          KloterBatchHeading(
-            empty: batches.isEmpty,
-            pendingCount: pendingCount,
-            validatedCount: batches.length - pendingCount - cancelledCount,
-            cancelledCount: cancelledCount,
-            paginated: paginated,
-          ),
+          const KloterBatchHeading(),
           if (emptyKloter)
             const KloterBatchEmpty()
           else if (batches.isEmpty)
@@ -788,17 +778,16 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
                   ),
                 ],
               )
-            : const LinearProgressIndicator(
-                semanticsLabel: 'Memuat data batch',
-              ),
+            : const NiraLoading(label: 'Memuat data batch…'),
         officialAction: hasBatchAction || _busy || refreshing || _error != null
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_busy || refreshing)
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Memperbarui batch',
+                    const NiraLoading(
+                      label: 'Memperbarui batch…',
+                      compact: true,
                     ),
                   if (_error != null)
                     Text(

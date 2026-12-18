@@ -68,7 +68,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(factoryIdentity, findsNothing);
-    expect(find.text('Pabrik aktif'), findsOneWidget);
+    expect(find.text('Pabrik aktif'), findsNothing);
+    expect(find.text('Pabrik Demo'), findsOneWidget);
     expect(find.text('Operasional produksi'), findsNothing);
     expect(find.text('Akun & notifikasi'), findsNothing);
     expect(find.text('Penyimpanan data'), findsNothing);
@@ -198,7 +199,7 @@ void main() {
   ) async {
     await settings(tester);
     expect(find.text('Pabrik Demo'), findsOneWidget);
-    expect(find.text('Pemilik'), findsOneWidget);
+    expect(find.text('Pemilik'), findsNothing);
     expect(factoryIdentity, findsOneWidget);
     const pages = {
       'Identitas pabrik': 'Nama pabrik',

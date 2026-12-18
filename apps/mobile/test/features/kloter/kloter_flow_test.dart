@@ -476,7 +476,7 @@ void main() {
     semantics.dispose();
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('1 batch perlu ditinjau'), findsOneWidget);
+    expect(find.text('1 batch perlu ditinjau'), findsNothing);
     await tap(tester, find.text('Batch 3'));
 
     await tap(tester, find.text('Masak'));
@@ -633,7 +633,7 @@ void main() {
     await tap(tester, find.text('Ringkasan'));
     await tester.pump(const Duration(seconds: 5));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('Semua tervalidasi'), findsOneWidget);
+    expect(find.text('Semua tervalidasi'), findsNothing);
     expect(find.text('Batch 3'), findsOneWidget);
   });
 
@@ -659,7 +659,7 @@ void main() {
     await tap(tester, find.text('Konfirmasi'));
     expect(tester.widget<EditableFields>(batchOverview).onEdit, isNotNull);
     await tap(tester, find.byTooltip('Kembali'));
-    final pendingBatches = find.text('1 batch perlu ditinjau');
+    final pendingBatches = find.text('Batch kloter');
     await tester.scrollUntilVisible(pendingBatches, -120);
     await Scrollable.ensureVisible(
       tester.element(pendingBatches),
@@ -667,6 +667,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(pendingBatches.hitTestable(), findsOneWidget);
+    expect(find.text('1 batch perlu ditinjau'), findsNothing);
     await tap(tester, find.byTooltip('Kembali'));
     final card = tester.widget<KloterCard>(
       find.ancestor(

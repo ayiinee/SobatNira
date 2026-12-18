@@ -52,18 +52,21 @@ http.Response _json(Object result) => http.Response(
 );
 
 void main() {
-  test('account label uses profile name then email without inventing a name', () {
-    final api = ReviewApi('synthetic');
-    api.accountEmail = 'other@example.invalid';
-    expect(api.accountLabel, 'other@example.invalid');
-    api.accountDisplayName = '  Budi Santoso  ';
-    expect(api.accountLabel, 'Budi Santoso');
-    api.accountDisplayName = '   ';
-    expect(api.accountLabel, 'other@example.invalid');
-    api.accountEmail = null;
-    expect(api.accountLabel, 'Akun saya');
-    api.close();
-  });
+  test(
+    'account label uses profile name then email without inventing a name',
+    () {
+      final api = ReviewApi('synthetic');
+      api.accountEmail = 'other@example.invalid';
+      expect(api.accountLabel, 'other@example.invalid');
+      api.accountDisplayName = '  Budi Santoso  ';
+      expect(api.accountLabel, 'Budi Santoso');
+      api.accountDisplayName = '   ';
+      expect(api.accountLabel, 'other@example.invalid');
+      api.accountEmail = null;
+      expect(api.accountLabel, 'Akun saya');
+      api.close();
+    },
+  );
 
   testWidgets('verified profile name appears on Beranda and Pengaturan', (
     tester,
@@ -76,7 +79,10 @@ void main() {
       client: MockClient((request) async {
         return switch (request.url.path) {
           '/auth/me' => _json({
-            'user': {'email': 'akun@example.invalid', 'displayName': 'Sari Wulandari'},
+            'user': {
+              'email': 'akun@example.invalid',
+              'displayName': 'Sari Wulandari',
+            },
             'access': [
               {..._factory('A'), 'role': 'owner'},
             ],
@@ -114,7 +120,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Pengaturan'));
     await tester.pumpAndSettle();
     expect(find.text('Pabrik A'), findsOneWidget);
-    expect(find.text('Sari Wulandari · Pemilik'), findsOneWidget);
+    expect(find.text('Sari Wulandari · Pemilik'), findsNothing);
   });
 
   testWidgets('owner reopens report reminders from Beranda after dismissal', (
@@ -717,7 +723,7 @@ void main() {
       expect(find.text('1.250,01 kg'), findsOneWidget);
       expect(find.text('OCR-SAMA'), findsOneWidget);
       expect(find.text('Pemasok first'), findsOneWidget);
-      expect(find.text('ID kloter'), findsOneWidget);
+      expect(find.text('ID kloter'), findsNothing);
       expect(find.text('Tanggal penerimaan'), findsOneWidget);
       final heading = find.byType(KloterHeading);
       final headingStatus = find.descendant(
@@ -788,7 +794,7 @@ void main() {
       await tap(find.byTooltip('Kembali'));
       final batchEntry = find.text('BATCH-UJI-1');
       await tester.scrollUntilVisible(batchEntry, 160);
-      expect(find.text('1 tervalidasi · 1 dibatalkan'), findsOneWidget);
+      expect(find.text('1 tervalidasi · 1 dibatalkan'), findsNothing);
       expect(find.text('Semua tervalidasi'), findsNothing);
       expect(find.text('83,5 L'), findsOneWidget);
       expect(find.text('29,25 kg'), findsOneWidget);
@@ -813,7 +819,7 @@ void main() {
         tester.widget<NiraPageHeader>(find.byType(NiraPageHeader)).outlinedBack,
         isTrue,
       );
-      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
       expect(find.text('Belum ada perubahan tercatat.'), findsOneWidget);
       await tap(find.byTooltip('Kembali'));
       await tap(find.byTooltip('Kembali'));
@@ -834,12 +840,8 @@ void main() {
       await Scrollable.ensureVisible(tester.element(emptyBatch), alignment: .5);
       await tester.pumpAndSettle();
       expect(emptyBatch.hitTestable(), findsOneWidget);
-      final emptyBadge = find.text('0 batch');
-      expect(emptyBadge, findsOneWidget);
-      expect(
-        tester.getCenter(emptyBadge).dx,
-        greaterThan(tester.getCenter(find.text('Batch kloter')).dx),
-      );
+      expect(find.text('0 batch'), findsNothing);
+      expect(find.text('Batch kloter'), findsOneWidget);
       expect(find.text('Semua tervalidasi'), findsNothing);
       expect(find.text('Tambah batch'), findsNothing);
       expect(find.text('Stok gula kloter'), findsNothing);

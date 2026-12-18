@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
-import '../../widgets/page_header.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
@@ -265,8 +264,6 @@ class _KloterListPageState extends State<KloterListPage> {
         MediaQuery.viewInsetsOf(context).bottom == 0;
     return Column(
       children: [
-        if (showHeader)
-          const NiraPageHeader(title: Text('Kloter'), showBack: false),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {

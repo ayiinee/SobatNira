@@ -641,7 +641,7 @@ class _SugarStockState extends State<SugarStockPage> {
                         _data = _load();
                       }),
               ),
-            if (_busy || loading) const LinearProgressIndicator(),
+            if (_busy || loading) const NiraLoading(label: 'Memuat stok gula…'),
           ],
         );
       },

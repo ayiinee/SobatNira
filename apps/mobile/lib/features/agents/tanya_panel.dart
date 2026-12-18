@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/nira_loading.dart';
 import '../pekerjaan/review_api.dart';
 import 'agents_backend.dart';
 import 'agents_charts.dart';
@@ -232,13 +233,7 @@ class _TanyaPanelState extends State<TanyaPanel> {
         padding: const EdgeInsets.only(top: NiraSpace.md),
         child: Row(
           children: [
-            const SizedBox.square(
-              dimension: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: niraGreen,
-              ),
-            ),
+            const NiraLoading(label: 'Membaca data resmi…', compact: true),
             const SizedBox(width: NiraSpace.sm),
             Expanded(
               child: Text(

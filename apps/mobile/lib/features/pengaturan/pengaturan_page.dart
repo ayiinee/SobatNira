@@ -98,17 +98,11 @@ class PengaturanPage extends StatelessWidget {
                 children: [
                   ?_section('Operasional produksi', inset, [
                     if (onOpenPekerjaan case final open?)
-                      _menuRow(
-                        'Pekerjaan',
-                        'Tinjau nota dari pabrik aktif',
-                        'form',
-                        open,
-                      ),
+                      _menuRow('Pekerjaan', 'form', open),
                     row(SettingSection.facilities),
                     for (final entry in catalogLinks.entries)
                       _menuRow(
                         entry.key,
-                        'Kelola daftar ${entry.key.toLowerCase()}',
                         entry.key == 'Pemasok' ? 'people' : 'science',
                         entry.value,
                       ),
@@ -297,22 +291,9 @@ class PengaturanPage extends StatelessWidget {
           ),
           const SizedBox(width: NiraSpace.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Pabrik aktif',
-                  style: niraText(NiraType.caption, color: niraLeaf),
-                ),
-                Text(
-                  factory,
-                  style: niraText(NiraType.section, weight: FontWeight.w600),
-                ),
-                Text(
-                  account,
-                  style: niraText(NiraType.caption, color: niraLeaf),
-                ),
-              ],
+            child: Text(
+              factory,
+              style: niraText(NiraType.section, weight: FontWeight.w600),
             ),
           ),
           if (open != null)
@@ -377,26 +358,10 @@ class PengaturanPage extends StatelessWidget {
   Widget? _row(BuildContext context, SettingEntry entry) {
     final open = _entryAction(context, entry);
     if (open == null) return null;
-    return _menuRow(
-      entry.title,
-      switch (onConnectedEntry == null ? null : entry.section) {
-        SettingSection.facilities => 'Wajan yang tercatat di produksi',
-        SettingSection.access => 'Lihat anggota dan peran di pabrik ini',
-        SettingSection.grades => 'Daftar grade hasil produksi',
-        SettingSection.prices => 'Harga dan biaya tercatat per kloter',
-        _ => entry.subtitle,
-      },
-      entry.icon,
-      open,
-    );
+    return _menuRow(entry.title, entry.icon, open);
   }
 
-  Widget _menuRow(
-    String title,
-    String subtitle,
-    String icon,
-    VoidCallback open,
-  ) {
+  Widget _menuRow(String title, String icon, VoidCallback open) {
     return Semantics(
       label: title,
       button: true,
@@ -414,19 +379,9 @@ class PengaturanPage extends StatelessWidget {
               _SettingIcon(icon),
               const SizedBox(width: NiraSpace.sm),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: niraText(NiraType.body, weight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: NiraSpace.xs),
-                    Text(
-                      subtitle,
-                      style: niraText(NiraType.caption, color: niraLeaf),
-                    ),
-                  ],
+                child: Text(
+                  title,
+                  style: niraText(NiraType.body, weight: FontWeight.w600),
                 ),
               ),
               const Icon(Icons.chevron_right, color: niraGreen, size: 20),

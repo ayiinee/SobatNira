@@ -197,7 +197,7 @@ void main() {
       expect(writes, isEmpty);
       await press(tester, 'Kloter tujuan');
       expect(find.text('Pilih kloter tujuan'), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
       expect(find.text('SUMBER'), findsNothing);
       await press(tester, 'Berikutnya', tooltip: true);
       expect(pages.last.queryParameters['offset'], '20');

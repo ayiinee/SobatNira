@@ -269,7 +269,7 @@ class _ReservationState extends State<BatchJuiceReservationPage> {
               if (origins.isEmpty)
                 const Text('Belum ada saldo nira yang bisa direservasi.'),
             ],
-            if (busy) const LinearProgressIndicator(),
+            if (busy) const NiraLoading(label: 'Menyimpan reservasi…'),
             if (batch['remainingMl'] == '0' && batch['status'] == 'draft')
               const Text('Reservasi lengkap. Kembali untuk mengesahkan batch.'),
             const SizedBox(height: NiraSpace.xl),

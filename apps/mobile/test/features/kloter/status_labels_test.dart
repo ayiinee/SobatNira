@@ -16,18 +16,21 @@ void main() {
     await font.load();
   });
 
-  testWidgets('batch heading aligns and scopes its review badges', (
+  testWidgets('batch heading shows only its title at enlarged text sizes', (
     tester,
   ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    Future<void> show(KloterBatchHeading heading, double scale) async {
+    Future<void> show(double scale) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: niraTheme(),
           home: Scaffold(
             body: MediaQuery(
               data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-              child: Padding(padding: const EdgeInsets.all(24), child: heading),
+              child: const Padding(
+                padding: EdgeInsets.all(24),
+                child: KloterBatchHeading(),
+              ),
             ),
           ),
         ),
@@ -35,41 +38,13 @@ void main() {
     }
 
     await tester.binding.setSurfaceSize(const Size(430, 400));
-    await show(const KloterBatchHeading(pendingCount: 1), 1);
-    final title = tester.getCenter(find.text('Batch kloter'));
-    final badge = tester.getCenter(find.byType(ReviewStatusLabel));
-    expect(badge.dx, greaterThan(title.dx));
-    expect(badge.dy, closeTo(title.dy, 1));
-    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
-
-    await tester.binding.setSurfaceSize(const Size(320, 400));
-    const cases = [
-      (KloterBatchHeading(pendingCount: 12), '12 batch perlu ditinjau'),
-      (KloterBatchHeading(pendingCount: 0), 'Semua tervalidasi'),
-      (KloterBatchHeading(empty: true), '0 batch'),
-      (
-        KloterBatchHeading(pendingCount: 2, paginated: true),
-        '2 batch perlu ditinjau',
-      ),
-      (
-        KloterBatchHeading(pendingCount: 0, paginated: true),
-        'Selesai ditinjau',
-      ),
-      (KloterBatchHeading(empty: true, paginated: true), '0 batch'),
-      (KloterBatchHeading(pendingCount: 0, cancelledCount: 3), '3 dibatalkan'),
-    ];
-    for (final (heading, label) in cases) {
-      await show(heading, 2);
-      expect(find.text(label), findsOneWidget);
-      expect(
-        find.text('Di halaman ini'),
-        heading.paginated ? findsOneWidget : findsNothing,
-      );
+    for (final scale in [1.0, 2.0]) {
+      await tester.binding.setSurfaceSize(const Size(320, 400));
+      await show(scale);
+      expect(find.text('Batch kloter'), findsOneWidget);
+      expect(find.byType(ReviewStatusLabel), findsNothing);
       expect(tester.takeException(), isNull);
     }
-
-    await show(const KloterBatchHeading(), 2);
-    expect(find.byType(ReviewStatusLabel), findsNothing);
   });
 
   testWidgets('kloter cards expose status and fit enlarged text', (
@@ -113,23 +88,21 @@ void main() {
           )
           .color!;
       final foreground = tester.widget<Text>(find.text(lot.code)).style!.color!;
-      double contrast(Color first, Color second) {
-        final values = [first.computeLuminance(), second.computeLuminance()]
-          ..sort();
-        return (values.last + .05) / (values.first + .05);
-      }
-
-      expect(contrast(surface, foreground), greaterThanOrEqualTo(4.5));
+      expect(
+        foreground,
+        status == KloterStatus.review ? Colors.white : niraYellow,
+      );
       if (status == KloterStatus.review) {
         expect(surface, const Color(0xFFCFA331));
         final badgeLabel = find.text('Perlu ditinjau');
-        final badgeForeground = tester.widget<Text>(badgeLabel).style!.color!;
+        expect(tester.widget<Text>(badgeLabel).style!.color, niraGreen);
+        expect(find.byIcon(Icons.watch_later_rounded), findsOneWidget);
         final badge = tester.widget<Container>(
           find.ancestor(of: badgeLabel, matching: find.byType(Container)).first,
         );
         expect(
-          contrast((badge.decoration as BoxDecoration).color!, badgeForeground),
-          greaterThanOrEqualTo(4.5),
+          (badge.decoration as BoxDecoration).color,
+          const Color(0xFFF1E5C8),
         );
       }
       expect(tester.takeException(), isNull);

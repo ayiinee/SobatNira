@@ -7,7 +7,6 @@ import '../../widgets/nira_loading.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
-import '../../widgets/cane_motif.dart';
 import '../../widgets/note_photo_preview.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/summary_card.dart';
@@ -16,12 +15,9 @@ import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
 const reviewedActionHeight = 48.0;
-const kloterPanelShadows = [
-  BoxShadow(color: Color(0x1A0B231A), blurRadius: 10, offset: Offset(0, 3)),
-];
-const kloterItemShadows = [
-  BoxShadow(color: Color(0x100B231A), blurRadius: 4, offset: Offset(0, 1)),
-];
+// Preserve the baseline's flat panels while retaining the shared API.
+const kloterPanelShadows = <BoxShadow>[];
+const kloterItemShadows = <BoxShadow>[];
 
 class KloterDetailBody extends StatelessWidget {
   const KloterDetailBody({
@@ -100,96 +96,128 @@ class DetailTitle extends StatelessWidget {
 }
 
 class KloterHeading extends StatelessWidget {
-  const KloterHeading(this.kloter, {this.inset, this.statusBadge, super.key});
+  const KloterHeading(
+    this.kloter, {
+    this.inset,
+    this.compact = false,
+    this.statusBadge,
+    super.key,
+  });
   final DemoKloter kloter;
   final double? inset;
+  final bool compact;
   final Widget? statusBadge;
 
   @override
-  Widget build(BuildContext context) {
-    const innerPadding = EdgeInsets.symmetric(
-      horizontal: NiraSpace.lg,
-      vertical: NiraSpace.md,
-    );
-    final code = Text(
-      kloter.code,
-      style: niraText(
-        NiraType.metric,
-        color: niraYellow,
-        weight: FontWeight.w700,
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset ?? niraPageInset(context)),
+    child: Container(
+      padding: const EdgeInsets.all(NiraSpace.sm + 2),
+      decoration: BoxDecoration(
+        gradient: niraSummaryGradient,
+        borderRadius: BorderRadius.circular(niraRadius),
       ),
-    );
-    final facts = KloterDetailFacts(
-      [
-        ('Pemasok', kloter.supplier),
-        ('Tanggal penerimaan', formatDate(kloter.date)),
-      ],
-      color: Colors.white,
-      labelSize: 13,
-      icons: const [Icons.badge_outlined, Icons.calendar_month_outlined],
-    );
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: inset ?? niraPageInset(context),
-      ),
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          gradient: niraSummaryGradient,
-          borderRadius: BorderRadius.circular(niraRadius),
-          boxShadow: kloterItemShadows,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Stack(
-              children: [
-                const Positioned.fill(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: ClipRect(
-                        child: CustomPaint(painter: CanePatternPainter()),
-                      ),
-                    ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: NiraSpace.sm,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: NiraSpace.sm,
+            runSpacing: NiraSpace.xs,
+            children: [
+              Semantics(
+                label: 'ID kloter, ${kloter.code}',
+                child: Text(
+                  kloter.code,
+                  style: niraText(
+                    NiraType.section,
+                    color: niraYellow,
+                    weight: FontWeight.w700,
                   ),
                 ),
-                Padding(
-                  padding: innerPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              ?statusBadge,
+            ],
+          ),
+          const Divider(height: 1, color: Colors.white24),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              Widget fact(
+                IconData icon,
+                String label,
+                String value, {
+                bool right = false,
+              }) => Column(
+                crossAxisAlignment: right
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                spacing: NiraSpace.xs,
+                children: [
+                  Row(
+                    mainAxisAlignment: right
+                        ? MainAxisAlignment.end
+                        : MainAxisAlignment.start,
                     spacing: NiraSpace.xs,
                     children: [
-                      Text(
-                        'ID kloter',
-                        style: niraText(NiraType.body, color: Colors.white),
-                      ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: NiraSpace.sm,
-                          runSpacing: NiraSpace.xs,
-                          children: [code, ?statusBadge],
+                      Icon(icon, size: 13, color: Colors.white),
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: right ? TextAlign.right : TextAlign.left,
+                          style: niraText(
+                            NiraType.caption,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            DecoratedBox(
-              decoration: const BoxDecoration(
-                color: Color(0x60051C17),
-                border: Border(top: BorderSide(color: Colors.white24)),
-              ),
-              child: Padding(padding: innerPadding, child: facts),
-            ),
-          ],
-        ),
+                  Text(
+                    value,
+                    textAlign: right ? TextAlign.right : TextAlign.left,
+                    style: niraText(
+                      NiraType.caption,
+                      color: Colors.white,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              );
+              final supplier = fact(
+                Icons.badge_outlined,
+                'Pemasok',
+                kloter.supplier,
+              );
+              final date = fact(
+                Icons.calendar_month_outlined,
+                'Tanggal penerimaan',
+                formatDate(kloter.date),
+                right: true,
+              );
+              if (constraints.maxWidth <
+                  216 * MediaQuery.textScalerOf(context).scale(1)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: NiraSpace.sm,
+                  children: [supplier, date],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: NiraSpace.sm,
+                children: [
+                  Expanded(child: supplier),
+                  Expanded(child: date),
+                ],
+              );
+            },
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class KloterDetailFacts extends StatelessWidget {
@@ -380,7 +408,7 @@ class KloterSummaryCard extends StatelessWidget {
     children: [
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: NiraSpace.xs + 2,
+        spacing: NiraSpace.xs,
         children: [
           for (final (icon, label, amount) in metrics)
             _metricRow(icon, label, _detailValue(amount)),
@@ -399,13 +427,16 @@ class KloterSummaryCard extends StatelessWidget {
     child: DecoratedBox(
       decoration: _kloterInfoRowDecoration,
       child: Padding(
-        padding: const EdgeInsets.all(NiraSpace.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: NiraSpace.sm,
+          vertical: NiraSpace.xs,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
             spacing: NiraSpace.sm,
             children: [
               _KloterInfoIcon(icon),
-              Expanded(child: Text(label, style: niraText(NiraType.body))),
+              Expanded(child: Text(label, style: niraText(NiraType.caption))),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
                 child: Text(
@@ -413,7 +444,7 @@ class KloterSummaryCard extends StatelessWidget {
                   textAlign: TextAlign.end,
                   style: metricValueStyle(
                     value,
-                    _summaryValueStyle.copyWith(fontSize: 18),
+                    _summaryValueStyle.copyWith(fontSize: NiraType.body),
                   ),
                 ),
               ),

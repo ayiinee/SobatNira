@@ -271,3 +271,14 @@ Supabase yang dipakai tes platform, termasuk created_at, updated_at, last_sign_i
 Fixture OCR per-schema memverifikasi migrasi cache public yang telah terpasang,
 lalu mencatat dependensi bersama itu pada ledger fixture tanpa memasang trigger
 public dua kali. Tes cache terpisah tetap memakai schema public sesungguhnya.
+
+
+### Integrasi branch dengan migrasi 052
+
+Integrasi mempertahankan `052_lot_version_and_juice_confirmation.sql` dan
+`052_platform_management.sql` sebagai identitas terpisah berdasarkan nama lengkap
+serta checksum LF. Registry `migration-ordinals` mematok keduanya; isi SQL dan nama
+file tidak diubah. Benturan ordinal baru tetap ditolak. Gunakan ordinal bisnis
+minimal 057 untuk migrasi baru pada gabungan ini. Jalankan preflight terhadap
+ledger database tujuan sebelum migrasi; keberhasilan tes lokal tidak menyatakan
+bahwa database remote sudah diperbarui.

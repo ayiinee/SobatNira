@@ -17,6 +17,7 @@ import 'package:sobatnira/features/kloter/kloter_process_page.dart';
 import 'package:sobatnira/features/kloter/official_batch_workflow.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import 'package:sobatnira/widgets/nira_loading.dart';
 
 final detailScope = FactoryScope.fromJson({
   'tenantId': 'tenant',
@@ -218,8 +219,8 @@ void main() {
       await tester.pumpAndSettle();
       final next = find.byTooltip('Berikutnya');
       if (total == 20) {
-        await tester.scrollUntilVisible(find.text('Semua tervalidasi'), 180);
-        expect(find.text('Semua tervalidasi'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('BATCH-20'), 180);
+        expect(find.text('Semua tervalidasi'), findsNothing);
         expect(find.text('BATCH-20'), findsOneWidget);
         expect(next, findsNothing);
       } else {
@@ -279,7 +280,7 @@ void main() {
     }
 
     await open('BATCH-UJI');
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(NiraLoading), findsOneWidget);
     expect(find.text('Tervalidasi'), findsNothing);
     pending.complete(
       detailResponse({
@@ -1019,7 +1020,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
-      expect(find.text('1 batch perlu ditinjau'), findsOneWidget);
+      expect(find.text('1 batch perlu ditinjau'), findsNothing);
       expect(
         tester.widget<KloterBatchTile>(find.byType(KloterBatchTile)).pending,
         isTrue,
@@ -1125,7 +1126,7 @@ void main() {
       final heading = find.byType(KloterHeading);
       Finder identityText(String label) =>
           find.descendant(of: heading, matching: find.text(label));
-      expect(identityText('ID kloter'), findsOneWidget);
+      expect(identityText(lot.code), findsOneWidget);
       expect(
         tester.widget<Text>(identityText(lot.code)).style?.color,
         niraYellow,
