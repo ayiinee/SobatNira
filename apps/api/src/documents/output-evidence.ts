@@ -9,6 +9,7 @@ type Photo = { revision_id: string; submission_id: string; source_asset_id: stri
 type Verification = { photo?: Photo; human?: { submission_id: string; fields: OutputKey[] } };
 type Row = { output: Record<OutputKey, Field>; output_verification?: Verification };
 type Cells = Record<OutputKey, Quad>;
+const empty = ['BLANK', 'NOT_YET_FILLED', 'NOT_PRESENT'];
 const epsilon = 1e-9;
 
 function rows(note: Note) {
@@ -99,11 +100,14 @@ export function outputIssues(note: Note, submissionId: string | undefined): Issu
     const blank = keys.every(key => {
       const field = row.output[key];
       return field.normalized_value === null && !field.alternatives?.length &&
-        ['BLANK', 'NOT_YET_FILLED', 'NOT_PRESENT'].includes(field.status);
+        empty.includes(field.status);
     });
     if (blank) return [];
+    // An empty grade beside a result means "not graded yet".
     if (submissionId && photo?.submission_id === submissionId && !human && keys.every(key => hasValue(row.output[key], key))) return [];
-    return keys.filter(key => !(submissionId && human?.submission_id === submissionId &&
+    const ungraded = row.output.grade.normalized_value === null && !row.output.grade.alternatives?.length &&
+      empty.includes(row.output.grade.status);
+    return keys.filter(key => !(key === 'grade' && ungraded) && !(submissionId && human?.submission_id === submissionId &&
       human.fields.includes(key) && hasValue(row.output[key], key))).map(key => ({
         code: 'OUTPUT_ROW_VERIFICATION_REQUIRED', severity: 'ERROR',
         field_path: `${path}.output.${key}`,

@@ -26,11 +26,13 @@ Kontrak dan kriteria penerimaan terperinci tersedia di paket PRD internal tim.
 | --- | --- | --- |
 | Flutter | Antarmuka admin dan owner untuk melihat serta meninjau data. | Build dengan autentikasi Supabase membuka Beranda, Kloter, Pekerjaan serta laporan produksi/margin melalui API NestJS dengan satu sesi dan pilihan pabrik. Laporan memakai penerimaan dan batch sah dengan periode penerimaan kloter. Demo lokal tersedia lewat `SOBATNIRA_MODE=demo`. |
 | NestJS | Otorisasi, validasi domain, dan kalkulasi resmi. | Intake foto privat, pekerjaan OCR, revisi, konfirmasi dan review berbasis PostgreSQL. Modul produksi mencatat penerimaan, penggilingan, saldo nira, dan koreksi stok dari nota sah. |
-| FastAPI | Pemrosesan AI internal dan keluaran draf ekstraksi. | Ekstraksi draf dua tipe nota dengan PaddleOCR, parser dan evidence. Gemini dapat dikonfigurasi untuk crop ambigu. |
+| FastAPI | Pemrosesan AI internal dan keluaran draf ekstraksi. | Ekstraksi draf dua tipe nota dengan PaddleOCR, parser dan evidence. Halaman produksi dibaca per bagian kloter beserta nota tempelnya. Gemini dapat dikonfigurasi untuk crop ambigu; bacaan kedua per bagian mati secara bawaan. |
 
 [Laporan produksi terhubung](mobile-production-reports.md) menjelaskan ringkasan, rincian grade/batch dan ekspor PDF dari snapshot produksi. [Panduan intake AI](ai/README.md) menjelaskan setup bridge OpenClaw/Baileys, database, serta smoke test dari WhatsApp melalui Pekerjaan, Detail Kloter, Detail Batch, dan Laporan di `lib/main.dart`.
 
-Pengesahan nota truk di Pekerjaan mencatat penerimaan resmi dan stok tebu per kloter. Saat mengesahkan nota produksi, peninjau memilih kloter per blok tebu lalu mengisi volume nira dan waktu penggilingan. NestJS membukukan debit tebu dan kredit nira dari revisi yang disahkan. Lihat [penerimaan dari nota OCR](backend-intake-documents.md#penerimaan-dari-nota-ocr) dan [alur penggilingan](backend-milling-documents.md).
+Admin dan owner dapat menerima kabar pabrik serta menanyakan stok, posisi kloter, dan analisis melalui WhatsApp. Fitur ini mati secara bawaan. Lihat [WhatsApp untuk admin dan owner](ai/README.md#whatsapp-untuk-admin-dan-owner).
+
+Pengesahan nota truk di Pekerjaan mencatat penerimaan resmi dan stok tebu per kloter. ID kloter dibuat sistem saat operator mengirim nota penerimaan, lalu nota tempel di halaman produksi dicocokkan dengan nota itu. Saat mengesahkan nota produksi, peninjau memeriksa kloter, volume nira yang disarankan dari jumlah ISI, dan waktu penggilingan. Halaman yang sama dapat difoto lagi; hanya kloter dan baris baru yang dibukukan. NestJS membukukan debit tebu dan kredit nira dari revisi yang disahkan. Lihat [penerimaan dari nota OCR](backend-intake-documents.md#penerimaan-dari-nota-ocr) dan [alur penggilingan](backend-milling-documents.md).
 
 ## Menggunakan acuan tim
 

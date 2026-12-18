@@ -2,6 +2,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
+import { REPORT_RETENTION_HOURS } from '../storage/retention-policy';
 
 export type ReportTarget = { phone: string; messageId: string };
 
@@ -47,6 +48,8 @@ export class ReportDelivery {
       factory_id: string; requested_by: string }>(`WITH next AS (
       SELECT n.report_id FROM sobatnira.report_export_notices n
       JOIN sobatnira.report_exports r ON r.id=n.report_id AND r.status='READY'
+        AND r.content_purged_at IS NULL AND (r.retention_started_at IS NULL OR
+          r.finished_at + make_interval(hours => ${REPORT_RETENTION_HOURS}) > clock_timestamp())
       WHERE n.attempts<3 AND ((n.status='QUEUED' AND n.available_at<=clock_timestamp()) OR
         (n.status='PROCESSING' AND n.lease_until<=clock_timestamp() AND n.dispatch_protocol=2 AND n.dispatch_claim IS NULL))
       ORDER BY n.available_at,n.report_id FOR UPDATE OF n SKIP LOCKED LIMIT 1
@@ -86,7 +89,9 @@ export class ReportDelivery {
       JOIN sobatnira.tenant_memberships tm ON (tm.tenant_id,tm.user_id)=(fm.tenant_id,fm.user_id)
       WHERE n.report_id=$1 AND n.report_id=r.id AND n.claim_token=$2 AND n.status='PROCESSING'
         AND n.dispatch_protocol=2 AND n.dispatch_claim IS NULL AND n.lease_until>clock_timestamp()
-        AND r.status='READY' AND f.is_active AND t.is_active AND fm.is_active AND fm.role='owner' AND tm.is_active`,[id,claim]);
+        AND r.status='READY' AND r.content_purged_at IS NULL AND (r.retention_started_at IS NULL OR
+          r.finished_at + make_interval(hours => ${REPORT_RETENTION_HOURS}) > clock_timestamp())
+        AND f.is_active AND t.is_active AND fm.is_active AND fm.role='owner' AND tm.is_active`,[id,claim]);
     return {ready:rowCount===1};
   }
 

@@ -7,6 +7,7 @@ class ProductionRecap {
     Iterable<RecapKloter> kloter, {
     this.marginTotalOverride,
     this.batchCountOverride,
+    this.marginInScope = true,
   }) : kloter = List.unmodifiable(kloter);
 
   factory ProductionRecap.fromRows(
@@ -74,6 +75,7 @@ class ProductionRecap {
 
   final String? marginTotalOverride;
   final int? batchCountOverride;
+  final bool marginInScope;
   final List<RecapKloter> kloter;
   int get batchCount =>
       batchCountOverride ??

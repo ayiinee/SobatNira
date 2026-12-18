@@ -20,14 +20,38 @@ test('batch approval freezes costs, consumes once, isolates scope and produces a
   assert.equal((await f.request(root+'/batches/'+batch+'/approve','POST')).status,409);
   const requestId=randomUUID();
   const reservations=f.root+'/lots/'+f.ids.lot+'/juice/reservations';
-  const reservation={requestId,batchId:batch,quantityMl:'100000'};
+  const reservation={requestId,batchId:batch,quantityMl:'75000'};
   assert.equal((await f.request(reservations,'POST',reservation)).status,201);
   assert.equal((await f.request(reservations+'/'+requestId+'/consume','POST')).status,409);
-  assert.equal((await f.request(reservations+'/'+requestId+'/release','POST')).status,409);
+  const otherId=randomUUID();
+  assert.equal((await f.request(reservations,'POST',{requestId:otherId,batchId:batch,quantityMl:'25000'})).status,201);
+  const select = reservations+'/'+requestId+'/confirm';
+  const release = reservations+'/'+otherId+'/release';
+  const availability = f.root+'/lots/'+f.ids.lot+'/juice/availability';
+  assert.equal((await f.request(select,'POST',undefined,'fixture-owner')).status,403);
+  assert.equal((await f.request(release,'POST',undefined,'fixture-owner')).status,403);
+  const confirmed = await f.request(select,'POST');
+  assert.equal(confirmed.status,200,JSON.stringify(confirmed.body));
+  assert.equal(confirmed.body.state,'reserved');
+  assert.ok(confirmed.body.confirmedBy);
+  assert.ok(Number.isFinite(Date.parse(confirmed.body.confirmedAt)));
+  assert.deepEqual((await f.request(select,'POST')).body,confirmed.body);
+  assert.equal((await f.request(availability)).body.onHandMl,'250000');
+  assert.equal((await f.request(availability)).body.reservedMl,'100000');
+  const released = await f.request(release,'POST');
+  assert.equal(released.status,200,JSON.stringify(released.body));
+  assert.equal(released.body.state,'released');
+  assert.deepEqual((await f.request(release,'POST')).body,released.body);
+  assert.equal((await f.request(reservations+'/'+otherId+'/confirm','POST')).status,409);
+  assert.equal((await f.request(availability)).body.availableMl,'175000');
+  assert.equal((await f.request(root+'/batches/'+batch+'/approve','POST')).status,409);
+  const replacementId=randomUUID();
+  assert.equal((await f.request(reservations,'POST',{requestId:replacementId,batchId:batch,quantityMl:'25000'})).status,201);
   const detail=await f.request(root+'/batches/'+batch,'GET',undefined,'fixture-owner');
   assert.equal(detail.status,200);
   assert.equal(detail.body.costSaved,true);
   assert.equal(detail.body.remainingMl,'0');
+  assert.equal(Date.parse(detail.body.reservations.find(r=>r.requestId===requestId).confirmedAt),Date.parse(confirmed.body.confirmedAt));
   assert.equal(detail.body.grades[0].weightKg,'30');
   assert.equal(detail.body.finalSugarKg,'30');
   assert.equal(detail.body.exactValueRupiah,'600000');
@@ -36,6 +60,11 @@ test('batch approval freezes costs, consumes once, isolates scope and produces a
   assert.equal(approved.body.output_snapshot.productionMarginRupiah,'475000');
   const replay=await f.request(root+'/batches/'+batch+'/approve','POST');assert.equal(replay.body.id,approved.body.id);
   assert.equal((await f.request(f.root+'/lots/'+f.ids.lot+'/juice/availability')).body.onHandMl,'150000');
+  assert.equal((await f.request(reservations+'/'+requestId+'/release','POST')).status,409);
+  const trace = await f.request(root+'/batches/'+batch+'/traceability','GET',undefined,'fixture-owner');
+  assert.equal(trace.status,200,JSON.stringify(trace.body));
+  assert.deepEqual(trace.body.events.map(event=>event.action),['approved','created']);
+  assert.ok(trace.body.events.every(event=>event.actorId && Number.isFinite(Date.parse(event.occurredAt))));
   const report=await f.request(root+'/profit-report');assert.equal(report.body.totalMarginRupiah,'475000');assert.equal(report.body.items.length,1);
   const recap=await f.request(root+'/recap?from=2026-11-16T00:00:00Z&before=2026-11-17T00:00:00Z','GET',undefined,'fixture-owner');
   assert.equal(recap.status,200);
@@ -86,8 +115,10 @@ test('batch approval freezes costs, consumes once, isolates scope and produces a
   const material = await tool('get_material_contributions',{batchId:batch});
   assert.equal(traces.status,200,JSON.stringify(traces.body));
   assert.deepEqual(traces.body.result.items,material.body.result.items);
-  assert.deepEqual(material.body.result.items,[{reservationId:requestId,batchId:batch,
-    originLotId:f.ids.lot,stockLotId:f.ids.lot,quantityMl:'100000'}]);
+  assert.deepEqual(new Map(material.body.result.items.map(item=>[item.reservationId,item])),new Map([
+    [requestId,{reservationId:requestId,batchId:batch,originLotId:f.ids.lot,stockLotId:f.ids.lot,quantityMl:'75000'}],
+    [replacementId,{reservationId:replacementId,batchId:batch,originLotId:f.ids.lot,stockLotId:f.ids.lot,quantityMl:'25000'}],
+  ]));
   assert.equal((await tool('get_lot_contribution_summary',{lotId:f.ids.lot})).body.result.pageConsumedQuantityMl,'100000');
   assert.equal((await tool('get_batch_traceability',{batchId:batch},'fixture-owner',
     f.siblingRoot+'/capabilities/query')).status,403);

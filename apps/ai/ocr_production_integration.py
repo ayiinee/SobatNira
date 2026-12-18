@@ -66,18 +66,22 @@ def readable_rows(block):
         for row in block["batches"])
 
 
-def read_layout_note(image, preprocess, *, asset, schema_version, template_version, hint, factory, cache,
+def read_layout_note(image, preprocess, *, asset, schema_version, template_version, hint, factory, cache, captured_on=None,
                      reader=RASTER_READER, page_cache=PAGE_CACHE):
-    raster = ImageOps.autocontrast(image, cutoff=1) if preprocess else image
+    from ocr_service import enlarged
+
+    raster = enlarged(ImageOps.autocontrast(image, cutoff=1) if preprocess else image)
     if cache:
         raw, hit = page_cache.run(raster, scope=factory,
                                   identity=(reader.cache_identity(), page_preprocessing(preprocess)))
     else:
         raw, hit = reader.run(raster), False
     tokens = [Token(text, confidence, box) for text, confidence, polygon in raw[1]
-              if (box := bounds(polygon, image.size))]
-    note = extract(tokens, asset, schema_version, template_version, image, hint)
+              if (box := bounds(polygon, raster.size))]
+    note = extract(tokens, asset, schema_version, template_version, image, hint, captured_on)
     metadata = {"layout_parser": "legacy", "exact_raster_cache_hit": hit, "page_token_count": len(tokens)}
+    if note and "slot" in next(iter(note.get("cane_blocks", [])), {}):
+        return tokens, note, {**metadata, "layout_parser": "page"}
     if hint not in (None, "PRODUCTION_NOTE") or (note or {}).get("document_type") not in (None, "PRODUCTION_NOTE"):
         return tokens, note, metadata
 

@@ -32,7 +32,7 @@ export class Database implements OnModuleDestroy {
     const pool = databasePool(config, this.kind);
     // pg discards failed idle connections and opens replacements on demand.
     pool.on('error', () => this.logger.warn('Koneksi idle database dokumen terputus.'));
-    this.sampler = samplePool(pool, this.measurements, stats => this.logger.debug({ event: 'database_pool', pool: 'documents', ...stats }));
+    this.sampler = samplePool(pool, this.measurements, stats => this.logger.debug({ event: 'database_pool', pool: this.kind, ...stats }));
     this.pool = pool;
     return pool;
   }

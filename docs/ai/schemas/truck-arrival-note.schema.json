@@ -31,8 +31,7 @@
         "vehicle_number",
         "brix",
         "net_weight_kg",
-        "cane_type",
-        "receiving_operator"
+        "cane_type"
       ],
       "properties": {
         "arrival_date": {

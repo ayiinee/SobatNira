@@ -1,3 +1,5 @@
+import { CatalogCache } from '../cache/catalog-cache';
+import { Optional } from '@nestjs/common';
 import { BadRequestException, Body, ConflictException, Controller, Get, Injectable, Post, Query } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { CurrentFactory, FactoryRoles } from '../auth/auth.decorators';
@@ -28,8 +30,14 @@ export async function assertMasterReferences(tx: DatabaseSession,a: FactoryAcces
 }
 @Injectable()
 export class ProductionMasters {
-  constructor(private readonly db:DatabaseService,private readonly juice:JuiceRepository) {}
+  constructor(private readonly db:DatabaseService,private readonly juice:JuiceRepository, @Optional() private readonly cache?:CatalogCache) {}
   async read(a:FactoryAccess,query:unknown) {
+    const q=object(query,['history','synthetic']);
+    return this.cache ? this.cache.production(a,'masters',q,()=>this.readFresh(a,q),
+      value=>!!value && typeof value==='object' && Array.isArray((value as any).items) && Array.isArray((value as any).usage))
+      : this.readFresh(a,q);
+  }
+  private async readFresh(a:FactoryAccess,query:unknown) {
     const q=object(query,['history','synthetic']);
     if(q.history!==undefined && !['true','false'].includes(String(q.history)) || q.synthetic!==undefined && !['true','false'].includes(String(q.synthetic))) throw new BadRequestException('Parameter master tidak valid.');
     const rows=(await this.db.query(`WITH ${FACTORY_SCOPE_CTE}, versions AS (

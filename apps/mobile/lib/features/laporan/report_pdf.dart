@@ -100,7 +100,7 @@ Future<Uint8List> buildLotReportPdf({
             ),
             pw.SizedBox(height: 6),
             pw.Text(
-              '${factory} · ${period}',
+              '$factory · $period',
               style: const pw.TextStyle(fontSize: 10, color: muted),
             ),
           ],

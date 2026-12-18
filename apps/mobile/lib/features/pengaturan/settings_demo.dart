@@ -137,8 +137,11 @@ enum SettingSection {
   identity,
   facilities,
   operators,
+  whatsapp,
   shifts,
   access,
+  support,
+  retention,
   rules,
   grades,
   additives,
@@ -175,6 +178,12 @@ const factoryEntries = [
     'people',
   ),
   SettingEntry(
+    SettingSection.whatsapp,
+    'WhatsApp saya',
+    'Sambungkan nomor dan pilih kabar',
+    'chat',
+  ),
+  SettingEntry(
     SettingSection.shifts,
     'Shift kerja',
     'Nama sesi, jam mulai dan selesai',
@@ -184,6 +193,18 @@ const factoryEntries = [
     SettingSection.access,
     'Hak akses & pengguna',
     'Tambah akun dan atur kewenangan',
+    'security',
+  ),
+  SettingEntry(
+    SettingSection.support,
+    'Akses support',
+    'Izinkan tim SobatNira membantu memeriksa data',
+    'security',
+  ),
+  SettingEntry(
+    SettingSection.retention,
+    'Pelajari masa simpan',
+    'Masa unduh laporan dan penyimpanan nota',
     'security',
   ),
 ];

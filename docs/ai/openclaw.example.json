@@ -7,8 +7,8 @@
       "accounts": {
         "sobatnira": {
           "enabled": true,
-          "dmPolicy": "allowlist",
-          "allowFrom": ["+12025550101"],
+          "dmPolicy": "open",
+          "allowFrom": ["*"],
           "groupPolicy": "disabled",
           "mediaMaxMb": 10
         }

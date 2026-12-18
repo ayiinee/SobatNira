@@ -33,6 +33,71 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test('shared reads isolate accounts, factories and filters and canonicalize query order', () async {
+    final release = Completer<void>();
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      await release.future;
+      return json({'items': []});
+    });
+    final first = ReviewApi('account-a', client: client);
+    final second = ReviewApi('account-b', client: client);
+    final requests = [
+      first.getProduction(['factory-a', 'lots'], query: {'q':'cane', 'status':'open'}),
+      first.getProduction(['factory-a', 'lots'], query: {'status':'open', 'q':'cane'}),
+      first.getProduction(['factory-b', 'lots'], query: {'q':'cane', 'status':'open'}),
+      first.getProduction(['factory-a', 'lots'], query: {'q':'other', 'status':'open'}),
+      second.getProduction(['factory-a', 'lots'], query: {'q':'cane', 'status':'open'}),
+    ];
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 4);
+    release.complete();
+    await Future.wait(requests);
+    first.accountDisplayName = 'Synthetic user';
+    first.accountEmail = 'synthetic@example.invalid';
+    first.close();
+    expect(first.accountLabel, 'Akun saya');
+    second.close();
+  });
+
+  test('refresh after a write does not join a pre-write read', () async {
+    final release = Completer<void>();
+    var gets = 0;
+    final api = ReviewApi('synthetic', client: MockClient((request) async {
+      if (request.method != 'GET') return json({});
+      gets++;
+      if (gets == 1) await release.future;
+      return json({'items': []});
+    }));
+    final old = api.getProduction(['synthetic']);
+    await api.writeProduction(['synthetic'], {}, expectedStatus: 200);
+    await api.getProduction(['synthetic']);
+    expect(gets, 2);
+    release.complete();
+    await old;
+    api.close();
+  });
+
+  test('identical concurrent reads share transport and later reads reload', () async {
+    final release = Completer<void>();
+    var calls = 0;
+    final api = ReviewApi('synthetic', client: MockClient((request) async {
+      calls++;
+      await release.future;
+      return json({'items': []});
+    }));
+    final first = api.getProduction(['synthetic']);
+    final second = api.getProduction(['synthetic']);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 1);
+    release.complete();
+    await Future.wait([first, second]);
+    await api.getProduction(['synthetic']);
+    expect(calls, 2);
+    api.close();
+  });
+
   for (final legacy in [false, true]) {
     testWidgets('connected date pagination with legacy=$legacy', (
       tester,

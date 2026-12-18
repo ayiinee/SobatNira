@@ -154,25 +154,162 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     );
   }
 
+  Future<void> _holdRetention() async {
+    if (_saving) return;
+    final values = await showSettingsEditor(
+      context,
+      title: 'Tunda penghapusan',
+      saveLabel: 'Tunda penghapusan',
+      fields: const [
+        SettingsField('Alasan penundaan'),
+        SettingsField(
+          'Berlaku untuk',
+          initial: 'Pabrik ini',
+          options: ['Pabrik ini', 'Seluruh perusahaan'],
+        ),
+      ],
+      confirmation: (data) => data['Berlaku untuk'] == 'Seluruh perusahaan'
+          ? 'Tunda penghapusan data untuk seluruh perusahaan?'
+          : 'Tunda penghapusan data untuk seluruh pabrik ini?',
+    );
+    if (!mounted || values == null) return;
+    await _save(
+      () => widget.api.writeProduction(
+        [...widget.scope.basePath, 'retention', 'holds'],
+        {
+          'caseReference': values['Alasan penundaan']!.trim(),
+          if (values['Berlaku untuk'] == 'Seluruh perusahaan')
+            'scope': 'tenant',
+        },
+      ),
+      (_) => 'Penghapusan ditunda.',
+    );
+  }
+
+  Future<void> _releaseRetention(Json hold) async {
+    if (_saving) return;
+    final confirmed = await confirmSettingsChange(
+      context,
+      'Akhiri penundaan? Data akan kembali mengikuti jadwal penghapusan.',
+    );
+    if (!confirmed || !mounted) return;
+    await _save(
+      () => widget.api.writeProduction([
+        ...widget.scope.basePath,
+        'retention',
+        'holds',
+        hold['id'] as String,
+        'release',
+      ], {}),
+      (_) => 'Penundaan penghapusan berakhir.',
+    );
+  }
+
   Future<List<Widget>> _load() async {
     final scope = widget.scope;
     final api = widget.api;
     switch (widget.entry.section) {
+      case SettingSection.retention:
+        final path = [...scope.basePath, 'retention'];
+        final data = await api.getProduction(path);
+        final result = await api.getProduction([...path, 'holds']);
+        final schedule = data['reportSchedule'] as Json;
+        final holds = (result['holds'] as List).cast<Json>();
+        return [
+          _group('Laporan dan bukti', [
+            SettingsInfoRow(
+              icon: Icons.schedule_outlined,
+              title: 'Waktu unduh laporan',
+              description:
+                  '${(schedule['expiresAfterHours'] as int) ~/ 24} hari setelah laporan siap',
+            ),
+            const SettingsInfoRow(
+              icon: Icons.description_outlined,
+              title: 'Setelah masa unduh berakhir',
+              description:
+                  'Kamu bisa membuat laporan baru dari data produksi yang tersedia. Hasilnya mengikuti data saat laporan baru dibuat.',
+            ),
+            const SettingsInfoRow(
+              icon: Icons.shield_outlined,
+              title: 'Nota dan foto bukti',
+              description:
+                  'Nota, foto bukti yang terhubung, dan catatan produksi tetap tersimpan. Buka Kloter untuk mencari riwayat produksi.',
+            ),
+          ]),
+          const SizedBox(height: NiraSpace.xl),
+          SettingsPanel(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              internalAddSemanticForOnTap: true,
+              childrenPadding: const EdgeInsets.fromLTRB(
+                NiraSpace.lg,
+                0,
+                NiraSpace.lg,
+                NiraSpace.lg,
+              ),
+              title: Text(
+                'Penundaan untuk pemeriksaan',
+                style: niraText(NiraType.body, weight: FontWeight.w600),
+              ),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SettingsNote(
+                  'Gunakan jika data masih diperlukan untuk pemeriksaan atau penyelesaian masalah. Penundaan menahan penghapusan file. Batas waktu unduh laporan tetap berlaku.',
+                ),
+                const SizedBox(height: NiraSpace.md),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _holdRetention,
+                  icon: const Icon(Icons.pause_circle_outline, size: 20),
+                  label: const Text('Tunda penghapusan'),
+                ),
+                if (holds.isNotEmpty) ...[
+                  const SizedBox(height: NiraSpace.lg),
+                  const SettingsHeading('Penundaan aktif'),
+                  for (final hold in holds) ...[
+                    const Divider(height: NiraSpace.xl, color: niraLine),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SettingsInfoRow(
+                          icon: Icons.pause_circle_outline,
+                          title: hold['caseReference'] as String,
+                          description: hold['scope'] == 'tenant'
+                              ? 'Seluruh perusahaan'
+                              : hold['documentId'] as String? ??
+                                    'Seluruh pabrik',
+                        ),
+                        if (hold['canRelease'] == true)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => _releaseRetention(hold),
+                            child: const Text('Akhiri penundaan'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+                if (holds.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: NiraSpace.md),
+                    child: SettingsNote('Belum ada penundaan penghapusan.'),
+                  ),
+              ],
+            ),
+          ),
+        ];
       case SettingSection.identity:
         final factory = await api.getProduction(scope.basePath);
         return [
-          _factoryCard(factory['name'] as String),
-          const SizedBox(height: NiraSpace.md),
-          _group([
-            SettingsInfoRow(
-              icon: Icons.apartment_outlined,
-              title: 'Tenant',
-              description: scope.tenantName,
-            ),
+          _group('Data pabrik', [
+            SettingsInfoRow(icon: Icons.apartment_outlined, title: 'Tenant'),
             SettingsInfoRow(
               icon: Icons.verified_user_outlined,
               title: 'Peran Anda',
-              description: _role(factory['role']),
             ),
             for (final (key, title, icon) in const [
               ('displayCode', 'Kode pabrik', Icons.tag),
@@ -184,7 +321,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
           ]),
           if (factory['role'] == 'owner' && factory['version'] is int) ...[
             const SizedBox(height: NiraSpace.lg),
-            OutlinedButton.icon(
+            FilledButton.icon(
               onPressed: () => _profile(factory),
               icon: const Icon(Icons.edit_outlined),
               label: const Text('Edit profil pabrik'),
@@ -199,29 +336,20 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
         ]);
         final members = (data['memberships'] as List).cast<Json>();
         return [
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: _inviteAdmin,
             icon: const Icon(Icons.person_add_outlined, size: 20),
             label: const Text('Tambahkan admin'),
           ),
           const SizedBox(height: NiraSpace.xl),
-          Semantics(
-            container: true,
-            headingLevel: 2,
-            child: Text(
-              'Anggota pabrik',
-              style: niraText(NiraType.section, weight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: NiraSpace.md),
           if (members.isEmpty)
             const SettingsMessage(
               icon: Icons.people_outline,
               message: 'Belum ada anggota tercatat.',
             )
           else
-            _group([
+            _group('Anggota pabrik', [
               for (final member in members)
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,7 +360,10 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
                       description:
                           member['email'] as String? ??
                           'ID akun ${member['userId'] as String}',
-                      status: _status(member['isActive'] as bool),
+                      status: SettingsStatus(
+                        member['isActive'] == true ? 'Aktif' : 'Nonaktif',
+                        active: member['isActive'] == true,
+                      ),
                     ),
                     if (member['role'] == 'admin') ...[
                       const SizedBox(height: NiraSpace.sm),
@@ -240,7 +371,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
                         padding: const EdgeInsets.only(left: 36 + NiraSpace.md),
                         child: TextButton(
                           style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 44),
+                            minimumSize: const Size(48, 48),
                           ),
                           onPressed: () => _setAdminActive(
                             member,
@@ -262,6 +393,8 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
       case SettingSection.rules:
       case SettingSection.additives:
       case SettingSection.operators:
+      case SettingSection.whatsapp:
+      case SettingSection.support:
       case SettingSection.facilities:
       case SettingSection.grades:
       case SettingSection.forms:
@@ -272,73 +405,10 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     }
   }
 
-  Widget _group(List<Widget> rows) => SettingsPanel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < rows.length; index++) ...[
-          if (index > 0) const Divider(height: NiraSpace.xl, color: niraLine),
-          rows[index],
-        ],
-      ],
-    ),
-  );
-
-  Widget _factoryCard(String name) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: niraGreen,
-      borderRadius: BorderRadius.circular(niraRadius * 1.5),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(NiraSpace.lg),
-      child: Row(
-        children: [
-          const ExcludeSemantics(
-            child: Icon(Icons.factory_outlined, color: niraYellow, size: 32),
-          ),
-          const SizedBox(width: NiraSpace.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Nama pabrik',
-                  style: niraText(NiraType.body, color: Colors.white),
-                ),
-                const SizedBox(height: NiraSpace.xs),
-                Text(
-                  name,
-                  style: niraText(
-                    NiraType.metric,
-                    color: Colors.white,
-                    weight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _status(bool active) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: active
-          ? niraGreen.withValues(alpha: .09)
-          : niraLine.withValues(alpha: .55),
-      borderRadius: BorderRadius.circular(niraRadius),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: NiraSpace.sm,
-        vertical: NiraSpace.xs,
-      ),
-      child: Text(
-        active ? 'Aktif' : 'Nonaktif',
-        style: niraText(NiraType.caption, weight: FontWeight.w700),
-      ),
-    ),
+  Widget _group(String title, List<Widget> rows) => SettingsGroup(
+    title: title,
+    rowPadding: const EdgeInsets.all(NiraSpace.lg),
+    rows: rows,
   );
 
   String _role(Object? role) => switch (role) {
@@ -353,7 +423,7 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
     builder: (context, snapshot) {
       return SettingsPageFrame(
         title: widget.entry.title,
-        keepTitleVisible: true,
+        keepTitleVisible: widget.entry.section != SettingSection.retention,
         subtitle: widget.entry.section == SettingSection.identity
             ? null
             : widget.scope.factoryName,

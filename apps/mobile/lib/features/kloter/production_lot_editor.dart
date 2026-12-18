@@ -31,7 +31,8 @@ class ProductionLotEditor extends StatefulWidget {
 }
 
 class _ProductionLotEditorState extends State<ProductionLotEditor> {
-  late final Json? _start = widget.lot ?? widget.initial;
+  late Json? _lot = widget.lot;
+  late final Json? _start = _lot ?? widget.initial;
   late final _code = TextEditingController(
     text: _start?['displayCode'] as String?,
   );
@@ -41,8 +42,9 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
       ? DateTime.now()
       : DateTime.parse(_start!['receivedAt'] as String).toLocal();
   bool _saving = false;
+  bool _stale = false;
   String? _error;
-  bool get _official => widget.lot?['intake'] != null;
+  bool get _official => _lot?['intake'] != null;
 
   @override
   void dispose() {
@@ -100,7 +102,7 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
       setState(() => _error = 'Pilih pemasok aktif.');
       return;
     }
-    final previous = widget.lot;
+    final previous = _lot;
     final code = _code.text.trim();
     final values = <String, dynamic>{
       if (previous == null || code != (previous['displayCode'] ?? ''))
@@ -122,6 +124,9 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
       Navigator.pop(context, false);
       return;
     }
+    if (previous?['version'] case final int version) {
+      values['version'] = version;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -135,17 +140,45 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = error is ReviewApiError
+        setState(() {
+          _stale =
+              error is ReviewApiError && error.code == 'LOT_VERSION_CONFLICT';
+          _error = error is ReviewApiError
               ? switch (error.status) {
+                  409 when _stale =>
+                    'Kloter ini sudah diubah. Muat data terbaru sebelum mengedit ulang.',
                   409 =>
                     'Penerimaan kloter sudah disahkan. Gunakan koreksi nota untuk mengubah data penerimaan.',
                   400 || 404 =>
                     'Pemasok atau kloter tidak tersedia. Buka kembali detail atau pilih pemasok aktif.',
                   _ => error.message,
                 }
-              : 'Penyimpanan belum terkonfirmasi. Kembali ke daftar untuk memeriksa hasilnya sebelum mencoba lagi.',
-        );
+              : 'Penyimpanan belum terkonfirmasi. Kembali ke daftar untuk memeriksa hasilnya sebelum mencoba lagi.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _reloadLot() async {
+    setState(() => _saving = true);
+    try {
+      final latest = await widget.api.lot(widget.scope, _lot!['id'] as String);
+      if (!mounted) return;
+      final received = DateTime.parse(latest['receivedAt'] as String).toLocal();
+      setState(() {
+        _lot = latest;
+        _supplierId = latest['supplierId'] as String?;
+        _supplierName = latest['supplierName'] as String?;
+        _receivedAt = received;
+        _code.text = latest['displayCode'] as String? ?? '';
+        _error = null;
+        _stale = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Data terbaru belum bisa dimuat. Coba lagi.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -157,6 +190,7 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
     return PopScope(
       canPop: !_saving,
       child: NiraPageScaffold(
+        detailHeader: widget.lot != null,
         onNavigate: widget.onNavigate == null
             ? null
             : (tab) {
@@ -224,9 +258,14 @@ class _ProductionLotEditorState extends State<ProductionLotEditor> {
               if (_saving)
                 const NiraLoading(label: 'Menyimpan kloter…', compact: true),
               if (_error != null) Text(_error!),
+              if (_stale)
+                TextButton(
+                  onPressed: _saving ? null : _reloadLot,
+                  child: const Text('Muat data terbaru'),
+                ),
               const SizedBox(height: NiraSpace.lg),
               FilledButton(
-                onPressed: _saving ? null : _save,
+                onPressed: _saving || _stale ? null : _save,
                 child: const Text('Simpan kloter'),
               ),
             ],

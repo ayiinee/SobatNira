@@ -14,10 +14,28 @@ type Batch = { id: string; lot_id: string; code: string; wok_number: number; occ
 type AllocatedBatch = ProductionReportLot['batches'][number] & {
   cookingLotId: string; sourceVolumes: { id: string; quantity: string }[] };
 
+// Follow consumed nira in both directions; UNION terminates cycles and duplicate paths.
+export async function snapshotComponent(tx: DatabaseSession, access: FactoryAccess, lotId: string, synthetic: boolean) {
+  const { rows } = await tx.query<{id: string}>(`WITH RECURSIVE edges AS NOT MATERIALIZED (
+    SELECT b.lot_id AS host,r.origin_lot_id AS origin
+    FROM sobatnira.production_batches b JOIN sobatnira.juice_reservations r
+      ON r.batch_id=b.id AND r.tenant_id=b.tenant_id AND r.factory_id=b.factory_id AND r.state='consumed'
+    WHERE b.tenant_id=$1 AND b.factory_id=$2 AND b.is_synthetic=$3 AND b.status='approved'
+  ), connected(id) AS (
+    SELECT $4::uuid
+    UNION
+    SELECT CASE WHEN e.host=c.id THEN e.origin ELSE e.host END
+    FROM connected c JOIN edges e ON e.host=c.id OR e.origin=c.id
+  ) SELECT id FROM connected ORDER BY id`, [access.tenantId,access.factoryId,synthetic,lotId]);
+  return rows.map(row => row.id);
+}
+
 export async function rebuildSnapshots(tx: DatabaseSession, access: FactoryAccess,
   trigger: { id: string; lot_id: string; is_synthetic: boolean }, correctionId: string | null,
   costCorrectionId: string | null = null) {
   const scope = [access.tenantId, access.factoryId, trigger.is_synthetic];
+  const ids = await snapshotComponent(tx, access, trigger.lot_id, trigger.is_synthetic);
+  const affected = new Set(ids);
   const batches = (await tx.query<Batch>(`SELECT b.*,quantity_ml::text,physical_weight_kg::text,
     (SELECT jsonb_agg(jsonb_build_object('code',g.code,'weightKg',g.weight_kg::text,
       'pricePerKgRupiah',g.price_per_kg_rupiah::text) ORDER BY g.code)
@@ -27,17 +45,7 @@ export async function rebuildSnapshots(tx: DatabaseSession, access: FactoryAcces
         WHERE batch_id=b.id AND tenant_id=b.tenant_id AND factory_id=b.factory_id AND state='consumed'
         GROUP BY origin_lot_id) r) AS origins
     FROM sobatnira.production_batches b WHERE tenant_id=$1 AND factory_id=$2
-      AND is_synthetic=$3 AND status='approved' ORDER BY b.id`, scope)).rows;
-  const affected = new Set([trigger.lot_id]);
-  let size = -1;
-  while (size !== affected.size) {
-    size = affected.size;
-    for (const b of batches) {
-      const ids = [b.lot_id, ...(b.origins ?? []).map(o => o.id)];
-      if (ids.some(id => affected.has(id))) ids.forEach(id => affected.add(id));
-    }
-  }
-  const ids = [...affected].sort();
+      AND is_synthetic=$3 AND status='approved' AND b.lot_id=ANY($4::uuid[]) ORDER BY b.id`, [...scope, ids])).rows;
   await tx.query(`SELECT id FROM sobatnira.lots WHERE tenant_id=$1 AND factory_id=$2
     AND id=ANY($3::uuid[]) ORDER BY id FOR UPDATE`, [access.tenantId, access.factoryId, ids]);
   if ((await tx.query(`SELECT 1 FROM sobatnira.lot_closures WHERE tenant_id=$1 AND factory_id=$2

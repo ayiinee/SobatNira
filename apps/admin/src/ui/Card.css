@@ -1,0 +1,4 @@
+.ui-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; }
+.ui-card-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.ui-card-head h3 { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.ui-card-body { padding: 16px; }

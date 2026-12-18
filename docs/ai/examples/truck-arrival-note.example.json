@@ -56,15 +56,6 @@
       "unit": null,
       "confidence": null,
       "evidence": []
-    },
-    "receiving_operator": {
-      "raw_value": null,
-      "normalized_value": null,
-      "status": "BLANK",
-      "source": "PADDLE_OCR",
-      "unit": null,
-      "confidence": null,
-      "evidence": []
     }
   },
   "cane_tag_reference": {

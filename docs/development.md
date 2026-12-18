@@ -71,7 +71,7 @@ Untuk menguji nota sintetis melalui Pekerjaan dan pembukuan resmi, ikuti [smoke 
 
 ## Flutter dengan Supabase dan backend dari .env
 
-Pastikan `.env` di akar repo sudah berisi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. Isi `API_BASE_URL` dengan URL dasar layanan Railway untuk memakai backend yang sudah di-deploy. Untuk backend lokal, ikuti [konfigurasi backend](backend-configuration.md) dan jalankan `npm run dev` dari `apps/api`.
+Pastikan `.env` di akar repo sudah berisi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. Isi `API_BASE_URL` dengan URL dasar backend terhubung. Untuk backend lokal, ikuti [konfigurasi backend](backend-configuration.md) dan jalankan `npm run dev` dari `apps/api`.
 
 Dari akar repo jalankan:
 
@@ -113,6 +113,12 @@ Seeder memerlukan `NODE_ENV=development` serta `SUPABASE_SECRET_KEY` untuk membu
 
 Email dan kata sandi acak disimpan di `.tmp/mobile/demo-login.json`, di luar Git dan di luar konfigurasi publik Flutter. Gunakan akun tersebut pada layar login. Seeder menolak mengambil alih akun lain yang memakai email demo; akun yang dinonaktifkan tidak diaktifkan ulang. Jika file login hilang, pengulangan seeder mengganti kata sandi khusus akun demo yang ditandai oleh seeder ini.
 
+## Demo NestJS di Vercel
+
+Gunakan akar repositori sebagai Root Directory. [`vercel.json`](../vercel.json) memilih Container Runtime yang membangun Dockerfile NestJS. Tetapkan `PORT=3000` pada proyek Vercel dan gunakan deployment tanpa kredensial produksi. [`.vercelignore`](../.vercelignore) mengecualikan file konfigurasi lokal, dokumen internal, dan aplikasi lain dari unggahan CLI.
+
+Setelah deployment, periksa `GET /health` untuk respons `200` dan `GET /auth/me` tanpa token untuk respons `401`. Dockerfile memakai `NODE_ENV=production`, sehingga `GET /demo/draft` mengembalikan `404`. Untuk mendemokan tampilan dan data contoh di Flutter, gunakan `dev-mobile.cmd --demo`. Mode itu memakai fixture offline. Deployment NestJS ini digunakan untuk smoke test HTTP tanpa Supabase, OCR, atau WhatsApp.
+
 ## Kerjakan satu layanan
 
 - **NestJS.** Di `apps/api`, jalankan `npm ci`, `npm test`, lalu `npm run dev`. Cek `http://127.0.0.1:3000/health`. Tes API memakai upstream lokal khusus tes. Endpoint `/demo/draft` memerlukan FastAPI yang sedang berjalan.
@@ -152,6 +158,8 @@ Modul [penggilingan dari nota hasil gabungan](backend-milling-documents.md) mema
 
 Gunakan [kontrak nira dan penutupan kloter](backend-juice-and-closure.md) untuk adapter Backend B. Jalankan `npm run test:juice-db` setelah migrasi untuk memeriksa reservasi, transfer, dan penutupan dengan fixture Backend B.
 
+Aplikasi web superadmin (`apps/admin`) dijalankan dengan `npm run dev` dan diuji dengan `npm test`; lihat [dashboard superadmin](admin-dashboard.md).
+
 **1. FastAPI** dari akar repo.
 
 ```sh
@@ -159,6 +167,13 @@ cd apps/ai
 uv sync --locked --python 3.13
 uv run --locked uvicorn main:app --host 127.0.0.1 --port 8000
 ```
+
+Halaman produksi dapat dibaca dua kali: oleh PaddleOCR, lalu per bagian oleh Gemini. Fitur ini mati secara bawaan. Untuk menyalakannya, isi `OCR_SECTION_VISION=true`, `GEMINI_API_KEY`, dan `GEMINI_VISION_MODEL` pada environment FastAPI. Setiap bagian yang terisi dikirim sebagai potongan foto ke Gemini, jadi gunakan hanya dengan data sintetis sampai mitra menyetujuinya.
+
+- Bacaan yang sama dianggap pasti.
+- Nilai yang hanya dibaca Gemini tampil dengan ⚠️.
+- Isi nota tempel, tanggal, wajan, jam turun, grade, dan hasil yang berbeda ditandai belum pasti dengan kedua bacaannya.
+- Baris yang tidak ditemukan PaddleOCR tidak ditambahkan.
 
 **2. NestJS** dari akar repo.
 
@@ -231,3 +246,39 @@ Untuk intake WhatsApp, OCR, dan antrean Pekerjaan, ikuti [panduan setup dan smok
 - API lokal mendengarkan loopback. Android emulator menggunakan host khusus `10.0.2.2`. Panduan ini mengasumsikan API dan Flutter berjalan pada mesin yang sama.
 
 Pada Bantuan versi web, tautan WhatsApp dibuka melalui navigasi browser pada tab yang sama agar tidak bergantung pada pop-up atau registrasi plugin setelah hot reload. Navbar Bantuan disembunyikan saat kolom pesan aktif dan muncul kembali setelah fokus dilepas; keyboard dengan inset juga menyembunyikan navbar pada halaman lain.
+
+## Kompatibilitas migrasi hasil merge
+
+Nomor migrasi bukan primary key ledger: nama file lengkap dan checksum adalah
+identitas yang dipakai kedua runner. Kelompok rilis bisnis 045 (juice_top_up dan
+production_read_cache) serta OCR 016 (kloter_identity dan production_read_cache)
+dipertahankan karena telah dirilis pada cabang berbeda. Registry migration-ordinals
+mematok keempat nama beserta checksum; perubahan isi, penghapusan, penggantian nama,
+atau benturan nomor baru ditolak sebelum DDL dijalankan. Ini tidak mengubah ledger
+atau mengulang migrasi yang sudah cocok. Migrasi berikutnya memakai nomor unik,
+minimal bisnis 052 dan OCR 018 pada gabungan ini.
+
+Jalankan migrasi bisnis sebelum OCR. Runner mengurutkan nama file lengkap dan
+hanya menerapkan file yang belum tercatat. Deploy gabungan tetap memerlukan
+preflight checksum database tujuan dan verifikasi ulang setelah migrasi.
+
+Untuk suite API lengkap dengan fixture PostgreSQL, isi TEST_DATABASE_URL ke database
+loopback disposable yang sudah dimigrasikan dan jalankan node --test dengan
+--test-concurrency=1. Jangan memberikan DATABASE_URL global pada suite campuran:
+beberapa tes menguji mode fixture tanpa database; fixture integrasi mengatur
+DATABASE_URL sendiri sesuai schema-nya. Bootstrap auth.users lokal mengikuti kolom
+Supabase yang dipakai tes platform, termasuk created_at, updated_at, last_sign_in_at.
+Fixture OCR per-schema memverifikasi migrasi cache public yang telah terpasang,
+lalu mencatat dependensi bersama itu pada ledger fixture tanpa memasang trigger
+public dua kali. Tes cache terpisah tetap memakai schema public sesungguhnya.
+
+
+### Integrasi branch dengan migrasi 052
+
+Integrasi mempertahankan `052_lot_version_and_juice_confirmation.sql` dan
+`052_platform_management.sql` sebagai identitas terpisah berdasarkan nama lengkap
+serta checksum LF. Registry `migration-ordinals` mematok keduanya; isi SQL dan nama
+file tidak diubah. Benturan ordinal baru tetap ditolak. Gunakan ordinal bisnis
+minimal 057 untuk migrasi baru pada gabungan ini. Jalankan preflight terhadap
+ledger database tujuan sebelum migrasi; keberhasilan tes lokal tidak menyatakan
+bahwa database remote sudah diperbarui.

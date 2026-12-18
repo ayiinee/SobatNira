@@ -191,7 +191,7 @@ export class MillingRepository {
             'ocrCaneLabel', m.ocr_cane_label) END
         FROM sobatnira.milling_records m LEFT JOIN LATERAL (
           SELECT revision_id,quantity_after,created_at FROM sobatnira.stock_reconciliations
-          WHERE milling_record_id=m.id ORDER BY revision_version DESC LIMIT 1
+          WHERE milling_record_id=m.id ORDER BY created_at DESC LIMIT 1
         ) c ON true WHERE m.tenant_id = l.tenant_id AND m.factory_id = l.factory_id
           AND m.lot_id = l.id AND m.is_synthetic = $5) AS milling
       FROM sobatnira.lots l JOIN authorized_scope scope ON scope."tenantId" = l.tenant_id AND scope."factoryId" = l.factory_id

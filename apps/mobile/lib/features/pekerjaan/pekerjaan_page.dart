@@ -7,6 +7,7 @@ import '../../widgets/nira_loading.dart';
 import '../../sobatnira_ui.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/kloter_date_filter.dart';
+import '../../widgets/settings_page_ui.dart';
 
 import 'review_api.dart';
 import 'review_detail_page.dart';
@@ -15,7 +16,6 @@ class PekerjaanPage extends StatefulWidget {
   const PekerjaanPage({
     this.api,
     this.factoryId,
-    this.factoryName,
     this.onNavigate,
     required this.active,
     super.key,
@@ -23,7 +23,6 @@ class PekerjaanPage extends StatefulWidget {
   final ValueChanged<NiraTab>? onNavigate;
   final ReviewApi? api;
   final String? factoryId;
-  final String? factoryName;
   final bool active;
 
   @override
@@ -209,26 +208,16 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   Widget build(BuildContext context) => ListView(
     padding: EdgeInsets.fromLTRB(
       niraPageInset(context),
-      NiraSpace.lg,
+      NiraSpace.sm,
       niraPageInset(context),
       NiraSpace.lg,
     ),
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              widget.factoryName ?? 'Pekerjaan',
-              style: widget.factoryName == null
-                  ? Theme.of(context).textTheme.headlineSmall
-                  : niraText(NiraType.body, color: niraLeaf),
-            ),
-          ),
-          if (_session != null)
-            TextButton(onPressed: _signOut, child: const Text('Keluar')),
-        ],
-      ),
-      const SizedBox(height: 16),
+      if (_session != null)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(onPressed: _signOut, child: const Text('Keluar')),
+        ),
       if (_api == null)
         ..._login()
       else ...[
@@ -253,7 +242,7 @@ class _PekerjaanPageState extends State<PekerjaanPage>
               }),
             ),
           ),
-        _filters(),
+        SettingsPanel(child: _filters()),
         const SizedBox(height: NiraSpace.xl),
         NiraPagedFutureBuilder<List<Json>>(
           future: _tasks,
@@ -308,10 +297,9 @@ class _PekerjaanPageState extends State<PekerjaanPage>
                                   ),
                                 ),
                         )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: NiraSpace.sm,
-                          children: [for (final task in tasks) _taskCard(task)],
+                      : SettingsGroup(
+                          title: 'Antrean nota',
+                          rows: [for (final task in tasks) _taskRow(task)],
                         ),
                 ),
                 if (_page > 1 || tasks.length == 20) ...[
@@ -344,10 +332,11 @@ class _PekerjaanPageState extends State<PekerjaanPage>
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: NiraSpace.md,
     children: [
-      DropdownButton<String>(
+      DropdownButtonFormField<String>(
         key: ValueKey(_status),
-        value: _status,
+        initialValue: _status,
         isExpanded: true,
+        decoration: settingsInputDecoration('Status nota'),
         items: const [
           DropdownMenuItem(
             value: 'PENDING_VALIDATION',
@@ -371,7 +360,23 @@ class _PekerjaanPageState extends State<PekerjaanPage>
       ),
       ExpansionTile(
         key: const PageStorageKey('pekerjaan-filter-nota'),
+        internalAddSemanticForOnTap: true,
         tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(
+          top: NiraSpace.sm,
+          bottom: NiraSpace.xs,
+        ),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        clipBehavior: Clip.hardEdge,
+        expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 200),
+                reverseDuration: Duration(milliseconds: 180),
+                curve: Curves.easeInOutCubic,
+                reverseCurve: Curves.easeInOutCubic,
+              ),
         title: Text(
           _documentType == null && _received == null
               ? 'Filter nota'
@@ -384,7 +389,7 @@ class _PekerjaanPageState extends State<PekerjaanPage>
             initialValue: _documentType,
             key: ValueKey(_documentType),
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Jenis nota'),
+            decoration: settingsInputDecoration('Jenis nota'),
             items: const [
               DropdownMenuItem(value: null, child: Text('Semua jenis nota')),
               DropdownMenuItem(
@@ -427,35 +432,20 @@ class _PekerjaanPageState extends State<PekerjaanPage>
     ],
   );
 
-  Widget _taskCard(Json task) => Card(
-    margin: EdgeInsets.zero,
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-      title: Text(
-        documentType(task['document_type']),
-        style: niraText(NiraType.body, weight: FontWeight.w700),
+  Widget _taskRow(Json task) => SettingsRecordTile(
+    title: documentType(task['document_type']),
+    detail: [
+      '${task['sender_name']} · Revisi ${task['version']} · ${task['issue_count']} temuan',
+      ?_receivedLabel(task['received_at']),
+    ].join('\n'),
+    status: switch (task['status']) {
+      final String status => SettingsStatus(
+        reviewTaskStatus(status),
+        active: status == 'VALIDATED',
       ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: NiraSpace.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: NiraSpace.xs,
-          children: [
-            Text(
-              '${task['sender_name']} · Revisi ${task['version']} · ${task['issue_count']} temuan',
-              style: niraText(NiraType.caption, color: niraLeaf),
-            ),
-            if (_receivedLabel(task['received_at']) case final received?)
-              Text(
-                received,
-                style: niraText(NiraType.caption, color: niraLeaf),
-              ),
-          ],
-        ),
-      ),
-      trailing: const Icon(Icons.chevron_right, color: niraLeaf, size: 20),
-      onTap: () => _open(task),
-    ),
+      _ => null,
+    },
+    onTap: () => _open(task),
   );
 
   Widget _queueMessage({

@@ -121,9 +121,87 @@
               "evidence": []
             }
           },
-          "unmapped_cells": []
+          "unmapped_cells": [],
+          "slot": 1
         }
-      ]
+      ],
+      "slot": 1,
+      "section": {
+        "production_date": {
+          "raw_value": "26-09-26",
+          "normalized_value": "2026-09-26",
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        },
+        "shift": {
+          "raw_value": "1",
+          "normalized_value": "1",
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        },
+        "chef": {
+          "raw_value": "DEMO",
+          "normalized_value": "DEMO",
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        }
+      },
+      "sticker": {
+        "receipt_date": {
+          "raw_value": "26-09-26",
+          "normalized_value": "2026-09-26",
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        },
+        "supplier_name": {
+          "raw_value": "Kebun Makmur",
+          "normalized_value": "Kebun Makmur",
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        },
+        "brix": {
+          "raw_value": "18,5",
+          "normalized_value": 18.5,
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        },
+        "cane_type": {
+          "raw_value": "BL",
+          "normalized_value": "BL",
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": null,
+          "confidence": null,
+          "evidence": []
+        },
+        "net_weight_kg": {
+          "raw_value": "9.500",
+          "normalized_value": 9500,
+          "status": "READ",
+          "source": "PADDLE_OCR",
+          "unit": "kg",
+          "confidence": null,
+          "evidence": []
+        }
+      }
     }
   ],
   "unmapped_columns": [],

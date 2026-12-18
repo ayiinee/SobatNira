@@ -10,7 +10,12 @@ class NiraPageHeader extends StatelessWidget {
     this.actionsWidth,
     this.onBack,
     this.backEnabled = true,
-    this.leadingIcon = Icons.chevron_left,
+    this.showBack = true,
+    this.showTitle = true,
+    this.outlinedBack = false,
+    this.gradient = false,
+    this.summary,
+    this.leadingIcon,
     this.leadingTooltip = 'Kembali',
     super.key,
   });
@@ -23,14 +28,24 @@ class NiraPageHeader extends StatelessWidget {
   final double? actionsWidth;
   final VoidCallback? onBack;
   final bool backEnabled;
-  final IconData leadingIcon;
+  final bool showBack;
+  final bool showTitle;
+  // Retained for source compatibility; all pages keep the baseline chevron.
+  final bool outlinedBack;
+  final bool gradient;
+  final Widget? summary;
+  final IconData? leadingIcon;
   final String leadingTooltip;
 
   @override
   Widget build(BuildContext context) {
     final gutter = inset ?? niraPageInset(context);
-    return Container(
-      color: niraPaper,
+    final back = backEnabled
+        ? onBack ?? () => Navigator.maybePop(context)
+        : null;
+    final showHeader = showTitle || showBack || actions.isNotEmpty;
+    final header = Container(
+      color: gradient ? null : niraPaper,
       padding: EdgeInsets.symmetric(horizontal: gutter),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -42,45 +57,60 @@ class NiraPageHeader extends StatelessWidget {
             children: [
               SizedBox(
                 width: sides,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: IconButton(
-                      tooltip: leadingTooltip,
-                      onPressed: backEnabled
-                          ? onBack ?? () => Navigator.maybePop(context)
-                          : null,
-                      color: niraGreen,
-                      alignment: AlignmentDirectional.centerStart,
-                      padding: EdgeInsets.zero,
-                      style: ButtonStyle(
-                        overlayColor: WidgetStateProperty.resolveWith(
-                          (states) =>
-                              states.contains(WidgetState.hovered) ||
-                                  states.contains(WidgetState.pressed)
-                              ? Colors.transparent
-                              : null,
+                child: showBack
+                    ? Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: IconButton(
+                            tooltip: leadingTooltip,
+                            onPressed: back,
+                            color: gradient ? niraPaper : niraGreen,
+                            alignment: AlignmentDirectional.centerStart,
+                            padding: EdgeInsets.zero,
+                            style: ButtonStyle(
+                              elevation: const WidgetStatePropertyAll(0),
+                              shadowColor: const WidgetStatePropertyAll(
+                                Colors.transparent,
+                              ),
+                              overlayColor: WidgetStateProperty.resolveWith(
+                                (states) =>
+                                    states.contains(WidgetState.hovered) ||
+                                        states.contains(WidgetState.pressed)
+                                    ? Colors.transparent
+                                    : null,
+                              ),
+                            ),
+                            icon: Icon(
+                              leadingIcon ?? Icons.chevron_left,
+                              size: 23,
+                            ),
+                          ),
                         ),
-                      ),
-                      icon: Icon(leadingIcon, size: 23),
-                    ),
-                  ),
-                ),
+                      )
+                    : null,
               ),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: NiraSpace.xs),
-                  child: Semantics(
-                    container: true,
-                    header: true,
-                    child: DefaultTextStyle(
-                      textAlign: TextAlign.center,
-                      style: niraText(titleSize, weight: FontWeight.w700),
-                      child: Center(child: title),
-                    ),
-                  ),
-                ),
+                child: showTitle
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: NiraSpace.xs,
+                        ),
+                        child: Semantics(
+                          container: true,
+                          header: true,
+                          child: DefaultTextStyle(
+                            textAlign: TextAlign.center,
+                            style: niraText(
+                              titleSize,
+                              color: gradient ? niraPaper : niraGreen,
+                              weight: FontWeight.w700,
+                            ),
+                            child: Center(child: title),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
               SizedBox(
                 width: sides,
@@ -96,5 +126,48 @@ class NiraPageHeader extends StatelessWidget {
         },
       ),
     );
+    if (gradient) {
+      return Stack(
+        children: [
+          Positioned.fill(
+            bottom: summary == null ? 0 : NiraSpace.xl,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(36),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF102E24), niraGreen],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(
+              top: showTitle && !showBack ? NiraSpace.xl : NiraSpace.sm,
+              bottom: summary == null
+                  ? (showTitle ? NiraSpace.lg : NiraSpace.sm)
+                  : 0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showHeader) header,
+                if (summary case final card?) ...[
+                  if (showHeader) const SizedBox(height: NiraSpace.lg),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    child: card,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return header;
   }
 }

@@ -10,6 +10,13 @@ import 'review_api.dart';
 String kloterKey(Object? code) =>
     '${code ?? ''}'.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
 
+final _litersFormat = RegExp(r'^(0|[1-9]\d*)(\.\d+)?$');
+
+/// A whole or decimal number of litres without rounding noise, as the API expects it.
+String litersText(num? value) => value == null
+    ? ''
+    : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+
 class IntakeLotDialog extends StatefulWidget {
   const IntakeLotDialog({
     required this.api,
@@ -21,6 +28,7 @@ class IntakeLotDialog extends StatefulWidget {
     this.newLot,
     this.scope,
     this.millingDay,
+    this.suggestedLiters,
     super.key,
   });
   final ReviewApi api;
@@ -41,6 +49,9 @@ class IntakeLotDialog extends StatefulWidget {
   /// Production date on the note; the milling time starts there.
   final DateTime? millingDay;
 
+  /// Litres counted from ISI on the note; the admin can change them.
+  final num? suggestedLiters;
+
   @override
   State<IntakeLotDialog> createState() => _IntakeLotDialogState();
 }
@@ -50,7 +61,7 @@ class _IntakeLotDialogState extends State<IntakeLotDialog> {
   final _offsets = [0];
   late Future<Json> _page = _fetch(0);
   Json? _selected;
-  String _liters = '';
+  late String _liters = litersText(widget.suggestedLiters);
   DateTime? _occurred;
 
   bool get _milling => widget.millingLabel != null;
@@ -106,9 +117,7 @@ class _IntakeLotDialogState extends State<IntakeLotDialog> {
 
   bool get _canSubmit =>
       _selected != null &&
-      (!_milling ||
-          (RegExp(r'^(0|[1-9]\d*)(\.\d+)?$').hasMatch(_liters) &&
-              _occurred != null));
+      (!_milling || (_litersFormat.hasMatch(_liters) && _occurred != null));
 
   void _submit() {
     final selected = _selected!;
@@ -359,6 +368,64 @@ class _IntakeLotDialogState extends State<IntakeLotDialog> {
         child: Text(
           _milling ? 'Gunakan data penggilingan' : 'Sahkan dan catat stok',
         ),
+      ),
+    ],
+  );
+}
+
+/// Juice from rows cooked after the kloter was booked. Returns the litres, '' when skipped, null when cancelled.
+class JuiceTopUpDialog extends StatefulWidget {
+  const JuiceTopUpDialog({
+    required this.label,
+    required this.recorded,
+    required this.added,
+    super.key,
+  });
+  final String label;
+  final num recorded;
+  final num added;
+
+  @override
+  State<JuiceTopUpDialog> createState() => _JuiceTopUpDialogState();
+}
+
+class _JuiceTopUpDialogState extends State<JuiceTopUpDialog> {
+  late String _liters = litersText(widget.added);
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Tambahan nira ${widget.label}'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Sudah tercatat ${litersText(widget.recorded)} L. '
+          'ISI pada nota menunjukkan nira yang lebih banyak.',
+        ),
+        TextFormField(
+          initialValue: _liters,
+          onChanged: (value) =>
+              setState(() => _liters = value.trim().replaceAll(',', '.')),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Tambahan nira (L)'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, ''),
+        child: const Text('Lewati'),
+      ),
+      FilledButton(
+        onPressed: _litersFormat.hasMatch(_liters) && double.parse(_liters) > 0
+            ? () => Navigator.pop(context, _liters)
+            : null,
+        child: const Text('Tambahkan'),
       ),
     ],
   );

@@ -156,6 +156,7 @@ class ReviewApi {
 
   final String _token;
   final http.Client _client;
+  final _productionReads = <Uri, Future<http.Response>>{};
   final String baseUrl;
   final _pendingTransfers = <String, JuiceTransferRequest>{};
   final _pendingReservations = <String, Json>{};
@@ -170,6 +171,13 @@ class ReviewApi {
   void Function()? onUnauthorized;
   String? accountId;
   String? accountEmail;
+  String? accountDisplayName;
+  String get accountLabel {
+    final name = accountDisplayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final email = accountEmail?.trim();
+    return email != null && email.isNotEmpty ? email : 'Akun saya';
+  }
   bool reportExportsEnabled = false;
 
   String _transferKey(FactoryScope scope, String lotId) =>
@@ -342,12 +350,23 @@ class ReviewApi {
   Future<http.Response> _getProductionResponse(
     List<String> path, {
     Map<String, String>? query,
-  }) => _client.get(
-    Uri.parse(
-      baseUrl,
-    ).replace(pathSegments: ['', ...path], queryParameters: query),
-    headers: _headers,
-  );
+  }) async {
+    final sorted = query == null ? null : Map.fromEntries(
+      query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+    final uri = Uri.parse(baseUrl).replace(
+      pathSegments: ['', ...path], queryParameters: sorted,
+    );
+    final pending = _productionReads[uri];
+    if (pending != null) return pending;
+    final request = _client.get(uri, headers: _headers);
+    _productionReads[uri] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_productionReads[uri], request)) _productionReads.remove(uri);
+    }
+  }
 
   Future<Json> getProduction(List<String> path, {Map<String, String>? query}) {
     if (usesLegacyProduction &&
@@ -426,9 +445,15 @@ class ReviewApi {
   Future<List<FactoryScope>> factories() async {
     final response = await _productionGet(_accountPath);
     reportExportsEnabled = response['reportExportsEnabled'] == true;
+    accountDisplayName = null;
+    accountEmail = null;
+    accountId = null;
     if (response['user'] case final Json user) {
       accountId = user['id'] as String?;
       accountEmail = user['email'] as String?;
+      accountDisplayName = user['displayName'] is String
+          ? user['displayName'] as String
+          : null;
     }
     return (response['access'] as List)
         .cast<Json>()
@@ -538,9 +563,9 @@ class ReviewApi {
     FactoryScope scope,
     String lotId, {
     int offset = 0,
+    int limit = 20,
     bool synthetic = false,
   }) async {
-    const pageSize = 20;
     final path = [...scope._base, 'production', 'batches'];
     try {
       return await _productionGet(
@@ -548,7 +573,7 @@ class ReviewApi {
         query: {
           'lotId': lotId,
           'synthetic': '$synthetic',
-          'limit': '$pageSize',
+          'limit': '$limit',
           'offset': '$offset',
         },
       );
@@ -560,11 +585,7 @@ class ReviewApi {
     const scanSize = 100;
     final matches = <Json>[];
     var skipped = 0;
-    for (
-      var scanOffset = 0;
-      matches.length < pageSize;
-      scanOffset += scanSize
-    ) {
+    for (var scanOffset = 0; matches.length < limit; scanOffset += scanSize) {
       final page = await _productionGet(
         path,
         query: {'limit': '$scanSize', 'offset': '$scanOffset'},
@@ -579,11 +600,11 @@ class ReviewApi {
           continue;
         }
         matches.add(row);
-        if (matches.length == pageSize) break;
+        if (matches.length == limit) break;
       }
       if (rows.length < scanSize) break;
     }
-    return {'items': matches, 'limit': pageSize, 'offset': offset};
+    return {'items': matches, 'limit': limit, 'offset': offset};
   }
 
   Future<Json> factoryBatch(FactoryScope scope, String batchId) =>
@@ -631,12 +652,6 @@ class ReviewApi {
     expectedStatus: 200,
   );
 
-  Future<Json> createBatch(FactoryScope scope, Json draft) =>
-      writeProduction([...scope._base, 'production', 'batches'], draft);
-
-  Future<Json> batchSources(FactoryScope scope, String lotId) => _productionGet(
-    [...scope._base, 'production', 'lots', lotId, 'batch-sources'],
-  );
   Future<Json?> lotCosts(FactoryScope scope, String lotId) async {
     try {
       return await _productionGet([
@@ -961,6 +976,16 @@ class ReviewApi {
     },
   );
 
+  Future<http.Response> _sendProduction(http.BaseRequest request) async {
+    // A refresh after a mutation must not join a read started before that write.
+    _productionReads.clear();
+    try {
+      return await http.Response.fromStream(await _client.send(request));
+    } finally {
+      _productionReads.clear();
+    }
+  }
+
   Future<Json> _productionWrite(List<String> path, Json values, {String? id}) {
     final request = http.Request(
       id == null ? 'POST' : 'PATCH',
@@ -969,8 +994,49 @@ class ReviewApi {
     request.headers.addAll({..._headers, 'Content-Type': 'application/json'});
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: id == null ? 201 : 200,
+    );
+  }
+
+  /// Owner support access: GET without [body] (state, history), POST with it (grant, revoke, approve, reject).
+  Future<Json> supportAccess(
+    FactoryScope scope,
+    List<String> path, {
+    Json? body,
+  }) {
+    final request = http.Request(
+      body == null ? 'GET' : 'POST',
+      Uri.parse(baseUrl).replace(pathSegments: ['', ...scope._base, ...path]),
+    );
+    request.headers.addAll(_headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    return _json(_client.send(request).then(http.Response.fromStream));
+  }
+
+  /// The caller's own WhatsApp number; each method answers with its new state, POST with a code.
+  Future<Json> whatsappLink(
+    FactoryScope scope, {
+    String method = 'GET',
+    Json? body,
+  }) {
+    final request = http.Request(
+      method,
+      Uri.parse(
+        baseUrl,
+      ).replace(pathSegments: ['', ...scope._base, 'whatsapp-link']),
+    );
+    request.headers.addAll(_headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    return _json(
+      _client.send(request).then(http.Response.fromStream),
+      expectedStatus: method == 'POST' ? 201 : 200,
     );
   }
 
@@ -992,7 +1058,7 @@ class ReviewApi {
     });
     request.body = jsonEncode(values);
     return _json(
-      _client.send(request).then(http.Response.fromStream),
+      _sendProduction(request),
       expectedStatus: expectedStatus ?? (id == null ? 201 : 200),
     );
   }
@@ -1015,6 +1081,12 @@ class ReviewApi {
 
   Future<Json> saveLot(FactoryScope scope, Json values, {String? id}) =>
       _productionWrite(scope._lots, values, id: id);
+
+  Future<Json> lotHistory(FactoryScope scope, String lotId, {int offset = 0}) =>
+      _productionGet(
+        [...scope._lots, lotId, 'history'],
+        query: {'limit': '20', 'offset': '$offset'},
+      );
 
   Future<Json> lotClosure(
     FactoryScope scope,
@@ -1063,7 +1135,7 @@ class ReviewApi {
       if (closureId != null) ...{'closureId': closureId, 'reason': reason},
       if (synthetic) 'synthetic': true,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   Future<List<Json>> list(
@@ -1255,7 +1327,7 @@ class ReviewApi {
       'expected_version': task['version'],
       ...values,
     });
-    return _json(_client.send(request).then(http.Response.fromStream));
+    return _json(_sendProduction(request));
   }
 
   static String actionKey() {
@@ -1265,6 +1337,10 @@ class ReviewApi {
 
   void close() {
     onUnauthorized = null;
+    _productionReads.clear();
+    accountId = null;
+    accountEmail = null;
+    accountDisplayName = null;
     _client.close();
   }
 }

@@ -20,19 +20,25 @@ BEGIN
     ORDER BY n.nspname,c.relname
   LOOP
     services := CASE
-      WHEN rel.ns='sobatnira' AND rel.name IN ('factories','tenants','factory_memberships','tenant_memberships')
+      WHEN rel.ns='sobatnira' AND rel.name='factories' THEN ARRAY['adapter','media','export','push','ocr_worker','reconcile']
+      WHEN rel.ns='sobatnira' AND rel.name IN ('tenants','factory_memberships','tenant_memberships')
         THEN ARRAY['adapter','media','export','push','ocr_worker']
-      WHEN rel.ns='sobatnira' AND rel.name IN ('intake_records','milling_records') THEN ARRAY['ocr_worker']
-      WHEN rel.ns='sobatnira' AND rel.name='owner_agent_sessions' THEN ARRAY['adapter']
+      WHEN rel.ns='sobatnira' AND rel.name IN ('intake_records','milling_records','suppliers') THEN ARRAY['ocr_worker']
+      WHEN rel.ns='sobatnira' AND rel.name='lots' THEN ARRAY['adapter','ocr_worker']
+      WHEN rel.ns='sobatnira' AND rel.name IN ('owner_agent_sessions','whatsapp_links','whatsapp_news',
+        'whatsapp_deliveries','whatsapp_messages','whatsapp_requests','whatsapp_unanswered') THEN ARRAY['adapter']
       WHEN rel.ns='sobatnira' AND rel.name IN ('report_exports','report_export_notices','ai_business_outbox')
         THEN ARRAY['adapter','export']
       WHEN rel.ns='public' AND rel.name IN ('source_documents','admin_review_tasks','review_memberships')
         THEN ARRAY['adapter','ocr_worker','media','push']
       WHEN rel.ns='public' AND rel.name='media_assets' THEN ARRAY['adapter','ocr_worker','media','reconcile']
       WHEN rel.ns='public' AND rel.name='media_uploads' THEN ARRAY['adapter','reconcile']
+      WHEN rel.ns='sobatnira' AND rel.name='retention_orphan_marks' THEN ARRAY['reconcile']
+      WHEN rel.ns='sobatnira' AND rel.name='retention_purge_events' THEN ARRAY['export','reconcile']
+      WHEN rel.ns='sobatnira' AND rel.name='retention_holds' THEN ARRAY['export','reconcile']
       WHEN rel.ns='public' AND rel.name IN ('document_submissions','document_revisions','document_jobs')
         THEN ARRAY['adapter','ocr_worker','media']
-      WHEN rel.ns='public' AND rel.name IN ('extraction_attempts','clarification_requests','audit_events','whatsapp_notices')
+      WHEN rel.ns='public' AND rel.name IN ('extraction_attempts','clarification_requests','audit_events','whatsapp_notices','kloter_codes')
         THEN ARRAY['adapter','ocr_worker']
       WHEN rel.ns='public' AND rel.name IN ('review_push_installations','review_push_deliveries','admin_review_notifications')
         THEN ARRAY['adapter','push']
@@ -47,8 +53,11 @@ BEGIN
       WHEN rel.ns='sobatnira' AND rel.name='tenants' THEN 'sobatnira.scope_tenant(id,%L::text[])'
       WHEN rel.ns='sobatnira' AND rel.name IN ('batch_grade_results','production_batch_events','production_batch_corrections')
         THEN 'sobatnira.scope_reference(''batch'',batch_id,%L::text[])'
-      WHEN rel.ns='sobatnira' AND rel.name='report_export_notices'
+      WHEN rel.ns='sobatnira' AND rel.name IN ('report_export_notices','report_expiry_reminder_views')
         THEN 'sobatnira.scope_reference(''report'',report_id,%L::text[])'
+      WHEN rel.ns='sobatnira' AND rel.name='retention_holds'
+        THEN 'CASE WHEN factory_id IS NULL THEN sobatnira.scope_tenant(tenant_id,%1$L::text[])
+          ELSE sobatnira.scope_factory_pair(factory_id,tenant_id,%1$L::text[]) END'
       WHEN rel.ns='sobatnira' AND rel.factory AND rel.tenant
         THEN 'sobatnira.scope_factory_pair(factory_id,tenant_id,%L::text[])'
       WHEN rel.factory THEN 'sobatnira.scope_factory(factory_id,%L::text[])'

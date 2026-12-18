@@ -31,6 +31,13 @@ export class JuiceController {
     return this.juice.finalize(access, uuid(lotId, 'lotId'), uuid(requestId, 'requestId'), 'consumed');
   }
 
+  @Post('reservations/:requestId/confirm')
+  @FactoryRoles('admin')
+  @HttpCode(200)
+  confirm(@CurrentFactory() access: FactoryAccess, @Param('lotId') lotId: string, @Param('requestId') requestId: string) {
+    return this.juice.finalize(access, uuid(lotId, 'lotId'), uuid(requestId, 'requestId'), 'confirmed');
+  }
+
   @Post('reservations/:requestId/release')
   @HttpCode(200)
   release(@CurrentFactory() access: FactoryAccess, @Param('lotId') lotId: string, @Param('requestId') requestId: string) {

@@ -14,12 +14,15 @@ interface Reservation extends ReturnType<typeof parseReservation> {
   state: State;
   createdBy: string;
   createdAt: Date;
+  confirmedBy: string | null;
+  confirmedAt: Date | null;
   finalizedBy: string | null;
   finalizedAt: Date | null;
 }
 const reservationColumns = `lot_id AS "lotId", origin_lot_id AS "originLotId", request_id AS "requestId", batch_id AS "batchId",
   quantity_ml::text AS "quantityMl", is_synthetic AS synthetic, state,
-  created_by AS "createdBy", created_at AS "createdAt", finalized_by AS "finalizedBy", finalized_at AS "finalizedAt"`;
+  created_by AS "createdBy", created_at AS "createdAt", confirmed_by AS "confirmedBy", confirmed_at AS "confirmedAt",
+  finalized_by AS "finalizedBy", finalized_at AS "finalizedAt"`;
 type Transfer = ReturnType<typeof parseTransfer> & { createdBy: string; createdAt: Date };
 const transferColumns = `request_id AS "requestId", from_lot_id AS "fromLotId", to_lot_id AS "toLotId",
   origin_lot_id AS "originLotId", quantity_ml::text AS "quantityMl", is_synthetic AS synthetic,
@@ -162,23 +165,38 @@ export class JuiceRepository {
     });
   }
 
-  finalize(access: FactoryAccess, lotId: string, requestId: string, state: Exclude<State, 'reserved'>) {
+  finalize(access: FactoryAccess, lotId: string, requestId: string, action: 'confirmed' | 'consumed' | 'released') {
     return this.mutate(access, async (tx) => {
       await this.lockLots(tx, access, [lotId]);
       const values = [...this.scope(access), lotId, requestId];
       const existing = found((await tx.query<Reservation>(`SELECT ${reservationColumns} FROM sobatnira.juice_reservations
         WHERE tenant_id = $1 AND factory_id = $2 AND lot_id = $3 AND request_id = $4`, values)).rows[0]);
-      if (existing.state === state) return existing;
-      if (existing.state !== 'reserved') throw new ConflictException('Reservasi sudah difinalisasi dengan aksi berbeda.');
-      const officialBatch = await tx.query(`SELECT 1 FROM sobatnira.production_batches
+      const { rows: [batch] } = await tx.query(`SELECT lot_id,status,is_synthetic FROM sobatnira.production_batches
         WHERE tenant_id=$1 AND factory_id=$2 AND id=$3`, [...this.scope(access), existing.batchId]);
-      if (officialBatch.rows.length) {
-        throw new ConflictException('Finalisasi reservasi melalui pengesahan atau pembatalan batch.');
+      if (action === 'confirmed' || (batch && action === 'released')) {
+        if (access.role !== 'admin') throw new ForbiddenException('Hanya admin yang dapat mengelola reservasi batch.');
+        if (!batch || batch.lot_id !== lotId || batch.is_synthetic !== existing.synthetic) {
+          throw new ConflictException('Reservasi tidak sesuai dengan batch produksi.');
+        }
+      }
+      if (existing.state === action || (action === 'confirmed' && existing.confirmedAt && existing.state !== 'released')) {
+        return existing;
+      }
+      if (existing.state !== 'reserved') throw new ConflictException('Reservasi sudah difinalisasi dengan aksi berbeda.');
+      if (batch && (batch.status !== 'draft' || action === 'consumed')) {
+        throw new ConflictException('Nira batch dikonsumsi saat batch disahkan.');
+      }
+      if (batch) await this.assertOpen(tx, access, [lotId], existing.synthetic);
+      if (action === 'confirmed') {
+        return (await tx.query<Reservation>(`UPDATE sobatnira.juice_reservations
+          SET confirmed_by = $5, confirmed_at = clock_timestamp()
+          WHERE tenant_id = $1 AND factory_id = $2 AND lot_id = $3 AND request_id = $4 RETURNING ${reservationColumns}`,
+        [...values, access.userId])).rows[0];
       }
       return (await tx.query<Reservation>(`UPDATE sobatnira.juice_reservations
         SET state = $5, finalized_by = $6, finalized_at = clock_timestamp()
         WHERE tenant_id = $1 AND factory_id = $2 AND lot_id = $3 AND request_id = $4 RETURNING ${reservationColumns}`,
-      [...values, state, access.userId])).rows[0];
+      [...values, action, access.userId])).rows[0];
     });
   }
 }

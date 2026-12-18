@@ -7,8 +7,151 @@ import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/production_recap.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import '../../support/inter_font.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(loadInterTestFont);
+
+  testWidgets('recap shows coverage next to the corresponding totals', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final production = DemoProduction();
+    final analytics = DemoAnalytics();
+    addTearDown(production.dispose);
+    addTearDown(analytics.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: ReportExportPage(
+          kind: PrintableReportKind.production,
+          analytics: analytics,
+          production: production,
+          factory: 'Pabrik Demo',
+          onNavigate: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    void expectCoverageBelow(String total, String coverage, String nextLabel) {
+      final caption = tester.getRect(find.text(coverage));
+      final value = tester.getRect(find.text(total));
+      expect(caption.left, value.left);
+      expect(caption.top, greaterThanOrEqualTo(value.bottom));
+      expect(
+        caption.bottom,
+        lessThanOrEqualTo(tester.getTopLeft(find.text(nextLabel)).dy),
+      );
+    }
+
+    expectCoverageBelow(
+      '1.078 kg',
+      'Tercatat pada 12 dari 17 kloter.',
+      'Nama pabrik',
+    );
+    expectCoverageBelow(
+      'Rp6.290.000',
+      'Tercatat pada 10 dari 17 kloter.',
+      'Jumlah kloter',
+    );
+
+    analytics.setDateFilter(
+      KloterDateFilter(
+        KloterPeriod.custom,
+        DateTimeRange(
+          start: DateTime(2026, 10, 16),
+          end: DateTime(2026, 10, 20),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectCoverageBelow(
+      'Rp5.510.000',
+      'Tercatat pada 9 dari 11 kloter.',
+      'Jumlah kloter',
+    );
+    expect(find.text('Tercatat pada 12 dari 17 kloter.'), findsNothing);
+  });
+
+  testWidgets(
+    'recap periods stay readable across phone widths and text sizes',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final analytics = DemoAnalytics();
+      addTearDown(analytics.dispose);
+      for (final width in [320.0, 360.0, 430.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 800));
+        for (final scale in [1.0, 2.0]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: niraTheme(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: ReportExportPage(
+                kind: PrintableReportKind.production,
+                analytics: analytics,
+                factory: 'Pabrik Demo',
+                onNavigate: (_) {},
+              ),
+            ),
+          );
+          for (final (start, end, label) in [
+            (DateTime(2026, 5), DateTime(2026, 5, 2), '1–2 Mei 2026'),
+            (
+              DateTime(2026, 10, 16),
+              DateTime(2026, 10, 20),
+              '16–20 Oktober 2026',
+            ),
+            (
+              DateTime(2026, 12, 29),
+              DateTime(2027, 1, 3),
+              '29 Desember 2026 – 3 Januari 2027',
+            ),
+          ]) {
+            analytics.setDateFilter(
+              KloterDateFilter(
+                KloterPeriod.custom,
+                DateTimeRange(start: start, end: end),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final period = find.text(label);
+            expect(
+              period,
+              findsOneWidget,
+              reason: '$width px, text scale $scale',
+            );
+            await Scrollable.ensureVisible(
+              tester.element(period),
+              alignment: .5,
+            );
+            await tester.pumpAndSettle();
+            expect(
+              period.hitTestable(),
+              findsOneWidget,
+              reason: '$width px, text scale $scale',
+            );
+            if (width <= 360 || scale == 2 || start.year != end.year) {
+              expect(
+                tester.getTopLeft(period).dx,
+                tester.getTopLeft(find.text('Pabrik Demo')).dx,
+              );
+            }
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+    },
+  );
+
   test(
     'recap joins by code, leaves missing data unavailable and freezes batch values',
     () {
@@ -169,6 +312,9 @@ void main() {
       expect(batches, findsNothing);
       await toggle(openFirst);
       expect(batches, findsWidgets);
+      expect(find.text('20 kg'), findsWidgets);
+      expect(find.text('111 L'), findsOneWidget);
+      expect(find.text('A · 17\u00a0kg'), findsWidgets);
       production.reopenBatch(production.kloter.first.batches.first);
       production.editBatch(
         production.kloter.first.batches.first,
@@ -176,13 +322,13 @@ void main() {
         '250',
       );
       await tester.pumpAndSettle();
-      expect(find.text('250L'), findsOneWidget);
+      expect(find.text('250 L'), findsOneWidget);
       await toggle('Tutup rincian kloter MJT-260926-1A');
-      expect(find.text('250L'), findsNothing);
+      expect(find.text('250 L'), findsNothing);
       await toggle(openFirst);
-      expect(find.text('250L'), findsOneWidget);
+      expect(find.text('250 L'), findsOneWidget);
       await toggle('Lihat rincian kloter MJT-260926-2A');
-      expect(find.text('250L'), findsNothing);
+      expect(find.text('250 L'), findsNothing);
       expect(find.textContaining('Rincian batch ('), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

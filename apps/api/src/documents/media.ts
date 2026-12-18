@@ -110,19 +110,61 @@ export class MediaStorage {
     } while (continuation);
   }
 
-  async removeOldOriginal(key: string, cutoff: Date) {
+  async originalIdentity(key: string) {
+    const storage = this.storage(key);
+    try {
+      if (!storage.s3) {
+        const info = await stat(storage.key);
+        return info.isFile() ? { modified: info.mtime, etag: null } : null;
+      }
+      const { LastModified, ETag } = await storage.s3.send(new HeadObjectCommand({
+        Bucket: storage.bucket, Key: storage.key,
+      }), { abortSignal: AbortSignal.timeout(8_000) });
+      if (!LastModified || !ETag) throw new Error('Original object identity unavailable');
+      return { modified: LastModified, etag: ETag };
+    } catch (error) {
+      const failure = error as { code?: string; $metadata?: { httpStatusCode?: number } };
+      if (failure.code === 'ENOENT' || failure.$metadata?.httpStatusCode === 404) return null;
+      throw error;
+    }
+  }
+
+  async removeOldOriginal(key: string, cutoff: Date, expected?: { modified: Date; etag: string | null }) {
     const storage = this.storage(key);
     if (!storage.s3) {
-      if ((await stat(storage.key)).mtime > cutoff) return false;
+      const info = await stat(storage.key);
+      if (!info.isFile() || info.mtime > cutoff || expected && info.mtime.getTime() !== expected.modified.getTime()) return false;
       await unlink(storage.key);
     } else {
       const head = await storage.s3.send(new HeadObjectCommand({ Bucket: storage.bucket, Key: storage.key }),
         { abortSignal: AbortSignal.timeout(12_000) });
-      if (!head.LastModified || head.LastModified > cutoff) return false;
+      if (!head.LastModified || head.LastModified > cutoff || expected &&
+        (head.LastModified.getTime() !== expected.modified.getTime() || head.ETag !== expected.etag)) return false;
       await storage.s3.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: storage.key, IfMatch: head.ETag }),
         { abortSignal: AbortSignal.timeout(12_000) });
     }
     return true;
+  }
+
+  async removeReport(key: string) {
+    const storage = this.storage(key, 'reports');
+    try {
+      if (!storage.s3) {
+        await unlink(storage.key);
+        return;
+      }
+      const options = { abortSignal: AbortSignal.timeout(8_000) };
+      const { ETag } = await storage.s3.send(new HeadObjectCommand({
+        Bucket: storage.bucket, Key: storage.key,
+      }), options);
+      if (!ETag) throw new Error('Report object identity unavailable');
+      await storage.s3.send(new DeleteObjectCommand({
+        Bucket: storage.bucket, Key: storage.key, IfMatch: ETag,
+      }), { abortSignal: AbortSignal.timeout(8_000) });
+    } catch (error) {
+      const failure = error as { code?: string; $metadata?: { httpStatusCode?: number } };
+      if (failure.code !== 'ENOENT' && failure.$metadata?.httpStatusCode !== 404) throw error;
+    }
   }
 
   onModuleDestroy() { this.s3?.destroy(); }

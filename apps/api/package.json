@@ -32,7 +32,8 @@
     "local:stack": "npm run build && node scripts/local-stack.mjs",
     "seed:production": "npm run build --silent && node scripts/seed-production.cjs",
     "seed:flutter-demo": "npm run build --silent && node scripts/seed-flutter-demo.cjs",
-    "test:batches-db": "npm run build && node --test test/integration/batches-database.test.cjs"
+    "test:batches-db": "npm run build && node --test test/integration/batches-database.test.cjs",
+    "test:platform-db": "npm run build && node --test test/integration/platform-database.test.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1169.0",

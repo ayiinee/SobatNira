@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show DateTimeRange;
+
 import '../kloter/demo_production.dart';
 import 'demo_analytics.dart';
 import '../kloter/kloter_date_filter.dart';
@@ -10,15 +12,19 @@ class PrintableReport {
   PrintableReport({
     required this.kind,
     required this.factory,
-    required this.period,
     required List<AnalyticsRow> rows,
+    String? period,
+    this.dateRange,
     ProductionRecap? recap,
     this.synthetic = true,
     this.totalDisplayOverride,
     this.connected = false,
     this.provisional = false,
     this.scopeNote,
-  }) : rows = List.unmodifiable(
+  }) : period = dateRange == null
+           ? period ?? 'Semua tanggal'
+           : '${formatDate(dateRange.start)} - ${formatDate(dateRange.end)}',
+       rows = List.unmodifiable(
          {for (final row in rows) (row.id ?? row.code): row}.values,
        ),
        recap = kind == PrintableReportKind.production
@@ -31,7 +37,6 @@ class PrintableReport {
     required String factory,
     DemoProduction? production,
   }) {
-    final range = analytics.dateFilter?.range;
     final rows = analytics.rowsFor(
       kind == PrintableReportKind.profit
           ? ReportTab.margin
@@ -40,9 +45,7 @@ class PrintableReport {
     return PrintableReport(
       kind: kind,
       factory: factory,
-      period: range == null
-          ? 'Semua tanggal'
-          : '${formatDate(range.start)} - ${formatDate(range.end)}',
+      dateRange: analytics.dateFilter?.range,
       rows: rows,
       recap: kind == PrintableReportKind.production
           ? ProductionRecap.fromRows(
@@ -77,9 +80,7 @@ class PrintableReport {
   }) => PrintableReport(
     kind: kind,
     factory: factory,
-    period: filter == null
-        ? 'Semua tanggal'
-        : '${formatDate(filter.range.start)} - ${formatDate(filter.range.end)}',
+    dateRange: filter?.range,
     rows: const [],
     recap: kind == PrintableReportKind.production
         ? ProductionRecap.fromApprovedLots(
@@ -94,6 +95,7 @@ class PrintableReport {
   final PrintableReportKind kind;
   final String factory;
   final String period;
+  final DateTimeRange? dateRange;
   final List<AnalyticsRow> rows;
   final ProductionRecap? recap;
   final bool synthetic;

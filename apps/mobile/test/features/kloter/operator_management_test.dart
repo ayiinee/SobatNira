@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sobatnira/features/pengaturan/settings_widgets.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/main.dart';
 
@@ -155,7 +156,14 @@ void main() {
     expect(find.text('Nomor WhatsApp sudah terdaftar.'), findsOneWidget);
     duplicate = false;
     await tap(tester, find.text('Simpan'));
-    expect(find.text('$phone · Aktif'), findsOneWidget);
+    final operatorRow = find.ancestor(
+      of: find.text(phone),
+      matching: find.byType(SettingsRecordTile),
+    );
+    expect(
+      find.descendant(of: operatorRow, matching: find.text('Aktif')),
+      findsOneWidget,
+    );
 
     await tester.enterText(find.byType(TextField), '+1202');
     await tap(tester, find.byTooltip('Cari'));
@@ -165,7 +173,10 @@ void main() {
     await tester.enterText(field('Nama'), 'Operator Uji B');
     await tap(tester, find.byType(SwitchListTile));
     await tap(tester, find.text('Simpan'));
-    expect(find.text('$phone · Nonaktif'), findsOneWidget);
+    expect(
+      find.descendant(of: operatorRow, matching: find.text('Nonaktif')),
+      findsOneWidget,
+    );
 
     await tap(tester, find.byTooltip('Riwayat operator'));
     await tap(tester, find.text('Operator diperbarui'));
@@ -187,7 +198,7 @@ void main() {
     await tap(tester, find.byTooltip('Edit operator'));
     await tap(tester, find.byType(SwitchListTile));
     await tap(tester, find.text('Simpan'));
-    expect(find.text('$phone · Nonaktif'), findsNothing);
+    expect(operatorRow, findsNothing);
     expect(find.text('Data tidak ditemukan.'), findsOneWidget);
   });
 }

@@ -116,6 +116,8 @@ export class AccessRepository {
         await this.recordChange(tx, ids, active ? 'admin_activated' : 'admin_deactivated', userId);
       }
       if (reviewReady) await this.setReviewMembership(tx, access.factoryId, userId, active);
+      if (!active) await tx.query('SELECT sobatnira.revoke_factory_employee_channels($1,$2,$3,$4)',
+        [access.tenantId, access.factoryId, access.userId, userId]);
       return { userId, role: 'admin', isActive: active };
     });
   }

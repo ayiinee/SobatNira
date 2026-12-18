@@ -6,7 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
+import 'package:sobatnira/features/pengaturan/pengaturan_page.dart';
+import 'package:sobatnira/features/pengaturan/settings_demo.dart';
+import 'package:sobatnira/features/pengaturan/support_access_page.dart';
 import 'package:sobatnira/main.dart';
+import 'package:sobatnira/widgets/page_header.dart';
 
 import '../../support/demo_login.dart';
 
@@ -82,6 +86,13 @@ Future<void> _openApp(
             {'userId': 'akun-nonaktif-A', 'role': 'admin', 'isActive': false},
           ],
         }),
+        _ when uri.path.endsWith('/whatsapp-link') => _json({
+          'connected': false,
+          'phone': null,
+          'muted': [],
+          'quiet': null,
+          'kinds': ['TRUCK_IN'],
+        }),
         _ when uri.path.endsWith('/sugar') => _json({
           'active': false,
           'sources': [],
@@ -148,6 +159,159 @@ Finder _menu(String label) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('Keluar hanya mengakhiri sesi setelah dikonfirmasi', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final data = SettingsDemo();
+    addTearDown(data.dispose);
+    var signOuts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PengaturanPage(
+            settings: data,
+            onNavigate: (_) {},
+            onSignOut: () => signOuts++,
+          ),
+        ),
+      ),
+    );
+
+    expect(_menu('Akses support'), findsNothing);
+    final signOutButton = find.widgetWithText(OutlinedButton, 'Keluar');
+    final cancelButton = find.widgetWithText(OutlinedButton, 'Batal');
+    final confirmButton = find.widgetWithText(FilledButton, 'Keluar');
+    await _tap(tester, signOutButton);
+    expect(find.text('Keluar dari akun?'), findsOneWidget);
+    expect(tester.getSize(cancelButton), tester.getSize(confirmButton));
+    expect(signOuts, 0);
+
+    await _tap(tester, cancelButton);
+    expect(confirmButton, findsNothing);
+    expect(signOuts, 0);
+
+    await _tap(tester, signOutButton);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(confirmButton, findsNothing);
+    expect(signOuts, 0);
+
+    await _tap(tester, signOutButton);
+    await _tap(tester, confirmButton);
+    expect(confirmButton, findsNothing);
+    expect(signOuts, 1);
+  });
+
+  testWidgets('menu support pada desain baru terbuka untuk owner saja', (
+    tester,
+  ) async {
+    final supportRequests = <Uri>[];
+    await _openApp(tester, (uri) {
+      if (uri.path.endsWith('/quota')) return _json({'plan': null});
+      if (uri.path.endsWith('/expiry-reminders')) return _json({'items': []});
+      if (uri.path.endsWith('/support-access')) {
+        supportRequests.add(uri);
+        return _json({'active': null, 'requests': []});
+      }
+      if (uri.path.endsWith('/support-access/history')) {
+        supportRequests.add(uri);
+        return _json({'items': []});
+      }
+      return null;
+    });
+    await _tap(tester, _menu('Pengaturan'));
+    expect(_menu('Akses support'), findsOneWidget);
+    await _tap(tester, _menu('Akses support'));
+    expect(find.byType(SupportAccessPage), findsOneWidget);
+    expect(find.text('Belum ada akses.'), findsOneWidget);
+    expect(
+      tester.widget<NiraPageHeader>(find.byType(NiraPageHeader)).gradient,
+      isTrue,
+    );
+    expect(
+      supportRequests.map((uri) => uri.path),
+      unorderedEquals([
+        '/tenants/tenant/factories/A/support-access',
+        '/tenants/tenant/factories/A/support-access/history',
+      ]),
+    );
+
+    await _tap(tester, _menu('Beranda'));
+    await _tap(tester, find.byTooltip('Pilih pabrik'));
+    await _tap(tester, find.text('Pabrik B'));
+    await _tap(tester, _menu('Pengaturan'));
+    expect(_menu('Akses support'), findsNothing);
+    expect(supportRequests, hasLength(2));
+  });
+
+  testWidgets('masa simpan data tetap terbaca saat teks diperbesar', (
+    tester,
+  ) async {
+    await _openApp(
+      tester,
+      (uri) => switch (uri.path) {
+        '/tenants/tenant/factories/A/retention' => _json({
+          'reportSchedule': {'expiresAfterHours': 720},
+          'reportCleanupEnabled': false,
+          'inventory': {'dueReports': 1, 'heldReports': 2, 'legacyReports': 3},
+        }),
+        '/tenants/tenant/factories/A/retention/holds' => _json({
+          'holds': [
+            {
+              'id': 'hold-uji',
+              'caseReference': 'Pemeriksaan bulanan',
+              'scope': 'factory',
+              'canRelease': true,
+            },
+          ],
+        }),
+        '/tenants/tenant/factories/A/retention/archives' => _json({
+          'archives': [
+            {
+              'lotId': 'lot-uji',
+              'displayCode': 'KLOTER-A',
+              'status': 'CLASSIFICATION_REQUIRED',
+            },
+          ],
+        }),
+        _ => null,
+      },
+    );
+    await tester.binding.setSurfaceSize(const Size(320, 626));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await _tap(tester, _menu('Pengaturan'));
+    await _tap(tester, _menu('Pelajari masa simpan'));
+    expect(find.text('30 hari setelah laporan siap'), findsOneWidget);
+    Future<void> reveal(Finder target) async {
+      final position = Scrollable.of(tester.element(target)).position;
+      position.jumpTo(
+        (position.pixels + tester.getCenter(target).dy - 420).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await reveal(find.text('Penundaan untuk pemeriksaan'));
+    expect(
+      find.text('Penundaan untuk pemeriksaan').hitTestable(),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Penundaan untuk pemeriksaan'));
+    await tester.pumpAndSettle();
+    for (final label in ['Tunda penghapusan', 'Akhiri penundaan']) {
+      final item = find.text(label);
+      await reveal(item);
+      expect(item.hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pemilik bisa membuka pengaturan dan master langsung', (
     tester,
   ) async {
@@ -173,7 +337,7 @@ void main() {
     expect(_menu('Shift kerja'), findsNothing);
     expect(_menu('Bahan tambahan (BTP)'), findsNothing);
     for (final (menu, content) in [
-      ('Identitas pabrik', 'Tenant Uji'),
+      ('Identitas pabrik', 'Data pabrik'),
       ('Fasilitas Produksi', 'Daftar wajan'),
       ('Hak akses & pengguna', 'Nonaktif'),
       ('Grade produk', 'Daftar grade'),
@@ -181,6 +345,10 @@ void main() {
     ]) {
       requests.clear();
       await _tap(tester, _menu(menu));
+      final header = find.byType(NiraPageHeader);
+      final title = find.descendant(of: header, matching: find.text(menu));
+      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+      expect(title, findsNothing);
       expect(find.text(content), findsOneWidget, reason: menu);
       expect(find.text('Simpan perubahan'), findsNothing);
       expect(find.text('Isi biaya'), findsNothing);
@@ -225,12 +393,33 @@ void main() {
     expect(_menu('Harga & Biaya'), findsNothing);
 
     await _tap(tester, _menu('Identitas pabrik'));
-    expect(find.text('Pabrik B'), findsWidgets);
+    expect(find.text('Pabrik B'), findsNothing);
+    expect(find.text('Data pabrik'), findsOneWidget);
     expect(find.text('ID akun akun-aktif-A'), findsNothing);
     expect(
       requests.where((uri) => uri.path.contains('/factories/B/memberships')),
       isEmpty,
     );
+  });
+
+  testWidgets('owner dan admin bisa membuka WhatsApp saya', (tester) async {
+    await _openApp(tester, (_) => null);
+    await _tap(tester, _menu('Pengaturan'));
+    await _tap(tester, _menu('WhatsApp saya'));
+    final header = find.byType(NiraPageHeader);
+    final title = find.descendant(
+      of: header,
+      matching: find.text('WhatsApp saya'),
+    );
+    expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+    expect(title, findsNothing);
+    expect(find.text('Sambungkan'), findsOneWidget);
+    await _tap(tester, _menu('Beranda'));
+    await _tap(tester, find.byTooltip('Pilih pabrik'));
+    await _tap(tester, find.text('Pabrik B'));
+    await _tap(tester, _menu('Pengaturan'));
+    await _tap(tester, _menu('WhatsApp saya'));
+    expect(find.text('Sambungkan'), findsOneWidget);
   });
 
   testWidgets('semua kode grade terbaca pada layar sempit dengan teks besar', (
@@ -289,7 +478,7 @@ void main() {
     await _tap(tester, _menu('Identitas pabrik'));
     expect(find.text('Data pengaturan belum bisa dimuat.'), findsOneWidget);
     await _tap(tester, find.text('Coba lagi'));
-    expect(find.text('Tenant Uji'), findsOneWidget);
+    expect(find.text('Data pabrik'), findsOneWidget);
     await _tap(tester, find.byTooltip('Kembali'));
     await _tap(tester, _menu('Hak akses & pengguna'));
     expect(

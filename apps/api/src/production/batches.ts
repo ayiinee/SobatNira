@@ -1,3 +1,5 @@
+import { CatalogCache } from '../cache/catalog-cache';
+import { Optional } from '@nestjs/common';
 import { assertMasterReferences, parseMasterReferences } from './masters';
 import { ProductionRework, assertFinancialsAvailable, reworkAffectedLots } from './rework';
 import { SugarInventory } from './sugar-inventory';
@@ -57,7 +59,7 @@ function correctionData(physicalWeight: unknown, grades: unknown) {
 }
 @Injectable()
 export class Batches {
-    constructor(private readonly db: DatabaseService, private readonly juice: JuiceRepository, private readonly inventory: SugarInventory, private readonly rework: ProductionRework) { }
+    constructor(private readonly db: DatabaseService, private readonly juice: JuiceRepository, private readonly inventory: SugarInventory, private readonly rework: ProductionRework, @Optional() private readonly cache?: CatalogCache) { }
     async create(access: FactoryAccess, input: unknown) {
         const b = parseBatch(input);
         const hash = createHash('sha256').update(JSON.stringify(b)).digest('hex');
@@ -173,7 +175,9 @@ export class Batches {
               WHERE (c.tenant_id,c.factory_id,c.lot_id)=(b.tenant_id,b.factory_id,b.lot_id)) AS "costSaved",
             COALESCE((SELECT jsonb_agg(jsonb_build_object('requestId',r.request_id,
               'originLotId',r.origin_lot_id,'lotCode',COALESCE(l.display_code,l.id::text),
-              'quantityMl',trim_scale(r.quantity_ml)::text,'state',r.state) ORDER BY r.created_at,r.request_id)
+              'quantityMl',trim_scale(r.quantity_ml)::text,'state',r.state,
+              'createdAt',r.created_at,'createdBy',r.created_by,'confirmedAt',r.confirmed_at,'confirmedBy',r.confirmed_by,
+              'finalizedAt',r.finalized_at,'finalizedBy',r.finalized_by) ORDER BY r.created_at,r.request_id)
               FROM sobatnira.juice_reservations r JOIN sobatnira.lots l
                 ON (l.tenant_id,l.factory_id,l.id)=(r.tenant_id,r.factory_id,r.origin_lot_id)
               WHERE (r.tenant_id,r.factory_id,r.batch_id,r.lot_id,r.is_synthetic)
@@ -312,7 +316,14 @@ export class Batches {
           [...scopeValues(access), page.limit, page.offset, lotId, synthetic]);
         return { items: rows.rows, ...page };
     }
-    productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
+    async productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
+        const q = object(query, ['from', 'before', 'synthetic', 'supplierId', 'lotId', 'batchId', 'grade', 'view', 'limit', 'offset']);
+        if (this.cache && q.view === 'summary') return this.cache.production(access,'summary',
+          {...q,maxLots,includeJuiceSources},()=>this.freshProductionReport(access,q,maxLots,includeJuiceSources),
+          value=>!!value && typeof value==='object' && (value as any).view==='summary' && !!(value as any).totals && Array.isArray((value as any).grades));
+        return this.freshProductionReport(access,q,maxLots,includeJuiceSources);
+    }
+    private freshProductionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
         if (this.db.roleSeparated) return this.db.readOnlyTransaction(reader =>
             this.readProductionReport(access,query,maxLots,includeJuiceSources,reader));
         return this.readProductionReport(access,query,maxLots,includeJuiceSources);
@@ -469,7 +480,7 @@ export class Batches {
           JOIN sobatnira.suppliers s ON s.id=l.supplier_id AND s.tenant_id=l.tenant_id
           JOIN sobatnira.intake_records i ON i.lot_id=l.id AND i.tenant_id=l.tenant_id AND i.factory_id=l.factory_id AND i.is_synthetic=$4
           LEFT JOIN sobatnira.milling_records m ON m.lot_id=l.id AND m.tenant_id=l.tenant_id AND m.factory_id=l.factory_id AND m.is_synthetic=$4
-          LEFT JOIN LATERAL (SELECT quantity_after FROM sobatnira.stock_reconciliations WHERE milling_record_id=m.id ORDER BY revision_version DESC LIMIT 1) mc ON true
+          LEFT JOIN LATERAL (SELECT quantity_after FROM sobatnira.stock_reconciliations WHERE milling_record_id=m.id ORDER BY created_at DESC LIMIT 1) mc ON true
           LEFT JOIN LATERAL (SELECT id,calculation_version,input_snapshot,output_snapshot FROM sobatnira.production_calculation_snapshots
             WHERE lot_id=l.id AND tenant_id=l.tenant_id AND factory_id=l.factory_id AND is_synthetic=$4
             ORDER BY approved_at DESC,id DESC LIMIT 1) p ON true
@@ -627,7 +638,7 @@ export class BatchesController {
     @Body()
     b: unknown) { return this.batches.costs(a, uuid(id), b); }
     @Get('production-report')
-    productionReport(@CurrentFactory() a: FactoryAccess, @Query() q: unknown) {
+    async productionReport(@CurrentFactory() a: FactoryAccess, @Query() q: unknown) {
         return this.batches.productionReport(a, q);
     }
     @Get('profit-report')

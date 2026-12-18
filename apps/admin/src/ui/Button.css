@@ -1,0 +1,16 @@
+.ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-weight: 600; border-radius: var(--radius-control); border: 1px solid transparent; cursor: pointer; transition: transform .15s, background .2s, border-color .2s; }
+.ui-btn-md { padding: 8px 14px; }
+.ui-btn-sm { padding: 5px 10px; font-size: var(--text-xs); }
+.ui-btn:active:not(:disabled) { transform: scale(.97); }
+.ui-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ui-btn[aria-busy='true'] { cursor: progress; }
+.ui-btn-primary { background: var(--green); color: #fff; }
+.ui-btn-primary:hover:not(:disabled) { background: var(--green-hover); }
+.ui-btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.ui-btn-secondary:hover:not(:disabled) { background: var(--canvas); }
+.ui-btn-ghost { background: transparent; color: var(--ink); }
+.ui-btn-ghost:hover:not(:disabled) { background: var(--canvas); }
+.ui-btn-danger { background: var(--danger); color: #fff; }
+.ui-btn-danger:hover:not(:disabled) { filter: brightness(1.1); }
+.ui-btn-spin { animation: ui-spin .8s linear infinite; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }

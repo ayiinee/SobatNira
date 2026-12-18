@@ -1,13 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
-import { fields, Field, Note, SCHEMA_VERSION, validNote } from './contracts';
+import { fields, Field, Note, SCHEMA_VERSION, validNote, WEIGHT_FIELDS } from './contracts';
 import { setCorrectedValue } from './revisions';
 
-const truck = ['arrival_date','supplier_name','vehicle_number','brix','net_weight_kg','cane_type','receiving_operator'];
-const weights = new Set(['net_weight_kg','isi_kg','hasil_kg']);
+const truck = ['arrival_date','supplier_name','vehicle_number','brix','net_weight_kg','cane_type'];
 
 function blank(key: string): Field {
   return { raw_value: null, normalized_value: null, status: 'NOT_PRESENT', source: 'ADMIN_CORRECTION',
-    unit: weights.has(key) ? 'kg' : key === 'gamping' ? 'CUSTOM_MEASURE' : null, confidence: null, evidence: [] };
+    unit: WEIGHT_FIELDS.has(key) ? 'kg' : key === 'gamping' ? 'CUSTOM_MEASURE' : null, confidence: null, evidence: [] };
 }
 
 function group(keys: string[]) {

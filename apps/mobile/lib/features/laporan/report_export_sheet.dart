@@ -130,7 +130,7 @@ Future<void> showReportExportSheet(
                           Expanded(
                             child: Text(
                               period,
-                              semanticsLabel: 'Periode laporan: ${period}',
+                              semanticsLabel: 'Periode laporan: $period',
                               style: niraText(NiraType.body, color: niraLeaf),
                             ),
                           ),

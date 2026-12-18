@@ -31,6 +31,7 @@ const supplier = '10000000-0000-4000-8000-000000000006';
 const owner = '10000000-0000-4000-8000-000000000007';
 const layoutSmoke = process.argv.includes('--ocr-layout-smoke');
 const ocrOnly = layoutSmoke || process.argv.includes('--ocr-smoke');
+const pageOnly = process.argv.includes('--page-smoke');
 const acceptanceBrowser = process.argv.includes('--acceptance-browser');
 const acceptance = acceptanceBrowser || process.argv.includes('--acceptance');
 const acceptanceOutput = acceptanceBrowser ? resolve(root, process.env.LOCAL_ACCEPTANCE_OUTPUT_DIR ??
@@ -216,18 +217,19 @@ async function waitFor(check, message, timeout = 35_000) {
   throw new Error(message);
 }
 
+const body = (id, text, meta = {}) => ({ MessageSid: id, BodyForCommands: text, Timestamp: Date.now(), SenderE164: phone(101), ...meta });
+const receive = async (ctx) => {
+  let reply;
+  const result = await handler({ ctx, originatingChannel: 'whatsapp', originatingAccountId: 'local',
+    originatingChatType: 'direct', sendPolicy: 'allow' }, {
+    dispatcher: { sendFinalReply: ({ text }) => { reply = text; return true; }, getQueuedCounts: () => ({ final: 1, block: 0, tool: 0 }) },
+    recordProcessed() {},
+  });
+  assert.equal(result.handled, true);
+  return reply;
+};
+
 async function smoke(ocrOnly = false) {
-  const body = (id, text, meta = {}) => ({ MessageSid: id, BodyForCommands: text, Timestamp: Date.now(), SenderE164: phone(101), ...meta });
-  const receive = async (ctx) => {
-    let reply;
-    const result = await handler({ ctx, originatingChannel: 'whatsapp', originatingAccountId: 'local',
-      originatingChatType: 'direct', sendPolicy: 'allow' }, {
-      dispatcher: { sendFinalReply: ({ text }) => { reply = text; return true; }, getQueuedCounts: () => ({ final: 1, block: 0, tool: 0 }) },
-      recordProcessed() {},
-    });
-    assert.equal(result.handled, true);
-    return reply;
-  };
   const photo = (file, caption = '', meta = {}) => body(randomUUID(), caption, { media: [{ path: resolve(staging, file), contentType: 'image/png' }], ...meta });
   const submitPhoto = async (event) => {
     assert.match(await receive(event), /Foto diterima\. Sedang membaca nota|sudah tercatat/);
@@ -373,12 +375,31 @@ async function smoke(ocrOnly = false) {
   console.log(`1. Nota Kedatangan Truk ${truckTask} → ${lotA.code}`);
   console.log(`2. Draf manual ${manualTask} → ${lotB.code}`);
   console.log(`3. Nota Produksi ${productionTask} → ${lotA.label} : ${lotA.code} : 90 L, ${lotB.label} : ${lotB.code} : 85 L`);
-  const { reservationRequestId: browserReservationRequestId, ...browserEvidence } = acceptanceOutput
-    ? await runAcceptanceBrowser(browserOrigin, acceptanceOutput)
-    : {};
   const approved = async (tasks, timeout) => waitFor(async () =>
     (await db.query("SELECT count(*)::int AS count FROM admin_review_tasks WHERE id=ANY($1::uuid[]) AND status='VALIDATED'",
       [tasks])).rows[0].count === tasks.length, 'Smoke menunggu validasi dari Flutter', timeout);
+  const scopedRequest = async (path, method = 'GET', body, token = userTokens['admin@example.invalid'], factoryId = factory) => {
+    const response = await fetch(`${browserOrigin}/tenants/${tenant}/factories/${factoryId}${path}`, { method, headers: { Authorization: `Bearer ${token}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5_000) });
+    return { status: response.status, data: await response.json() };
+  };
+  const code = acceptance ? 'SMOKE-UJI' : `SMOKE-${lotA.id.slice(0, 8)}`;
+  const seedDraft = async () => {
+    await approved([productionTask], acceptanceOutput ? 120_000 : 600_000);
+    const draft = await scopedRequest('/production/batches', 'POST', {
+      id: randomUUID(), lotId: lotA.id, code, wokNumber: 1,
+      occurredAt: '2026-11-16T10:00:00+07:00', quantityMl: '40000', physicalWeightKg: '25',
+      grades: [{ code: 'A', weightKg: '25', pricePerKgRupiah: '20000' }],
+    });
+    assert.equal(draft.status, 201, JSON.stringify(draft.data));
+    console.log(`Draf fixture ${code} siap di Detail Kloter ${lotA.code}.`);
+    console.log('Isi biaya Rp100000, Rp20000, Rp5000, Rp0. Reservasi 40 L lalu sahkan batch.');
+  };
+  const [{ reservationRequestId: browserReservationRequestId, ...browserEvidence }] = await Promise.all([
+    acceptanceOutput ? runAcceptanceBrowser(browserOrigin, acceptanceOutput) : Promise.resolve({}),
+    seedDraft(),
+  ]);
   await approved([truckTask, manualTask], 600_000);
   const { rows: intake } = await db.query(`SELECT i.lot_id,i.ocr_revision_id,s.quantity_delta_kg::text AS weight
     FROM sobatnira.intake_records i JOIN sobatnira.sugarcane_stock_movements s ON s.intake_record_id=i.id
@@ -387,7 +408,6 @@ async function smoke(ocrOnly = false) {
   assert.deepEqual(intake.find((row) => row.ocr_revision_id === first.revision), { lot_id: lotA.id, ocr_revision_id: first.revision, weight: '1250' });
   assert.equal(intake.find((row) => row.lot_id === lotB.id)?.weight, '1250');
   console.log('Kedua penerimaan sah dan masing-masing mencatat 1250 kg tebu.');
-  await approved([productionTask], 600_000);
   const { rows: milling } = await db.query(`SELECT m.ocr_cane_label AS label,m.lot_id,m.ocr_revision_id,
       s.quantity_delta_kg::text AS cane,j.quantity_delta_liters::text AS juice
     FROM sobatnira.milling_records m
@@ -419,15 +439,6 @@ async function smoke(ocrOnly = false) {
   const summary = (await summaries.json()).items.find((item) => item.id === lotA.id);
   assert.equal(summary.netWeightGrams, '1250000');
   assert.equal(summary.juiceProducedLiters, '90');
-  const scopedRequest = async (path, method = 'GET', body, token = userTokens['admin@example.invalid'], factoryId = factory) => {
-    const response = await fetch(`${browserOrigin}/tenants/${tenant}/factories/${factoryId}${path}`, { method, headers: { Authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5_000) });
-    return { status: response.status, data: await response.json() };
-  };
-  const code = acceptance ? 'SMOKE-UJI' : `SMOKE-${lotA.id.slice(0, 8)}`;
-  console.log(`Nota sah. Pada detail ${lotA.code}, buat batch ${code}, wajan 1, masak setelah penggilingan, 40000 mL, hasil fisik 25 kg, grade A 25 kg, Rp20000/kg.`);
-  console.log('Isi biaya Rp100000, Rp20000, Rp5000, Rp0. Reservasi nira lalu sahkan batch.');
   const batch = await waitFor(async () => (await db.query(`SELECT id, quantity_ml::text AS volume
       FROM sobatnira.production_batches WHERE lot_id=$1 AND code=$2 AND status='approved'`, [lotA.id, code])).rows[0],
     'Smoke menunggu pengesahan batch dari Flutter', 600_000);
@@ -554,6 +565,80 @@ async function smoke(ocrOnly = false) {
   console.log('Smoke Flutter dan PostgreSQL lulus. Batch, stok, pengiriman ulang, snapshot laporan, dan akses tiga akun cocok.');
 }
 
+// The real form end to end: three receipts, then one sheet photographed at 22.00 and again at 23.00.
+async function pageSmoke() {
+  const ai = resolve(root, 'apps/ai');
+  const render = 'import sys,random;from pathlib import Path;from render_notes import PAGES,photo,production_page,truck;d=Path(sys.argv[1]);' +
+    "s=[x['sticker'] for x in PAGES['page_2300']['sections']];" +
+    "[truck({**x,'name':f'receipt-{i}','vehicle':'S 1234 AB'}).save(d/f'receipt-{i}.jpg',quality=90) for i,x in enumerate(s)];" +
+    '[photo(production_page(p),random.Random(n)).save(d/f"{n}.jpg",quality=90) for n,p in PAGES.items()]';
+  await requireExit(child(process.env.UV_BIN ?? 'uv', ['run','--locked','--extra','paddle','python','-c',render,staging], ai), 'Pembuatan fixture gagal');
+  const suppliers = {};
+  for (const name of ['Kebun Makmur', 'Kebun Rejo']) {
+    suppliers[name] = randomUUID();
+    await db.query('INSERT INTO sobatnira.suppliers (id,tenant_id,name) VALUES ($1,$2,$3)', [suppliers[name], tenant, name]);
+  }
+  const client = createBridge({ apiUrl: url(ports.api), token: process.env.WHATSAPP_ADAPTER_INTERNAL_TOKEN, mediaDir: staging });
+  const read = async (file) => {
+    const event = body(randomUUID(), '', { media: [{ path: resolve(staging, file), contentType: 'image/jpeg' }] });
+    const started = Date.now();
+    assert.match(await receive(event), /Foto diterima/);
+    const status = await waitFor(async () => {
+      // A repeated page moves to the sheet it continues, so the target is looked up again on every poll.
+      const { rows: [target] } = await db.query(`SELECT r.document_id,r.id FROM whatsapp_inbound_messages m
+        JOIN document_revisions r ON r.id=(m.outcome->>'revision_id')::uuid WHERE m.provider_message_id=$1`, [event.MessageSid]);
+      const value = await client.status(phone(101), target.document_id, target.id);
+      return ['EXTRACTED','NEEDS_CLARIFICATION','MANUAL_REVIEW_REQUIRED','FAILED_FINAL'].includes(value.processing_status) &&
+        { ...value, target };
+    }, `OCR belum menyelesaikan ${file}`, 750_000);
+    console.log(`${file}: ${status.processing_status}, ${Math.round((Date.now() - started) / 1000)} detik`);
+    assert.equal(status.can_confirm, true, JSON.stringify({ question: status.pending_question, issues: status.issues }));
+    const notice = await waitFor(async () => {
+      const { rows: [sent] } = await db.query("SELECT provider_message_id FROM whatsapp_notices WHERE revision_id=$1 AND status='SENT'", [status.target.id]);
+      return sent && receipts.find(({ id }) => id === sent.provider_message_id);
+    }, 'Ringkasan WhatsApp belum dikirim');
+    console.log(notice.text);
+    return { ...status, reply: await receive(body(randomUUID(), 'KIRIM', { ReplyToId: notice.id })) };
+  };
+  const approve = async ({ target }, values) => {
+    const { rows: [task] } = await db.query(`SELECT r.id,r.version FROM admin_review_tasks t JOIN document_revisions r ON r.id=t.revision_id
+      WHERE r.document_id=$1 ORDER BY r.version DESC LIMIT 1`, [target.document_id]);
+    const response = await fetch(`${url(ports.api)}/api/v1/mobile/documents/${target.document_id}/validate`, { method: 'POST',
+      headers: { Authorization: `Bearer ${userTokens['admin@example.invalid']}`, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ revision_id: task.id, expected_version: task.version, decision: 'VALIDATED', ...values }) });
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const lots = {};
+  for (const index of [0, 1, 2]) {
+    const note = await read(`receipt-${index}.jpg`);
+    assert.match(note.reply, /Tebu masuk tercatat/);
+    const { kloter } = await client.status(phone(101), note.target.document_id, note.target.id);
+    const supplierId = suppliers[note.extraction.header.supplier_name.normalized_value];
+    lots[kloter.code] = { id: randomUUID(), milled: new Date(Date.parse(kloter.arrived_at) + 60_000).toISOString() };
+    await db.query(`INSERT INTO sobatnira.lots (id,tenant_id,factory_id,supplier_id,received_at,display_code) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [lots[kloter.code].id, tenant, factory, supplierId, kloter.arrived_at, kloter.code]);
+    await approve(note, { lot_id: lots[kloter.code].id, supplier_id: supplierId });
+  }
+  const codes = ['MKM-260926-1A', 'REJ-260926-1A', 'MKM-250926-1A'];
+  assert.deepEqual(Object.keys(lots), codes);
+  const milling = (...labels) => ({ milling: labels.map(label => ({ cane_label: label, lot_id: lots[label].id,
+    occurred_at: lots[label].milled, juice_produced_liters: '100' })) });
+  const content = (note) => note.extraction.cane_blocks.map(block => [block.cane_label.normalized_value,
+    block.batches.map(row => row.output.hasil_kg.normalized_value)]);
+  const first = await read('page_2200.jpg');
+  assert.deepEqual(content(first), [[codes[0], [284, 276, 247, 243]]]);
+  await approve(first, milling(codes[0]));
+  const later = await read('page_2300.jpg');
+  assert.equal(later.target.document_id, first.target.document_id);
+  assert.deepEqual(content(later), [[codes[0], [284, 276, 247, 243]], [codes[1], [231, 219]], [codes[2], [268]]]);
+  await approve(later, milling(codes[1], codes[2]));
+  const { rows: booked } = await db.query(`SELECT l.display_code AS code,count(*)::int AS times FROM sobatnira.milling_records m
+    JOIN sobatnira.lots l ON l.id=m.lot_id WHERE m.ocr_document_id=$1 GROUP BY 1`, [first.target.document_id]);
+  assert.deepEqual(Object.fromEntries(booked.map(row => [row.code, row.times])), Object.fromEntries(codes.map(code => [code, 1])));
+  console.log('Smoke halaman lulus: tiga kloter, satu halaman, dua penggilingan baru pada pengesahan kedua.');
+}
+
 async function stop() {
   if (stopping) return;
   stopping = true;
@@ -579,7 +664,8 @@ try {
     await mkdir(acceptanceOutput);
   }
   await boot();
-  if (runSmoke) await smoke(ocrOnly);
-  if (ocrOnly || acceptanceBrowser) await stop();
+  if (pageOnly) await pageSmoke();
+  else if (runSmoke) await smoke(ocrOnly);
+  if (pageOnly || ocrOnly || acceptanceBrowser) await stop();
 }
 catch (error) { console.error(error.message); await stop(); process.exitCode = 1; }

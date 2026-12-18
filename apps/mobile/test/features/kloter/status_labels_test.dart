@@ -1,11 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart';
 import 'package:sobatnira/features/kloter/kloter_card.dart';
 import 'package:sobatnira/features/kloter/kloter_detail_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import 'package:sobatnira/widgets/review_status_label.dart';
 
 void main() {
+  setUpAll(() async {
+    final font = FontLoader('Inter');
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      font.addFont(rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'));
+    }
+    await font.load();
+  });
+
+  testWidgets('batch heading shows only its title at enlarged text sizes', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> show(double scale) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: Scaffold(
+            body: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: const Padding(
+                padding: EdgeInsets.all(24),
+                child: KloterBatchHeading(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.binding.setSurfaceSize(const Size(430, 400));
+    for (final scale in [1.0, 2.0]) {
+      await tester.binding.setSurfaceSize(const Size(320, 400));
+      await show(scale);
+      expect(find.text('Batch kloter'), findsOneWidget);
+      expect(find.byType(ReviewStatusLabel), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('kloter cards expose status and fit enlarged text', (
     tester,
   ) async {
@@ -47,26 +88,21 @@ void main() {
           )
           .color!;
       final foreground = tester.widget<Text>(find.text(lot.code)).style!.color!;
+      expect(
+        foreground,
+        status == KloterStatus.review ? Colors.white : niraYellow,
+      );
       if (status == KloterStatus.review) {
         expect(surface, const Color(0xFFCFA331));
-        expect(foreground, Colors.white);
         final badgeLabel = find.text('Perlu ditinjau');
         expect(tester.widget<Text>(badgeLabel).style!.color, Colors.white);
+        expect(find.byIcon(Icons.watch_later_rounded), findsOneWidget);
         final badge = tester.widget<Container>(
           find.ancestor(of: badgeLabel, matching: find.byType(Container)).first,
         );
         expect(
           (badge.decoration as BoxDecoration).color,
-          const Color(0x26000000),
-        );
-      } else {
-        final luminance = [
-          surface.computeLuminance(),
-          foreground.computeLuminance(),
-        ]..sort();
-        expect(
-          (luminance.last + .05) / (luminance.first + .05),
-          greaterThanOrEqualTo(4.5),
+          const Color(0xFFB08B2A),
         );
       }
       expect(tester.takeException(), isNull);

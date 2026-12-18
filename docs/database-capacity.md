@@ -1,10 +1,17 @@
 # Pool koneksi dan pemeriksaan database
 
-API bisnis dan OCR memakai dua pool per proses NestJS. Worker OCR yang berjalan
-di proses API memakai pool dokumen yang sama; worker ekspor memakai pool bisnis.
-Worker atau command yang dijalankan sebagai proses terpisah perlu dihitung sendiri.
-Pool dibuat saat pertama dipakai, tetapi anggaran harus memperhitungkan semua pool
-yang dapat aktif, termasuk ketika replika lama dan baru bersamaan saat rollout.
+API memiliki tiga pool potensial per proses: `business`, `documents`, dan
+`ocr-worker`. Worker OCR menggunakan instance database tersendiri meskipun berjalan
+di proses API. Jika `DATABASE_ROLE_SEPARATION=true`, transaksi laporan baca juga
+menggunakan pool `reporting` tersendiri. Tanpa pemisahan role, transaksi laporan
+berbagi pool business. Pool dibuat saat dipakai; saat pemisahan role aktif,
+pemeriksaan authority saat startup juga membuka pool terkait.
+
+Dengan default lima koneksi per pool, batas gabungan adalah 15 per proses dengan
+worker OCR aktif, atau 20 dengan reporting terpisah. Pool reporting memakai
+`DB_POOL_BUSINESS_MAX`; worker OCR memakai `DB_POOL_DOCUMENTS_MAX`. Ini batas
+potensial, bukan jumlah koneksi yang selalu terbuka. Proses worker/command terpisah,
+replika lama dan baru saat rollout, serta layanan lain harus dihitung sendiri.
 
 ## Konfigurasi
 
@@ -16,8 +23,7 @@ yang dapat aktif, termasuk ketika replika lama dan baru bersamaan saat rollout.
 | `DB_POOL_CONNECT_MS` | `CONNECTION_TIMEOUT_MS` (8000) | 100–60000 ms |
 | `DB_STATEMENT_TIMEOUT_MS` | `CONNECTION_TIMEOUT_MS` (8000) | 100–600000 ms |
 
-Batas pool dokumen kini eksplisit 5, sebelumnya default driver 10. Default gabungan
-menjadi 10 per proses, bukan 15. Angka ini batas teknis awal, bukan hasil sizing
+Batas pool dokumen kini eksplisit 5, sebelumnya default driver 10. Default setiap pool adalah lima. Angka ini batas teknis awal, bukan hasil sizing
 database produksi. Sampel konfigurasi akar repo memakai default tersebut. Perubahan
 environment memerlukan restart; validasi menolak bilangan/rentang tidak valid tanpa
 menulis nilai rahasia ke log. Konfigurasi TLS yang sudah ada tetap dipakai.
@@ -31,12 +37,14 @@ koneksi, sehingga transaksi rusak tidak dikembalikan ke pool.
 Rumus anggaran:
 
 ```text
-API maksimum = jumlah proses API selama rollout × (businessMax + documentsMax)
+API maksimum = proses selama rollout * (businessMax + documentsMax + ocrWorkerMax + reportingMax)
 total = API maksimum + worker terpisah + migrasi/diagnostik + aplikasi lain
 total <= max_connections - koneksi reserved/provider - cadangan operasi
 ```
 
-Contoh perencanaan sintetis: 2 proses × (5+5) = 20, satu command migrasi/diagnostik
+Set ocrWorkerMax=0 bila tidak digunakan dan reportingMax=0 tanpa role separation.
+
+Contoh perencanaan sintetis: 2 proses * (5+5+5+5) = 40, satu command migrasi/diagnostik
 menambah 1, belum termasuk layanan lain dan cadangan. Untuk produksi, isi jumlah
 replika, kapasitas/provider/pooler dan cadangan aktual sebelum menaikkan batas. Jangan
 memakai `max_connections` lokal sebagai kapasitas Supabase. Bila memakai transaction
@@ -45,8 +53,8 @@ dahulu di staging.
 
 ## Pengukuran
 
-Kedua layanan menyediakan `poolStatistics()` internal dan log debug JSON setiap
-30 detik setelah pool aktif (`event=database_pool`, `pool=business/documents`). Timer
+Setiap layanan database menyediakan `poolStatistics()` internal dan log debug JSON setiap
+30 detik setelah pool aktif (`event=database_pool`, `pool=business/documents/ocr-worker/reporting`). Timer
 berhenti saat shutdown dan tidak mempertahankan proses. Pada `LOG_LEVEL=info` atau
 lebih ketat, log debug tidak ditampilkan. Tidak ada endpoint publik baru.
 
@@ -109,3 +117,11 @@ pooler di staging. Pantau waiting, timeout dan CPU database. Rollback dengan
 environment sebelumnya atau versi kode sebelumnya; tidak ada migrasi schema.
 Jika perlu memulihkan batas dokumen lama secara eksplisit, set
 `DB_POOL_DOCUMENTS_MAX=10` hanya setelah anggaran koneksi diperiksa.
+
+## Pemisahan metrik per pool
+
+Event `database_pool` membedakan `business`, `documents`, `ocr-worker`, dan
+`reporting`. Reporting memiliki histogram akuisisi/transaksi dan gauge koneksi
+tersendiri melalui `reportingPoolStatistics()`; `poolStatistics()` tetap hanya
+business agar konsumen lama tidak berubah bentuk. Tanpa pemisahan role, transaksi
+baca dicatat pada business. Semua sampler dihentikan saat shutdown.

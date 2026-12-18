@@ -15,6 +15,7 @@ Gunakan panduan ini saat menambah fitur, memperbaiki bug, atau mengubah dokument
 | `apps/mobile/test/` | Simpan tes Flutter dengan akhiran `_test.dart`. Untuk tes fitur, ikuti susunan fitur di `lib/` agar file mudah ditemukan. |
 | `apps/api/src/` | Kelompokkan controller, service, dan DTO berdasarkan domain, misalnya `documents/` dan `batches/`. Gunakan nama seperti `documents.module.ts`, `documents.controller.ts`, dan `documents.service.ts`. |
 | `apps/api/test/` | Simpan tes API di sini. Ikuti pola `*.test.cjs` untuk tes yang dijalankan oleh skrip `npm test` saat ini. |
+| `apps/admin/` | Aplikasi web superadmin (React + Vite). Simpan kode di `src/` dan tes `*.test.ts(x)` di dekat kode yang diuji. Lihat [dashboard superadmin](admin-dashboard.md). |
 | `apps/ai/` | Pertahankan `main.py` sebagai titik masuk FastAPI. Saat tanggung jawab bertambah, kelompokkan menurut fungsi, misalnya `ocr/` atau `parsing/`. Gunakan `snake_case` untuk modul Python dan `test_*.py` untuk tes. |
 | `docs/` | Simpan panduan teknis yang bisa dibagikan. Simpan spesifikasi dan keputusan internal di `docs/internal/`, yang sudah dikecualikan dari Git. |
 
@@ -57,7 +58,7 @@ SobatNira/
 
 ## Nama branch dan commit
 
-Mulai dari `main` terbaru. Gunakan pola `<jenis>/<area>-<ringkasan>` dengan huruf kecil dan tanda hubung. Awali nama branch langsung dengan jenis pekerjaan, seperti `feat/`, `fix/`, `docs/`, atau `test/`. Pakai area seperti `mobile`, `api`, `ai`, atau `repo`. Jika ada issue, nomornya boleh ditambahkan.
+Mulai dari `main` terbaru. Gunakan pola `<jenis>/<area>-<ringkasan>` dengan huruf kecil dan tanda hubung. Awali nama branch langsung dengan jenis pekerjaan, seperti `feat/`, `fix/`, `docs/`, atau `test/`. Pakai area seperti `mobile`, `api`, `ai`, `admin`, atau `repo`. Jika ada issue, nomornya boleh ditambahkan.
 
 ```text
 feat/mobile-kloter-detail

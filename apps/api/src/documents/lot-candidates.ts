@@ -1,7 +1,7 @@
 import { DatabaseSession } from '../database/database.service';
 import { Field, Issue, Note } from './contracts';
 
-type Block = { cane_label: Field; kloter_match: {
+type Block = { sticker?: unknown; cane_label: Field; kloter_match: {
   status: 'NOT_ATTEMPTED' | 'UNMATCHED' | 'AMBIGUOUS' | 'CANDIDATE';
   candidate_kloter_id: string | null;
   match_method: 'NONE' | 'ATTRIBUTE_MATCH';
@@ -13,6 +13,7 @@ export async function attachIntakeCandidates(db: DatabaseSession, factoryId: str
   const blocks = note.cane_blocks as Block[];
   const probes = [];
   for (const [index, block] of blocks.entries()) {
+    if (block.sticker) continue;
     const label = block.cane_label;
     block.kloter_match = { status: label.status === 'READ' ? 'NOT_ATTEMPTED' : 'AMBIGUOUS',
       candidate_kloter_id: null, match_method: 'NONE' };
