@@ -574,6 +574,16 @@ void main() {
     await tester.tap(find.text('BATCH-UJI'));
     await tester.pumpAndSettle();
     expect(find.byType(BatchDetailPage), findsOneWidget);
+    expect(
+      tester.widgetList<EditableFields>(find.byType(EditableFields)),
+      everyElement(
+        isA<EditableFields>().having(
+          (fields) => fields.lineRows,
+          'lineRows',
+          isTrue,
+        ),
+      ),
+    );
     final fields = tester
         .widgetList<EditableFields>(find.byType(EditableFields))
         .expand((card) => card.fields)
@@ -624,6 +634,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hasil dan Grade').hitTestable(), findsOneWidget);
     expect(
+      find.ancestor(
+        of: find.text('Hasil dan Grade'),
+        matching: find.byType(NiraOutline),
+      ),
+      findsNothing,
+    );
+    expect(
       tester.getTopRight(find.text('Rp20.000')).dx,
       closeTo(tester.getTopRight(find.text('Harga (Rp/kg)')).dx, 0.1),
     );
@@ -641,6 +658,16 @@ void main() {
     await tester.tap(find.text('Masak'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Bahan tambahan'), 150);
+    expect(
+      tester.widgetList<EditableFields>(find.byType(EditableFields)),
+      everyElement(
+        isA<EditableFields>().having(
+          (fields) => fields.lineRows,
+          'lineRows',
+          isTrue,
+        ),
+      ),
+    );
     expect(
       tester
           .widgetList<EditableFields>(find.byType(EditableFields))

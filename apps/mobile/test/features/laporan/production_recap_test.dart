@@ -71,11 +71,20 @@ void main() {
   });
 
   testWidgets(
-    'recap periods stay readable across phone widths and text sizes',
+    'recap keeps the factory and calendar accessible without dates on cards',
     (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final analytics = DemoAnalytics();
       addTearDown(analytics.dispose);
+      analytics.setDateFilter(
+        KloterDateFilter(
+          KloterPeriod.custom,
+          DateTimeRange(
+            start: DateTime(2026, 10, 16),
+            end: DateTime(2026, 10, 20),
+          ),
+        ),
+      );
       for (final width in [320.0, 360.0, 430.0]) {
         await tester.binding.setSurfaceSize(Size(width, 800));
         for (final scale in [1.0, 2.0]) {
@@ -91,53 +100,24 @@ void main() {
               home: ReportExportPage(
                 kind: PrintableReportKind.production,
                 analytics: analytics,
-                factory: 'Pabrik Demo',
+                factory: 'Pabrik Gula Merah Mojogagung',
                 onNavigate: (_) {},
               ),
             ),
           );
-          double? dateRightEdge;
-          for (final (start, end, label) in [
-            (DateTime(2026, 5), DateTime(2026, 5, 2), '1–2 Mei 2026'),
-            (
-              DateTime(2026, 10, 16),
-              DateTime(2026, 10, 20),
-              '16–20 Oktober 2026',
-            ),
-            (
-              DateTime(2026, 12, 29),
-              DateTime(2027, 1, 3),
-              '29 Desember 2026 – 3 Januari 2027',
-            ),
-          ]) {
-            analytics.setDateFilter(
-              KloterDateFilter(
-                KloterPeriod.custom,
-                DateTimeRange(start: start, end: end),
-              ),
-            );
-            await tester.pumpAndSettle();
-            final period = find.text(label);
-            expect(
-              period,
-              findsOneWidget,
-              reason: '$width px, text scale $scale',
-            );
-            await Scrollable.ensureVisible(
-              tester.element(period),
-              alignment: .5,
-            );
-            await tester.pumpAndSettle();
-            expect(
-              period.hitTestable(),
-              findsOneWidget,
-              reason: '$width px, text scale $scale',
-            );
-            final rightEdge = tester.getTopRight(period).dx;
-            dateRightEdge ??= rightEdge;
-            expect(rightEdge, closeTo(dateRightEdge, 1));
-            expect(tester.takeException(), isNull);
-          }
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Pabrik Gula Merah Mojogagung').hitTestable(),
+            findsOneWidget,
+          );
+          expect(
+            find.byTooltip('Pilih periode laporan').hitTestable(),
+            findsOneWidget,
+          );
+          expect(find.text('Tanggal'), findsNothing);
+          expect(find.text('16–20 Oktober 2026'), findsNothing);
+          expect(find.text('20 Oktober 2026'), findsNothing);
+          expect(tester.takeException(), isNull);
         }
       }
     },

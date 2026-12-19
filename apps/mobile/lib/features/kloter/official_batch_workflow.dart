@@ -581,6 +581,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
       if (batch['status'] == 'draft') ...[
         EditableFields(
           onEdit: null,
+          lineRows: true,
           fields: [
             DemoField('Status biaya', costSaved ? 'Tercatat' : 'Belum diisi'),
             DemoField(
@@ -591,22 +592,27 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         ),
       ],
       if (batch['source_document_id'] != null)
-        NiraOutline(
-          ExpansionTile(
-            internalAddSemanticForOnTap: true,
-            title: const Text('Referensi nota produksi'),
-            subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
-            children: [
-              ListTile(
-                title: const Text('ID nota'),
-                subtitle: SelectableText('${batch['source_document_id']}'),
-              ),
-              ListTile(
-                title: const Text('ID revisi'),
-                subtitle: SelectableText('${batch['source_revision_id']}'),
-              ),
-            ],
-          ),
+        ExpansionTile(
+          internalAddSemanticForOnTap: true,
+          tilePadding: EdgeInsets.zero,
+          shape: const Border(bottom: BorderSide(color: niraLine)),
+          collapsedShape: const Border(bottom: BorderSide(color: niraLine)),
+          title: const Text('Referensi nota produksi'),
+          subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
+          children: [
+            const Divider(height: 1, color: niraLine),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('ID nota'),
+              subtitle: SelectableText('${batch['source_document_id']}'),
+            ),
+            const Divider(height: 1, color: niraLine),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('ID revisi'),
+              subtitle: SelectableText('${batch['source_revision_id']}'),
+            ),
+          ],
         ),
       if (batch['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
         const Text('Nilai dan margin belum tersedia karena rework.'),

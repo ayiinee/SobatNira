@@ -77,22 +77,13 @@ class KloterDetailPage extends StatelessWidget {
             NiraSpace.xl,
           ),
           children: [
-            Container(
-              padding: const EdgeInsets.all(NiraSpace.sm),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: niraGreen, width: 1.35),
-                borderRadius: BorderRadius.circular(niraRadius),
-                boxShadow: kloterPanelShadows,
-              ),
-              child: KloterHeading(
-                kloter,
-                inset: 0,
-                statusBadge: ReviewStatusLabel(
-                  pending: kloter.status == KloterStatus.review,
-                  label: kloter.statusLabel,
-                  onGreenSurface: true,
-                ),
+            KloterHeading(
+              kloter,
+              inset: 0,
+              statusBadge: ReviewStatusLabel(
+                pending: kloter.status == KloterStatus.review,
+                label: kloter.statusLabel,
+                onGreenSurface: true,
               ),
             ),
             const SizedBox(height: NiraSpace.md),

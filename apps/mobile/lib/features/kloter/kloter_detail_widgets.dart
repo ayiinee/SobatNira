@@ -22,7 +22,6 @@ const kloterIdentityPadding = EdgeInsets.symmetric(
 );
 const kloterIdentityTitleSize = 18.0;
 // Preserve the baseline's flat panels while retaining the shared API.
-const kloterPanelShadows = <BoxShadow>[];
 const kloterItemShadows = <BoxShadow>[];
 
 class KloterDetailBody extends StatelessWidget {
@@ -363,84 +362,6 @@ class KloterSummaryCard extends StatelessWidget {
         shadow: false,
       ),
     ],
-  );
-}
-
-const _kloterInfoRowDecoration = BoxDecoration(
-  color: Color(0xFFF7FAF8),
-  border: Border.fromBorderSide(BorderSide(color: niraLine)),
-  borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-  boxShadow: kloterItemShadows,
-);
-
-class KloterInfoCard extends StatelessWidget {
-  const KloterInfoCard({
-    required this.title,
-    required this.children,
-    this.titleAction,
-    this.spacing = NiraSpace.md,
-    this.titleSize = 18,
-    super.key,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final Widget? titleAction;
-  final double spacing;
-  final double titleSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final heading = Semantics(
-      container: true,
-      headingLevel: 2,
-      child: Text(title, style: niraText(titleSize, weight: FontWeight.w700)),
-    );
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-        boxShadow: kloterPanelShadows,
-      ),
-      child: NiraOutline(
-        Padding(
-          padding: const EdgeInsets.all(NiraSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: spacing,
-            children: [
-              if (titleAction case final action?)
-                Row(
-                  spacing: NiraSpace.sm,
-                  children: [
-                    Expanded(child: heading),
-                    action,
-                  ],
-                )
-              else
-                heading,
-              ...children,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _KloterInfoIcon extends StatelessWidget {
-  const _KloterInfoIcon(this.icon);
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: DecoratedBox(
-      decoration: const BoxDecoration(color: niraGreen, shape: BoxShape.circle),
-      child: SizedBox.square(
-        dimension: 30,
-        child: Icon(icon, size: 16, color: Colors.white),
-      ),
-    ),
   );
 }
 
@@ -1253,10 +1174,10 @@ class EditableFields extends StatelessWidget {
     this.showEquals = false,
     this.showLocked = false,
     this.stacked = false,
-    this.cardTitle,
-    this.fieldIcons = const {},
-    this.cardFooter,
-    this.cardTitleAction,
+    this.sectionTitle,
+    this.sectionFooter,
+    this.sectionAction,
+    this.showEditIcon = false,
     this.compactValues = false,
     this.formatValue,
     this.lineRows = false,
@@ -1269,57 +1190,52 @@ class EditableFields extends StatelessWidget {
   final bool showEquals;
   final bool showLocked;
   final bool stacked;
-  final String? cardTitle;
-  final Map<String, IconData> fieldIcons;
-  final Widget? cardFooter;
-  final Widget? cardTitleAction;
+  final String? sectionTitle;
+  final Widget? sectionFooter;
+  final Widget? sectionAction;
+  final bool showEditIcon;
   final bool compactValues;
   final String Function(DemoField)? formatValue;
   final bool lineRows;
 
   @override
   Widget build(BuildContext context) {
-    if (cardTitle != null || lineRows) {
-      final rows = LayoutBuilder(
-        builder: (context, constraints) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: lineRows ? 0 : NiraSpace.xs + 2,
-          children: [
-            for (final (index, field) in fields.indexed) ...[
-              if (lineRows && index > 0)
-                const Divider(height: 1, thickness: 1, color: niraLine),
-              _cardField(
-                field,
-                stacked || constraints.maxWidth < (compactValues ? 240 : 280),
-              ),
-            ],
-            if (lineRows)
-              const Divider(height: 1, thickness: 1, color: niraLine),
-          ],
-        ),
-      );
-      if (lineRows) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: NiraSpace.sm,
-          children: [
-            if (cardTitle case final title?)
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: niraText(NiraType.section, weight: FontWeight.w700),
+    if (lineRows) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (sectionTitle case final title?) ...[
+            Row(
+              spacing: NiraSpace.sm,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: DetailSectionTitle(title),
+                  ),
                 ),
-              ),
-            rows,
-            ?cardFooter,
+                ?sectionAction,
+              ],
+            ),
+            if (sectionAction == null) const SizedBox(height: NiraSpace.sm),
           ],
-        );
-      }
-      return KloterInfoCard(
-        title: cardTitle!,
-        titleAction: cardTitleAction,
-        children: [rows, ?cardFooter],
+          LayoutBuilder(
+            builder: (context, constraints) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final field in fields) ...[
+                  _lineField(
+                    field,
+                    stacked ||
+                        constraints.maxWidth < (compactValues ? 240 : 280),
+                  ),
+                  const Divider(height: 1, thickness: 1, color: niraLine),
+                ],
+              ],
+            ),
+          ),
+          ?sectionFooter,
+        ],
       );
     }
 
@@ -1371,15 +1287,12 @@ class EditableFields extends StatelessWidget {
           );
   }
 
-  Widget _cardField(DemoField field, bool stackText) {
+  Widget _lineField(DemoField field, bool stackText) {
     final editable = _canEdit(field);
     final label = Text(field.label, style: niraText(NiraType.body));
     final value = _fieldValue(
       field,
-      niraText(
-        lineRows ? NiraType.body : NiraType.section,
-        weight: lineRows ? FontWeight.w400 : FontWeight.w700,
-      ),
+      niraText(NiraType.body),
       editable: editable,
       trailing: !stackText,
     );
@@ -1387,51 +1300,33 @@ class EditableFields extends StatelessWidget {
       container: true,
       label: editable ? 'Edit ${field.label}' : null,
       button: editable,
-      child: Ink(
-        decoration: lineRows ? const BoxDecoration() : _kloterInfoRowDecoration,
-        child: InkWell(
-          borderRadius: lineRows
-              ? BorderRadius.zero
-              : BorderRadius.circular(niraRadius),
-          onTap: editable ? () => onEdit!(field) : null,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: lineRows && !editable ? 40 : 48,
-            ),
-            child: Padding(
-              padding: lineRows
-                  ? const EdgeInsets.symmetric(vertical: 6)
-                  : const EdgeInsets.all(NiraSpace.sm),
-              child: Row(
-                spacing: NiraSpace.sm,
-                children: [
-                  if (fieldIcons[field.label] case final icon?)
-                    _KloterInfoIcon(icon),
-                  Expanded(
-                    child: stackText
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: NiraSpace.xs,
-                            children: [label, value],
-                          )
-                        : Row(
-                            spacing: NiraSpace.sm,
-                            children: [
-                              Expanded(
-                                flex: compactValues ? 3 : 2,
-                                child: label,
-                              ),
-                              Expanded(
-                                flex: compactValues ? 2 : 3,
-                                child: value,
-                              ),
-                            ],
-                          ),
-                  ),
-                  if (editable && !lineRows)
-                    const Icon(Icons.edit_rounded, size: 18, color: niraLeaf),
-                ],
-              ),
+      child: InkWell(
+        onTap: editable ? () => onEdit!(field) : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: editable ? 48 : 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              spacing: NiraSpace.sm,
+              children: [
+                Expanded(
+                  child: stackText
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: NiraSpace.xs,
+                          children: [label, value],
+                        )
+                      : Row(
+                          spacing: NiraSpace.sm,
+                          children: [
+                            Expanded(flex: compactValues ? 3 : 2, child: label),
+                            Expanded(flex: compactValues ? 2 : 3, child: value),
+                          ],
+                        ),
+                ),
+                if (editable && showEditIcon)
+                  const Icon(Icons.edit_rounded, size: 18, color: niraLeaf),
+              ],
             ),
           ),
         ),
