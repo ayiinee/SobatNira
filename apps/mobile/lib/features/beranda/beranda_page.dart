@@ -90,14 +90,18 @@ class _BerandaPageState extends State<BerandaPage> {
     widget.pager?.setFilters(
       search: '',
       status: _selected == 0 ? 'open' : 'closed',
-      date: KloterDateFilter.preset(KloterPeriod.today, today: _day),
+      // A kloter waits for review until it is validated, whatever day it came in.
+      date: _selected == 0
+          ? null
+          : KloterDateFilter.preset(KloterPeriod.today, today: _day),
     );
   }
 
   List<DemoKloter> _dailyItems() => (widget.pager?.items ?? widget.kloter)
       .where(
         (item) =>
-            item.status == _status && DateUtils.isSameDay(item.date, _day),
+            item.status == _status &&
+            (_selected == 0 || DateUtils.isSameDay(item.date, _day)),
       )
       .toList();
 
@@ -403,7 +407,7 @@ class _BerandaPageState extends State<BerandaPage> {
       widget.pager == null && widget.kloter.isEmpty
           ? 'Belum ada kloter di pabrik ini.'
           : _selected == 0
-          ? 'Belum ada kloter yang perlu ditinjau hari ini.'
+          ? 'Belum ada kloter yang perlu ditinjau.'
           : 'Belum ada kloter tuntas hari ini.',
       textAlign: TextAlign.center,
       style: niraText(NiraType.body, color: niraLeaf),

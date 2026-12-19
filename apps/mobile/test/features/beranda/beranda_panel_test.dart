@@ -59,11 +59,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.text('Keuntungan')), header);
       expect(tester.getTopLeft(handle).dy, closeTo(shortcutsTop - 4, 1));
-      expect(
-        find.text('Belum ada kloter yang perlu ditinjau hari ini.'),
-        findsOneWidget,
-      );
-      expect(find.byType(KloterCard), findsNothing);
+      // Kloter wait in Tinjau until validated, whatever day they came in.
+      expect(find.byType(KloterCard), findsWidgets);
       await tester.tap(find.text('Tuntas'));
       await tester.pumpAndSettle();
       expect(find.text('Belum ada kloter tuntas hari ini.'), findsOneWidget);
@@ -87,7 +84,7 @@ void main() {
             'status': status,
           });
       final lots = [
-        lot('Kemarin', 'open', today.subtract(const Duration(days: 1))),
+        lot('Kemarin', 'closed', today.subtract(const Duration(days: 1))),
         for (var i = 1; i <= 6; i++) lot('Tinjau-$i', 'open', today),
         for (var i = 1; i <= 6; i++) lot('Tuntas-$i', 'closed', today),
       ];
@@ -122,6 +119,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(KloterCard), findsNWidgets(5));
       expect(find.text('Lihat selengkapnya'), findsNothing);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: Scaffold(
+            body: BerandaPage(
+              kloter: [
+                lot(
+                  'Tertunda',
+                  'open',
+                  today.subtract(const Duration(days: 30)),
+                ),
+              ],
+              onOpenKloter: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tinjau'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tertunda'), findsOneWidget);
     },
   );
 

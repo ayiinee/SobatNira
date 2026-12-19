@@ -49,7 +49,7 @@ void main() {
         }
         final message = find.text(
           status == KloterStatus.done
-              ? 'Belum ada kloter yang perlu ditinjau hari ini.'
+              ? 'Belum ada kloter yang perlu ditinjau.'
               : 'Belum ada kloter tuntas hari ini.',
         );
         await tester.scrollUntilVisible(
