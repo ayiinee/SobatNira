@@ -29,6 +29,7 @@ class OfficialLotBatches extends StatefulWidget {
     required this.caneWeight,
     this.kloter,
     required this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.onChanged,
@@ -43,7 +44,8 @@ class OfficialLotBatches extends StatefulWidget {
   final String kloterCode;
   final String caneWeight;
   final DemoKloter? kloter;
-  final VoidCallback onOpenPekerjaan;
+  final VoidCallback? onOpenPekerjaan;
+  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback onChanged;
@@ -87,6 +89,7 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           caneWeight: widget.caneWeight,
           kloter: widget.kloter,
           onOpenPekerjaan: widget.onOpenPekerjaan,
+          onOpenSourceNote: widget.onOpenSourceNote,
           millingRevision: widget.millingRevision,
           onNavigate: widget.onNavigate,
           reportLink: widget.reportLink,
@@ -196,6 +199,7 @@ class _OfficialBatchDetail extends StatefulWidget {
     required this.caneWeight,
     this.kloter,
     required this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.reportLink,
@@ -208,7 +212,8 @@ class _OfficialBatchDetail extends StatefulWidget {
   final String kloterCode;
   final String caneWeight;
   final DemoKloter? kloter;
-  final VoidCallback onOpenPekerjaan;
+  final VoidCallback? onOpenPekerjaan;
+  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final Future<void> Function([String? batchId]) reportLink;
@@ -238,7 +243,11 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     });
   }
 
-  Widget _photoStatus(String message, {String? retryRevision}) => Column(
+  Widget _photoStatus(
+    String message, {
+    String? retryRevision,
+    String? sourceRevision,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(message, style: niraText(NiraType.body, weight: FontWeight.w600)),
@@ -247,10 +256,13 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           onPressed: () => _retryPhoto(revision),
           child: const Text('Coba lagi memuat foto'),
         ),
-      TextButton(
-        onPressed: widget.onOpenPekerjaan,
-        child: const Text('Lihat nota di Pekerjaan'),
-      ),
+      if (widget.onOpenSourceNote != null || widget.onOpenPekerjaan != null)
+        TextButton(
+          onPressed: widget.onOpenSourceNote == null
+              ? widget.onOpenPekerjaan
+              : () => widget.onOpenSourceNote!(sourceRevision),
+          child: const Text('Lihat nota di Pekerjaan'),
+        ),
     ],
   );
 
@@ -576,38 +588,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
 
   List<Widget> _actions(Json batch) {
     final costSaved = batch['costSaved'] == true;
-    final remaining = batch['remainingMl'] as String;
     return [
-      if (batch['status'] == 'draft') ...[
-        EditableFields(
-          onEdit: null,
-          fields: [
-            DemoField('Status biaya', costSaved ? 'Tercatat' : 'Belum diisi'),
-            DemoField(
-              'Nira yang masih perlu direservasi',
-              '${reportNumber(millilitersToLiters(remaining))} L',
-            ),
-          ],
-        ),
-      ],
-      if (batch['source_document_id'] != null)
-        NiraOutline(
-          ExpansionTile(
-            internalAddSemanticForOnTap: true,
-            title: const Text('Referensi nota produksi'),
-            subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
-            children: [
-              ListTile(
-                title: const Text('ID nota'),
-                subtitle: SelectableText('${batch['source_document_id']}'),
-              ),
-              ListTile(
-                title: const Text('ID revisi'),
-                subtitle: SelectableText('${batch['source_revision_id']}'),
-              ),
-            ],
-          ),
-        ),
       if (batch['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
         const Text('Nilai dan margin belum tersedia karena rework.'),
       if (batch['status'] == 'draft' &&
@@ -739,20 +720,20 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         officialPhotoTitle: sourceRevision == null && revision != null
             ? 'Foto nota penggilingan'
             : 'Foto nota pemasakan',
-        officialPreview: batch == null
+        officialPreview: batch == null || revision == null
             ? null
             : ApprovedDocumentPreview(
                 batch: true,
-                photo: revision == null ? null : _preview(revision),
-                loadOriginal: revision == null
-                    ? null
-                    : () => widget.api.approvedPhoto(widget.scope, revision),
+                photo: _preview(revision),
+                loadOriginal: () =>
+                    widget.api.approvedPhoto(widget.scope, revision),
                 compactFallback: true,
                 errorFallback: _photoStatus(
                   'Foto belum dapat dimuat',
                   retryRevision: revision,
+                  sourceRevision: revision,
                 ),
-                fallback: _photoStatus('Foto belum tersedia'),
+                fallback: const SizedBox.shrink(),
               ),
         officialGradeCorrection: correction == null
             ? null

@@ -10,6 +10,7 @@ import '../kloter/demo_production.dart';
 import '../kloter/kloter_card.dart';
 import '../kloter/connected_lot_pager.dart';
 import '../kloter/lot_page_footer.dart';
+import '../kloter/kloter_date_filter.dart';
 import 'quick_action_icon.dart';
 import 'factory_picker.dart';
 
@@ -56,7 +57,10 @@ class BerandaPage extends StatefulWidget {
 }
 
 class _BerandaPageState extends State<BerandaPage> {
+  static const _previewLimit = 5;
   int _selected = 0;
+  late DateTime _day = DateUtils.dateOnly(DateTime.now());
+  Timer? _dayTimer;
   final _headerKey = GlobalKey();
   final _quickActionsKey = GlobalKey();
   final _sheet = DraggableScrollableController();
@@ -64,7 +68,42 @@ class _BerandaPageState extends State<BerandaPage> {
   double? _quickActionsTop;
 
   @override
+  void initState() {
+    super.initState();
+    _scheduleDayUpdate();
+  }
+
+  void _scheduleDayUpdate() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _dayTimer = Timer(tomorrow.difference(now), () {
+      setState(() => _day = DateUtils.dateOnly(DateTime.now()));
+      _filterPager();
+      _scheduleDayUpdate();
+    });
+  }
+
+  KloterStatus get _status =>
+      _selected == 0 ? KloterStatus.review : KloterStatus.done;
+
+  void _filterPager() {
+    widget.pager?.setFilters(
+      search: '',
+      status: _selected == 0 ? 'open' : 'closed',
+      date: KloterDateFilter.preset(KloterPeriod.today, today: _day),
+    );
+  }
+
+  List<DemoKloter> _dailyItems() => (widget.pager?.items ?? widget.kloter)
+      .where(
+        (item) =>
+            item.status == _status && DateUtils.isSameDay(item.date, _day),
+      )
+      .toList();
+
+  @override
   void dispose() {
+    _dayTimer?.cancel();
     _sheet.dispose();
     super.dispose();
   }
@@ -89,10 +128,11 @@ class _BerandaPageState extends State<BerandaPage> {
   @override
   Widget build(BuildContext context) {
     final pager = widget.pager;
-    final status = _selected == 0 ? KloterStatus.review : KloterStatus.done;
-    final items = (pager?.items ?? widget.kloter)
-        .where((item) => item.status == status)
-        .toList();
+    final items = _dailyItems();
+    final hasMore =
+        items.length > _previewLimit ||
+        (pager?.counts?[_selected == 0 ? 'open' : 'closed'] as int? ?? 0) >
+            _previewLimit;
     final statusMessage = pager == null
         ? widget.statusMessage
         : lotListStatus(pager);
@@ -102,7 +142,12 @@ class _BerandaPageState extends State<BerandaPage> {
         final height = constraints.maxHeight;
         final inset = niraPageInset(context);
         final header = _header(inset);
-        final list = _lotSlivers(inset, items, statusMessage);
+        final list = _lotSlivers(
+          inset,
+          items.take(_previewLimit).toList(),
+          statusMessage,
+          hasMore,
+        );
         final headerHeight = _headerHeight ?? 440;
         if (height - headerHeight < 160 || headerHeight > height * .78) {
           return CustomScrollView(
@@ -228,6 +273,7 @@ class _BerandaPageState extends State<BerandaPage> {
     double inset,
     List<DemoKloter> items,
     Widget? statusMessage,
+    bool hasMore,
   ) {
     final showEmpty = statusMessage == null && items.isEmpty;
     return SliverPadding(
@@ -240,11 +286,65 @@ class _BerandaPageState extends State<BerandaPage> {
             itemBuilder: (context, index) =>
                 showEmpty ? _emptyList() : _card(items[index]),
           ),
-          if (widget.pager case final pager?)
-            SliverToBoxAdapter(child: LotPageFooter(pager)),
+          if (hasMore && statusMessage == null)
+            SliverToBoxAdapter(
+              child: TextButton(
+                onPressed: _showAll,
+                child: const Text('Lihat selengkapnya'),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  Future<void> _showAll() async {
+    final pager = widget.pager;
+    final selected = await showModalBottomSheet<DemoKloter>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: niraMaxContentWidth),
+      builder: (context) {
+        Widget list() => FractionallySizedBox(
+          heightFactor: .85,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Text(
+                  _selected == 0 ? 'Perlu ditinjau' : 'Tuntas',
+                  style: niraText(NiraType.section),
+                ),
+                Text(formatDate(_day)),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.all(niraPageInset(context)),
+                    children: [
+                      if (pager != null) ?lotListStatus(pager),
+                      for (final item in _dailyItems())
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: NiraSpace.sm),
+                          child: KloterCard(
+                            kloter: item,
+                            onTap: () => Navigator.pop(context, item),
+                          ),
+                        ),
+                      if (pager != null) LotPageFooter(pager),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        return pager == null
+            ? list()
+            : ListenableBuilder(listenable: pager, builder: (_, _) => list());
+      },
+    );
+    if (mounted && selected != null) widget.onOpenKloter(selected);
   }
 
   Widget _header(double inset) => CustomPaint(
@@ -285,19 +385,11 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget _tabs([ScrollController? controller]) => NiraTabs(
     labels: const ['Tinjau', 'Tuntas'],
     selected: _selected,
-    inset: 27,
     wideIndicator: true,
     onSelected: (value) {
       if (controller != null && controller.hasClients) controller.jumpTo(0);
       setState(() => _selected = value);
-      final pager = widget.pager;
-      if (pager != null) {
-        pager.setFilters(
-          search: '',
-          status: value == 0 ? 'open' : 'closed',
-          date: null,
-        );
-      }
+      _filterPager();
     },
   );
 
@@ -308,15 +400,11 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget _emptyList() => Padding(
     padding: const EdgeInsets.symmetric(vertical: NiraSpace.lg),
     child: Text(
-      widget.pager != null
-          ? (_selected == 0
-                ? 'Belum ada kloter terbuka.'
-                : 'Belum ada kloter tuntas.')
-          : widget.kloter.isEmpty
+      widget.pager == null && widget.kloter.isEmpty
           ? 'Belum ada kloter di pabrik ini.'
           : _selected == 0
-          ? 'Tidak ada kloter yang perlu ditinjau.'
-          : 'Belum ada kloter tuntas.',
+          ? 'Belum ada kloter yang perlu ditinjau hari ini.'
+          : 'Belum ada kloter tuntas hari ini.',
       textAlign: TextAlign.center,
       style: niraText(NiraType.body, color: niraLeaf),
     ),

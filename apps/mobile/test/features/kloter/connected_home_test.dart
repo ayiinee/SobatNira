@@ -45,6 +45,9 @@ Json _lot(String id, {String receivedAt = '2026-11-10T04:00:00Z'}) => {
   },
 };
 
+Json _todayLot(String id) =>
+    _lot(id, receivedAt: DateTime.now().toUtc().toIso8601String());
+
 http.Response _json(Object result) => http.Response(
   jsonEncode(result),
   200,
@@ -119,8 +122,8 @@ void main() {
     expect(find.text('Sari Wulandari'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Pengaturan'));
     await tester.pumpAndSettle();
-    expect(find.text('Pabrik A'), findsNothing);
-    expect(find.text('Identitas pabrik'), findsOneWidget);
+    expect(find.text('Pabrik A'), findsOneWidget);
+    expect(find.bySemanticsLabel('Identitas pabrik'), findsOneWidget);
     expect(find.text('Sari Wulandari · Pemilik'), findsNothing);
   });
 
@@ -285,9 +288,9 @@ void main() {
           return _json({
             'items': [
               if (synthetic)
-                {..._lot('example'), 'synthetic': true}
+                {..._todayLot('example'), 'synthetic': true}
               else
-                _lot('official'),
+                _todayLot('official'),
             ],
             'total': 1,
           });
@@ -307,6 +310,23 @@ void main() {
       expect(live.error, isNull);
       expect(live.reports.error, isNull);
       expect(live.lots.single.id, 'example');
+      final today = DateUtils.dateOnly(DateTime.now());
+      for (final request in requests.where(
+        (uri) => uri.path.contains('/lots'),
+      )) {
+        expect(
+          request.queryParameters['receivedFrom'],
+          today.toUtc().toIso8601String(),
+        );
+        expect(
+          request.queryParameters['receivedBefore'],
+          DateTime(
+            today.year,
+            today.month,
+            today.day + 1,
+          ).toUtc().toIso8601String(),
+        );
+      }
       expect(
         requests.map((uri) => uri.path.split('/').last),
         unorderedEquals(['lots', 'counts', 'production-report']),
@@ -334,6 +354,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final nextFactory = Completer<http.Response>();
       var sessionRejected = false;
+      var rejectReview = false;
       final api = ReviewApi(
         'local-token',
         client: MockClient((request) async {
@@ -349,7 +370,7 @@ void main() {
           if (request.url.path.endsWith('/factories/A/lots')) {
             expect(request.url.queryParameters['includeSummary'], 'true');
             return _json({
-              'items': [_lot('A')],
+              'items': [_todayLot('A')],
               'total': 1,
             });
           }
@@ -427,6 +448,7 @@ void main() {
           if (request.url.path.endsWith('/review-notifications') ||
               request.url.path.endsWith('/review-tasks')) {
             expect(request.url.queryParameters['factory_id'], 'B');
+            if (!rejectReview) return _json({'items': [], 'unread_count': 0});
             sessionRejected = true;
             return http.Response('{}', 401);
           }
@@ -463,7 +485,7 @@ void main() {
       expect(find.text('OCR-A'), findsNothing);
       nextFactory.complete(
         _json({
-          'items': [_lot('B'), _lot('draft')],
+          'items': [_todayLot('B'), _todayLot('draft')],
           'total': 2,
         }),
       );
@@ -543,6 +565,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Pengaturan'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(pekerjaan, 150);
+      rejectReview = true;
       await tester.tap(pekerjaan);
       await tester.pumpAndSettle();
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsOneWidget);
@@ -705,22 +728,22 @@ void main() {
       );
       await tap(find.text('Pemasok first'));
       final openProcess = find.widgetWithText(
-        TextButton,
+        FilledButton,
         'Buka data tebu dan penggilingan',
       );
       expect(find.text('Memuat data kloter…'), findsOneWidget);
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
       firstDetail.complete(http.Response('{}', 503));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
       await tap(find.text('Coba lagi'));
       expect(find.text('Coba lagi'), findsNothing);
       expect(find.text('Memuat data kloter…'), findsOneWidget);
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
       retriedDetail.complete(_json(first));
       await tester.pumpAndSettle();
       expect(find.text('Memuat data kloter…'), findsNothing);
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNotNull);
       expect(find.text('1.250,01 kg'), findsOneWidget);
       expect(find.text('OCR-SAMA'), findsOneWidget);
       expect(find.text('Pemasok first'), findsOneWidget);

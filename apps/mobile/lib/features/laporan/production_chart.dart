@@ -38,14 +38,12 @@ class ProductionChart extends StatefulWidget {
     this.reports,
     this.onFilter,
     this.range,
-    this.periodControl,
     super.key,
   });
   final DemoAnalytics analytics;
   final ConnectedReports? reports;
   final VoidCallback? onFilter;
   final DateTimeRange? range;
-  final Widget? periodControl;
 
   @override
   State<ProductionChart> createState() => _ProductionChartState();
@@ -298,7 +296,6 @@ class _ProductionChartState extends State<ProductionChart> {
               },
             ),
             const SizedBox(height: NiraSpace.md),
-            ?widget.periodControl,
             Wrap(
               spacing: NiraSpace.md,
               runSpacing: NiraSpace.sm,

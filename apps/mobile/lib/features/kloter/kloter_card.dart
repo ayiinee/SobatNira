@@ -5,12 +5,19 @@ import '../../widgets/adaptive_value.dart';
 import '../../widgets/kloter_cane_overlay.dart';
 import '../../widgets/review_status_label.dart';
 import 'demo_production.dart';
+import 'kloter_review_notes.dart';
 
 class KloterCard extends StatelessWidget {
-  const KloterCard({required this.kloter, required this.onTap, super.key});
+  const KloterCard({
+    required this.kloter,
+    required this.onTap,
+    this.reviewStatuses = const [],
+    super.key,
+  });
 
   final DemoKloter kloter;
   final VoidCallback onTap;
+  final List<String> reviewStatuses;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +80,8 @@ class KloterCard extends StatelessWidget {
                                 pending: pending,
                                 label: status,
                               ),
+                              for (final noteStatus in reviewStatuses)
+                                NotaReviewStatus(noteStatus),
                             ],
                           ),
                         ),

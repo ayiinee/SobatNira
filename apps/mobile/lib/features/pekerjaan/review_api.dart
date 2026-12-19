@@ -178,6 +178,7 @@ class ReviewApi {
     final email = accountEmail?.trim();
     return email != null && email.isNotEmpty ? email : 'Akun saya';
   }
+
   bool reportExportsEnabled = false;
 
   String _transferKey(FactoryScope scope, String lotId) =>
@@ -351,12 +352,14 @@ class ReviewApi {
     List<String> path, {
     Map<String, String>? query,
   }) async {
-    final sorted = query == null ? null : Map.fromEntries(
-      query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final uri = Uri.parse(baseUrl).replace(
-      pathSegments: ['', ...path], queryParameters: sorted,
-    );
+    final sorted = query == null
+        ? null
+        : Map.fromEntries(
+            query.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+          );
+    final uri = Uri.parse(
+      baseUrl,
+    ).replace(pathSegments: ['', ...path], queryParameters: sorted);
     final pending = _productionReads[uri];
     if (pending != null) return pending;
     final request = _client.get(uri, headers: _headers);
@@ -364,7 +367,9 @@ class ReviewApi {
     try {
       return await request;
     } finally {
-      if (identical(_productionReads[uri], request)) _productionReads.remove(uri);
+      if (identical(_productionReads[uri], request)) {
+        _productionReads.remove(uri);
+      }
     }
   }
 
@@ -1146,6 +1151,7 @@ class ReviewApi {
     String? documentType,
     DateTime? receivedFrom,
     DateTime? receivedBefore,
+    bool lotContext = false,
   }) async {
     const limit = 20;
     Future<List<Json>> read(
@@ -1161,6 +1167,7 @@ class ReviewApi {
             'page_size': '$pageSize',
             'factory_id': ?factoryId,
             'revision_id': ?revisionId,
+            if (lotContext) 'lot_context': 'true',
             if (filtered) ...{
               'document_type': ?documentType,
               'received_from': ?receivedFrom?.toUtc().toIso8601String(),

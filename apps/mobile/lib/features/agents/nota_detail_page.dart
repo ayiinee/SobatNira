@@ -190,7 +190,6 @@ class _NotaDetailPageState extends State<NotaDetailPage> {
                       ? () => _show(reason['field_path'] as String)
                       : null,
                 ),
-              const SizedBox(height: NiraSpace.md),
               NiraTabs(
                 labels: const ['Draf OCR', 'Foto & revisi'],
                 selected: _tab,

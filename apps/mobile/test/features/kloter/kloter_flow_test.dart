@@ -228,8 +228,7 @@ void main() {
   ) async {
     await openDemo(tester);
     expect(find.text('Tebu diterima (kg)'), findsOneWidget);
-    // Status labels change how many cards fit in the initial viewport.
-    expect(find.byType(KloterCard).evaluate().length, greaterThanOrEqualTo(1));
+    expect(find.byType(KloterCard), findsNothing);
 
     await tap(tester, find.bySemanticsLabel('Kloter'));
     final next = find.byTooltip('Berikutnya');
@@ -379,6 +378,7 @@ void main() {
     );
 
     await openDemo(tester, size: const Size(430, 853));
+    await tap(tester, find.bySemanticsLabel('Kloter'));
     await tap(tester, find.text('MJT-260926-2A'));
     expect(find.text('Data sintetis'), findsNothing);
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
@@ -692,6 +692,7 @@ void main() {
     tester,
   ) async {
     await openDemo(tester);
+    await tap(tester, find.bySemanticsLabel('Kloter'));
     await tap(tester, find.text('MJT-260926-2A'));
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
     await tap(tester, find.byTooltip('Perbesar foto'));

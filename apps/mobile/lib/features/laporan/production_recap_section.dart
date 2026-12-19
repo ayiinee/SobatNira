@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/review_status_label.dart';
-import '../kloter/demo_production.dart' show formatDate;
 import 'production_recap.dart';
 import 'report_paginated_list.dart';
 
@@ -169,24 +168,9 @@ class _KloterRecap extends StatelessWidget {
                 lot.code,
                 style: niraText(NiraType.section, weight: FontWeight.w700),
               ),
-              subtitle: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: NiraSpace.sm,
-                children: [
-                  Expanded(
-                    child: Text(
-                      lot.supplier,
-                      style: niraText(NiraType.caption, color: niraLeaf),
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      formatDate(lot.date),
-                      textAlign: TextAlign.end,
-                      style: niraText(NiraType.caption, color: niraLeaf),
-                    ),
-                  ),
-                ],
+              subtitle: Text(
+                lot.supplier,
+                style: niraText(NiraType.caption, color: niraLeaf),
               ),
               trailing: Icon(
                 expanded ? Icons.expand_less : Icons.expand_more,

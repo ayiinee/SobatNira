@@ -69,7 +69,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
   }
 
   Future<void> _choosePeriod() async {
-    final result = await showKloterDateFilter(
+    final result = await showReportDateFilter(
       context,
       _filter,
       today: widget.reports.filterToday,

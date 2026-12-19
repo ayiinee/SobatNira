@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/page_header.dart';
+import '../../widgets/period_picker_dialog.dart';
 import 'demo_production.dart';
 
 enum KloterPeriod {
@@ -83,16 +84,33 @@ Future<KloterFilterResult?> showKloterDateFilter(
   ),
 );
 
+Future<KloterFilterResult?> showReportDateFilter(
+  BuildContext context,
+  KloterDateFilter? current, {
+  DateTime? today,
+  bool allowAllDates = true,
+}) => showDialog<KloterFilterResult>(
+  context: context,
+  builder: (_) => _DateFilterSheet(
+    current: current,
+    today: today ?? DemoProduction.today,
+    allowAllDates: allowAllDates,
+    asDialog: true,
+  ),
+);
+
 class _DateFilterSheet extends StatefulWidget {
   const _DateFilterSheet({
     required this.current,
     required this.today,
     required this.allowAllDates,
+    this.asDialog = false,
   });
 
   final KloterDateFilter? current;
   final DateTime today;
   final bool allowAllDates;
+  final bool asDialog;
 
   @override
   State<_DateFilterSheet> createState() => _DateFilterSheetState();
@@ -162,6 +180,19 @@ class _DateFilterSheetState extends State<_DateFilterSheet> {
         ? '${formatDate(start)} – ${formatDate(end)}'
         : null;
     final canApply = !chooseEnd && (widget.allowAllDates || _period != null);
+    if (widget.asDialog) {
+      return PeriodPickerDialog(
+        title: 'Pilih periode',
+        description: 'Pilih tanggal awal dan akhir laporan.',
+        calendar: Column(children: _calendar()),
+        controls: _presets(),
+        startDate: _start == null ? null : formatDate(_start!),
+        endDate: end == null ? null : formatDate(end),
+        applyLabel: 'Terapkan periode',
+        cancelTooltip: 'Tutup pemilihan periode',
+        onApply: canApply ? _apply : null,
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -177,100 +208,7 @@ class _DateFilterSheetState extends State<_DateFilterSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: NiraSpace.sm,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final threshold =
-                        104 * MediaQuery.textScalerOf(context).scale(1);
-                    final columns = (constraints.maxWidth / threshold)
-                        .floor()
-                        .clamp(1, 3);
-                    final width =
-                        (constraints.maxWidth - (columns - 1) * NiraSpace.xs) /
-                        columns;
-                    return Wrap(
-                      spacing: NiraSpace.xs,
-                      runSpacing: NiraSpace.xs,
-                      children: [
-                        for (final period in [
-                          if (widget.allowAllDates) null,
-                          KloterPeriod.today,
-                          KloterPeriod.week,
-                          KloterPeriod.month,
-                          KloterPeriod.year,
-                        ])
-                          SizedBox(
-                            width: width,
-                            child: Semantics(
-                              selected: _period == period,
-                              child: OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: _period == period
-                                      ? Colors.white
-                                      : niraGreen,
-                                  backgroundColor: _period == period
-                                      ? niraGreen
-                                      : Colors.white,
-                                  side: BorderSide(
-                                    color: _period == period
-                                        ? niraGreen
-                                        : niraLine,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      niraRadius,
-                                    ),
-                                  ),
-                                  minimumSize: const Size(0, 44),
-                                  padding: const EdgeInsets.all(NiraSpace.xs),
-                                  visualDensity: VisualDensity.standard,
-                                ),
-                                onPressed: () => _choosePreset(period),
-                                child: Text(
-                                  period?.label ?? 'Semua tanggal',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-                Row(
-                  children: [
-                    IconButton.outlined(
-                      tooltip: 'Bulan sebelumnya',
-                      onPressed: () => _stepMonth(-1),
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          formatMonth(_month),
-                          textAlign: TextAlign.center,
-                          style: niraText(
-                            NiraType.body,
-                            weight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton.outlined(
-                      tooltip: 'Bulan berikutnya',
-                      onPressed: () => _stepMonth(1),
-                      icon: const Icon(Icons.chevron_right),
-                    ),
-                  ],
-                ),
-                KloterRangeCalendar(
-                  month: _month,
-                  start: _start,
-                  end: _end,
-                  onDateSelected: _chooseDay,
-                ),
-              ],
+              children: [_presets(), ..._calendar()],
             ),
           ),
         ),
@@ -294,6 +232,91 @@ class _DateFilterSheetState extends State<_DateFilterSheet> {
       ],
     );
   }
+
+  Widget _presets() => LayoutBuilder(
+    builder: (context, constraints) {
+      final threshold = 104 * MediaQuery.textScalerOf(context).scale(1);
+      final columns = (constraints.maxWidth / threshold).floor().clamp(1, 3);
+      final width =
+          (constraints.maxWidth - (columns - 1) * NiraSpace.xs) / columns;
+      return Wrap(
+        spacing: NiraSpace.xs,
+        runSpacing: NiraSpace.xs,
+        children: [
+          for (final period in [
+            if (widget.allowAllDates) null,
+            KloterPeriod.today,
+            KloterPeriod.week,
+            KloterPeriod.month,
+            KloterPeriod.year,
+          ])
+            SizedBox(
+              width: width,
+              child: Semantics(
+                selected: _period == period,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _period == period
+                        ? Colors.white
+                        : niraGreen,
+                    backgroundColor: _period == period
+                        ? niraGreen
+                        : Colors.white,
+                    side: BorderSide(
+                      color: _period == period ? niraGreen : niraLine,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(niraRadius),
+                    ),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.all(NiraSpace.xs),
+                    visualDensity: VisualDensity.standard,
+                  ),
+                  onPressed: () => _choosePreset(period),
+                  child: Text(
+                    period?.label ?? 'Semua tanggal',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  List<Widget> _calendar() => [
+    Row(
+      children: [
+        IconButton.outlined(
+          tooltip: 'Bulan sebelumnya',
+          onPressed: () => _stepMonth(-1),
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              formatMonth(_month),
+              textAlign: TextAlign.center,
+              style: niraText(NiraType.body, weight: FontWeight.w700),
+            ),
+          ),
+        ),
+        IconButton.outlined(
+          tooltip: 'Bulan berikutnya',
+          onPressed: () => _stepMonth(1),
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
+    ),
+    KloterRangeCalendar(
+      month: _month,
+      start: _start,
+      end: _end,
+      onDateSelected: _chooseDay,
+    ),
+  ];
 }
 
 class KloterRangeCalendar extends StatelessWidget {
@@ -302,6 +325,7 @@ class KloterRangeCalendar extends StatelessWidget {
     required this.start,
     required this.end,
     required this.onDateSelected,
+    super.key,
   });
 
   final DateTime month;

@@ -143,7 +143,6 @@ class _HargaBiayaPageState extends State<HargaBiayaPage> {
                     title: 'Biaya operasional per kloter',
                     value: rate,
                     factoryName: widget.settings.factory.name,
-                    note: _dateFilter?.label,
                     action: ReportPeriodButton(onPressed: _filter),
                     synthetic: true,
                   ),

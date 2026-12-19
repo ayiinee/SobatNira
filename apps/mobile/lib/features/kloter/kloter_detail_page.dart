@@ -10,6 +10,8 @@ import 'batch_detail_page.dart';
 import 'demo_production.dart';
 import 'kloter_detail_widgets.dart';
 import 'kloter_process_page.dart';
+import 'kloter_review_notes.dart';
+import '../../widgets/settings_page_ui.dart';
 
 class KloterDetailPage extends StatelessWidget {
   const KloterDetailPage({
@@ -17,6 +19,9 @@ class KloterDetailPage extends StatelessWidget {
     required this.demo,
     required this.onNavigate,
     this.onOpenPekerjaan,
+    this.reviewNotes = const [],
+    this.onOpenReview,
+    this.onOpenSourceNote,
     this.onOpenHistory,
     this.production,
     this.onEdit,
@@ -32,6 +37,9 @@ class KloterDetailPage extends StatelessWidget {
   final DemoProduction demo;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback? onOpenPekerjaan;
+  final List<KloterReviewNote> reviewNotes;
+  final ValueChanged<KloterReviewNote>? onOpenReview;
+  final ValueChanged<bool>? onOpenSourceNote;
   final VoidCallback? onOpenHistory;
   final Widget? production;
   final Future<bool> Function()? onEdit;
@@ -49,6 +57,7 @@ class KloterDetailPage extends StatelessWidget {
           kloter: kloter,
           onNavigate: onNavigate,
           onOpenPekerjaan: onOpenPekerjaan,
+          onOpenSourceNote: onOpenSourceNote,
           approvedPhoto: approvedPhoto,
           approvedPhotoOriginal: approvedPhotoOriginal,
           onEdit: onEdit,
@@ -65,7 +74,7 @@ class KloterDetailPage extends StatelessWidget {
       final inset = niraPageInset(context);
       return NiraScaffold(
         tab: NiraTab.kloter,
-        topGap: NiraSpace.xs,
+        topGap: kloterDetailTopGap,
         onNavigate: onNavigate,
         body: KloterDetailBody(
           section: 0,
@@ -77,22 +86,13 @@ class KloterDetailPage extends StatelessWidget {
             NiraSpace.xl,
           ),
           children: [
-            Container(
-              padding: const EdgeInsets.all(NiraSpace.sm),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: niraGreen, width: 1.35),
-                borderRadius: BorderRadius.circular(niraRadius),
-                boxShadow: kloterPanelShadows,
-              ),
-              child: KloterHeading(
-                kloter,
-                inset: 0,
-                statusBadge: ReviewStatusLabel(
-                  pending: kloter.status == KloterStatus.review,
-                  label: kloter.statusLabel,
-                  onGreenSurface: true,
-                ),
+            KloterHeading(
+              kloter,
+              inset: 0,
+              statusBadge: ReviewStatusLabel(
+                pending: kloter.status == KloterStatus.review,
+                label: kloter.statusLabel,
+                onGreenSurface: true,
               ),
             ),
             const SizedBox(height: NiraSpace.md),
@@ -128,6 +128,20 @@ class KloterDetailPage extends StatelessWidget {
             if (statusMessage case final status?) ...[
               const SizedBox(height: NiraSpace.lg),
               status,
+            ],
+            if (reviewNotes.isNotEmpty && onOpenReview != null) ...[
+              const SizedBox(height: NiraSpace.lg),
+              const DetailSectionTitle('Nota yang perlu ditinjau'),
+              const SizedBox(height: NiraSpace.sm),
+              SettingsRows(
+                rows: [
+                  for (final note in reviewNotes)
+                    NotaReviewTile(
+                      note: note,
+                      onTap: () => onOpenReview!(note),
+                    ),
+                ],
+              ),
             ],
             const SizedBox(height: NiraSpace.lg),
             production ??

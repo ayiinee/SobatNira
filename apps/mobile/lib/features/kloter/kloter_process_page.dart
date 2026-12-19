@@ -15,6 +15,7 @@ class KloterProcessPage extends StatefulWidget {
     required this.kloter,
     required this.onNavigate,
     this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     this.approvedPhoto,
     this.approvedPhotoOriginal,
     this.onEdit,
@@ -25,6 +26,7 @@ class KloterProcessPage extends StatefulWidget {
   final DemoKloter kloter;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback? onOpenPekerjaan;
+  final ValueChanged<bool>? onOpenSourceNote;
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Future<bool> Function()? onEdit;
@@ -78,8 +80,9 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           loadOriginal: widget.approvedPhotoOriginal != null && revision != null
               ? () => widget.approvedPhotoOriginal!(revision)
               : null,
-          fallback: _noteFallback(),
+          fallback: _noteFallback(intake: intake),
           errorFallback: _noteFallback(
+            intake: intake,
             error: 'Foto belum dapat dimuat',
             onRetry: revision == null
                 ? null
@@ -93,7 +96,11 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
     ],
   );
 
-  Widget _noteFallback({String? error, VoidCallback? onRetry}) => Column(
+  Widget _noteFallback({
+    required bool intake,
+    String? error,
+    VoidCallback? onRetry,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: NiraSpace.sm,
     children: [
@@ -103,7 +110,10 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           onPressed: onRetry,
           child: const Text('Coba lagi foto nota'),
         ),
-      if (widget.onOpenPekerjaan case final open?)
+      if ((widget.onOpenSourceNote != null
+              ? () => widget.onOpenSourceNote!(intake)
+              : widget.onOpenPekerjaan)
+          case final open?)
         DocumentLink('Foto, bukti, dan revisi di Pekerjaan', open),
     ],
   );
@@ -133,6 +143,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
     final photo = connected ? _photo(revision) : null;
     return NiraScaffold(
       tab: NiraTab.kloter,
+      topGap: kloterDetailTopGap,
       onNavigate: widget.onNavigate,
       bottomAction: connected || review.verified
           ? null
@@ -146,14 +157,13 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         section: _selected,
         sectionCount: 2,
         onSectionChanged: _selectTab,
-        padding: EdgeInsets.fromLTRB(inset, NiraSpace.lg, inset, NiraSpace.lg),
+        padding: EdgeInsets.fromLTRB(inset, NiraSpace.md, inset, NiraSpace.lg),
         scrollHeader: largeText || shortViewport,
         keepContentMounted: true,
         header: [
           const DetailTitle('Detail kloter'),
           KloterHeading(
             kloter,
-            compact: true,
             statusBadge: review.verified
                 ? Semantics(
                     container: true,
@@ -168,13 +178,11 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                   )
                 : null,
           ),
-          const SizedBox(height: NiraSpace.sm),
           NiraTabs(
             labels: const ['Tebu masuk', 'Penggilingan'],
             selected: _selected,
             wideIndicator: true,
             stacked: largeText,
-            inset: 0,
             onSelected: _selectTab,
           ),
         ],

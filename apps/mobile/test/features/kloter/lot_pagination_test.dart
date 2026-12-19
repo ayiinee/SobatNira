@@ -203,6 +203,8 @@ void main() {
 
   test('offset API keeps scoped filters, counts and load more', () async {
     var cursorAttempts = 0;
+    var countAttempts = 0;
+    final unsupportedCounts = Completer<http.Response>();
     final offsets = <int>[];
     final rows = [
       for (var i = 0; i < 105; i++)
@@ -211,6 +213,10 @@ void main() {
     final api = ReviewApi(
       'token',
       client: MockClient((request) async {
+        if (request.url.path.endsWith('/counts')) {
+          countAttempts++;
+          return unsupportedCounts.future;
+        }
         expect(request.url.path, '/tenants/tenant/factories/A/lots');
         final query = request.url.queryParameters;
         if (query['pagination'] == 'cursor') {
@@ -239,6 +245,9 @@ void main() {
       DateTimeRange(start: day, end: day),
     );
     await pager.setFilters(search: '', status: 'open', date: date);
+    unsupportedCounts.complete(
+      json({'message': 'Cannot GET /lots/counts'}, 404),
+    );
     expect(pager.error, isNull);
     expect(pager.counts, {'total': 105, 'open': 53, 'closed': 52});
     expect(pager.items, hasLength(30));
@@ -250,6 +259,79 @@ void main() {
     expect(pager.items.single.code, 'UJI-103');
     expect(pager.suggestions.single.code, 'UJI-103');
     expect(cursorAttempts, 1);
+    expect(countAttempts, 1);
+  });
+
+  test('cursor page, counts and suggestions start together', () async {
+    final page = Completer<http.Response>();
+    final counts = Completer<http.Response>();
+    final suggestions = Completer<http.Response>();
+    final requests = <String>[];
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        final endpoint = request.url.pathSegments.last;
+        requests.add(endpoint);
+        return switch (endpoint) {
+          'counts' => counts.future,
+          'suggestions' => suggestions.future,
+          _ => page.future,
+        };
+      }),
+    );
+    final pager = ConnectedLotPager(api, scope);
+    addTearDown(pager.dispose);
+    addTearDown(api.close);
+
+    final refresh = pager.setFilters(
+      search: 'SYNTHETIC',
+      status: 'open',
+      date: null,
+    );
+    await Future<void>.delayed(Duration.zero);
+    // All independent requests are sent before any response is released.
+    expect(requests, unorderedEquals(['lots', 'counts', 'suggestions']));
+    expect(pager.loading, isTrue);
+    counts.complete(json({'total': 2, 'open': 1, 'closed': 1}));
+    suggestions.complete(json({'items': [lot('SYNTHETIC')]}));
+    await Future<void>.delayed(Duration.zero);
+    expect(pager.loading, isTrue);
+    page.complete(json({'items': [lot('SYNTHETIC')], 'nextCursor': null}));
+    await refresh;
+    expect(pager.loading, isFalse);
+    expect(pager.error, isNull);
+    expect(pager.items.single.code, 'SYNTHETIC');
+    expect(pager.counts, {'total': 2, 'open': 1, 'closed': 1});
+    expect(pager.suggestions.single.code, 'SYNTHETIC');
+  });
+
+  test('metadata failure remains retryable if the cursor page succeeds', () async {
+    final page = Completer<http.Response>();
+    var failCounts = true;
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/counts')) {
+          return failCounts
+              ? json({'message': 'offline'}, 503)
+              : json({'total': 1, 'open': 1, 'closed': 0});
+        }
+        return page.future;
+      }),
+    );
+    final pager = ConnectedLotPager(api, scope);
+    addTearDown(pager.dispose);
+    addTearDown(api.close);
+    final first = pager.refresh();
+    await Future<void>.delayed(Duration.zero);
+    page.complete(json({'items': [lot('ROW')], 'nextCursor': null}));
+    await first;
+    expect(pager.error, isA<ReviewApiError>());
+    expect(pager.loading, isFalse);
+    failCounts = false;
+    await pager.refresh();
+    expect(pager.error, isNull);
+    expect(pager.items.single.code, 'ROW');
   });
 
   testWidgets(

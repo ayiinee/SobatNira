@@ -7,6 +7,7 @@ import '../agents/agents_backend.dart';
 import '../agents/agents_page.dart';
 import '../beranda/beranda_page.dart';
 import '../pekerjaan/review_detail_page.dart';
+import '../pekerjaan/pekerjaan_page.dart';
 import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
 import '../beranda/quota_banner.dart';
@@ -15,7 +16,7 @@ import '../kloter/official_batch_workflow.dart';
 import '../kloter/lot_history_page.dart';
 import '../kloter/production_catalog_page.dart';
 import '../kloter/production_lot_editor.dart';
-import '../pekerjaan/pekerjaan_page.dart';
+import '../kloter/kloter_review_notes.dart';
 import '../pekerjaan/android_review_push.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/demo_lot_fixture.dart';
@@ -38,6 +39,7 @@ import '../pengaturan/whatsapp_page.dart';
 import '../pengaturan/harga_biaya_page.dart';
 import '../pengaturan/connected_expenses_page.dart';
 import '../../sobatnira_ui.dart';
+import '../../widgets/settings_page_ui.dart';
 
 import '../../widgets/page_frame.dart';
 
@@ -142,7 +144,7 @@ class _NiraHomeState extends State<NiraHome> {
                 scope.factoryId == widget.scope!.factoryId &&
                 scope.role == 'admin',
           )) {
-        await _openPekerjaan();
+        _navigate(NiraTab.kloter);
       }
     } catch (_) {
       // An unavailable or expired session cannot open a review from a notification.
@@ -204,7 +206,7 @@ class _NiraHomeState extends State<NiraHome> {
               ? () => openReportExpiryNotifications(
                   context,
                   _live.reports,
-                  openWork: _openPekerjaan,
+                  openWork: _openUnresolvedNotes,
                 )
               : null,
           summary: _summary(),
@@ -247,6 +249,10 @@ class _NiraHomeState extends State<NiraHome> {
           kloter: _demo.kloter,
           onOpenKloter: _openKloter,
           filterToday: _live?.reports.filterToday,
+          reviewNotes: _live?.reports.synthetic == false
+              ? _live?.reviewNotes
+              : null,
+          onOpenReview: (note) => _openReviewTask(note.id),
           onCreate:
               widget.scope?.role == 'admin' &&
                   !(_live?.reports.synthetic ?? false)
@@ -274,17 +280,7 @@ class _NiraHomeState extends State<NiraHome> {
           key: ValueKey('agents-${_live?.reports.synthetic}'),
           backend: _agentsBackend(),
           onNavigate: _navigate,
-          onOpenReview: _live == null
-              ? null
-              : (taskId) => _navigator.push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => ReviewDetailPage(
-                      api: widget.api!,
-                      taskId: taskId,
-                      onNavigate: _navigate,
-                    ),
-                  ),
-                ),
+          onOpenReview: _live == null ? null : _openReviewTask,
           onOpenBatch: _live == null
               ? null
               : (batchId, code) => _navigator.push<void>(
@@ -301,14 +297,8 @@ class _NiraHomeState extends State<NiraHome> {
         NiraTab.pengaturan => PengaturanPage(
           settings: _settings,
           onNavigate: _navigate,
-          onOpenPekerjaan: _live == null ? null : _openPekerjaan,
+          onOpenPekerjaan: _live == null ? null : _openUnresolvedNotes,
           connectedFactoryName: _live?.scope.factoryName,
-          connectedRole: switch (_live?.scope.role) {
-            'owner' => 'Pemilik',
-            'admin' => 'Admin',
-            _ => null,
-          },
-          connectedAccountName: _live == null ? null : _profileName,
           onConnectedEntry: _live == null
               ? null
               : {
@@ -462,7 +452,25 @@ class _NiraHomeState extends State<NiraHome> {
     if (mounted && kind != ProductionCatalog.operators) await _live?.refresh();
   }
 
-  Future<void> _openPekerjaan() async {
+  Future<void> _openReviewTask(
+    String taskId, {
+    NiraTab tab = NiraTab.kloter,
+  }) async {
+    await _navigator.push<void>(
+      MaterialPageRoute(
+        builder: (_) => ReviewDetailPage(
+          api: widget.api!,
+          taskId: taskId,
+          tab: tab,
+          onNavigate: _navigate,
+        ),
+      ),
+    );
+    if (mounted) await _live?.refresh();
+  }
+
+  Future<void> _openUnresolvedNotes() async {
+    final reviews = _live!.reviewNotes;
     await _navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => NiraPageScaffold(
@@ -475,12 +483,14 @@ class _NiraHomeState extends State<NiraHome> {
               factoryId: widget.scope!.factoryId,
               active: true,
               onNavigate: _navigate,
+              unresolvedNotes: reviews,
+              onOpenTask: (id) => _openReviewTask(id, tab: NiraTab.pengaturan),
             ),
           ),
         ),
       ),
     );
-    if (mounted) await _live?.refresh();
+    if (mounted) await _live.refresh();
   }
 
   Future<bool> _editLot([Json? lot]) async {
@@ -514,6 +524,9 @@ class _NiraHomeState extends State<NiraHome> {
     FocusManager.instance.primaryFocus?.unfocus();
     navigator.popUntil((route) => route.isFirst);
     if (tab == NiraTab.laporan) _live?.reports.ensureDetails();
+    if (tab == NiraTab.kloter && _live?.reports.synthetic == false) {
+      unawaited(_live!.reviewNotes.refresh());
+    }
     if (_tab.value == tab) return;
     _tab.value = tab;
   }
@@ -601,7 +614,7 @@ class _NiraHomeState extends State<NiraHome> {
                 demo: _demo,
                 onEdit: _editLot,
                 onNavigate: _navigate,
-                onOpenPekerjaan: _openPekerjaan,
+                onOpenReviewTask: _openReviewTask,
               ),
       ),
     );
@@ -613,16 +626,9 @@ class _NiraHomeState extends State<NiraHome> {
     child: ValueListenableBuilder<NiraTab>(
       valueListenable: _tab,
       builder: (context, tab, _) => NiraScaffold(
-        backgroundColor: tab == NiraTab.pengaturan
-            ? settingsMenuBackground
-            : niraPaper,
         floatingNavigation: true,
-        floatingNavigationBackgroundColor: tab == NiraTab.pengaturan
-            ? Colors.white
-            : null,
         topGap: switch (tab) {
-          NiraTab.pengaturan => 0,
-          NiraTab.laporan || NiraTab.agents => NiraSpace.xs,
+          NiraTab.pengaturan || NiraTab.agents || NiraTab.laporan => 0,
           _ => NiraSpace.md,
         },
         tab: tab,
@@ -651,7 +657,7 @@ class _LotDetail extends StatefulWidget {
     required this.demo,
     required this.onEdit,
     required this.onNavigate,
-    required this.onOpenPekerjaan,
+    required this.onOpenReviewTask,
   });
 
   final DemoKloter initial;
@@ -659,7 +665,7 @@ class _LotDetail extends StatefulWidget {
   final DemoProduction demo;
   final Future<bool> Function(Json) onEdit;
   final ValueChanged<NiraTab> onNavigate;
-  final VoidCallback onOpenPekerjaan;
+  final Future<void> Function(String) onOpenReviewTask;
 
   @override
   State<_LotDetail> createState() => _LotDetailState();
@@ -676,6 +682,81 @@ class _LotDetailState extends State<_LotDetail> {
 
   Future<Json> _load() => _api.lot(_scope, _id, synthetic: _synthetic);
 
+  @override
+  void initState() {
+    super.initState();
+    if (!_synthetic && !widget.live.reviewNotes.initialized) {
+      unawaited(widget.live.reviewNotes.refresh());
+    }
+  }
+
+  Future<void> _openReview(String taskId) async {
+    await widget.onOpenReviewTask(taskId);
+    if (mounted) _reload();
+  }
+
+  Future<void> _openSourceNote(bool intake, [String? revision]) async {
+    final wanted = intake ? 'TRUCK_ARRIVAL_NOTE' : 'PRODUCTION_NOTE';
+    final notes = widget.live.reviewNotes
+        .forLot(_lot)
+        .where((note) => note.type == wanted)
+        .toList();
+    final sourceRevision = revision ?? _lot.noteRevision(intake: intake);
+    if (sourceRevision != null && (revision != null || notes.isEmpty)) {
+      try {
+        final tasks = await _api.list(
+          'VALIDATED',
+          1,
+          factoryId: _scope.factoryId,
+          revisionId: sourceRevision,
+        );
+        if (!mounted) return;
+        if (tasks.isNotEmpty) {
+          await _openReview(tasks.first['id'] as String);
+          return;
+        }
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nota belum bisa dimuat. Coba lagi.')),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
+    if (notes.length == 1) {
+      await _openReview(notes.single.id);
+    } else if (notes.isNotEmpty) {
+      final id = await showModalBottomSheet<String>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.all(niraPageInset(context)),
+            children: [
+              SettingsRows(
+                rows: [
+                  for (final note in notes)
+                    NotaReviewTile(
+                      note: note,
+                      onTap: () => Navigator.pop(context, note.id),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      if (id != null && mounted) await _openReview(id);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Belum ada nota yang terhubung ke proses ini.'),
+        ),
+      );
+    }
+  }
+
   void _reload() {
     final request = _load();
     setState(() {
@@ -684,75 +765,85 @@ class _LotDetailState extends State<_LotDetail> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Json>(
-    future: _request,
-    builder: (context, snapshot) {
-      final detailComplete = snapshot.connectionState == ConnectionState.done;
-      final detailReady = detailComplete && snapshot.hasData;
-      if (detailReady) {
-        _lot = connectedLot(snapshot.requireData);
-      }
-      final canManage =
-          snapshot.hasData && _scope.role == 'admin' && !_synthetic;
-      return KloterDetailPage(
-        kloter: _lot,
-        demo: widget.demo,
-        canOpenProcess: detailReady,
-        onNavigate: widget.onNavigate,
-        onOpenPekerjaan: widget.onOpenPekerjaan,
-        onOpenHistory: detailReady && !_api.usesLegacyProduction
-            ? () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => LotHistoryPage(
-                    api: _api,
-                    scope: _scope,
-                    lotId: _id,
-                    lotCode: _lot.code,
-                  ),
-                ),
-              )
-            : null,
-        approvedPhoto: (revision) =>
-            _api.approvedPhoto(_scope, revision, variant: 'preview'),
-        approvedPhotoOriginal: (revision) =>
-            _api.approvedPhoto(_scope, revision),
-        onReturnFromProcess: () {
-          if (mounted) _reload();
-        },
-        onEdit: canManage
-            ? () async {
-                final saved = await widget.onEdit(_lot.record!);
-                if (saved && mounted) _reload();
-                return saved;
-              }
-            : null,
-        production: OfficialLotBatches(
-          api: _api,
-          scope: _scope,
-          lotId: _id,
-          synthetic: _synthetic,
-          kloterCode: _lot.code,
-          caneWeight: _lot.weight,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.live.reviewNotes,
+    builder: (context, _) => FutureBuilder<Json>(
+      future: _request,
+      builder: (context, snapshot) {
+        final detailComplete = snapshot.connectionState == ConnectionState.done;
+        final detailReady = detailComplete && snapshot.hasData;
+        if (detailReady) {
+          _lot = connectedLot(snapshot.requireData);
+        }
+        final canManage =
+            snapshot.hasData && _scope.role == 'admin' && !_synthetic;
+        return KloterDetailPage(
           kloter: _lot,
-          onOpenPekerjaan: widget.onOpenPekerjaan,
-          millingRevision: _lot.noteRevision(intake: false),
+          demo: widget.demo,
+          canOpenProcess: detailReady,
           onNavigate: widget.onNavigate,
-          onChanged: () {
-            _reload();
-            widget.live.refresh();
+          reviewNotes: _synthetic
+              ? const []
+              : widget.live.reviewNotes.forLot(_lot),
+          onOpenReview: _synthetic ? null : (note) => _openReview(note.id),
+          onOpenSourceNote: _synthetic ? null : _openSourceNote,
+          onOpenHistory: detailReady && !_api.usesLegacyProduction
+              ? () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => LotHistoryPage(
+                      api: _api,
+                      scope: _scope,
+                      lotId: _id,
+                      lotCode: _lot.code,
+                    ),
+                  ),
+                )
+              : null,
+          approvedPhoto: (revision) =>
+              _api.approvedPhoto(_scope, revision, variant: 'preview'),
+          approvedPhotoOriginal: (revision) =>
+              _api.approvedPhoto(_scope, revision),
+          onReturnFromProcess: () {
+            if (mounted) _reload();
           },
-          reportLink: _production,
-        ),
-        statusMessage: !detailComplete
-            ? Semantics(
-                liveRegion: true,
-                child: const Text('Memuat data kloter…'),
-              )
-            : snapshot.hasError
-            ? _LoadFailed(snapshot.error!, _reload)
-            : null,
-      );
-    },
+          onEdit: canManage
+              ? () async {
+                  final saved = await widget.onEdit(_lot.record!);
+                  if (saved && mounted) _reload();
+                  return saved;
+                }
+              : null,
+          production: OfficialLotBatches(
+            api: _api,
+            scope: _scope,
+            lotId: _id,
+            synthetic: _synthetic,
+            kloterCode: _lot.code,
+            caneWeight: _lot.weight,
+            kloter: _lot,
+            onOpenPekerjaan: _synthetic ? null : () => _openSourceNote(false),
+            onOpenSourceNote: _synthetic
+                ? null
+                : (revision) => _openSourceNote(false, revision),
+            millingRevision: _lot.noteRevision(intake: false),
+            onNavigate: widget.onNavigate,
+            onChanged: () {
+              _reload();
+              widget.live.refresh();
+            },
+            reportLink: _production,
+          ),
+          statusMessage: !detailComplete
+              ? Semantics(
+                  liveRegion: true,
+                  child: const Text('Memuat data kloter…'),
+                )
+              : snapshot.hasError
+              ? _LoadFailed(snapshot.error!, _reload)
+              : null,
+        );
+      },
+    ),
   );
 
   Future<void> _production([String? batchId]) async {

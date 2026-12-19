@@ -531,11 +531,11 @@ class NiraTabs extends StatelessWidget {
     this.badgeDescription = 'kloter',
     this.wideIndicator = false,
     this.stacked = false,
-    this.height = 48,
     this.fontSize = NiraType.body,
-    this.inset = 22,
     super.key,
   });
+
+  static const minimumHeight = 52.0;
 
   final List<String> labels;
   final int selected;
@@ -545,26 +545,13 @@ class NiraTabs extends StatelessWidget {
   final String badgeDescription;
   final bool wideIndicator;
   final bool stacked;
-  final double height;
   final double fontSize;
-  final double inset;
 
-  List<int> get _flexes => [
-    for (var i = 0; i < labels.length; i++) i == badgeIndex ? 2 : 1,
-  ];
-
-  double get _indicatorWidth {
-    final flexes = _flexes;
-    final total = flexes.fold(0, (sum, flex) => sum + flex);
-    return (wideIndicator ? 1 : .57) * flexes[selected] / total;
-  }
+  double get _indicatorWidth => (wideIndicator ? 1 : .57) / labels.length;
 
   double get _indicatorAlignment {
     if (labels.length == 1) return 0;
-    final flexes = _flexes;
-    final total = flexes.fold(0, (sum, flex) => sum + flex);
-    final preceding = flexes.take(selected).fold(0, (sum, flex) => sum + flex);
-    final center = (preceding + flexes[selected] / 2) / total;
+    final center = (selected + .5) / labels.length;
     return (2 * center - 1) / (1 - _indicatorWidth);
   }
 
@@ -573,8 +560,8 @@ class NiraTabs extends StatelessWidget {
     decoration: const BoxDecoration(
       border: Border(bottom: BorderSide(color: niraMuted, width: 1)),
     ),
-    child: Padding(
-      padding: EdgeInsets.symmetric(horizontal: inset),
+    child: Material(
+      type: MaterialType.transparency,
       child: stacked
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -598,14 +585,14 @@ class NiraTabs extends StatelessWidget {
             )
           : Stack(
               children: [
-                Row(
-                  children: [
-                    for (var index = 0; index < labels.length; index++)
-                      Expanded(
-                        flex: _flexes[index],
-                        child: _tab(context, index),
-                      ),
-                  ],
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < labels.length; index++)
+                        Expanded(child: _tab(context, index)),
+                    ],
+                  ),
                 ),
                 Positioned.fill(
                   child: IgnorePointer(
@@ -643,15 +630,12 @@ class NiraTabs extends StatelessWidget {
       child: InkWell(
         onTap: () => onSelected(index),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: height),
+          constraints: const BoxConstraints(minHeight: minimumHeight),
           child: Stack(
             alignment: Alignment.center,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NiraSpace.xs,
-                  vertical: NiraSpace.sm,
-                ),
+                padding: const EdgeInsets.all(NiraSpace.xs),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -664,6 +648,7 @@ class NiraTabs extends StatelessWidget {
                         curve: Curves.easeInOutCubic,
                         style: niraText(
                           fontSize,
+                          height: 1.2,
                           weight: active ? FontWeight.w700 : FontWeight.w500,
                           color: active || MediaQuery.highContrastOf(context)
                               ? niraGreen
@@ -679,32 +664,37 @@ class NiraTabs extends StatelessWidget {
                     ),
                     if (showBadge) ...[
                       const SizedBox(width: NiraSpace.xs),
-                      Container(
-                        alignment: Alignment.center,
-                        constraints: const BoxConstraints(
-                          minWidth: 20,
-                          minHeight: 20,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: NiraSpace.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: niraGold,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '$badgeCount',
-                          style: niraText(
-                            NiraType.caption,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                      _tabBadge(context),
                     ],
                   ],
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabBadge(BuildContext context) {
+    final count = '$badgeCount';
+    final fontSize = MediaQuery.textScalerOf(context).scale(NiraType.caption);
+    final diameter = math.max(20.0, fontSize * (.7 * count.length + .65));
+    return SizedBox.square(
+      dimension: diameter,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: niraGold,
+          shape: BoxShape.circle,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              count,
+              style: niraText(NiraType.caption, weight: FontWeight.w600),
+            ),
           ),
         ),
       ),
@@ -998,7 +988,7 @@ class NiraOutline extends StatelessWidget {
     color: color,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(niraRadius),
-      side: const BorderSide(color: niraGreen, width: 1.2),
+      side: const BorderSide(color: niraLine),
     ),
     clipBehavior: Clip.antiAlias,
     child: child,

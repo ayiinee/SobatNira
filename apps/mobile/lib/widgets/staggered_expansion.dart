@@ -62,7 +62,7 @@ class _NiraStaggeredExpansionState extends State<NiraStaggeredExpansion>
         ignoring: !widget.expanded,
         child: ClipRect(
           child: SizeTransition(
-            axisAlignment: -1,
+            alignment: AlignmentDirectional.topStart,
             sizeFactor: _animation.drive(
               CurveTween(curve: Curves.easeInOutCubic),
             ),
