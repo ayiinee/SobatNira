@@ -255,8 +255,8 @@ class _KloterListPageState extends State<KloterListPage> {
     final inset = niraPageInset(context);
     final tabs = NiraTabs(
       labels: const ['Semua', 'Perlu Ditinjau', 'Tuntas'],
-      height: 42,
-      inset: 12,
+      height: NiraTabs.primaryHeight,
+      inset: NiraTabs.primaryInset,
       selected: _activeTab,
       badgeIndex: 1,
       badgeCount: pager == null ? pending : pager.counts?['open'] as int? ?? 0,

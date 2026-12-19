@@ -15,8 +15,17 @@ const millingDetailLabels = [
 const batchOverviewLabels = ['Nira yang dimasak', 'Hasil timbang'];
 const batchProcessLabels = ['Brix tebu acuan', 'Jam turun', 'Bagian kloter'];
 const batchCookingSections = [
-  ('Data pemasakan', ['Tanggal masak', 'Tanggal', 'Sesi']),
-  ('Asal nira dan tebu', ['Asal nira', 'Jenis tebu', 'Brix tebu acuan']),
+  (
+    'Data pemasakan',
+    [
+      'Tanggal masak',
+      'Tanggal',
+      'Sesi',
+      'Asal nira',
+      'Jenis tebu',
+      'Brix tebu acuan',
+    ],
+  ),
   ('Bahan tambahan', ['Takaran gamping', 'BTP lainnya']),
 ];
 

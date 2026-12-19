@@ -537,6 +537,9 @@ class NiraTabs extends StatelessWidget {
     super.key,
   });
 
+  static const primaryHeight = 43.0;
+  static const primaryInset = 20.0;
+
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelected;
@@ -549,22 +552,11 @@ class NiraTabs extends StatelessWidget {
   final double fontSize;
   final double inset;
 
-  List<int> get _flexes => [
-    for (var i = 0; i < labels.length; i++) i == badgeIndex ? 2 : 1,
-  ];
-
-  double get _indicatorWidth {
-    final flexes = _flexes;
-    final total = flexes.fold(0, (sum, flex) => sum + flex);
-    return (wideIndicator ? 1 : .57) * flexes[selected] / total;
-  }
+  double get _indicatorWidth => (wideIndicator ? 1 : .57) / labels.length;
 
   double get _indicatorAlignment {
     if (labels.length == 1) return 0;
-    final flexes = _flexes;
-    final total = flexes.fold(0, (sum, flex) => sum + flex);
-    final preceding = flexes.take(selected).fold(0, (sum, flex) => sum + flex);
-    final center = (preceding + flexes[selected] / 2) / total;
+    final center = (selected + .5) / labels.length;
     return (2 * center - 1) / (1 - _indicatorWidth);
   }
 
@@ -573,63 +565,63 @@ class NiraTabs extends StatelessWidget {
     decoration: const BoxDecoration(
       border: Border(bottom: BorderSide(color: niraMuted, width: 1)),
     ),
-    child: Padding(
-      padding: EdgeInsets.symmetric(horizontal: inset),
-      child: stacked
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var index = 0; index < labels.length; index++)
-                  DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: index == selected
-                              ? niraGreen
-                              : Colors.transparent,
-                          width: 2.5,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < labels.length; index++)
+                    DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: index == selected
+                                ? niraGreen
+                                : Colors.transparent,
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                      child: _tab(context, index),
+                    ),
+                ],
+              )
+            : Stack(
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var index = 0; index < labels.length; index++)
+                          Expanded(child: _tab(context, index)),
+                      ],
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedAlign(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 320),
+                        curve: Curves.easeInOutCubic,
+                        alignment: Alignment(_indicatorAlignment, 1),
+                        child: FractionallySizedBox(
+                          widthFactor: _indicatorWidth,
+                          child: const SizedBox(
+                            height: 2.5,
+                            child: ColoredBox(color: niraGreen),
+                          ),
                         ),
                       ),
                     ),
-                    child: _tab(context, index),
                   ),
-              ],
-            )
-          : Stack(
-              children: [
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var index = 0; index < labels.length; index++)
-                        Expanded(
-                          flex: _flexes[index],
-                          child: _tab(context, index),
-                        ),
-                    ],
-                  ),
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedAlign(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 320),
-                      curve: Curves.easeInOutCubic,
-                      alignment: Alignment(_indicatorAlignment, 1),
-                      child: FractionallySizedBox(
-                        widthFactor: _indicatorWidth,
-                        child: const SizedBox(
-                          height: 2.5,
-                          child: ColoredBox(color: niraGreen),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     ),
   );
   Widget _tab(BuildContext context, int index) {
@@ -651,10 +643,7 @@ class NiraTabs extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NiraSpace.xs,
-                  vertical: NiraSpace.sm,
-                ),
+                padding: const EdgeInsets.all(NiraSpace.xs),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -667,6 +656,7 @@ class NiraTabs extends StatelessWidget {
                         curve: Curves.easeInOutCubic,
                         style: niraText(
                           fontSize,
+                          height: 1.2,
                           weight: active ? FontWeight.w700 : FontWeight.w500,
                           color: active || MediaQuery.highContrastOf(context)
                               ? niraGreen

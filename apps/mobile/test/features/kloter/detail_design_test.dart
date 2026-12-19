@@ -610,12 +610,11 @@ void main() {
     expect(find.text('Grade A'), findsOneWidget);
     expect(find.text('27 kg × Rp20.000/kg'), findsOneWidget);
     expect(find.text('Grade B'), findsNothing);
-    expect(find.byType(ApprovedDocumentPreview).hitTestable(), findsNothing);
-    final photoLink = find.byTooltip('Lihat foto nota');
-    await tester.ensureVisible(photoLink);
-    await tester.tap(photoLink);
+    expect(find.byTooltip('Lihat foto nota'), findsNothing);
+    final photoTitle = find.text('Foto nota pemasakan');
+    await tester.ensureVisible(photoTitle);
     await tester.pumpAndSettle();
-    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
+    expect(photoTitle.hitTestable(), findsOneWidget);
     expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
     await tester.tap(find.text('Coba lagi memuat foto').hitTestable());
     await tester.pumpAndSettle();
@@ -676,15 +675,25 @@ void main() {
       batchCookingSections.expand((section) => section.$2),
     );
     expect(find.text('Pemasok Uji'), findsOneWidget);
-    expect(find.text('Foto pemasakan'), findsOneWidget);
-    await Scrollable.ensureVisible(
-      tester.element(find.text('Foto pemasakan')),
-      alignment: .5,
+    expect(
+      tester
+          .widget<EditableFields>(
+            find.widgetWithText(EditableFields, 'Data pemasakan'),
+          )
+          .fields
+          .map((field) => field.label),
+      [
+        'Tanggal masak',
+        'Tanggal',
+        'Sesi',
+        'Asal nira',
+        'Jenis tebu',
+        'Brix tebu acuan',
+      ],
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Foto pemasakan').hitTestable());
-    await tester.pumpAndSettle();
-    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
+    expect(find.text('Foto pemasakan'), findsNothing);
+    expect(find.text('Asal nira dan tebu'), findsNothing);
+    expect(find.byIcon(Icons.photo_outlined), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1353,6 +1362,7 @@ void main() {
         'is_synthetic': synthetic,
         'costSaved': synthetic,
         'remainingMl': synthetic ? '0' : '83500.125',
+        'source_document_id': 'fixture-note',
       };
       final api = ReviewApi(
         'fixture',
@@ -1382,6 +1392,13 @@ void main() {
       );
       expect(button.onPressed, isNull);
       expect(find.byType(BatchReviewActions), findsOneWidget);
+      expect(find.text('Foto nota pemasakan'), findsOneWidget);
+      expect(find.byType(ApprovedDocumentPreview), findsNothing);
+      expect(find.text('Foto belum tersedia'), findsNothing);
+      expect(find.text('Lihat nota di Pekerjaan'), findsNothing);
+      expect(find.text('Status biaya'), findsNothing);
+      expect(find.text('Nira yang masih perlu direservasi'), findsNothing);
+      expect(find.text('Referensi nota produksi'), findsNothing);
       expect(
         find.text(
           synthetic

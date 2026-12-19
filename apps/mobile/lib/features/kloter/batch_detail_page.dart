@@ -97,7 +97,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   bool get _largeText =>
       MediaQuery.textScalerOf(context).scale(NiraType.body) > 18;
 
-  final _noteHeading = FocusNode(debugLabel: 'Foto nota pemasakan');
   final _gradeHeading = FocusNode(debugLabel: 'Hasil dan Grade');
 
   bool? _validationNotice;
@@ -119,7 +118,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
 
   @override
   void dispose() {
-    _noteHeading.dispose();
     _gradeHeading.dispose();
     _noticeTimer?.cancel();
     _noticeAnimation.dispose();
@@ -323,26 +321,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     });
   }
 
-  void _showPhoto() {
-    if (_tab != 0) {
-      _selectTab(0);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _tab == 0) _showPhoto();
-      });
-      return;
-    }
-    final target = _noteHeading.context;
-    if (target == null) return;
-    _noteHeading.requestFocus();
-    Scrollable.ensureVisible(
-      target,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-      curve: Curves.easeOut,
-    );
-  }
-
   List<BatchDetailGrade> get _recordedGrades =>
       _data?.grades ??
       [
@@ -370,13 +348,8 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   String get _productionValue =>
       _data?.value ?? demoMoney(_batch.productionValue);
 
-  Widget _summaryFields(
-    String title,
-    List<String> labels, {
-    Widget? titleAction,
-  }) => EditableFields(
+  Widget _summaryFields(String title, List<String> labels) => EditableFields(
     sectionTitle: title,
-    sectionAction: titleAction,
     lineRows: true,
     showEditIcon: true,
     compactValues: true,
@@ -395,17 +368,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
         ? widget.officialPreview
         : const DocumentPreview(batch: true);
     return [
-      _summaryFields(
-        'Ringkasan proses',
-        batchOverviewLabels,
-        titleAction: preview == null
-            ? null
-            : IconButton(
-                tooltip: 'Lihat foto nota',
-                onPressed: _showPhoto,
-                icon: const Icon(Icons.photo_outlined, color: niraGreen),
-              ),
-      ),
+      _summaryFields('Ringkasan proses', batchOverviewLabels),
       const SizedBox(height: NiraSpace.lg),
       _priceSummary(),
       const SizedBox(height: NiraSpace.lg),
@@ -418,228 +381,74 @@ class _BatchDetailPageState extends State<BatchDetailPage>
           children: widget.officialActions,
         ),
       ],
-      if (preview != null) ...[
-        const SizedBox(height: NiraSpace.lg),
-        Focus(
-          focusNode: _noteHeading,
-          skipTraversal: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: NiraSpace.sm,
-            children: [
-              Semantics(
-                header: true,
-                child: DetailSectionTitle(widget.officialPhotoTitle),
-              ),
-              preview,
-            ],
-          ),
-        ),
-      ],
+      const SizedBox(height: NiraSpace.lg),
+      Semantics(
+        header: true,
+        child: DetailSectionTitle(widget.officialPhotoTitle),
+      ),
+      if (preview != null) ...[const SizedBox(height: NiraSpace.sm), preview],
     ];
   }
 
   Widget _priceSummary() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(niraRadius),
-        child: _priceSummaryHeader(),
-      ),
-      const SizedBox(height: NiraSpace.xs),
-      for (final grade in _recordedGrades) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
-          child: _gradePriceSummary(grade),
+      Semantics(
+        header: true,
+        child: DetailSectionTitle(
+          _reviewed && !widget.officialCancelled
+              ? 'Ringkasan harga pengesahan'
+              : 'Ringkasan harga grade',
         ),
-        const Divider(height: 1, thickness: 1, color: niraLine),
-      ],
-      _shortcut(
-        'Lihat rincian grade',
-        Icons.arrow_forward_rounded,
-        _openGrade,
-        spread: true,
+      ),
+      const SizedBox(height: NiraSpace.sm),
+      _factRow(
+        _correcting
+            ? 'Nilai produksi batch · Hasil sah terakhir'
+            : 'Nilai produksi batch',
+        _productionValue,
+      ),
+      for (final grade in _recordedGrades)
+        _factRow(
+          'Grade ${grade.code}',
+          '${_withUnit(grade.weight, ' kg')} × ${_withUnit(grade.price, '/kg')}',
+          valueLabel: 'Berat dan harga Grade ${grade.code}',
+        ),
+      TextButton(
+        onPressed: _openGrade,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: EdgeInsets.zero,
+          textStyle: niraText(NiraType.body, weight: FontWeight.w600),
+        ),
+        child: const Row(
+          spacing: NiraSpace.sm,
+          children: [
+            Expanded(child: Text('Lihat rincian grade')),
+            Icon(Icons.arrow_forward_rounded, size: 18),
+          ],
+        ),
       ),
       const Divider(height: 1, thickness: 1, color: niraLine),
     ],
   );
 
-  Widget _gradePriceSummary(BatchDetailGrade grade) {
-    final title = Text(
-      'Grade ${grade.code}',
-      style: niraText(NiraType.body, weight: FontWeight.w700),
-    );
-    final formula = NiraValue(
-      '${_withUnit(grade.weight, ' kg')} × ${_withUnit(grade.price, '/kg')}',
-      label: 'Berat dan harga Grade ${grade.code}',
-      abbreviate: false,
-      alignment: _largeText ? Alignment.centerLeft : Alignment.centerRight,
-      style: niraText(NiraType.body, color: niraLeaf),
-    );
-    return _largeText
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: NiraSpace.xs,
-            children: [title, formula],
-          )
-        : Row(
-            spacing: NiraSpace.sm,
-            children: [
-              Expanded(child: title),
-              Expanded(flex: 3, child: formula),
-            ],
-          );
-  }
-
-  Widget _priceSummaryHeader() => Material(
-    color: niraGreen,
-    child: Stack(
-      children: [
-        const PositionedDirectional(
-          end: 0,
-          bottom: 0,
-          width: 144,
-          height: 86,
-          child: IgnorePointer(
-            child: Image(
-              image: AssetImage('assets/sobatnira/art/cane.png'),
-              fit: BoxFit.cover,
-              alignment: AlignmentDirectional.bottomEnd,
-              opacity: AlwaysStoppedAnimation(.14),
-              excludeFromSemantics: true,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(NiraSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: NiraSpace.xs,
-            children: [
-              Row(
-                spacing: NiraSpace.sm,
-                children: [
-                  const ExcludeSemantics(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Color(0x1FFFFFFF),
-                        borderRadius: BorderRadius.all(
-                          Radius.circular(niraRadius),
-                        ),
-                      ),
-                      child: SizedBox.square(
-                        dimension: 34,
-                        child: Icon(
-                          Icons.receipt_long_outlined,
-                          size: 20,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      headingLevel: 2,
-                      child: Text(
-                        _reviewed && !widget.officialCancelled
-                            ? 'Ringkasan harga pengesahan'
-                            : 'Ringkasan harga grade',
-                        style: niraText(
-                          NiraType.section,
-                          weight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: NiraSpace.xs),
-              Text(
-                _correcting
-                    ? 'Nilai produksi batch · Hasil sah terakhir'
-                    : 'Nilai produksi batch',
-                style: niraText(
-                  NiraType.caption,
-                  color: const Color(0xFFE2EFE6),
-                ),
-              ),
-              NiraValue(
-                _productionValue,
-                label: 'Nilai produksi batch',
-                abbreviate: false,
-                style: niraText(
-                  NiraType.hero,
-                  color: niraYellow,
-                  weight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-
   String _withUnit(String value, String suffix) =>
       value == '—' || value == '–' ? '—' : '$value$suffix';
 
-  Widget _shortcut(
-    String label,
-    IconData icon,
-    VoidCallback onPressed, {
-    bool spread = false,
-  }) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: niraGreen,
-        minimumSize: const Size(0, 44),
-        padding: EdgeInsets.symmetric(horizontal: spread ? 0 : NiraSpace.sm),
-        textStyle: niraText(NiraType.body, weight: FontWeight.w600),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(niraRadius),
-        ),
+  List<Widget> _cooking() => [
+    for (final (index, (title, labels)) in batchCookingSections.indexed) ...[
+      if (index > 0) const SizedBox(height: NiraSpace.lg),
+      EditableFields(
+        sectionTitle: title,
+        lineRows: true,
+        showEditIcon: true,
+        stacked: _largeText,
+        fields: detailFields(labels, _data?.cooking ?? _batch.cooking),
+        onEdit: _official || _reviewed ? null : _editField,
       ),
-      child: Row(
-        mainAxisSize: spread ? MainAxisSize.max : MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        spacing: NiraSpace.sm,
-        children: [
-          Flexible(child: Text(label)),
-          Icon(icon, size: 18),
-        ],
-      ),
-    ),
-  );
-
-  List<Widget> _cooking() {
-    final document = _official
-        ? (widget.officialPreview == null ? null : _showPhoto)
-        : () {
-            DocumentPreview.open(context, batch: true);
-          };
-    return [
-      for (final (title, labels) in batchCookingSections) ...[
-        if (title != batchCookingSections.first.$1)
-          const SizedBox(height: NiraSpace.lg),
-        EditableFields(
-          sectionTitle: title,
-          lineRows: true,
-          showEditIcon: true,
-          stacked: _largeText,
-          fields: detailFields(labels, _data?.cooking ?? _batch.cooking),
-          sectionFooter:
-              title == batchCookingSections.first.$1 && document != null
-              ? _shortcut('Foto pemasakan', Icons.photo_outlined, document)
-              : null,
-          onEdit: _official || _reviewed ? null : _editField,
-        ),
-      ],
-    ];
-  }
+    ],
+  ];
 
   List<Widget> _grade() {
     final correction = widget.officialGradeCorrection;
@@ -668,13 +477,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       if (correction != null) ...[
         const SizedBox(height: NiraSpace.md),
         const DetailSectionTitle('Usulan koreksi grade'),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
-          child: _gradeFact(
-            'Hasil timbang usulan',
-            correction.proposedPhysicalWeight,
-          ),
-        ),
+        _factRow('Hasil timbang usulan', correction.proposedPhysicalWeight),
       ],
       const SizedBox(height: NiraSpace.sm),
       _BatchGradeTable(
@@ -691,74 +494,52 @@ class _BatchDetailPageState extends State<BatchDetailPage>
             ],
         correction: correction != null,
       ),
-      if (correction == null) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
-          child: _gradeFact('Total berat hasil', _totalWeight),
-        ),
-        const Divider(height: 1, thickness: 1, color: niraLine),
-      ],
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
-        child: _gradeFact(
-          'Tebu bersih kloter',
-          _data?.caneWeight ?? '${demoNumber(_batch.lot?.caneKg ?? 0)} kg',
-        ),
+      if (correction == null) _factRow('Total berat hasil', _totalWeight),
+      _factRow(
+        'Tebu bersih kloter',
+        _data?.caneWeight ?? '${demoNumber(_batch.lot?.caneKg ?? 0)} kg',
       ),
-      if (correction == null) ...[
-        const SizedBox(height: NiraSpace.sm),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(niraRadius),
-          child: ColoredBox(
-            color: niraGreen,
-            child: Padding(
-              padding: const EdgeInsets.all(NiraSpace.md),
-              child: _gradeFact(
-                'Nilai produksi batch',
-                _productionValue,
-                emphasized: true,
-              ),
-            ),
-          ),
-        ),
-      ] else
+      if (correction == null)
+        _factRow('Nilai produksi batch', _productionValue)
+      else
         ...correction.actions,
     ];
   }
 
-  Widget _gradeFact(String label, String value, {bool emphasized = false}) {
-    final caption = Text(
-      label,
-      style: niraText(
-        emphasized ? NiraType.caption : NiraType.body,
-        color: emphasized ? Colors.white : niraGreen,
-        weight: emphasized ? FontWeight.w600 : FontWeight.w400,
-      ),
-    );
-    Widget amount(Alignment alignment) => NiraValue(
+  Widget _factRow(String label, String value, {String? valueLabel}) {
+    final caption = Text(label, style: niraText(NiraType.body));
+    final amount = NiraValue(
       value,
-      label: label,
+      label: valueLabel ?? label,
       abbreviate: false,
-      alignment: alignment,
-      style: niraText(
-        emphasized ? NiraType.title : NiraType.body,
-        color: emphasized ? niraYellow : niraGreen,
-        weight: FontWeight.w700,
-      ),
+      alignment: _largeText ? Alignment.centerLeft : Alignment.centerRight,
+      style: niraText(NiraType.body, weight: FontWeight.w600),
     );
-    return _largeText
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: NiraSpace.xs,
-            children: [caption, amount(Alignment.centerLeft)],
-          )
-        : Row(
-            spacing: NiraSpace.sm,
-            children: [
-              Expanded(flex: emphasized ? 2 : 3, child: caption),
-              Expanded(flex: 2, child: amount(Alignment.centerRight)),
-            ],
-          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: _largeText
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: NiraSpace.xs,
+                    children: [caption, amount],
+                  )
+                : Row(
+                    spacing: NiraSpace.sm,
+                    children: [
+                      Expanded(flex: 2, child: caption),
+                      Expanded(flex: 3, child: amount),
+                    ],
+                  ),
+          ),
+        ),
+        const Divider(height: 1, thickness: 1, color: niraLine),
+      ],
+    );
   }
 
   Future<void> _editField(DemoField field) async {

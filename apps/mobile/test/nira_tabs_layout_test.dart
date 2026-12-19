@@ -25,8 +25,10 @@ void main() {
     );
   });
 
-  testWidgets('badge tinjauan tetap sejajar saat tab aktif', (tester) async {
-    for (final width in [360.0, 393.0]) {
+  testWidgets('badge tinjauan tetap sejajar di tab yang sama besar', (
+    tester,
+  ) async {
+    for (final width in [320.0, 360.0, 393.0]) {
       await tester.binding.setSurfaceSize(Size(width, 800));
       var selected = 0;
       await tester.pumpWidget(
@@ -38,7 +40,8 @@ void main() {
                 selected: selected,
                 badgeIndex: 1,
                 badgeCount: 3,
-                inset: 12,
+                height: NiraTabs.primaryHeight,
+                inset: NiraTabs.primaryInset,
                 onSelected: (value) => setState(() => selected = value),
               ),
             ),
@@ -48,6 +51,22 @@ void main() {
       await tester.pumpAndSettle();
       final label = find.text('Perlu Ditinjau');
       final badge = find.text('3');
+      final tabBar = find.byType(NiraTabs);
+      final bounds = tester.getRect(tabBar);
+      final tabs = find.descendant(of: tabBar, matching: find.byType(InkWell));
+      expect(tabs, findsNWidgets(3));
+      final first = tester.getRect(tabs.at(0));
+      final middle = tester.getRect(tabs.at(1));
+      final last = tester.getRect(tabs.at(2));
+      expect(first.width, closeTo(middle.width, .01));
+      expect(middle.width, closeTo(last.width, .01));
+      expect(first.right, closeTo(middle.left, .01));
+      expect(middle.right, closeTo(last.left, .01));
+      for (final area in [first, middle, last]) {
+        expect(area.top, bounds.top);
+        expect(area.bottom, bounds.bottom);
+        expect(area.height, NiraTabs.primaryHeight);
+      }
       await tester.tap(label);
       for (final duration in [160, 200]) {
         await tester.pump(Duration(milliseconds: duration));
