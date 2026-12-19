@@ -174,17 +174,25 @@ class ConnectedLotPager extends ChangeNotifier {
     suggestions = const [];
     notifyListeners();
     try {
-      final first = await _firstCursorPage(pageFilters);
+      final firstRequest = _firstCursorPage(pageFilters);
+      final metadataRequest = api.supportsLotCursor
+          ? Future.wait([
+              api.lotCounts(scope, base),
+              if (base.containsKey('q'))
+                api.lotSuggestions(
+                  scope,
+                  {...pageFilters}..remove('searchMode'),
+                ),
+            ])
+          : null;
+      // An older server can reject cursor pagination while metadata is in flight.
+      // Handle those unused failures without delaying the legacy fallback.
+      metadataRequest?.ignore();
+      final first = await firstRequest;
       if (generation != _generation) return;
       if (first == null) {
         await _refreshLegacy(base, pageFilters['status'], generation, pages);
       } else {
-        final responses = await Future.wait([
-          api.lotCounts(scope, base),
-          if (search.trim().isNotEmpty && selectedId == null)
-            api.lotSuggestions(scope, {...pageFilters}..remove('searchMode')),
-        ]);
-        if (generation != _generation) return;
         final rows = <String, DemoKloter>{};
         var page = first;
         var loadedPages = 1;
@@ -202,6 +210,8 @@ class ConnectedLotPager extends ChangeNotifier {
           loadedPages++;
           if (generation != _generation) return;
         }
+        final responses = await metadataRequest!;
+        if (generation != _generation) return;
         final summary = responses[0];
         if (['total', 'open', 'closed'].any((key) => summary[key] is! int)) {
           throw const FormatException('Hitungan kloter tidak lengkap.');
