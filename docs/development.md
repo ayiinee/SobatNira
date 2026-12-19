@@ -69,6 +69,10 @@ flutter run -d chrome -t lib/main.dart --web-hostname 127.0.0.1 --web-port 8085 
 
 Untuk menguji nota sintetis melalui Pekerjaan dan pembukuan resmi, ikuti [smoke test lokal](ai/README.md#mode-lokal-sintetis).
 
+## Staging demo
+
+Untuk lingkungan demo terpisah dengan satu pabrik bersih, ikuti [panduan staging](staging.md).
+
 ## Flutter dengan Supabase dan backend dari .env
 
 Pastikan `.env` di akar repo sudah berisi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. Isi `API_BASE_URL` dengan URL dasar layanan Railway untuk memakai backend yang sudah di-deploy. Untuk backend lokal, ikuti [konfigurasi backend](backend-configuration.md) dan jalankan `npm run dev` dari `apps/api`.

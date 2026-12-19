@@ -68,6 +68,8 @@ Data pratinjau ada di `src/preview/fixtures.ts` dan hanya berisi data sintetis. 
 
 ## Arti metrik
 
+- Kolom **Kesehatan pabrik** di daftar tenant dan badge di detail pabrik dihitung oleh `platform_tenants` dan `platform_tenant` (migrasi 057). `Aktif digunakan` berarti pabrik punya nota sah dalam `inactive_factory_days`. `N pabrik tidak aktif` menghitung pabrik yang tidak disuspend tanpa nota sah dalam rentang itu. `Akses sinkron` berarti role dan status setiap anggota di `factory_memberships` sama dengan `review_memberships`. `N akses tidak sinkron` menghitung anggota yang tidak sama, dengan aturan yang sama seperti kolom Catatan di detail tenant.
+
 - Nota disahkan = baris `public.document_approvals`. "Pertama kali disahkan" = `MIN(approved_at)` per `document_id`. Pabrik nota = `public.source_documents.factory_id`. Data `intake_documents` tidak dipakai.
 - Ekspor laporan lewat agen owner = `sobatnira.report_exports` dengan `delivery_target IS NOT NULL`.
 - Latensi OCR = `(envelope->'processing'->>'duration_ms')::int`. Fallback Gemini = `(envelope->'processing'->>'reread_attempts')::int > 0`. Keduanya dari `public.extraction_attempts` dengan `envelope IS NOT NULL`. Percobaan gagal = `error_code IS NOT NULL`.
