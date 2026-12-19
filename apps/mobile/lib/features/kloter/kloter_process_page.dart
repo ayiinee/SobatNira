@@ -18,6 +18,7 @@ class KloterProcessPage extends StatefulWidget {
     this.approvedPhoto,
     this.approvedPhotoOriginal,
     this.onEdit,
+    this.onVerify,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class KloterProcessPage extends StatefulWidget {
   final Future<Uint8List?> Function(String)? approvedPhoto;
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Future<bool> Function()? onEdit;
+  final Future<void> Function(String taskId)? onVerify;
 
   @override
   State<KloterProcessPage> createState() => _KloterProcessPageState();
@@ -131,14 +133,24 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         MediaQuery.textScalerOf(context).scale(NiraType.body) > 20;
     final revision = kloter.noteRevision(intake: intake);
     final photo = connected ? _photo(revision) : null;
+    final task = kloter.pendingTask(intake: intake);
+    final verify = widget.onVerify;
     return NiraScaffold(
       tab: NiraTab.kloter,
       onNavigate: widget.onNavigate,
-      bottomAction: connected || review.verified
+      bottomAction:
+          review.verified || connected && (task == null || verify == null)
           ? null
           : NiraButton(
               intake ? 'Verifikasi tebu masuk' : 'Verifikasi penggilingan',
-              () => verifyDemoReview(context, widget.demo, review),
+              () async {
+                if (!connected) {
+                  return verifyDemoReview(context, widget.demo, review);
+                }
+                await verify!(task!);
+                // Back to the kloter, which reloads with the approved note.
+                if (context.mounted) await Navigator.of(context).maybePop();
+              },
               visualDensity: VisualDensity.standard,
               minimumHeight: reviewActionHeight,
             ),

@@ -1182,6 +1182,41 @@ void main() {
   });
 
   testWidgets(
+    'connected kloter verifies its waiting note from the process page',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final demo = DemoProduction.empty();
+      addTearDown(demo.dispose);
+      final verified = <String>[];
+      Future<void> pump(Json record) => tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: KloterProcessPage(
+            kloter: connectedLot(record),
+            demo: demo,
+            onNavigate: (_) {},
+            onVerify: (task) async => verified.add(task),
+          ),
+        ),
+      );
+      await pump({
+        ...detailLotRecord(),
+        'intake': null,
+        'pendingIntake': {'taskId': 'task-1'},
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verifikasi tebu masuk'));
+      await tester.pumpAndSettle();
+      expect(verified, ['task-1']);
+
+      await pump({...detailLotRecord(), 'intake': null});
+      await tester.pumpAndSettle();
+      expect(find.text('Verifikasi tebu masuk'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'failed preview can retry without replacing a missing document status',
     (tester) async {
       final demo = DemoProduction.empty();

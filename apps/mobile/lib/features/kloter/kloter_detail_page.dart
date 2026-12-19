@@ -25,6 +25,7 @@ class KloterDetailPage extends StatelessWidget {
     this.approvedPhotoOriginal,
     this.statusMessage,
     this.canOpenProcess = true,
+    this.onVerify,
     super.key,
   });
 
@@ -40,6 +41,7 @@ class KloterDetailPage extends StatelessWidget {
   final Future<Uint8List?> Function(String)? approvedPhotoOriginal;
   final Widget? statusMessage;
   final bool canOpenProcess;
+  final Future<void> Function(String taskId)? onVerify;
 
   Future<void> _openProcess(BuildContext context) async {
     await Navigator.of(context).push(
@@ -52,6 +54,7 @@ class KloterDetailPage extends StatelessWidget {
           approvedPhoto: approvedPhoto,
           approvedPhotoOriginal: approvedPhotoOriginal,
           onEdit: onEdit,
+          onVerify: onVerify,
         ),
       ),
     );

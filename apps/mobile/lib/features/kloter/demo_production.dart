@@ -192,6 +192,11 @@ class DemoKloter {
   num? get brix => record == null ? demoLotFor(code).brix : _number('brix');
   num? get juiceLiters => _number('juiceProducedLiters');
 
+  /// The review task of the note still waiting for the admin, if any.
+  String? pendingTask({required bool intake}) =>
+      (record?[intake ? 'pendingIntake' : 'pendingMilling'] as Map?)?['taskId']
+          as String?;
+
   String? noteRevision({required bool intake}) {
     final posting =
         record?[intake ? 'intake' : 'milling'] as Map<String, Object?>?;
