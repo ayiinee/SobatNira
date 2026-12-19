@@ -719,20 +719,6 @@ class _LotDetailState extends State<_LotDetail> {
         onReturnFromProcess: () {
           if (mounted) _reload();
         },
-        onVerify: _scope.role == 'admin' && !_synthetic
-            ? (taskId) async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => ReviewDetailPage(
-                      api: _api,
-                      taskId: taskId,
-                      onNavigate: widget.onNavigate,
-                    ),
-                  ),
-                );
-                widget.live.refresh();
-              }
-            : null,
         onEdit: canManage
             ? () async {
                 final saved = await widget.onEdit(_lot.record!);
