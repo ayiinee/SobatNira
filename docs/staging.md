@@ -58,7 +58,10 @@ Demo utama berjalan di web Flutter `https://sobatnira-web-production.up.railway.
 1. Di service API, ganti hanya `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_PASSWORD` dan `DATABASE_URL` dengan nilai staging, lalu redeploy. Token internal, R2, Redis, AI dan `CORS_ORIGINS` tetap, agar bridge WhatsApp dan layanan AI yang sudah tersambung tetap bekerja.
 2. Build ulang web Flutter dengan konfigurasi publik dari `.env.staging` (bagian 4, `flutter build web`), karena URL dan publishable key Supabase tertanam saat build.
 3. Pastikan `/health` API menjawab `ok`, lalu masuk ke web sebagai admin staging.
-4. Kirim satu foto nota dari WhatsApp operator ke nomor bot. Nota harus muncul sebagai draf di web admin.
+4. Jalankan bridge WhatsApp (OpenClaw profil `sobatnira-demo`) dengan `SOBATNIRA_API_URL` mengarah ke API Railway. Jalankan dari direktori state profil, bukan dari akar repo: OpenClaw membaca `.env` di direktori kerja, dan `.env` repo bisa menimpa URL itu ke `127.0.0.1:3000`. Periksa `openclaw --profile sobatnira-demo channels status --probe` sampai akun `sobatnira` berstatus `connected`.
+5. Kirim satu foto nota dari WhatsApp operator ke nomor bot. Nota harus muncul sebagai draf di web admin.
+
+Setelah merge `main`, jalankan `npm run staging:migrate` lagi sebelum deploy API. Endpoint `/internal/v1/whatsapp/ready` mengembalikan 503 bila ada migrasi bisnis yang belum terpasang, dan bridge berhenti menerima foto.
 
 Setelah pindah, data showcase di project lama tidak lagi tampil di web ini.
 
