@@ -223,11 +223,9 @@ class DemoKloter {
       ? KloterStatus.done
       : KloterStatus.review;
 
-  String get statusLabel => switch ((record != null, status)) {
-    (false, KloterStatus.review) => 'Perlu ditinjau',
-    (false, KloterStatus.done) => 'Tervalidasi',
-    (true, KloterStatus.review) => 'Kloter terbuka',
-    (true, KloterStatus.done) => 'Kloter tuntas',
+  String get statusLabel => switch (status) {
+    KloterStatus.review => 'Perlu ditinjau',
+    KloterStatus.done => 'Tervalidasi',
   };
 
   final DemoReview intake;

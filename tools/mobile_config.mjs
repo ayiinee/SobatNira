@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 const root = resolve(import.meta.dirname, '..');
+// SOBATNIRA_ENV_FILE picks another root env file, e.g. .env.staging for a staging APK.
+const envFile = process.env.SOBATNIRA_ENV_FILE || '.env';
 class ConfigurationError extends Error {}
 
 function origin(value, field) {
@@ -14,12 +16,12 @@ function origin(value, field) {
           ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error();
     return url.origin;
   } catch {
-    throw new ConfigurationError(`Periksa ${field} di .env.`);
+    throw new ConfigurationError(`Periksa ${field} di ${envFile}.`);
   }
 }
 
 try {
-  const env = { ...parseEnv(readFileSync(resolve(root, '.env'), 'utf8')), ...process.env };
+  const env = { ...parseEnv(readFileSync(resolve(root, envFile), 'utf8')), ...process.env };
   const key = (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || '').trim();
   let publicKey = key.startsWith('sb_publishable_');
   if (key.startsWith('eyJ')) {
@@ -30,7 +32,7 @@ try {
   if (!publicKey) throw new ConfigurationError('SUPABASE_PUBLISHABLE_KEY harus publishable key atau anon key Supabase.');
   const host = (env.API_HOST || '127.0.0.1').trim();
   const port = (env.API_PORT || '3000').trim();
-  if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new ConfigurationError('Periksa API_PORT di .env.');
+  if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new ConfigurationError(`Periksa API_PORT di ${envFile}.`);
   const browserHost = ['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const productionApi = env.SOBATNIRA_PRODUCTION_API?.trim();
   if (productionApi && !['legacy', 'current'].includes(productionApi)) {
@@ -46,9 +48,9 @@ try {
   const directory = resolve(root, '.tmp/mobile');
   mkdirSync(directory, { recursive: true });
   writeFileSync(resolve(directory, 'public-defines.json'), JSON.stringify(config, null, 2) + '\n');
-  console.log('Konfigurasi publik Flutter siap dari .env.');
+  console.log(`Konfigurasi publik Flutter siap dari ${envFile}.`);
 } catch (error) {
   console.error(error instanceof ConfigurationError ? error.message : error.code === 'ENOENT' ?
-    'File .env di akar repo belum tersedia.' : 'Konfigurasi Flutter gagal; periksa .env dan izin .tmp/mobile.');
+    `File ${envFile} di akar repo belum tersedia.` : `Konfigurasi Flutter gagal; periksa ${envFile} dan izin .tmp/mobile.`);
   process.exitCode = 1;
 }

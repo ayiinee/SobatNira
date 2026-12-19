@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/review_status_label.dart';
-import '../kloter/demo_production.dart' show formatDate;
 import 'production_recap.dart';
 import 'report_paginated_list.dart';
 
@@ -170,7 +169,7 @@ class _KloterRecap extends StatelessWidget {
                 style: niraText(NiraType.section, weight: FontWeight.w700),
               ),
               subtitle: Text(
-                '${lot.supplier}\n${formatDate(lot.date)}',
+                lot.supplier,
                 style: niraText(NiraType.caption, color: niraLeaf),
               ),
               trailing: Icon(

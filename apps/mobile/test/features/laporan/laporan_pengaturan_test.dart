@@ -68,7 +68,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(factoryIdentity, findsNothing);
-    expect(find.text('Pabrik aktif'), findsOneWidget);
+    expect(find.text('Pabrik aktif'), findsNothing);
+    expect(find.text('Pabrik Demo'), findsNothing);
     expect(find.text('Operasional produksi'), findsNothing);
     expect(find.text('Akun & notifikasi'), findsNothing);
     expect(find.text('Penyimpanan data'), findsNothing);
@@ -98,12 +99,13 @@ void main() {
     );
 
     await tap(tester, calendar);
-    await tap(tester, find.text('Hari ini'));
-    await tap(tester, find.text('Terapkan periode'));
+    expect(find.text('Hari ini'), findsNothing);
+    await tap(tester, find.byTooltip('Minggu berikutnya'));
+    await tap(tester, find.text('Terima'));
     expect(find.text('Data tidak ditemukan'), findsOneWidget);
     await tap(tester, calendar);
-    await tap(tester, find.text('Semua tanggal'));
-    await tap(tester, find.text('Terapkan periode'));
+    await tap(tester, find.byTooltip('Minggu sebelumnya'));
+    await tap(tester, find.text('Terima'));
     expect(find.text('Sugeng'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Jenis grafik'));
@@ -197,8 +199,8 @@ void main() {
     tester,
   ) async {
     await settings(tester);
-    expect(find.text('Pabrik Demo'), findsOneWidget);
-    expect(find.text('Pemilik'), findsOneWidget);
+    expect(find.text('Pabrik Demo'), findsNothing);
+    expect(find.text('Pemilik'), findsNothing);
     expect(factoryIdentity, findsOneWidget);
     const pages = {
       'Identitas pabrik': 'Nama pabrik',
@@ -219,11 +221,8 @@ void main() {
       await tap(tester, menu);
       final header = find.byType(NiraPageHeader);
       final title = find.descendant(of: header, matching: find.text(page.key));
-      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
-      expect(
-        tester.getCenter(title).dx,
-        closeTo(tester.getCenter(header).dx, 1),
-      );
+      expect(tester.widget<NiraPageHeader>(header).gradient, isFalse);
+      expect(title, findsOneWidget);
       expect(find.text(page.value), findsOneWidget, reason: page.key);
       await tap(tester, find.byTooltip('Kembali'));
       expect(tester.takeException(), isNull, reason: page.key);
@@ -246,7 +245,7 @@ void main() {
     await tester.enterText(field('Nama pabrik'), 'Pabrik Uji');
     await tap(tester, find.text('Simpan perubahan'));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('Pabrik Uji'), findsOneWidget);
+    expect(find.text('Pabrik Uji'), findsNothing);
     await tap(tester, factoryIdentity);
     expect(find.text('Pabrik Uji'), findsOneWidget);
 

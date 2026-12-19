@@ -305,24 +305,11 @@ class _ConnectedSettingsPageState extends State<ConnectedSettingsPage> {
       case SettingSection.identity:
         final factory = await api.getProduction(scope.basePath);
         return [
-          SettingsPanel(
-            child: SettingsInfoRow(
-              icon: Icons.factory_outlined,
-              title: factory['name'] as String,
-              description: 'Pabrik aktif',
-            ),
-          ),
-          const SizedBox(height: NiraSpace.xl),
           _group('Data pabrik', [
-            SettingsInfoRow(
-              icon: Icons.apartment_outlined,
-              title: 'Tenant',
-              description: scope.tenantName,
-            ),
+            SettingsInfoRow(icon: Icons.apartment_outlined, title: 'Tenant'),
             SettingsInfoRow(
               icon: Icons.verified_user_outlined,
               title: 'Peran Anda',
-              description: _role(factory['role']),
             ),
             for (final (key, title, icon) in const [
               ('displayCode', 'Kode pabrik', Icons.tag),

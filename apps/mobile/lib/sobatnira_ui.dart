@@ -598,14 +598,17 @@ class NiraTabs extends StatelessWidget {
             )
           : Stack(
               children: [
-                Row(
-                  children: [
-                    for (var index = 0; index < labels.length; index++)
-                      Expanded(
-                        flex: _flexes[index],
-                        child: _tab(context, index),
-                      ),
-                  ],
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < labels.length; index++)
+                        Expanded(
+                          flex: _flexes[index],
+                          child: _tab(context, index),
+                        ),
+                    ],
+                  ),
                 ),
                 Positioned.fill(
                   child: IgnorePointer(

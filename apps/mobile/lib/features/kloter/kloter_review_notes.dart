@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../sobatnira_ui.dart';
-import '../../widgets/nira_loading.dart';
+import '../../widgets/review_status_label.dart';
+import '../../widgets/settings_page_ui.dart';
 import '../pekerjaan/review_api.dart';
 import 'demo_production.dart';
 
@@ -142,28 +142,14 @@ class NotaReviewTile extends StatelessWidget {
   final String? title;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: Colors.white,
-    margin: const EdgeInsets.only(bottom: NiraSpace.sm),
-    child: ListTile(
-      leading: Icon(
-        note.type == 'TRUCK_ARRIVAL_NOTE'
-            ? Icons.local_shipping_outlined
-            : Icons.description_outlined,
-        color: niraGreen,
-      ),
-      title: Text(title ?? documentType(note.type)),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(note.sender),
-          const SizedBox(height: NiraSpace.xs),
-          NotaReviewStatus(note.status),
-        ],
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
+  Widget build(BuildContext context) => SettingsRecordTile(
+    title: title ?? documentType(note.type),
+    detail: note.sender,
+    status: SettingsStatus(
+      reviewTaskStatus(note.status),
+      active: note.status == 'VALIDATED',
     ),
+    onTap: onTap,
   );
 }
 
@@ -172,80 +158,8 @@ class NotaReviewStatus extends StatelessWidget {
   final String status;
 
   @override
-  Widget build(BuildContext context) {
-    final (background, foreground) = switch (status) {
-      'RETURNED_FOR_CORRECTION' => (
-        const Color(0xFFFDE8E5),
-        const Color(0xFF9D2828),
-      ),
-      'MANUAL_REVIEW_REQUIRED' => (
-        const Color(0xFFFFECD8),
-        const Color(0xFF924500),
-      ),
-      'VALIDATED' => (const Color(0xFFE0F0E5), niraGreen),
-      _ => (const Color(0xFFF1E5C8), const Color(0xFF715310)),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        reviewTaskStatus(status),
-        style: niraText(
-          NiraType.caption,
-          color: foreground,
-          weight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-class UnresolvedNotesPage extends StatelessWidget {
-  const UnresolvedNotesPage({
-    required this.reviews,
-    required this.onOpen,
-    super.key,
-  });
-
-  final KloterReviewNotes reviews;
-  final ValueChanged<KloterReviewNote> onOpen;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: reviews,
-    builder: (context, _) => RefreshIndicator(
-      onRefresh: reviews.refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.all(niraPageInset(context)),
-        children: [
-          Text(
-            'Periksa nota yang belum terbaca jelas atau belum dapat terhubung ke kloter.',
-            style: niraText(NiraType.body, color: niraLeaf),
-          ),
-          const SizedBox(height: NiraSpace.lg),
-          if (reviews.loading || !reviews.initialized)
-            const NiraLoading(label: 'Memuat nota…')
-          else if (reviews.error != null) ...[
-            Text(
-              reviews.error is ReviewApiError
-                  ? (reviews.error as ReviewApiError).message
-                  : 'Gagal memuat nota.',
-            ),
-            TextButton(
-              onPressed: reviews.refresh,
-              child: const Text('Coba lagi'),
-            ),
-          ] else if (reviews.unresolved.isEmpty)
-            const Center(child: Text('Semua nota sudah terhubung.'))
-          else
-            for (final note in reviews.unresolved)
-              NotaReviewTile(note: note, onTap: () => onOpen(note)),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => ReviewStatusLabel(
+    pending: status != 'VALIDATED',
+    label: reviewTaskStatus(status),
   );
 }

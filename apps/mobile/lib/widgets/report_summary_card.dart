@@ -10,33 +10,37 @@ class ReportSummaryCard extends StatelessWidget {
     required this.title,
     required this.value,
     required this.factoryName,
-    this.period,
-    this.periodSemantics,
     this.coverage,
     this.note,
     this.action,
     this.synthetic = false,
+    this.compact = false,
     super.key,
   });
 
   final String title;
   final String value;
   final String factoryName;
-  final String? period;
-  final String? periodSemantics;
   final String? coverage;
   final String? note;
   final Widget? action;
   final bool synthetic;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final label = niraText(NiraType.caption, color: Colors.white);
+    final label = niraText(
+      NiraType.caption,
+      color: Colors.white,
+      height: compact ? 1.2 : null,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(niraRadius - 2),
+          borderRadius: BorderRadius.circular(
+            compact ? niraRadius : niraRadius - 2,
+          ),
           child: DecoratedBox(
             decoration: const BoxDecoration(gradient: niraSummaryGradient),
             child: Column(
@@ -52,8 +56,8 @@ class ReportSummaryCard extends StatelessWidget {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: NiraSpace.md,
+                      padding: EdgeInsets.symmetric(
+                        vertical: compact ? NiraSpace.sm : NiraSpace.md,
                         horizontal: NiraSpace.lg,
                       ),
                       child: Row(
@@ -71,6 +75,7 @@ class ReportSummaryCard extends StatelessWidget {
                                     NiraType.section,
                                     color: Colors.white,
                                     weight: FontWeight.w700,
+                                    height: compact ? 1.2 : null,
                                   ),
                                 ),
                                 NiraValue(
@@ -80,6 +85,7 @@ class ReportSummaryCard extends StatelessWidget {
                                     NiraType.metric,
                                     color: niraYellow,
                                     weight: FontWeight.w700,
+                                    height: compact ? 1.2 : null,
                                   ),
                                 ),
                                 if (coverage case final text?)
@@ -101,7 +107,12 @@ class ReportSummaryCard extends StatelessWidget {
                     border: Border(top: BorderSide(color: Colors.white24)),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(NiraSpace.md),
+                    padding: compact
+                        ? const EdgeInsets.symmetric(
+                            horizontal: NiraSpace.lg,
+                            vertical: NiraSpace.sm,
+                          )
+                        : const EdgeInsets.all(NiraSpace.md),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: NiraSpace.xs,
@@ -117,31 +128,7 @@ class ReportSummaryCard extends StatelessWidget {
                             Flexible(child: Text('Nama pabrik', style: label)),
                           ],
                         ),
-                        Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: period == null ? 0 : 16 + NiraSpace.xs,
-                          ),
-                          child: Text(factoryName, style: label),
-                        ),
-                        if (period case final text?)
-                          Row(
-                            spacing: NiraSpace.xs,
-                            children: [
-                              const Icon(
-                                Icons.calendar_month_outlined,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              Flexible(
-                                child: Text(
-                                  text,
-                                  style: label,
-                                  semanticsLabel:
-                                      'Periode laporan, ${periodSemantics ?? text}',
-                                ),
-                              ),
-                            ],
-                          ),
+                        Text(factoryName, style: label),
                       ],
                     ),
                   ),

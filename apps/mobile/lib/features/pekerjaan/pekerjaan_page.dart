@@ -7,6 +7,7 @@ import '../../widgets/nira_loading.dart';
 import '../../sobatnira_ui.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/kloter_date_filter.dart';
+import '../kloter/kloter_review_notes.dart';
 import '../../widgets/settings_page_ui.dart';
 
 import 'review_api.dart';
@@ -16,16 +17,18 @@ class PekerjaanPage extends StatefulWidget {
   const PekerjaanPage({
     this.api,
     this.factoryId,
-    this.factoryName,
     this.onNavigate,
+    this.unresolvedNotes,
+    this.onOpenTask,
     required this.active,
     super.key,
   });
   final ValueChanged<NiraTab>? onNavigate;
   final ReviewApi? api;
   final String? factoryId;
-  final String? factoryName;
   final bool active;
+  final KloterReviewNotes? unresolvedNotes;
+  final Future<void> Function(String taskId)? onOpenTask;
 
   @override
   State<PekerjaanPage> createState() => _PekerjaanPageState();
@@ -38,7 +41,9 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   final _password = TextEditingController();
   ReviewApi? _session;
   Future<List<Json>>? _tasks;
-  String _status = 'PENDING_VALIDATION';
+  late String _status = widget.unresolvedNotes == null
+      ? 'PENDING_VALIDATION'
+      : 'ALL';
   String? _documentType;
   KloterDateFilter? _received;
   int _page = 1;
@@ -53,7 +58,7 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    _load(refreshUnresolved: true);
     _scheduleNotifications();
   }
 
@@ -71,7 +76,8 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   void _scheduleNotifications() {
     _notifications?.cancel();
     final state = WidgetsBinding.instance.lifecycleState;
-    if (!widget.active ||
+    if (widget.unresolvedNotes != null ||
+        !widget.active ||
         _api == null ||
         (state != null && state != AppLifecycleState.resumed)) {
       return;
@@ -106,22 +112,63 @@ class _PekerjaanPageState extends State<PekerjaanPage>
     super.dispose();
   }
 
-  void _load() {
+  void _load({bool refreshUnresolved = false}) {
     final range = _received?.range;
     final end = range?.end;
-    final request = _api?.list(
-      _status,
-      _page,
-      factoryId: widget.factoryId,
-      documentType: _documentType,
-      receivedFrom: range?.start,
-      receivedBefore: end == null
-          ? null
-          : DateTime(end.year, end.month, end.day + 1),
-    );
+    final reviews = widget.unresolvedNotes;
+    final request = reviews != null
+        ? _unresolvedPage(
+            reviews,
+            status: _status,
+            documentType: _documentType,
+            received: _received,
+            page: _page,
+            refresh: refreshUnresolved,
+          )
+        : _api?.list(
+            _status,
+            _page,
+            factoryId: widget.factoryId,
+            documentType: _documentType,
+            receivedFrom: range?.start,
+            receivedBefore: end == null
+                ? null
+                : DateTime(end.year, end.month, end.day + 1),
+          );
     // The request can finish before the next frame subscribes to it.
     request?.ignore();
     _tasks = request;
+  }
+
+  Future<List<Json>> _unresolvedPage(
+    KloterReviewNotes reviews, {
+    required String status,
+    required String? documentType,
+    required KloterDateFilter? received,
+    required int page,
+    required bool refresh,
+  }) async {
+    // Shared review state also rebuilds Beranda and Kloter. Defer its
+    // notifications until the current route has finished building.
+    await Future<void>.value();
+    if (refresh ||
+        !reviews.initialized ||
+        reviews.loading ||
+        reviews.error != null) {
+      await reviews.refresh();
+    }
+    if (reviews.error case final failure?) throw failure;
+    return reviews.unresolved
+        .where((note) {
+          return (status == 'ALL' || note.status == status) &&
+              (documentType == null || note.type == documentType) &&
+              (received == null ||
+                  (note.received != null && received.contains(note.received!)));
+        })
+        .skip((page - 1) * 20)
+        .take(20)
+        .map((note) => note.task)
+        .toList();
   }
 
   Future<void> _pickReceived() async {
@@ -191,18 +238,22 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   }
 
   Future<void> _open(Json task) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => ReviewDetailPage(
-          api: _api!,
-          taskId: task['id'] as String,
-          onNavigate: widget.onNavigate,
+    if (widget.onOpenTask case final open?) {
+      await open(task['id'] as String);
+    } else {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ReviewDetailPage(
+            api: _api!,
+            taskId: task['id'] as String,
+            onNavigate: widget.onNavigate,
+          ),
         ),
-      ),
-    );
+      );
+    }
     if (mounted) {
       setState(_load);
-      unawaited(_loadNotifications());
+      if (widget.unresolvedNotes == null) unawaited(_loadNotifications());
     }
   }
 
@@ -210,26 +261,16 @@ class _PekerjaanPageState extends State<PekerjaanPage>
   Widget build(BuildContext context) => ListView(
     padding: EdgeInsets.fromLTRB(
       niraPageInset(context),
-      NiraSpace.lg,
+      NiraSpace.sm,
       niraPageInset(context),
       NiraSpace.lg,
     ),
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              widget.factoryName ?? 'Pekerjaan',
-              style: widget.factoryName == null
-                  ? Theme.of(context).textTheme.headlineSmall
-                  : niraText(NiraType.body, color: niraLeaf),
-            ),
-          ),
-          if (_session != null)
-            TextButton(onPressed: _signOut, child: const Text('Keluar')),
-        ],
-      ),
-      const SizedBox(height: NiraSpace.lg),
+      if (_session != null)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(onPressed: _signOut, child: const Text('Keluar')),
+        ),
       if (_api == null)
         ..._login()
       else ...[
@@ -292,9 +333,10 @@ class _PekerjaanPageState extends State<PekerjaanPage>
                   child: tasks.isEmpty
                       ? _queueMessage(
                           icon: Icons.inbox_outlined,
-                          message:
-                              'Belum ada nota yang sesuai pada status '
-                              '“${reviewTaskStatus(_status)}”.',
+                          message: _status == 'ALL'
+                              ? 'Belum ada nota yang perlu diperbaiki.'
+                              : 'Belum ada nota yang sesuai pada status '
+                                    '“${reviewTaskStatus(_status)}”.',
                           action: _documentType == null && _received == null
                               ? null
                               : TextButton(
@@ -349,17 +391,23 @@ class _PekerjaanPageState extends State<PekerjaanPage>
         initialValue: _status,
         isExpanded: true,
         decoration: settingsInputDecoration('Status nota'),
-        items: const [
-          DropdownMenuItem(
+        items: [
+          if (widget.unresolvedNotes != null)
+            const DropdownMenuItem(value: 'ALL', child: Text('Semua status')),
+          const DropdownMenuItem(
             value: 'PENDING_VALIDATION',
             child: Text('Menunggu validasi'),
           ),
-          DropdownMenuItem(value: 'VALIDATED', child: Text('Tervalidasi')),
-          DropdownMenuItem(
+          if (widget.unresolvedNotes == null)
+            const DropdownMenuItem(
+              value: 'VALIDATED',
+              child: Text('Tervalidasi'),
+            ),
+          const DropdownMenuItem(
             value: 'RETURNED_FOR_CORRECTION',
             child: Text('Dikembalikan'),
           ),
-          DropdownMenuItem(
+          const DropdownMenuItem(
             value: 'MANUAL_REVIEW_REQUIRED',
             child: Text('Perlu tinjauan manual'),
           ),
@@ -374,6 +422,21 @@ class _PekerjaanPageState extends State<PekerjaanPage>
         key: const PageStorageKey('pekerjaan-filter-nota'),
         internalAddSemanticForOnTap: true,
         tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(
+          top: NiraSpace.sm,
+          bottom: NiraSpace.xs,
+        ),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        clipBehavior: Clip.hardEdge,
+        expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 200),
+                reverseDuration: Duration(milliseconds: 180),
+                curve: Curves.easeInOutCubic,
+                reverseCurve: Curves.easeInOutCubic,
+              ),
         title: Text(
           _documentType == null && _received == null
               ? 'Filter nota'

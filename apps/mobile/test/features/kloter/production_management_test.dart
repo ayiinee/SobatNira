@@ -199,7 +199,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'UJI-LOT');
       await press(tester, 'Pemasok');
       expect(find.text('Pilih pemasok aktif'), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
       await press(tester, 'Berikutnya', tooltip: true);
       await press(tester, 'Pemasok Aktif');
       await press(tester, 'Simpan kloter');
@@ -534,7 +534,8 @@ void main() {
           signIn: (_, _) async => api,
         ),
       );
-      await press(tester, 'Masuk');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).first,
         'fixture@example.invalid',

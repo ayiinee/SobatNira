@@ -165,23 +165,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mode terhubung membuka form dan bisa kembali ke sambutan', (
+  testWidgets('splash opens login after two seconds without a cancel action', (
     tester,
   ) async {
     await tester.pumpWidget(const SobatNiraApp(configurationErrors: []));
     expect(find.byType(LoginWelcomePage), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1999));
+    expect(find.byType(LoginFormSheet), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
     await _openLogin(tester);
     expect(find.byType(LoginWelcomePage), findsOneWidget);
     expect(find.byIcon(Icons.mail_outline_rounded), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
-    await tester.tap(find.text('Batalkan'));
-    await tester.pumpAndSettle();
-    expect(find.byType(LoginFormSheet), findsNothing);
-    await _openLogin(tester);
+    expect(find.text('Batalkan'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(LoginWelcomePage), findsOneWidget);
-    expect(find.byType(LoginFormSheet), findsNothing);
+    expect(find.byType(LoginFormSheet), findsOneWidget);
   });
 
   testWidgets(
@@ -192,7 +192,6 @@ void main() {
         MaterialApp(
           theme: niraTheme(),
           home: LoginFormSheet(
-            onBack: () {},
             onSubmit: (email, password) => submissions.add((email, password)),
           ),
         ),
@@ -257,12 +256,7 @@ void main() {
       isNull,
     );
     expect(find.text('Memeriksa akun…'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(find.widgetWithText(TextButton, 'Batalkan'))
-          .onPressed,
-      isNull,
-    );
+    expect(find.text('Batalkan'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byType(LoginFormSheet), findsOneWidget);
@@ -475,8 +469,8 @@ void main() {
       expect(find.text('Data tidak tersedia untuk akun ini.'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Pengaturan'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Nota perlu diperbaiki'), 200);
-      await tester.tap(find.text('Nota perlu diperbaiki'));
+      await tester.scrollUntilVisible(find.text('Pekerjaan'), 200);
+      await tester.tap(find.text('Pekerjaan'));
       await tester.pumpAndSettle();
       expect(authChecks, 2);
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsNothing);
@@ -500,7 +494,7 @@ void main() {
 }
 
 Future<void> _openLogin(WidgetTester tester) async {
-  await tester.tap(find.text('Masuk'));
+  await tester.pump(const Duration(seconds: 2));
   await tester.pumpAndSettle();
   expect(find.byType(LoginFormSheet), findsOneWidget);
 }

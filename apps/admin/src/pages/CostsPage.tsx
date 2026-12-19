@@ -15,7 +15,7 @@ const KINDS: [kind: string, label: string][] = [
   ['PHOTO', 'Foto'], ['OCR_PAGE', 'Halaman OCR'], ['GEMINI_CALL', 'Panggilan Gemini'],
   ['GEMINI_TOKENS', 'Token Gemini'], ['WHATSAPP_MESSAGE', 'Pesan WhatsApp'], ['STORAGE_GB_DAY', 'Storage (GB-hari)'],
 ];
-const label = (kind: string) => KINDS.find(([k]) => k === kind)?.[1] ?? kind;
+export const kindLabel = (kind: string) => KINDS.find(([k]) => k === kind)?.[1] ?? kind;
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 const rupiah = (n: number) => fmtRupiah(String(n));
 
@@ -70,7 +70,7 @@ function Body({ data }: { data: Costs }) {
           note={missing ? 'Biaya total belum lengkap.' : undefined} />
         <Stat label="Nota disahkan" value={totals.approvedNotes} format={fmtNumber} />
         <Stat label="Biaya per nota" value={num(totals.costPerNote)} format={rupiah}
-          note={missing ? <Badge tone="warn">Tarif belum diisi: {totals.missingRates.map(label).join(', ')}</Badge> : undefined} />
+          note={missing ? <Badge tone="warn">Tarif belum diisi: {totals.missingRates.map(kindLabel).join(', ')}</Badge> : undefined} />
       </div>
       <Section title={`Biaya per pabrik · ${fmtMonth(data.month)}`}>
         <DataTable<Costs['items'][number]>
@@ -118,7 +118,7 @@ function Rates({ token }: { token: string }) {
     e.preventDefault();
     const values = { unitCost, effectiveFrom, reason };
     if ((Object.keys(RULES) as (keyof typeof RULES)[]).some((k) => validate(values[k], RULES[k]))) { setShowErrors(true); return; }
-    if (window.confirm(`Simpan tarif ${label(kind)} Rp ${normalizeDecimal(unitCost)} per unit, berlaku ${effectiveFrom}? Tarif tidak dapat diubah, hanya ditambah baris baru.`)) save.mutate();
+    if (window.confirm(`Simpan tarif ${kindLabel(kind)} Rp ${normalizeDecimal(unitCost)} per unit, berlaku ${effectiveFrom}? Tarif tidak dapat diubah, hanya ditambah baris baru.`)) save.mutate();
   };
   return (
     <>
@@ -129,7 +129,7 @@ function Rates({ token }: { token: string }) {
             csvName="tarif-biaya.csv"
             empty="Belum ada tarif."
             columns={[
-              { id: 'kind', header: 'Jenis', accessorFn: (r) => label(r.kind) },
+              { id: 'kind', header: 'Jenis', accessorFn: (r) => kindLabel(r.kind) },
               { id: 'unit', header: 'Tarif per unit', accessorFn: (r) => r.unitCost, cell: (c) => fmtUnitRupiah(c.row.original.unitCost) },
               { id: 'from', header: 'Berlaku sejak', accessorFn: (r) => r.effectiveFrom },
               { id: 'by', header: 'Dibuat', accessorFn: (r) => r.createdAt, cell: (c) => fmtDate(c.row.original.createdAt) },

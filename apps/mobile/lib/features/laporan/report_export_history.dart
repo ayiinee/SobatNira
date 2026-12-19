@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/nira_loading.dart';
 import '../kloter/demo_production.dart' show formatDate;
 import '../pekerjaan/review_api.dart';
 
@@ -73,7 +74,7 @@ class _ReportExportHistoryState extends State<ReportExportHistory> {
           future: _page,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
+              return const NiraLoading(label: 'Memuat riwayat ekspor…');
             }
             if (snapshot.hasError) {
               return Column(

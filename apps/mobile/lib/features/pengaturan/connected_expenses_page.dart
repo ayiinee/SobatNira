@@ -225,11 +225,6 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
               !approved.containsKey(lot.id))
             lot,
     ];
-    final summaryNotes = [
-      if (_dateFilter case final filter?) filter.label,
-      if (report != null && approved.isNotEmpty)
-        '${approved.length} kloter dengan perhitungan biaya',
-    ];
     return SettingsPageFrame(
       title: widget.fromSettings ? 'Harga & Biaya' : 'Biaya Operasional',
       keepTitleVisible: widget.fromSettings,
@@ -248,7 +243,6 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
             title: 'Total biaya produksi',
             value: total,
             factoryName: _production.scope.factoryName,
-            note: summaryNotes.isEmpty ? null : summaryNotes.join('\n'),
             action: ReportPeriodButton(onPressed: _filter),
             synthetic: _synthetic,
           ),

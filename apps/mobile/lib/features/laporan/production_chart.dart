@@ -37,11 +37,13 @@ class ProductionChart extends StatefulWidget {
     required this.analytics,
     this.reports,
     this.onFilter,
+    this.range,
     super.key,
   });
   final DemoAnalytics analytics;
   final ConnectedReports? reports;
   final VoidCallback? onFilter;
+  final DateTimeRange? range;
 
   @override
   State<ProductionChart> createState() => _ProductionChartState();
@@ -123,9 +125,19 @@ class _ProductionChartState extends State<ProductionChart> {
         widget.analytics.visibleLots.map((lot) => lot.day).toSet().toList()
           ..sort();
     final reports = widget.reports;
-    final days = reports == null
+    final sourceDays = reports == null
         ? [for (final day in dates) _chartDay(DateTime(2026, 10, day))]
         : _officialDays(reports);
+    final range = widget.range;
+    final days = range == null
+        ? sourceDays
+        : sourceDays
+              .where(
+                (day) =>
+                    !day.date.isBefore(range.start) &&
+                    !day.date.isAfter(range.end),
+              )
+              .toList();
     final codes = {for (final day in days) ...day.grades.keys}.toList()..sort();
     final selected = days.indexWhere((day) => day.date == _selectedDay);
     return NiraOutline(

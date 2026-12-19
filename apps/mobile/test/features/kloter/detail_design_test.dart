@@ -17,6 +17,7 @@ import 'package:sobatnira/features/kloter/kloter_process_page.dart';
 import 'package:sobatnira/features/kloter/official_batch_workflow.dart';
 import 'package:sobatnira/features/pekerjaan/review_api.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
+import 'package:sobatnira/widgets/nira_loading.dart';
 
 final detailScope = FactoryScope.fromJson({
   'tenantId': 'tenant',
@@ -88,6 +89,7 @@ Widget detailLotPage(
       caneWeight: lot.weight,
       kloter: lot,
       millingRevision: millingRevision,
+      onOpenPekerjaan: () {},
       onNavigate: (_) {},
       onChanged: () {},
       reportLink: ([id]) async {},
@@ -217,8 +219,8 @@ void main() {
       await tester.pumpAndSettle();
       final next = find.byTooltip('Berikutnya');
       if (total == 20) {
-        await tester.scrollUntilVisible(find.text('Semua tervalidasi'), 180);
-        expect(find.text('Semua tervalidasi'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('BATCH-20'), 180);
+        expect(find.text('Semua tervalidasi'), findsNothing);
         expect(find.text('BATCH-20'), findsOneWidget);
         expect(next, findsNothing);
       } else {
@@ -278,7 +280,7 @@ void main() {
     }
 
     await open('BATCH-UJI');
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(NiraLoading), findsOneWidget);
     expect(find.text('Tervalidasi'), findsNothing);
     pending.complete(
       detailResponse({
@@ -333,23 +335,23 @@ void main() {
       final code = tester.getRect(find.text(lot.code));
       final supplier = tester.getRect(find.text('Pemasok'));
       expect(badge.bottom, lessThan(supplier.top));
-      final stockLabel = tester.getRect(find.text('Stok tebu tersisa'));
-      final stockValue = tester.getRect(find.text('Belum tersedia'));
+      expect(find.text('Stok tebu tersisa'), findsNothing);
+      if (label == 'Perlu ditinjau') {
+        expect(tester.widget<Text>(status).style!.color, Colors.white);
+      }
       if (scale == 1) {
         expect(badge.center.dy, closeTo(code.center.dy, 1));
         expect(badge.left, greaterThan(code.right));
-        expect(stockLabel.center.dy, closeTo(stockValue.center.dy, 1));
       } else {
         expect(badge.top, greaterThanOrEqualTo(code.bottom));
         expect(badge.right, lessThan(width));
-        expect(stockValue.top, greaterThanOrEqualTo(stockLabel.bottom));
       }
       expect(tester.takeException(), isNull);
     }
   });
 
   for (final (width, scale) in [(475.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
-    testWidgets('framed lot summary at width $width and scale $scale', (
+    testWidgets('plain lot summary at width $width and scale $scale', (
       tester,
     ) async {
       var opened = 0;
@@ -396,30 +398,11 @@ void main() {
         Icons.speed_outlined,
         Icons.water_drop_outlined,
       ]) {
-        final item = find.byIcon(icon);
-        expect(tester.widget<Icon>(item).color, Colors.white);
-        final background = tester.widget<DecoratedBox>(
-          find.ancestor(
-            of: item,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is DecoratedBox &&
-                  widget.decoration is BoxDecoration &&
-                  (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-            ),
-          ),
-        );
-        final decoration = background.decoration as BoxDecoration;
-        expect(decoration.color, niraGreen);
-        expect(decoration.shape, BoxShape.circle);
+        expect(find.byIcon(icon), findsNothing);
       }
       final action = find.widgetWithText(
         FilledButton,
         'Buka data tebu dan penggilingan',
-      );
-      expect(
-        tester.widget<FilledButton>(action).style?.backgroundColor?.resolve({}),
-        niraGreen,
       );
       await tester.tap(action);
       expect(opened, 1);
@@ -575,10 +558,7 @@ void main() {
                 }
               : {
                   ...detailBatchRecord(),
-                  'source_document_id': 'source-document',
                   'source_revision_id': 'batch-revision',
-                  'source_block': 'block-1',
-                  'source_row': 'row-1',
                 },
         );
       }),
@@ -594,6 +574,16 @@ void main() {
     await tester.tap(find.text('BATCH-UJI'));
     await tester.pumpAndSettle();
     expect(find.byType(BatchDetailPage), findsOneWidget);
+    expect(
+      tester.widgetList<EditableFields>(find.byType(EditableFields)),
+      everyElement(
+        isA<EditableFields>().having(
+          (fields) => fields.lineRows,
+          'lineRows',
+          isTrue,
+        ),
+      ),
+    );
     final fields = tester
         .widgetList<EditableFields>(find.byType(EditableFields))
         .expand((card) => card.fields)
@@ -621,27 +611,35 @@ void main() {
     expect(find.text('27 kg × Rp20.000/kg'), findsOneWidget);
     expect(find.text('Grade B'), findsNothing);
     expect(find.byType(ApprovedDocumentPreview).hitTestable(), findsNothing);
-    expect(find.text('Referensi nota produksi'), findsNothing);
-    expect(find.text('Tinjau nota sumber'), findsNothing);
-    final photoLink = find.text('Lihat foto nota');
+    final photoLink = find.byTooltip('Lihat foto nota');
     await tester.ensureVisible(photoLink);
-    await tester.pumpAndSettle();
-    final beforePhoto = tester.getTopLeft(photoLink);
     await tester.tap(photoLink);
     await tester.pumpAndSettle();
-    expect(find.byType(InteractiveViewer), findsOneWidget);
-    expect(find.byTooltip('Tutup nota'), findsOneWidget);
-    expect(revisionReads, 2);
-    expect(photoVariants, ['preview', 'original']);
+    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
+    expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
+    await tester.tap(find.text('Coba lagi memuat foto').hitTestable());
+    await tester.pumpAndSettle();
+    final preview = tester.getSize(find.byType(ApprovedDocumentPreview));
+    expect(preview.width / preview.height, closeTo(2.4, .01));
+    await tester.tap(find.byTooltip('Perbesar foto'));
+    await tester.pumpAndSettle();
+    expect(revisionReads, 3);
+    expect(photoVariants, ['preview', 'preview', 'original']);
     await tester.tap(find.byTooltip('Tutup nota'));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(photoLink), beforePhoto);
     final gradeLink = find.widgetWithText(TextButton, 'Lihat rincian grade');
     await Scrollable.ensureVisible(tester.element(gradeLink), alignment: .5);
     await tester.pumpAndSettle();
     await tester.tap(gradeLink);
     await tester.pumpAndSettle();
     expect(find.text('Hasil dan Grade').hitTestable(), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Hasil dan Grade'),
+        matching: find.byType(NiraOutline),
+      ),
+      findsNothing,
+    );
     expect(
       tester.getTopRight(find.text('Rp20.000')).dx,
       closeTo(tester.getTopRight(find.text('Harga (Rp/kg)')).dx, 0.1),
@@ -661,6 +659,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Bahan tambahan'), 150);
     expect(
+      tester.widgetList<EditableFields>(find.byType(EditableFields)),
+      everyElement(
+        isA<EditableFields>().having(
+          (fields) => fields.lineRows,
+          'lineRows',
+          isTrue,
+        ),
+      ),
+    );
+    expect(
       tester
           .widgetList<EditableFields>(find.byType(EditableFields))
           .expand((card) => card.fields)
@@ -676,10 +684,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Foto pemasakan').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.byType(InteractiveViewer), findsOneWidget);
-    await tester.tap(find.byTooltip('Tutup nota'));
-    await tester.pumpAndSettle();
-    expect(find.text('Foto pemasakan').hitTestable(), findsOneWidget);
+    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1023,7 +1028,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
-      expect(find.text('1 batch perlu ditinjau'), findsOneWidget);
+      expect(find.text('1 batch perlu ditinjau'), findsNothing);
       expect(
         tester.widget<KloterBatchTile>(find.byType(KloterBatchTile)).pending,
         isTrue,
@@ -1129,7 +1134,7 @@ void main() {
       final heading = find.byType(KloterHeading);
       Finder identityText(String label) =>
           find.descendant(of: heading, matching: find.text(label));
-      expect(identityText('ID kloter'), findsOneWidget);
+      expect(identityText(lot.code), findsOneWidget);
       expect(
         tester.widget<Text>(identityText(lot.code)).style?.color,
         niraYellow,
@@ -1148,12 +1153,20 @@ void main() {
       await tester.scrollUntilVisible(intakeFields, 100);
       Finder detail(Finder matching) =>
           find.descendant(of: intakeFields, matching: matching);
-      expect(detail(find.text('Detail penerimaan')), findsOneWidget);
+      expect(detail(find.text('Detail penerimaan')), findsNothing);
+      expect(find.text('Ringkasan proses'), findsOneWidget);
       expect(detail(find.byIcon(Icons.edit_rounded)), findsNothing);
       final fields = tester.widget<EditableFields>(intakeFields).fields;
-      expect(fields.map((field) => field.label), intakeDetailLabels);
-      final dateLabel = detail(find.text(fields.first.label));
-      final dateValue = detail(find.text(fields.first.display));
+      expect(fields.map((field) => field.label), [
+        'Tebu bersih',
+        'Brix tebu',
+        ...intakeDetailLabels,
+      ]);
+      final dateField = fields.firstWhere(
+        (field) => field.label == 'Tanggal masuk',
+      );
+      final dateLabel = detail(find.text(dateField.label));
+      final dateValue = detail(find.text(dateField.display));
       expect(
         tester.getTopLeft(dateValue).dy,
         greaterThan(tester.getTopLeft(dateLabel).dy),
@@ -1163,13 +1176,14 @@ void main() {
     },
   );
 
-  testWidgets('keyboard photo button opens the note dialog directly', (
+  testWidgets('framed receipt link opens Pekerjaan from the keyboard', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final demo = DemoProduction.empty();
     addTearDown(demo.dispose);
+    var openedPekerjaan = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: niraTheme(),
@@ -1177,29 +1191,21 @@ void main() {
           kloter: connectedLot(detailLotRecord()),
           demo: demo,
           onNavigate: (_) {},
-          onOpenPekerjaan: () {},
+          onOpenPekerjaan: () => openedPekerjaan++,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final shortcut = find.text('Status foto nota');
-    Focus.of(tester.element(shortcut)).requestFocus();
+    final pekerjaan = find.text('Foto, bukti, dan revisi di Pekerjaan');
+    await tester.ensureVisible(pekerjaan);
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(pekerjaan)).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    final popup = find.byType(Dialog);
-    expect(popup, findsOneWidget);
-    expect(
-      find.descendant(of: popup, matching: find.text('Foto belum tersedia')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: popup, matching: find.text('Tinjau nota dan revisi')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byTooltip('Tutup nota'));
-    await tester.pumpAndSettle();
-    expect(shortcut.hitTestable(), findsOneWidget);
+    expect(openedPekerjaan, 1);
+    expect(find.text('Foto belum tersedia'), findsNothing);
+    expect(find.text('Status foto nota'), findsNothing);
   });
 
   testWidgets(
@@ -1221,37 +1227,28 @@ void main() {
             demo: demo,
             onNavigate: (_) {},
             approvedPhoto: (_) async {
-              if (++attempts <= 2) throw StateError('fixture failure');
+              if (++attempts == 1) throw StateError('fixture failure');
               return null;
             },
           ),
         ),
       );
       await tester.pumpAndSettle();
-      final shortcut = find.text('Lihat foto nota');
-      await tester.ensureVisible(shortcut);
-      await tester.tap(shortcut);
-      await tester.pumpAndSettle();
-      expect(find.text('Foto asli belum dapat dimuat.'), findsOneWidget);
-      final retry = find.text('Coba lagi foto asli');
+      expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
+      final retry = find.text('Coba lagi foto nota');
       await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
       await tester.tap(retry);
       await tester.pumpAndSettle();
-      expect(attempts, 3);
-      expect(
-        find.descendant(
-          of: find.byType(Dialog),
-          matching: find.text('Foto belum tersedia'),
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.byTooltip('Tutup nota'));
-      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text('Foto belum tersedia'), findsNothing);
+      expect(find.text('Foto belum dapat dimuat'), findsNothing);
+      expect(retry, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('process shortcuts reach missing receipt proof with large text', (
+  testWidgets('receipt links stay usable on both tabs with large text', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 844));
@@ -1279,14 +1276,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Edit kloter'), findsNothing);
-    final photo = find.descendant(
-      of: find.byType(Dialog),
-      matching: find.text('Foto belum tersedia'),
-    );
-    final jobs = find.descendant(
-      of: find.byType(Dialog),
-      matching: find.text('Tinjau nota dan revisi'),
-    );
+    final photo = find.text('Foto belum tersedia');
+    final jobs = find.text('Foto, bukti, dan revisi di Pekerjaan');
     final processScroll = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable && widget.axisDirection == AxisDirection.down,
@@ -1304,11 +1295,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tapVisible('Status foto nota');
-    expect(photo.hitTestable(), findsOneWidget);
+    expect(photo, findsNothing);
+    await tester.scrollUntilVisible(jobs, 150, scrollable: processScroll);
+    await tester.pumpAndSettle();
     expect(jobs.hitTestable(), findsOneWidget);
     await tester.tap(jobs);
-    await tester.pumpAndSettle();
     expect(openedPekerjaan, 1);
     expect(find.byTooltip('Perbesar foto'), findsNothing);
 
@@ -1334,16 +1325,15 @@ void main() {
         of: millingFields,
         matching: find.byIcon(Icons.layers_outlined),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       tester.widget<EditableFields>(millingFields).fields.map((f) => f.label),
-      millingDetailLabels,
+      ['Nira dihasilkan', ...millingDetailLabels],
     );
-    await tapVisible('Status foto nota');
-    expect(jobs.hitTestable(), findsOneWidget);
-    await tester.tap(find.byTooltip('Tutup nota'));
+    await tester.scrollUntilVisible(jobs, 150, scrollable: processScroll);
     await tester.pumpAndSettle();
+    expect(jobs.hitTestable(), findsOneWidget);
     expect(find.text('Stok nira'), findsNothing);
     expect(find.text('Stok dan aksi'), findsNothing);
     expect(find.text('Nira tersedia'), findsNothing);
@@ -1392,8 +1382,6 @@ void main() {
       );
       expect(button.onPressed, isNull);
       expect(find.byType(BatchReviewActions), findsOneWidget);
-      expect(find.text('Status biaya'), findsNothing);
-      if (!synthetic) expect(find.text('Isi biaya kloter'), findsOneWidget);
       expect(
         find.text(
           synthetic

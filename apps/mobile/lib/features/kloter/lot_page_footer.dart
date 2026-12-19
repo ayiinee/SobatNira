@@ -6,9 +6,7 @@ import 'connected_lot_pager.dart';
 
 Widget? lotListStatus(ConnectedLotPager pager) {
   if (!pager.initialized || pager.loading) {
-    return pager.items.isEmpty
-        ? const NiraLoading(label: 'Memuat kloter…')
-        : const LinearProgressIndicator();
+    return const NiraLoading(label: 'Memuat kloter…');
   }
   final error = pager.error;
   if (error == null) return null;

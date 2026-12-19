@@ -136,6 +136,13 @@ describe('operations pages', () => {
     expect((btn as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('tenant list shows factory activity and access sync', async () => {
+    renderWithApp(<TenantsPage token="preview" modules={ALL} />);
+    expect(await screen.findByText('2 akses tidak sinkron')).toBeTruthy();
+    expect(screen.getAllByText('Akses sinkron').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1 pabrik tidak aktif').length).toBeGreaterThan(0);
+  });
+
   it('creating a tenant shows it in the list with a toast', async () => {
     renderWithApp(<TenantsPage token="preview" modules={ALL} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Tambah tenant' }));

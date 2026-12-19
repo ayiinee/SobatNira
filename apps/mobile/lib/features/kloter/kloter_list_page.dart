@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
-import '../../widgets/page_header.dart';
+import '../../widgets/swipe_section.dart';
+import '../../widgets/staggered_expansion.dart';
+import '../../widgets/settings_page_ui.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
@@ -56,6 +58,16 @@ class _KloterListPageState extends State<KloterListPage> {
   static const _statuses = [null, KloterStatus.review, KloterStatus.done];
   static const _datesPerPage = 10;
   static const _searchControlSize = 48.0;
+
+  void _selectStatus(int index) {
+    FocusScope.of(context).unfocus();
+    _scrollToTop();
+    setState(() {
+      _activeTab = index;
+      _page = 0;
+    });
+    _updateRemote();
+  }
 
   @override
   void initState() {
@@ -282,15 +294,7 @@ class _KloterListPageState extends State<KloterListPage> {
       badgeCount:
           (pager == null ? pending : pager.counts?['open'] as int? ?? 0) +
           draftNotes.map((entry) => entry.$1).toSet().length,
-      onSelected: (index) {
-        FocusScope.of(context).unfocus();
-        _scrollToTop();
-        setState(() {
-          _activeTab = index;
-          _page = 0;
-        });
-        _updateRemote();
-      },
+      onSelected: _selectStatus,
     );
 
     final showHeader =
@@ -298,8 +302,6 @@ class _KloterListPageState extends State<KloterListPage> {
         MediaQuery.viewInsetsOf(context).bottom == 0;
     return Column(
       children: [
-        if (showHeader)
-          const NiraPageHeader(title: Text('Kloter'), showBack: false),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -314,7 +316,7 @@ class _KloterListPageState extends State<KloterListPage> {
                       inset,
                       searchTop,
                       inset,
-                      short ? NiraSpace.xs : NiraSpace.sm,
+                      short ? NiraSpace.xs : 0,
                     ),
                     child: Row(
                       spacing: 8,
@@ -376,94 +378,96 @@ class _KloterListPageState extends State<KloterListPage> {
                   ),
                   if (!short) tabs,
                   Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () async {
-                        await Future.wait([
-                          if (pager != null) pager.refresh(),
-                          if (widget.reviewNotes case final reviews?)
-                            reviews.refresh(),
-                        ]);
-                      },
-                      child: CustomScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        key: const PageStorageKey('kloter-scroll'),
-                        controller: _scroll,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        slivers: [
-                          if (short) SliverToBoxAdapter(child: tabs),
-                          if (statusMessage is NiraLoading)
-                            SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: statusMessage,
-                            )
-                          else
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                inset,
-                                10,
-                                inset,
-                                NiraSpace.lg,
-                              ),
-                              sliver: SliverList.list(
-                                children: [
-                                  ?statusMessage,
-                                  if (widget.reviewNotes?.error != null)
-                                    TextButton.icon(
-                                      onPressed: () =>
-                                          widget.reviewNotes!.refresh(),
-                                      icon: const Icon(Icons.refresh),
-                                      label: const Text(
-                                        'Nota belum bisa dimuat. Coba lagi',
+                    child: NiraSwipeSection(
+                      index: _activeTab,
+                      count: 3,
+                      onChanged: _selectStatus,
+                      child: RefreshIndicator(
+                        onRefresh: () async {
+                          await Future.wait([
+                            if (pager != null) pager.refresh(),
+                            if (widget.reviewNotes case final reviews?)
+                              reviews.refresh(),
+                          ]);
+                        },
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          key: const PageStorageKey('kloter-scroll'),
+                          controller: _scroll,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            if (short) SliverToBoxAdapter(child: tabs),
+                            if (statusMessage is NiraLoading)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: statusMessage,
+                              )
+                            else
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  inset,
+                                  10,
+                                  inset,
+                                  NiraSpace.lg,
+                                ),
+                                sliver: SliverList.list(
+                                  children: [
+                                    ?statusMessage,
+                                    if (widget.reviewNotes?.error != null)
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            widget.reviewNotes!.refresh(),
+                                        icon: const Icon(Icons.refresh),
+                                        label: const Text(
+                                          'Nota belum bisa dimuat. Coba lagi',
+                                        ),
                                       ),
-                                    ),
-                                  if (drafts.isNotEmpty) ...[
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: NiraSpace.sm,
+                                    if (drafts.isNotEmpty) ...[
+                                      SettingsGroup(
+                                        title: 'Kloter menunggu validasi',
+                                        rows: [
+                                          for (final entry in drafts.entries)
+                                            _draftCard(entry.key, entry.value),
+                                        ],
                                       ),
-                                      child: Text(
-                                        'Kloter menunggu validasi',
-                                        style: niraText(NiraType.section),
-                                      ),
-                                    ),
-                                    for (final entry in drafts.entries)
-                                      _draftCard(entry.key, entry.value),
+                                      const SizedBox(height: NiraSpace.md),
+                                    ],
+                                    if (pageDates.isEmpty &&
+                                        statusMessage == null &&
+                                        drafts.isEmpty)
+                                      _empty()
+                                    else if (pageDates.isNotEmpty) ...[
+                                      for (final date in pageDates)
+                                        _dateAccordion(
+                                          date,
+                                          groups[date]!,
+                                          latest: date == pageDates.first,
+                                        ),
+                                      if (pageCount > 1)
+                                        NiraPagination(
+                                          page: _page + 1,
+                                          pageCount:
+                                              pager?.hasMoreDateItems == true
+                                              ? null
+                                              : pageCount,
+                                          onPrevious: _page > 0
+                                              ? () => _showPage(_page - 1)
+                                              : null,
+                                          onNext: _page + 1 < pageCount
+                                              ? () => _showPage(_page + 1)
+                                              : null,
+                                        ),
+                                    ],
+                                    if (pager != null &&
+                                        pager.hasMoreDateItems &&
+                                        _page + 1 >= pageCount)
+                                      LotPageFooter(pager),
                                   ],
-                                  if (pageDates.isEmpty &&
-                                      statusMessage == null &&
-                                      drafts.isEmpty)
-                                    _empty()
-                                  else if (pageDates.isNotEmpty) ...[
-                                    for (final date in pageDates)
-                                      _dateAccordion(
-                                        date,
-                                        groups[date]!,
-                                        latest: date == pageDates.first,
-                                      ),
-                                    if (pageCount > 1)
-                                      NiraPagination(
-                                        page: _page + 1,
-                                        pageCount:
-                                            pager?.hasMoreDateItems == true
-                                            ? null
-                                            : pageCount,
-                                        onPrevious: _page > 0
-                                            ? () => _showPage(_page - 1)
-                                            : null,
-                                        onNext: _page + 1 < pageCount
-                                            ? () => _showPage(_page + 1)
-                                            : null,
-                                      ),
-                                  ],
-                                  if (pager != null &&
-                                      pager.hasMoreDateItems &&
-                                      _page + 1 >= pageCount)
-                                    LotPageFooter(pager),
-                                ],
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -538,7 +542,9 @@ class _KloterListPageState extends State<KloterListPage> {
                           const SizedBox(width: NiraSpace.sm),
                           AnimatedRotation(
                             turns: expanded ? .5 : 0,
-                            duration: const Duration(milliseconds: 200),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 360),
                             child: const Icon(
                               Icons.keyboard_arrow_down,
                               color: niraLeaf,
@@ -553,10 +559,10 @@ class _KloterListPageState extends State<KloterListPage> {
               ),
             ),
           ),
-          if (expanded) ...[
-            const SizedBox(height: NiraSpace.sm),
-            for (final item in items) _card(item),
-          ],
+          NiraStaggeredExpansion(
+            expanded: expanded,
+            children: [for (final item in items) _card(item)],
+          ),
         ],
       ),
     );
@@ -735,40 +741,40 @@ class _KloterListPageState extends State<KloterListPage> {
         onTap: () => widget.onOpenReview?.call(notes.single),
       );
     }
-    return Card(
-      color: Colors.white,
-      child: ListTile(
-        title: Text(code),
-        subtitle: Wrap(
-          spacing: NiraSpace.xs,
-          runSpacing: NiraSpace.xs,
-          children: [
-            for (final status in notes.map((note) => note.status).toSet())
-              NotaReviewStatus(status),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          final selected = await showModalBottomSheet<KloterReviewNote>(
-            context: context,
-            builder: (context) => SafeArea(
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.all(niraPageInset(context)),
-                children: [
-                  Text(code, style: niraText(NiraType.section)),
-                  for (final note in notes)
-                    NotaReviewTile(
-                      note: note,
-                      onTap: () => Navigator.pop(context, note),
-                    ),
-                ],
-              ),
-            ),
-          );
-          if (mounted && selected != null) widget.onOpenReview?.call(selected);
-        },
+    return SettingsRecordTile(
+      title: code,
+      status: Wrap(
+        spacing: NiraSpace.xs,
+        runSpacing: NiraSpace.xs,
+        children: [
+          for (final status in notes.map((note) => note.status).toSet())
+            NotaReviewStatus(status),
+        ],
       ),
+      onTap: () async {
+        final selected = await showModalBottomSheet<KloterReviewNote>(
+          context: context,
+          builder: (context) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.all(niraPageInset(context)),
+              children: [
+                SettingsGroup(
+                  title: code,
+                  rows: [
+                    for (final note in notes)
+                      NotaReviewTile(
+                        note: note,
+                        onTap: () => Navigator.pop(context, note),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        if (mounted && selected != null) widget.onOpenReview?.call(selected);
+      },
     );
   }
 

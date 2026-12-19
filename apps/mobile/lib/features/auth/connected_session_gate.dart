@@ -51,15 +51,20 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
   ));
   ModalBottomSheetRoute<void>? _loginRoute;
   String? _invitationToken;
+  Timer? _splashTimer;
 
   @override
   void initState() {
     super.initState();
     _invitationToken = takeAdminInvitation();
+    if (_invitationToken == null && widget.invalidConfiguration.isEmpty) {
+      _splashTimer = Timer(const Duration(seconds: 2), _openLogin);
+    }
   }
 
   @override
   void dispose() {
+    _splashTimer?.cancel();
     _loginFeedback.dispose();
     _api?.close();
     super.dispose();
@@ -79,16 +84,16 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
       isScrollControlled: true,
       useSafeArea: true,
       enableDrag: false,
+      isDismissible: false,
       backgroundColor: Colors.transparent,
       modalBarrierColor: const Color(0x75101F16),
-      barrierLabel: 'Batalkan masuk',
+      barrierLabel: 'Form masuk',
       builder: (context) => ValueListenableBuilder(
         valueListenable: _loginFeedback,
         builder: (context, feedback, _) => LoginFormSheet(
           busy: feedback.busy,
           message: feedback.message,
           onSubmit: _signIn,
-          onBack: () => navigator.maybePop(),
         ),
       ),
     );
@@ -243,7 +248,7 @@ class _ConnectedSessionGateState extends State<ConnectedSessionGate> {
           },
         );
       }
-      return LoginWelcomePage(onContinue: _openLogin);
+      return LoginWelcomePage(onContinue: _openLogin, showEntry: false);
     }
     return NiraLoading(
       busy: _checkingAccess,

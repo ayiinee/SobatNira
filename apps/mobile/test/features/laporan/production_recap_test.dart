@@ -53,11 +53,8 @@ void main() {
       'Tercatat pada 12 dari 17 kloter.',
       'Nama pabrik',
     );
-    expectCoverageBelow(
-      'Rp6.290.000',
-      'Tercatat pada 10 dari 17 kloter.',
-      'Jumlah kloter',
-    );
+    expect(find.text('Ringkasan produksi'), findsNothing);
+    expect(find.text('Margin tercatat'), findsNothing);
 
     analytics.setDateFilter(
       KloterDateFilter(
@@ -69,20 +66,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expectCoverageBelow(
-      'Rp5.510.000',
-      'Tercatat pada 9 dari 11 kloter.',
-      'Jumlah kloter',
-    );
+    expect(find.text('Ringkasan produksi'), findsNothing);
     expect(find.text('Tercatat pada 12 dari 17 kloter.'), findsNothing);
   });
 
   testWidgets(
-    'recap periods stay readable across phone widths and text sizes',
+    'recap keeps the factory and calendar accessible without dates on cards',
     (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final analytics = DemoAnalytics();
       addTearDown(analytics.dispose);
+      analytics.setDateFilter(
+        KloterDateFilter(
+          KloterPeriod.custom,
+          DateTimeRange(
+            start: DateTime(2026, 10, 16),
+            end: DateTime(2026, 10, 20),
+          ),
+        ),
+      );
       for (final width in [320.0, 360.0, 430.0]) {
         await tester.binding.setSurfaceSize(Size(width, 800));
         for (final scale in [1.0, 2.0]) {
@@ -98,55 +100,24 @@ void main() {
               home: ReportExportPage(
                 kind: PrintableReportKind.production,
                 analytics: analytics,
-                factory: 'Pabrik Demo',
+                factory: 'Pabrik Gula Merah Mojogagung',
                 onNavigate: (_) {},
               ),
             ),
           );
-          for (final (start, end, label) in [
-            (DateTime(2026, 5), DateTime(2026, 5, 2), '1–2 Mei 2026'),
-            (
-              DateTime(2026, 10, 16),
-              DateTime(2026, 10, 20),
-              '16–20 Oktober 2026',
-            ),
-            (
-              DateTime(2026, 12, 29),
-              DateTime(2027, 1, 3),
-              '29 Desember 2026 – 3 Januari 2027',
-            ),
-          ]) {
-            analytics.setDateFilter(
-              KloterDateFilter(
-                KloterPeriod.custom,
-                DateTimeRange(start: start, end: end),
-              ),
-            );
-            await tester.pumpAndSettle();
-            final period = find.text(label);
-            expect(
-              period,
-              findsOneWidget,
-              reason: '$width px, text scale $scale',
-            );
-            await Scrollable.ensureVisible(
-              tester.element(period),
-              alignment: .5,
-            );
-            await tester.pumpAndSettle();
-            expect(
-              period.hitTestable(),
-              findsOneWidget,
-              reason: '$width px, text scale $scale',
-            );
-            if (width <= 360 || scale == 2 || start.year != end.year) {
-              expect(
-                tester.getTopLeft(period).dx,
-                tester.getTopLeft(find.text('Pabrik Demo')).dx,
-              );
-            }
-            expect(tester.takeException(), isNull);
-          }
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Pabrik Gula Merah Mojogagung').hitTestable(),
+            findsOneWidget,
+          );
+          expect(
+            find.byTooltip('Pilih periode laporan').hitTestable(),
+            findsOneWidget,
+          );
+          expect(find.text('Tanggal'), findsNothing);
+          expect(find.text('16–20 Oktober 2026'), findsNothing);
+          expect(find.text('20 Oktober 2026'), findsNothing);
+          expect(tester.takeException(), isNull);
         }
       }
     },

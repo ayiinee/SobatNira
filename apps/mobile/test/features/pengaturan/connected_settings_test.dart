@@ -228,7 +228,7 @@ void main() {
     expect(find.text('Belum ada akses.'), findsOneWidget);
     expect(
       tester.widget<NiraPageHeader>(find.byType(NiraPageHeader)).gradient,
-      isTrue,
+      isFalse,
     );
     expect(
       supportRequests.map((uri) => uri.path),
@@ -337,7 +337,7 @@ void main() {
     expect(_menu('Shift kerja'), findsNothing);
     expect(_menu('Bahan tambahan (BTP)'), findsNothing);
     for (final (menu, content) in [
-      ('Identitas pabrik', 'Tenant Uji'),
+      ('Identitas pabrik', 'Data pabrik'),
       ('Fasilitas Produksi', 'Daftar wajan'),
       ('Hak akses & pengguna', 'Nonaktif'),
       ('Grade produk', 'Daftar grade'),
@@ -347,11 +347,8 @@ void main() {
       await _tap(tester, _menu(menu));
       final header = find.byType(NiraPageHeader);
       final title = find.descendant(of: header, matching: find.text(menu));
-      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
-      expect(
-        tester.getCenter(title).dx,
-        closeTo(tester.getCenter(header).dx, 1),
-      );
+      expect(tester.widget<NiraPageHeader>(header).gradient, isFalse);
+      expect(title, findsOneWidget);
       expect(find.text(content), findsOneWidget, reason: menu);
       expect(find.text('Simpan perubahan'), findsNothing);
       expect(find.text('Isi biaya'), findsNothing);
@@ -396,7 +393,8 @@ void main() {
     expect(_menu('Harga & Biaya'), findsNothing);
 
     await _tap(tester, _menu('Identitas pabrik'));
-    expect(find.text('Pabrik B'), findsWidgets);
+    expect(find.text('Pabrik B'), findsNothing);
+    expect(find.text('Data pabrik'), findsOneWidget);
     expect(find.text('ID akun akun-aktif-A'), findsNothing);
     expect(
       requests.where((uri) => uri.path.contains('/factories/B/memberships')),
@@ -413,8 +411,8 @@ void main() {
       of: header,
       matching: find.text('WhatsApp saya'),
     );
-    expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
-    expect(tester.getCenter(title).dx, closeTo(tester.getCenter(header).dx, 1));
+    expect(tester.widget<NiraPageHeader>(header).gradient, isFalse);
+    expect(title, findsOneWidget);
     expect(find.text('Sambungkan'), findsOneWidget);
     await _tap(tester, _menu('Beranda'));
     await _tap(tester, find.byTooltip('Pilih pabrik'));
@@ -480,7 +478,7 @@ void main() {
     await _tap(tester, _menu('Identitas pabrik'));
     expect(find.text('Data pengaturan belum bisa dimuat.'), findsOneWidget);
     await _tap(tester, find.text('Coba lagi'));
-    expect(find.text('Tenant Uji'), findsOneWidget);
+    expect(find.text('Data pabrik'), findsOneWidget);
     await _tap(tester, find.byTooltip('Kembali'));
     await _tap(tester, _menu('Hak akses & pengguna'));
     expect(

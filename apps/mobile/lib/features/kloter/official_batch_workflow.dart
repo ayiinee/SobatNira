@@ -28,6 +28,8 @@ class OfficialLotBatches extends StatefulWidget {
     required this.kloterCode,
     required this.caneWeight,
     this.kloter,
+    required this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.onChanged,
@@ -42,6 +44,8 @@ class OfficialLotBatches extends StatefulWidget {
   final String kloterCode;
   final String caneWeight;
   final DemoKloter? kloter;
+  final VoidCallback? onOpenPekerjaan;
+  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback onChanged;
@@ -84,6 +88,8 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           kloterCode: widget.kloterCode,
           caneWeight: widget.caneWeight,
           kloter: widget.kloter,
+          onOpenPekerjaan: widget.onOpenPekerjaan,
+          onOpenSourceNote: widget.onOpenSourceNote,
           millingRevision: widget.millingRevision,
           onNavigate: widget.onNavigate,
           reportLink: widget.reportLink,
@@ -138,23 +144,13 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
       bool needsReview(Json batch) =>
           batch['status'] != 'cancelled' &&
           (batch['status'] == 'draft' || batch['hasCorrection'] == true);
-      final pendingCount = batches.where(needsReview).length;
-      final cancelledCount = batches
-          .where((batch) => batch['status'] == 'cancelled')
-          .length;
       final paginated = _offset > 0 || hasMore;
       final emptyKloter = batches.isEmpty && _offset == 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: NiraSpace.md,
         children: [
-          KloterBatchHeading(
-            empty: batches.isEmpty,
-            pendingCount: pendingCount,
-            validatedCount: batches.length - pendingCount - cancelledCount,
-            cancelledCount: cancelledCount,
-            paginated: paginated,
-          ),
+          const KloterBatchHeading(),
           if (emptyKloter)
             const KloterBatchEmpty()
           else if (batches.isEmpty)
@@ -202,6 +198,8 @@ class _OfficialBatchDetail extends StatefulWidget {
     required this.kloterCode,
     required this.caneWeight,
     this.kloter,
+    required this.onOpenPekerjaan,
+    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.reportLink,
@@ -214,6 +212,8 @@ class _OfficialBatchDetail extends StatefulWidget {
   final String kloterCode;
   final String caneWeight;
   final DemoKloter? kloter;
+  final VoidCallback? onOpenPekerjaan;
+  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final Future<void> Function([String? batchId]) reportLink;
@@ -243,7 +243,11 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     });
   }
 
-  Widget _photoStatus(String message, {String? retryRevision}) => Column(
+  Widget _photoStatus(
+    String message, {
+    String? retryRevision,
+    String? sourceRevision,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(message, style: niraText(NiraType.body, weight: FontWeight.w600)),
@@ -251,6 +255,13 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         TextButton(
           onPressed: () => _retryPhoto(revision),
           child: const Text('Coba lagi memuat foto'),
+        ),
+      if (widget.onOpenSourceNote != null || widget.onOpenPekerjaan != null)
+        TextButton(
+          onPressed: widget.onOpenSourceNote == null
+              ? widget.onOpenPekerjaan
+              : () => widget.onOpenSourceNote!(sourceRevision),
+          child: const Text('Lihat nota di Pekerjaan'),
         ),
     ],
   );
@@ -582,7 +593,9 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
       if (batch['status'] == 'draft') ...[
         EditableFields(
           onEdit: null,
+          lineRows: true,
           fields: [
+            DemoField('Status biaya', costSaved ? 'Tercatat' : 'Belum diisi'),
             DemoField(
               'Nira yang masih perlu direservasi',
               '${reportNumber(millilitersToLiters(remaining))} L',
@@ -590,6 +603,29 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           ],
         ),
       ],
+      if (batch['source_document_id'] != null)
+        ExpansionTile(
+          internalAddSemanticForOnTap: true,
+          tilePadding: EdgeInsets.zero,
+          shape: const Border(bottom: BorderSide(color: niraLine)),
+          collapsedShape: const Border(bottom: BorderSide(color: niraLine)),
+          title: const Text('Referensi nota produksi'),
+          subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
+          children: [
+            const Divider(height: 1, color: niraLine),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('ID nota'),
+              subtitle: SelectableText('${batch['source_document_id']}'),
+            ),
+            const Divider(height: 1, color: niraLine),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('ID revisi'),
+              subtitle: SelectableText('${batch['source_revision_id']}'),
+            ),
+          ],
+        ),
       if (batch['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
         const Text('Nilai dan margin belum tersedia karena rework.'),
       if (batch['status'] == 'draft' &&
@@ -733,25 +769,27 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
                 errorFallback: _photoStatus(
                   'Foto belum dapat dimuat',
                   retryRevision: revision,
+                  sourceRevision: revision,
                 ),
-                fallback: _photoStatus('Foto belum tersedia'),
+                fallback: _photoStatus(
+                  'Foto belum tersedia',
+                  sourceRevision: revision,
+                ),
               ),
         officialGradeCorrection: correction == null
             ? null
             : _correctionGrade(correction, canCorrect),
-        officialActions: [
-          if (current != null)
-            ..._actions(current)
-          else ...[
-            if (legacy && reportedBatch == null)
-              const Text('Rincian grade dan harga batch belum tersedia.'),
-            if (legacy && approved)
-              DocumentLink(
-                'Nilai produksi dan margin kloter',
-                () => widget.reportLink(_id),
-              ),
-          ],
-        ],
+        officialActions: current != null
+            ? _actions(current)
+            : [
+                if (legacy && reportedBatch == null)
+                  const Text('Rincian grade dan harga batch belum tersedia.'),
+                if (legacy && approved)
+                  DocumentLink(
+                    'Nilai produksi dan margin kloter',
+                    () => widget.reportLink(_id),
+                  ),
+              ],
         officialStatus: snapshot.hasError
             ? Column(
                 children: [
@@ -762,17 +800,16 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
                   ),
                 ],
               )
-            : const LinearProgressIndicator(
-                semanticsLabel: 'Memuat data batch',
-              ),
+            : const NiraLoading(label: 'Memuat data batch…'),
         officialAction: hasBatchAction || _busy || refreshing || _error != null
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_busy || refreshing)
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Memperbarui batch',
+                    const NiraLoading(
+                      label: 'Memperbarui batch…',
+                      compact: true,
                     ),
                   if (_error != null)
                     Text(

@@ -11,6 +11,7 @@ import 'demo_production.dart';
 import 'kloter_detail_widgets.dart';
 import 'kloter_process_page.dart';
 import 'kloter_review_notes.dart';
+import '../../widgets/settings_page_ui.dart';
 
 class KloterDetailPage extends StatelessWidget {
   const KloterDetailPage({
@@ -22,7 +23,6 @@ class KloterDetailPage extends StatelessWidget {
     this.onOpenReview,
     this.onOpenSourceNote,
     this.onOpenHistory,
-    this.caneStock,
     this.production,
     this.onEdit,
     this.onReturnFromProcess,
@@ -41,7 +41,6 @@ class KloterDetailPage extends StatelessWidget {
   final ValueChanged<KloterReviewNote>? onOpenReview;
   final ValueChanged<bool>? onOpenSourceNote;
   final VoidCallback? onOpenHistory;
-  final Widget? caneStock;
   final Widget? production;
   final Future<bool> Function()? onEdit;
   final VoidCallback? onReturnFromProcess;
@@ -75,42 +74,28 @@ class KloterDetailPage extends StatelessWidget {
       final inset = niraPageInset(context);
       return NiraScaffold(
         tab: NiraTab.kloter,
+        topGap: kloterDetailTopGap,
         onNavigate: onNavigate,
         body: KloterDetailBody(
           section: 0,
           header: const [DetailTitle('Detail kloter')],
           padding: EdgeInsets.fromLTRB(
             inset,
-            NiraSpace.sm,
+            NiraSpace.xs,
             inset,
             NiraSpace.xl,
           ),
           children: [
-            Container(
-              padding: const EdgeInsets.all(NiraSpace.sm),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: niraGreen, width: 1.35),
-                borderRadius: BorderRadius.circular(niraRadius),
-                boxShadow: kloterPanelShadows,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: NiraSpace.sm,
-                children: [
-                  KloterHeading(
-                    kloter,
-                    inset: 0,
-                    statusBadge: ReviewStatusLabel(
-                      pending: kloter.status == KloterStatus.review,
-                      label: kloter.statusLabel,
-                    ),
-                  ),
-                  caneStock ?? const KloterCaneStockBanner(),
-                ],
+            KloterHeading(
+              kloter,
+              inset: 0,
+              statusBadge: ReviewStatusLabel(
+                pending: kloter.status == KloterStatus.review,
+                label: kloter.statusLabel,
+                onGreenSurface: true,
               ),
             ),
-            const SizedBox(height: NiraSpace.lg),
+            const SizedBox(height: NiraSpace.md),
             KloterSummaryCard(
               metrics: [
                 (
@@ -148,58 +133,49 @@ class KloterDetailPage extends StatelessWidget {
               const SizedBox(height: NiraSpace.lg),
               const DetailSectionTitle('Nota yang perlu ditinjau'),
               const SizedBox(height: NiraSpace.sm),
-              for (final note in reviewNotes)
-                NotaReviewTile(note: note, onTap: () => onOpenReview!(note)),
+              SettingsRows(
+                rows: [
+                  for (final note in reviewNotes)
+                    NotaReviewTile(
+                      note: note,
+                      onTap: () => onOpenReview!(note),
+                    ),
+                ],
+              ),
             ],
             const SizedBox(height: NiraSpace.lg),
-            Container(
-              padding: const EdgeInsets.all(NiraSpace.md),
-              decoration: BoxDecoration(
-                color: niraPaper,
-                border: Border.all(color: niraGreen, width: 1.15),
-                borderRadius: BorderRadius.circular(niraRadius),
-                boxShadow: kloterPanelShadows,
-              ),
-              child:
-                  production ??
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: NiraSpace.md,
-                    children: [
-                      KloterBatchHeading(
-                        empty: kloter.id == null && kloter.batches.isEmpty,
-                        pendingCount:
-                            kloter.id == null && kloter.batches.isNotEmpty
-                            ? kloter.batchesToReview
-                            : null,
-                      ),
-                      if (kloter.id != null)
-                        Text(
-                          'Rincian batch resmi belum tersedia.',
-                          style: niraText(NiraType.body, color: niraLeaf),
-                        )
-                      else if (kloter.batches.isEmpty)
-                        const KloterBatchEmpty(),
-                      for (final batch in kloter.batches)
-                        KloterBatchTile(
-                          title: 'Batch ${batch.number}',
-                          juice: batch.juice.display,
-                          physicalWeight: batch.physicalWeight.display,
-                          pending: !batch.review.verified,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => BatchDetailPage(
-                                batch: batch,
-                                kloterCode: kloter.code,
-                                demo: demo,
-                                onNavigate: onNavigate,
-                              ),
+            production ??
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: NiraSpace.md,
+                  children: [
+                    const KloterBatchHeading(),
+                    if (kloter.id != null)
+                      Text(
+                        'Rincian batch resmi belum tersedia.',
+                        style: niraText(NiraType.body, color: niraLeaf),
+                      )
+                    else if (kloter.batches.isEmpty)
+                      const KloterBatchEmpty(),
+                    for (final batch in kloter.batches)
+                      KloterBatchTile(
+                        title: 'Batch ${batch.number}',
+                        juice: batch.juice.display,
+                        physicalWeight: batch.physicalWeight.display,
+                        pending: !batch.review.verified,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => BatchDetailPage(
+                              batch: batch,
+                              kloterCode: kloter.code,
+                              demo: demo,
+                              onNavigate: onNavigate,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-            ),
+                      ),
+                  ],
+                ),
             if (onOpenHistory case final openHistory?) ...[
               const SizedBox(height: NiraSpace.lg),
               _KloterShortcut(
@@ -337,76 +313,17 @@ class _KloterShortcutState extends State<_KloterShortcut> {
 }
 
 class KloterBatchHeading extends StatelessWidget {
-  const KloterBatchHeading({
-    this.pendingCount,
-    this.validatedCount = 0,
-    this.cancelledCount = 0,
-    this.empty = false,
-    this.paginated = false,
-    super.key,
-  });
-
-  final int? pendingCount;
-  final int validatedCount;
-  final int cancelledCount;
-  final bool empty;
-  final bool paginated;
+  const KloterBatchHeading({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final title = Semantics(
+    return Semantics(
       container: true,
       header: true,
       child: Text(
         'Batch kloter',
         style: niraText(NiraType.section, weight: FontWeight.w700),
       ),
-    );
-    final badge = switch (pendingCount) {
-      _ when empty => const ReviewStatusLabel.neutral(label: '0 batch'),
-      null => null,
-      final int count when count > 0 => ReviewStatusLabel(
-        pending: true,
-        label: '$count batch perlu ditinjau',
-      ),
-      _ when cancelledCount > 0 => ReviewStatusLabel.neutral(
-        label: [
-          if (validatedCount > 0) '$validatedCount tervalidasi',
-          '$cancelledCount dibatalkan',
-        ].join(' · '),
-      ),
-      _ => ReviewStatusLabel(
-        pending: false,
-        onPaper: true,
-        label: paginated ? 'Selesai ditinjau' : 'Semua tervalidasi',
-      ),
-    };
-    if (badge == null) return title;
-
-    return OverflowBar(
-      alignment: MainAxisAlignment.spaceBetween,
-      spacing: NiraSpace.sm,
-      overflowSpacing: NiraSpace.xs,
-      children: [
-        title,
-        if (paginated)
-          MergeSemantics(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: NiraSpace.xs,
-              children: [
-                badge,
-                Text(
-                  'Di halaman ini',
-                  style: niraText(NiraType.caption, color: niraLeaf),
-                ),
-              ],
-            ),
-          )
-        else
-          badge,
-      ],
     );
   }
 }
@@ -494,9 +411,7 @@ class KloterBatchTile extends StatelessWidget {
         : pending
         ? niraGold
         : niraGreen;
-    final foreground = pending || cancelled
-        ? const Color(0xFF123728)
-        : Colors.white;
+    final foreground = cancelled ? const Color(0xFF123728) : Colors.white;
     final batchJuice = juice.replaceFirst(
       RegExp(r'\s*l$', caseSensitive: false),
       ' L',
@@ -590,7 +505,7 @@ class KloterBatchTile extends StatelessWidget {
         final labelWidth = scaledSize * 5.2;
         final stacked =
             constraints.maxWidth < labelWidth + NiraSpace.sm + scaledSize * 4;
-        final name = Text(label, style: style);
+        final name = Text(label, style: style.copyWith(color: color));
         final amount = NiraValue(
           value,
           label: label,

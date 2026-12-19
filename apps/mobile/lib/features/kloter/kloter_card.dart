@@ -22,7 +22,7 @@ class KloterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pending = kloter.status == KloterStatus.review;
-    final foreground = pending ? const Color(0xFF123A2C) : Colors.white;
+    const foreground = Colors.white;
     final titleColor = pending ? foreground : niraYellow;
     final status = kloter.statusLabel;
     const detailWeight = FontWeight.w500;
@@ -80,21 +80,12 @@ class KloterCard extends StatelessWidget {
                                 pending: pending,
                                 label: status,
                               ),
+                              for (final noteStatus in reviewStatuses)
+                                NotaReviewStatus(noteStatus),
                             ],
                           ),
                         ),
                         const SizedBox(height: NiraSpace.xs),
-                        if (reviewStatuses.isNotEmpty) ...[
-                          Wrap(
-                            spacing: NiraSpace.xs,
-                            runSpacing: NiraSpace.xs,
-                            children: [
-                              for (final status in reviewStatuses)
-                                NotaReviewStatus(status),
-                            ],
-                          ),
-                          const SizedBox(height: NiraSpace.xs),
-                        ],
                         Text(
                           kloter.supplier,
                           style: niraText(

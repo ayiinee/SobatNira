@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:sobatnira/features/laporan/connected_reports.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/laporan_page.dart';
+import 'package:sobatnira/features/laporan/report_week_picker.dart';
 import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
@@ -158,14 +159,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Belum tersedia'), findsOneWidget);
+      expect(find.text('Ringkasan produksi'), findsNothing);
       expect(find.text('Tercatat pada 0 dari 1 kloter.'), findsNothing);
     }
 
     await reports.setDimensions({});
     await tester.pumpAndSettle();
-    expect(find.text('-Rp1'), findsOneWidget);
-    expect(find.text('Tercatat pada 1 dari 2 kloter.'), findsNWidgets(2));
+    expect(find.text('Ringkasan produksi'), findsNothing);
+    expect(find.text('Tercatat pada 1 dari 2 kloter.'), findsOneWidget);
   });
 
   testWidgets('kalender langsung dan kedua grafik membagikan periode laporan', (
@@ -307,38 +308,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(plot)), findsOneWidget);
       expect(find.text('Filter data laporan'), findsNothing);
-      final monday = DateTime(
-        today.year,
-        today.month,
-        today.day - today.weekday + 1,
-      );
-      for (final (label, start, before) in [
-        (
-          'Minggu ini',
-          monday,
-          DateTime(monday.year, monday.month, monday.day + 7),
-        ),
-        (
-          'Bulan ini',
-          DateTime(today.year, today.month),
-          DateTime(today.year, today.month + 1),
-        ),
-        ('Rentang tanggal', first, DateTime(today.year, today.month, 17)),
-        ('Tahun ini', DateTime(today.year), DateTime(today.year + 1)),
-      ]) {
-        final calendar = find.byTooltip('Filter tanggal laporan');
-        await tester.tap(calendar.hitTestable());
+      var week = reportWeek(last);
+      for (final offset in [0, -1, 1]) {
+        expect(find.byTooltip('Minggu sebelumnya'), findsNothing);
+        expect(find.byTooltip('Minggu berikutnya'), findsNothing);
+        await tester.tap(
+          find.byTooltip('Filter tanggal laporan').hitTestable(),
+        );
         await tester.pumpAndSettle();
-        if (label == 'Rentang tanggal') {
-          await tester.tap(find.bySemanticsLabel(formatDate(first)));
+        expect(find.text('Hari ini'), findsNothing);
+        expect(find.text('Bulan ini'), findsNothing);
+        if (offset != 0) {
+          week = shiftReportWeek(week, offset);
+          await tester.tap(
+            find
+                .byTooltip(
+                  offset < 0 ? 'Minggu sebelumnya' : 'Minggu berikutnya',
+                )
+                .hitTestable(),
+          );
           await tester.pumpAndSettle();
-          await tester.tap(find.bySemanticsLabel(formatDate(last)));
-        } else {
-          await tester.tap(find.text(label));
         }
+        await tester.tap(find.text('Terima'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Terapkan periode'));
-        await tester.pumpAndSettle();
+        final start = week.start;
+        final before = DateTime(
+          week.end.year,
+          week.end.month,
+          week.end.day + 1,
+        );
         final query = requests.last.queryParameters;
         expect(DateTime.parse(query['from']!), start.toUtc());
         expect(DateTime.parse(query['before']!), before.toUtc());
@@ -659,7 +657,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      expect(find.text('Ringkasan produksi'), findsOneWidget);
+      expect(find.text('Ringkasan produksi'), findsNothing);
       expect(find.text('Produksi per kloter'), findsOneWidget);
       final export = find.text('Ekspor laporan');
       await tester.scrollUntilVisible(

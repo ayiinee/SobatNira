@@ -5,13 +5,13 @@ import '../../widgets/adaptive_value.dart';
 import '../../widgets/nira_loading.dart';
 import '../../widgets/summary_card.dart';
 import '../kloter/kloter_date_filter.dart';
-import 'connected_report_controls.dart'
-    show ConnectedReportStatus, filterConnectedReport;
+import 'connected_report_controls.dart' show ConnectedReportStatus;
 import 'connected_reports.dart';
 import 'demo_analytics.dart';
 import '../kloter/demo_lot_fixture.dart';
-import '../kloter/demo_production.dart' show formatDate;
+import '../kloter/demo_production.dart' show formatDate, DemoProduction;
 import 'report_date_button.dart';
+import 'report_week_picker.dart';
 import 'margin_chart.dart';
 import 'production_chart.dart';
 import 'report_detail_page.dart';
@@ -54,17 +54,39 @@ class _LaporanPageState extends State<LaporanPage> {
   List<AnalyticsRow> get _rows =>
       _reports?.rows(widget.analytics.tab) ?? widget.analytics.visibleRows;
 
+  DateTimeRange get _week {
+    final selected =
+        (_reports?.filter ?? widget.analytics.dateFilter)?.range.end;
+    if (selected != null) return reportWeek(selected);
+    final dates =
+        _reports?.lots
+            .map((lot) => DateTime.parse(lot['receivedAt'] as String).toLocal())
+            .toList() ??
+        widget.analytics
+            .rowsFor(ReportTab.production)
+            .map((row) => row.occurredDate)
+            .toList();
+    if (dates.isNotEmpty) {
+      dates.sort();
+      return reportWeek(dates.last);
+    }
+    return reportWeek(_reports?.filterToday ?? DemoProduction.today);
+  }
+
+  Future<void> _applyWeek(DateTimeRange range) async {
+    final selection = KloterDateFilter(KloterPeriod.custom, range);
+    if (_reports case final reports?) {
+      await reports.setFilter(selection);
+    } else {
+      widget.analytics.setDateFilter(selection);
+    }
+  }
+
   Future<void> _dateFilter() async {
     FocusScope.of(context).unfocus();
-    if (_reports case final reports?) {
-      return filterConnectedReport(context, reports);
-    }
-    final result = await showKloterDateFilter(
-      context,
-      widget.analytics.dateFilter,
-    );
+    final result = await showReportWeekPicker(context, _week);
     if (!mounted || result == null) return;
-    widget.analytics.setDateFilter(result.selection);
+    await _applyWeek(result);
   }
 
   @override
@@ -223,13 +245,23 @@ class _LaporanPageState extends State<LaporanPage> {
 
   Widget _chartCard({bool margin = false}) => margin
       ? MarginChart(
-          rows: _rows.where((row) => row.value != '—').toList(),
+          rows: _rows
+              .where(
+                (row) =>
+                    row.value != '—' &&
+                    !DateUtils.dateOnly(
+                      row.occurredDate,
+                    ).isBefore(_week.start) &&
+                    !DateUtils.dateOnly(row.occurredDate).isAfter(_week.end),
+              )
+              .toList(),
           onFilter: _dateFilter,
         )
       : ProductionChart(
           analytics: widget.analytics,
           reports: _reports,
           onFilter: _dateFilter,
+          range: _week,
         );
 
   Widget _rendemenTable(Widget header) => _tableSection(

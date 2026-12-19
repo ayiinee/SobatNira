@@ -6,17 +6,17 @@ class ReviewStatusLabel extends StatelessWidget {
   const ReviewStatusLabel({
     required bool this.pending,
     this.label,
-    this.onPaper = false,
+    this.onGreenSurface = false,
     super.key,
   });
 
   const ReviewStatusLabel.neutral({required String this.label, super.key})
     : pending = null,
-      onPaper = false;
+      onGreenSurface = false;
 
   final bool? pending;
   final String? label;
-  final bool onPaper;
+  final bool onGreenSurface;
 
   @override
   Widget build(BuildContext context) {
@@ -26,9 +26,13 @@ class ReviewStatusLabel extends StatelessWidget {
         const Color(0xFF394C41),
         Icons.remove_circle_outline_rounded,
       ),
-      true => (const Color(0xFFF1E5C8), niraGreen, Icons.schedule_rounded),
+      true => (
+        onGreenSurface ? const Color(0xFF103B29) : const Color(0xFFB08B2A),
+        Colors.white,
+        Icons.watch_later_rounded,
+      ),
       false => (
-        onPaper ? niraGreen : const Color(0x26000000),
+        const Color(0xFF103B29),
         Colors.white,
         Icons.check_circle_rounded,
       ),

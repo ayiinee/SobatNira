@@ -7,6 +7,7 @@ import '../agents/agents_backend.dart';
 import '../agents/agents_page.dart';
 import '../beranda/beranda_page.dart';
 import '../pekerjaan/review_detail_page.dart';
+import '../pekerjaan/pekerjaan_page.dart';
 import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
 import '../beranda/quota_banner.dart';
@@ -20,7 +21,6 @@ import '../pekerjaan/android_review_push.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/demo_lot_fixture.dart';
 import '../kloter/kloter_detail_page.dart';
-import '../kloter/kloter_detail_widgets.dart' show KloterCaneStockBanner;
 import '../kloter/kloter_list_page.dart';
 import '../laporan/demo_analytics.dart';
 import '../laporan/laporan_page.dart';
@@ -39,6 +39,7 @@ import '../pengaturan/whatsapp_page.dart';
 import '../pengaturan/harga_biaya_page.dart';
 import '../pengaturan/connected_expenses_page.dart';
 import '../../sobatnira_ui.dart';
+import '../../widgets/settings_page_ui.dart';
 
 import '../../widgets/page_frame.dart';
 
@@ -205,7 +206,7 @@ class _NiraHomeState extends State<NiraHome> {
               ? () => openReportExpiryNotifications(
                   context,
                   _live.reports,
-                  openWork: () => _navigate(NiraTab.kloter),
+                  openWork: _openUnresolvedNotes,
                 )
               : null,
           summary: _summary(),
@@ -352,7 +353,7 @@ class _NiraHomeState extends State<NiraHome> {
                   child: Icon(Icons.notifications_none, color: niraGreen),
                 ),
                 title: Text(
-                  'Notifikasi nota Android',
+                  'Notifikasi pekerjaan Android',
                   style: niraText(NiraType.body, weight: FontWeight.w600),
                 ),
                 subtitle: push.error == null
@@ -476,18 +477,20 @@ class _NiraHomeState extends State<NiraHome> {
 
   Future<void> _openUnresolvedNotes() async {
     final reviews = _live!.reviewNotes;
-    unawaited(reviews.refresh());
     await _navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => NiraPageScaffold(
-          title: const Text('Nota perlu diperbaiki'),
+          title: const Text('Pekerjaan'),
           tab: NiraTab.pengaturan,
           onNavigate: _navigate,
           body: SafeArea(
-            child: UnresolvedNotesPage(
-              reviews: reviews,
-              onOpen: (note) =>
-                  _openReviewTask(note.id, tab: NiraTab.pengaturan),
+            child: PekerjaanPage(
+              api: widget.api!,
+              factoryId: widget.scope!.factoryId,
+              active: true,
+              onNavigate: _navigate,
+              unresolvedNotes: reviews,
+              onOpenTask: (id) => _openReviewTask(id, tab: NiraTab.pengaturan),
             ),
           ),
         ),
@@ -637,8 +640,8 @@ class _NiraHomeState extends State<NiraHome> {
             ? Colors.white
             : null,
         topGap: switch (tab) {
-          NiraTab.pengaturan => 0,
-          NiraTab.laporan || NiraTab.agents => NiraSpace.xs,
+          NiraTab.pengaturan || NiraTab.agents => 0,
+          NiraTab.laporan => NiraSpace.xs,
           _ => NiraSpace.md,
         },
         tab: tab,
@@ -744,11 +747,15 @@ class _LotDetailState extends State<_LotDetail> {
             shrinkWrap: true,
             padding: EdgeInsets.all(niraPageInset(context)),
             children: [
-              for (final note in notes)
-                NotaReviewTile(
-                  note: note,
-                  onTap: () => Navigator.pop(context, note.id),
-                ),
+              SettingsRows(
+                rows: [
+                  for (final note in notes)
+                    NotaReviewTile(
+                      note: note,
+                      onTap: () => Navigator.pop(context, note.id),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -827,6 +834,10 @@ class _LotDetailState extends State<_LotDetail> {
             kloterCode: _lot.code,
             caneWeight: _lot.weight,
             kloter: _lot,
+            onOpenPekerjaan: _synthetic ? null : () => _openSourceNote(false),
+            onOpenSourceNote: _synthetic
+                ? null
+                : (revision) => _openSourceNote(false, revision),
             millingRevision: _lot.noteRevision(intake: false),
             onNavigate: widget.onNavigate,
             onChanged: () {
@@ -834,23 +845,6 @@ class _LotDetailState extends State<_LotDetail> {
               widget.live.refresh();
             },
             reportLink: _production,
-          ),
-          caneStock: KloterCaneStockBanner(
-            key: ValueKey((
-              _scope.tenantId,
-              _scope.factoryId,
-              _id,
-              _synthetic,
-              _request,
-            )),
-            loadStock: () async {
-              final stock = await _api.caneStock(
-                _scope,
-                _id,
-                synthetic: _synthetic,
-              );
-              return stock['quantityKg'] as String?;
-            },
           ),
           statusMessage: !detailComplete
               ? Semantics(

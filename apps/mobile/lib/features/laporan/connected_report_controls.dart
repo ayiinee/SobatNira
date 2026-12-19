@@ -15,7 +15,7 @@ Future<void> filterConnectedReport(
   BuildContext context,
   ConnectedReports reports,
 ) async {
-  final result = await showKloterDateFilter(
+  final result = await showReportDateFilter(
     context,
     reports.filter,
     today: reports.filterToday,
@@ -413,7 +413,7 @@ class _AsyncReportExportState extends State<AsyncReportExport> {
         await Printing.sharePdf(bytes: bytes, filename: 'sobatnira-$_id.pdf');
       } else {
         if (_input == null) {
-          final chosen = await showKloterDateFilter(
+          final chosen = await showReportDateFilter(
             context,
             reports.filter,
             today: reports.filterToday,

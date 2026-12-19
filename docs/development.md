@@ -69,6 +69,10 @@ flutter run -d chrome -t lib/main.dart --web-hostname 127.0.0.1 --web-port 8085 
 
 Untuk menguji nota sintetis melalui Pekerjaan dan pembukuan resmi, ikuti [smoke test lokal](ai/README.md#mode-lokal-sintetis).
 
+## Staging demo
+
+Untuk lingkungan demo terpisah dengan satu pabrik bersih, ikuti [panduan staging](staging.md).
+
 ## Flutter dengan Supabase dan backend dari .env
 
 Pastikan `.env` di akar repo sudah berisi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. Isi `API_BASE_URL` dengan URL dasar backend terhubung. Untuk backend lokal, ikuti [konfigurasi backend](backend-configuration.md) dan jalankan `npm run dev` dari `apps/api`.
@@ -271,3 +275,14 @@ Supabase yang dipakai tes platform, termasuk created_at, updated_at, last_sign_i
 Fixture OCR per-schema memverifikasi migrasi cache public yang telah terpasang,
 lalu mencatat dependensi bersama itu pada ledger fixture tanpa memasang trigger
 public dua kali. Tes cache terpisah tetap memakai schema public sesungguhnya.
+
+
+### Integrasi branch dengan migrasi 052
+
+Integrasi mempertahankan `052_lot_version_and_juice_confirmation.sql` dan
+`052_platform_management.sql` sebagai identitas terpisah berdasarkan nama lengkap
+serta checksum LF. Registry `migration-ordinals` mematok keduanya; isi SQL dan nama
+file tidak diubah. Benturan ordinal baru tetap ditolak. Gunakan ordinal bisnis
+minimal 057 untuk migrasi baru pada gabungan ini. Jalankan preflight terhadap
+ledger database tujuan sebelum migrasi; keberhasilan tes lokal tidak menyatakan
+bahwa database remote sudah diperbarui.

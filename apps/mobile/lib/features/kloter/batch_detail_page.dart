@@ -7,7 +7,6 @@ import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/review_status_label.dart';
-import '../../widgets/note_photo_preview.dart';
 import 'demo_production.dart';
 import 'demo_lot_fixture.dart';
 import 'detail_fields.dart';
@@ -74,7 +73,7 @@ class BatchDetailPage extends StatefulWidget {
   final bool officialCancelled;
   final BatchDetailData? officialData;
   final Widget? officialStatus;
-  final ApprovedDocumentPreview? officialPreview;
+  final Widget? officialPreview;
   final String officialPhotoTitle;
   final List<Widget> officialActions;
   final BatchGradeCorrection? officialGradeCorrection;
@@ -98,6 +97,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   bool get _largeText =>
       MediaQuery.textScalerOf(context).scale(NiraType.body) > 18;
 
+  final _noteHeading = FocusNode(debugLabel: 'Foto nota pemasakan');
   final _gradeHeading = FocusNode(debugLabel: 'Hasil dan Grade');
 
   bool? _validationNotice;
@@ -119,6 +119,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
 
   @override
   void dispose() {
+    _noteHeading.dispose();
     _gradeHeading.dispose();
     _noticeTimer?.cancel();
     _noticeAnimation.dispose();
@@ -235,14 +236,17 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     Widget? bottomAction,
   }) => NiraScaffold(
     tab: NiraTab.kloter,
+    topGap: kloterDetailTopGap,
     onNavigate: widget.onNavigate,
     bottomAction: bottomAction,
     body: KloterDetailBody(
       section: _tab,
+      sectionCount: 3,
+      onSectionChanged: _selectTab,
       keepContentMounted: _tab == 0,
       padding: EdgeInsets.fromLTRB(
         niraPageInset(context),
-        NiraSpace.lg,
+        NiraSpace.md,
         niraPageInset(context),
         NiraSpace.lg,
       ),
@@ -265,6 +269,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
                     : !_official || _data != null
                     ? ReviewStatusLabel(
                         pending: !reviewed,
+                        onGreenSurface: true,
                         label: _correcting ? 'Koreksi perlu ditinjau' : null,
                       )
                     : null,
@@ -300,7 +305,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
             selected: _tab,
             onSelected: _selectTab,
             height: 48,
-            inset: niraPageInset(context),
+            inset: 0,
           ),
       ],
       children: content,
@@ -319,11 +324,23 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   }
 
   void _showPhoto() {
-    if (_official) {
-      widget.officialPreview?.open(context, title: widget.officialPhotoTitle);
-    } else {
-      DocumentPreview.open(context, batch: true, title: 'Foto nota pemasakan');
+    if (_tab != 0) {
+      _selectTab(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tab == 0) _showPhoto();
+      });
+      return;
     }
+    final target = _noteHeading.context;
+    if (target == null) return;
+    _noteHeading.requestFocus();
+    Scrollable.ensureVisible(
+      target,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      curve: Curves.easeOut,
+    );
   }
 
   List<BatchDetailGrade> get _recordedGrades =>
@@ -353,36 +370,25 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   String get _productionValue =>
       _data?.value ?? demoMoney(_batch.productionValue);
 
-  static const _fieldIcons = {
-    'Nira yang dimasak': Icons.water_drop_outlined,
-    'Hasil timbang': Icons.scale_outlined,
-    'Brix tebu acuan': Icons.speed_outlined,
-    'Jam turun': Icons.schedule_outlined,
-    'Bagian kloter': Icons.layers_outlined,
-    'Tanggal masak': Icons.calendar_month_outlined,
-    'Tanggal': Icons.event_outlined,
-    'Sesi': Icons.schedule_outlined,
-    'Asal nira': Icons.water_drop_outlined,
-    'Jenis tebu': Icons.grass_outlined,
-    'Takaran gamping': Icons.science_outlined,
-    'BTP lainnya': Icons.inventory_2_outlined,
-  };
-
-  Widget _summaryFields(String title, List<String> labels, {Widget? footer}) =>
-      EditableFields(
-        cardTitle: title,
-        fieldIcons: _fieldIcons,
-        cardFooter: footer,
-        compactValues: true,
-        stacked: _largeText,
-        fields: detailFields(labels, _data?.summary ?? _batch.review.fields),
-        formatValue: (field) => switch (field.unit) {
-          'L' => '${field.value} L',
-          'Kg' => '${field.value} kg',
-          _ => field.display,
-        },
-        onEdit: _official || _reviewed ? null : _editField,
-      );
+  Widget _summaryFields(
+    String title,
+    List<String> labels, {
+    Widget? titleAction,
+  }) => EditableFields(
+    sectionTitle: title,
+    sectionAction: titleAction,
+    lineRows: true,
+    showEditIcon: true,
+    compactValues: true,
+    stacked: _largeText,
+    fields: detailFields(labels, _data?.summary ?? _batch.review.fields),
+    formatValue: (field) => switch (field.unit) {
+      'L' => '${field.value} L',
+      'Kg' => '${field.value} kg',
+      _ => field.display,
+    },
+    onEdit: _official || _reviewed ? null : _editField,
+  );
 
   List<Widget> _summary() {
     final preview = _official
@@ -392,11 +398,12 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       _summaryFields(
         'Ringkasan proses',
         batchOverviewLabels,
-        footer: preview == null
+        titleAction: preview == null
             ? null
-            : NotePhotoButton(
-                description: widget.officialPhotoTitle,
+            : IconButton(
+                tooltip: 'Lihat foto nota',
                 onPressed: _showPhoto,
+                icon: const Icon(Icons.photo_outlined, color: niraGreen),
               ),
       ),
       const SizedBox(height: NiraSpace.lg),
@@ -413,45 +420,48 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       ],
       if (preview != null) ...[
         const SizedBox(height: NiraSpace.lg),
-        KloterInfoCard(title: widget.officialPhotoTitle, children: [preview]),
+        Focus(
+          focusNode: _noteHeading,
+          skipTraversal: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: NiraSpace.sm,
+            children: [
+              Semantics(
+                header: true,
+                child: DetailSectionTitle(widget.officialPhotoTitle),
+              ),
+              preview,
+            ],
+          ),
+        ),
       ],
     ];
   }
 
-  Widget _priceSummary() => DecoratedBox(
-    decoration: const BoxDecoration(
-      borderRadius: BorderRadius.all(Radius.circular(niraRadius)),
-      boxShadow: kloterPanelShadows,
-    ),
-    child: NiraOutline(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _priceSummaryHeader(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final grade in _recordedGrades) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: NiraSpace.md),
-                    child: _gradePriceSummary(grade),
-                  ),
-                  const Divider(height: 1, color: niraLine),
-                ],
-                _shortcut(
-                  'Lihat rincian grade',
-                  Icons.arrow_forward_rounded,
-                  _openGrade,
-                  spread: true,
-                ),
-              ],
-            ),
-          ),
-        ],
+  Widget _priceSummary() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(niraRadius),
+        child: _priceSummaryHeader(),
       ),
-    ),
+      const SizedBox(height: NiraSpace.xs),
+      for (final grade in _recordedGrades) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
+          child: _gradePriceSummary(grade),
+        ),
+        const Divider(height: 1, thickness: 1, color: niraLine),
+      ],
+      _shortcut(
+        'Lihat rincian grade',
+        Icons.arrow_forward_rounded,
+        _openGrade,
+        spread: true,
+      ),
+      const Divider(height: 1, thickness: 1, color: niraLine),
+    ],
   );
 
   Widget _gradePriceSummary(BatchDetailGrade grade) {
@@ -606,19 +616,23 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   );
 
   List<Widget> _cooking() {
-    final document = _official && widget.officialPreview == null
-        ? null
-        : _showPhoto;
+    final document = _official
+        ? (widget.officialPreview == null ? null : _showPhoto)
+        : () {
+            DocumentPreview.open(context, batch: true);
+          };
     return [
       for (final (title, labels) in batchCookingSections) ...[
         if (title != batchCookingSections.first.$1)
           const SizedBox(height: NiraSpace.lg),
         EditableFields(
-          cardTitle: title,
-          fieldIcons: _fieldIcons,
+          sectionTitle: title,
+          lineRows: true,
+          showEditIcon: true,
           stacked: _largeText,
           fields: detailFields(labels, _data?.cooking ?? _batch.cooking),
-          cardFooter: title == batchCookingSections.first.$1 && document != null
+          sectionFooter:
+              title == batchCookingSections.first.$1 && document != null
               ? _shortcut('Foto pemasakan', Icons.photo_outlined, document)
               : null,
           onEdit: _official || _reviewed ? null : _editField,
@@ -633,98 +647,82 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       Focus(
         focusNode: _gradeHeading,
         skipTraversal: true,
-        child: NiraOutline(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(NiraSpace.md),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: NiraSpace.sm,
-                  runSpacing: NiraSpace.xs,
-                  children: [
-                    Semantics(
-                      container: true,
-                      headingLevel: 2,
-                      child: const DetailSectionTitle('Hasil dan Grade'),
-                    ),
-                    if (correction == null && (_official || _reviewed))
-                      Text(
-                        'Data baca-saja',
-                        style: niraText(NiraType.caption, color: niraLeaf),
-                      ),
-                  ],
-                ),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: NiraSpace.sm,
+          runSpacing: NiraSpace.xs,
+          children: [
+            Semantics(
+              header: true,
+              child: const DetailSectionTitle('Hasil dan Grade'),
+            ),
+            if (correction == null && (_official || _reviewed))
+              Text(
+                'Data baca-saja',
+                style: niraText(NiraType.caption, color: niraLeaf),
               ),
-              if (correction != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    NiraSpace.md,
-                    0,
-                    NiraSpace.md,
-                    NiraSpace.sm,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: NiraSpace.sm,
-                    children: [
-                      const DetailSectionTitle('Usulan koreksi grade'),
-                      _gradeFact(
-                        'Hasil timbang usulan',
-                        correction.proposedPhysicalWeight,
-                      ),
-                    ],
-                  ),
-                ),
-              _BatchGradeTable(
-                rows:
-                    correction?.rows ??
-                    [
-                      for (final grade in _gradeTableRows)
-                        (
-                          grade: grade,
-                          edit: _official || _reviewed
-                              ? null
-                              : () => _editGrade(grade.code),
-                        ),
-                    ],
-                correction: correction != null,
-              ),
-              Padding(
-                padding: const EdgeInsets.all(NiraSpace.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: NiraSpace.sm,
-                  children: [
-                    if (correction == null)
-                      _gradeFact('Total berat hasil', _totalWeight),
-                    _gradeFact(
-                      'Tebu bersih kloter',
-                      _data?.caneWeight ??
-                          '${demoNumber(_batch.lot?.caneKg ?? 0)} kg',
-                    ),
-                    if (correction != null) ...correction.actions,
-                  ],
-                ),
-              ),
-              if (correction == null)
-                ColoredBox(
-                  color: niraGreen,
-                  child: Padding(
-                    padding: const EdgeInsets.all(NiraSpace.md),
-                    child: _gradeFact(
-                      'Nilai produksi batch',
-                      _productionValue,
-                      emphasized: true,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
+      if (correction != null) ...[
+        const SizedBox(height: NiraSpace.md),
+        const DetailSectionTitle('Usulan koreksi grade'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
+          child: _gradeFact(
+            'Hasil timbang usulan',
+            correction.proposedPhysicalWeight,
+          ),
+        ),
+      ],
+      const SizedBox(height: NiraSpace.sm),
+      _BatchGradeTable(
+        rows:
+            correction?.rows ??
+            [
+              for (final grade in _gradeTableRows)
+                (
+                  grade: grade,
+                  edit: _official || _reviewed
+                      ? null
+                      : () => _editGrade(grade.code),
+                ),
+            ],
+        correction: correction != null,
+      ),
+      if (correction == null) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
+          child: _gradeFact('Total berat hasil', _totalWeight),
+        ),
+        const Divider(height: 1, thickness: 1, color: niraLine),
+      ],
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
+        child: _gradeFact(
+          'Tebu bersih kloter',
+          _data?.caneWeight ?? '${demoNumber(_batch.lot?.caneKg ?? 0)} kg',
+        ),
+      ),
+      if (correction == null) ...[
+        const SizedBox(height: NiraSpace.sm),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(niraRadius),
+          child: ColoredBox(
+            color: niraGreen,
+            child: Padding(
+              padding: const EdgeInsets.all(NiraSpace.md),
+              child: _gradeFact(
+                'Nilai produksi batch',
+                _productionValue,
+                emphasized: true,
+              ),
+            ),
+          ),
+        ),
+      ] else
+        ...correction.actions,
     ];
   }
 
@@ -813,10 +811,7 @@ class _BatchIdentity extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: NiraSpace.md,
-            horizontal: NiraSpace.lg,
-          ),
+          padding: kloterIdentityPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: NiraSpace.sm,
@@ -830,7 +825,7 @@ class _BatchIdentity extends StatelessWidget {
                   Text(
                     title,
                     style: niraText(
-                      NiraType.metric,
+                      kloterIdentityTitleSize,
                       color: niraYellow,
                       weight: FontWeight.w700,
                     ),
@@ -848,7 +843,7 @@ class _BatchIdentity extends StatelessWidget {
                     ),
                   ],
                 ),
-                style: niraText(NiraType.body, color: Colors.white),
+                style: niraText(NiraType.caption, color: Colors.white),
               ),
             ],
           ),
@@ -870,12 +865,9 @@ class _BatchGradeTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (rows.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: NiraSpace.md),
-        child: Text(
-          'Grade hasil belum tersedia.',
-          style: niraText(NiraType.body, color: niraLeaf),
-        ),
+      return Text(
+        'Grade hasil belum tersedia.',
+        style: niraText(NiraType.body, color: niraLeaf),
       );
     }
     final editable = rows.any((row) => row.edit != null);
@@ -892,14 +884,11 @@ class _BatchGradeTable extends StatelessWidget {
           children: [
             const Divider(height: 1, color: niraLine),
             if (!stacked)
-              ColoredBox(
-                color: niraGreen,
-                child: _columns(
-                  _headerLabel('Grade', TextAlign.start),
-                  _headerLabel(_weightLabel, TextAlign.end),
-                  _headerLabel(_priceLabel, TextAlign.end),
-                  editable: editable,
-                ),
+              _columns(
+                _headerLabel('Grade', TextAlign.start),
+                _headerLabel(_weightLabel, TextAlign.end),
+                _headerLabel(_priceLabel, TextAlign.end),
+                editable: editable,
               ),
             for (final (index, row) in rows.indexed) ...[
               if (index > 0 || !stacked)
@@ -917,11 +906,7 @@ class _BatchGradeTable extends StatelessWidget {
     label,
     textAlign: alignment,
     softWrap: false,
-    style: niraText(
-      NiraType.caption,
-      color: Colors.white,
-      weight: FontWeight.w700,
-    ),
+    style: niraText(NiraType.caption, color: niraLeaf, weight: FontWeight.w700),
   );
 
   Widget _columns(
@@ -931,10 +916,7 @@ class _BatchGradeTable extends StatelessWidget {
     required bool editable,
     Widget? action,
   }) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: NiraSpace.md,
-      vertical: NiraSpace.sm,
-    ),
+    padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
     child: Row(
       spacing: NiraSpace.sm,
       children: [
@@ -984,7 +966,7 @@ class _BatchGradeTable extends StatelessWidget {
         : const Icon(Icons.edit_outlined, size: 16, color: niraGreen);
     final row = stacked
         ? Padding(
-            padding: const EdgeInsets.all(NiraSpace.md),
+            padding: const EdgeInsets.symmetric(vertical: NiraSpace.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: NiraSpace.sm,

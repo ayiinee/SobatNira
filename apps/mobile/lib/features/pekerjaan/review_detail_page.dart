@@ -23,7 +23,7 @@ class ReviewDetailPage extends StatefulWidget {
     required this.api,
     required this.taskId,
     this.onNavigate,
-    this.tab = NiraTab.kloter,
+    this.tab = NiraTab.pengaturan,
     super.key,
   });
   final ValueChanged<NiraTab>? onNavigate;

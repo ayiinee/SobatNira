@@ -29,6 +29,7 @@ class SettingsPageFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final fromHome = tab == NiraTab.beranda;
     final gradientHeader = tab == NiraTab.pengaturan;
+    final visibleSubtitle = gradientHeader ? null : subtitle;
     final pinHeading =
         keepTitleVisible ||
         (fromHome &&
@@ -36,10 +37,7 @@ class SettingsPageFrame extends StatelessWidget {
             MediaQuery.viewInsetsOf(context).bottom == 0 &&
             MediaQuery.textScalerOf(context).scale(NiraPageHeader.titleSize) <
                 36);
-    final heading = NiraPageHeader(
-      title: Text(title),
-      gradient: gradientHeader,
-    );
+    final heading = NiraPageHeader(title: Text(title));
     final content = ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.only(
@@ -48,17 +46,16 @@ class SettingsPageFrame extends StatelessWidget {
       ),
       children: [
         if (!pinHeading) heading,
-        if (gradientHeader && !pinHeading) const SizedBox(height: NiraSpace.sm),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: niraPageInset(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (subtitle != null)
+              if (visibleSubtitle != null)
                 Padding(
                   padding: const EdgeInsets.only(top: NiraSpace.xs),
                   child: Text(
-                    subtitle!,
+                    visibleSubtitle,
                     style: niraText(
                       keepTitleVisible ? NiraType.body : NiraType.caption,
                       color: niraLeaf,
@@ -66,7 +63,9 @@ class SettingsPageFrame extends StatelessWidget {
                   ),
                 ),
               SizedBox(
-                height: subtitle == null && (keepTitleVisible || fromHome)
+                height:
+                    visibleSubtitle == null &&
+                        (gradientHeader || keepTitleVisible || fromHome)
                     ? NiraSpace.xs
                     : NiraSpace.lg,
               ),
@@ -78,7 +77,7 @@ class SettingsPageFrame extends StatelessWidget {
     );
     return NiraScaffold(
       tab: tab,
-      topGap: gradientHeader ? 0 : (fromHome ? NiraSpace.xs : NiraSpace.md),
+      topGap: gradientHeader || fromHome ? NiraSpace.xs : NiraSpace.md,
       hideNavigationWhileEditing: hideNavigationWhileEditing,
       onNavigate: onNavigate,
       bottomAction: bottomAction,
@@ -292,22 +291,18 @@ class SettingsInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.center,
     children: [
       ExcludeSemantics(
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: niraGreen.withValues(alpha: .08),
-            borderRadius: BorderRadius.circular(niraRadius),
-          ),
+        child: SizedBox.square(
+          dimension: 36,
           child: Icon(icon, color: niraGreen, size: 20),
         ),
       ),
       const SizedBox(width: NiraSpace.md),
       Expanded(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(

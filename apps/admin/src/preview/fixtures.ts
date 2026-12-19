@@ -20,6 +20,7 @@ const tenants: Tenant[] = [
   lastApprovedAt: isActive ? iso('2026-12-11') : null, memberCount: 4,
   factories: (fs as [string, string, boolean][]).map(([fid, fname, fa]) => ({
     id: fid, name: fname, isActive: fa, lastApprovedAt: fa ? iso('2026-12-10') : null,
+    inactive: fid === 'f2', accessMismatches: fid === 'f3' ? 2 : 0,
   })),
 }));
 const factories = tenants.flatMap((t) => t.factories.map((f) => ({ ...f, tenantId: t.id, tenantName: t.name })));
@@ -246,7 +247,8 @@ function write(method: 'PUT' | 'POST', path: string, b: Record<string, unknown>)
   if ((m = key.match(/^POST \/platform\/tenants\/([^/]+)\/factories$/))) {
     const t = findOr404(tenants.find((x) => x.id === m![1]));
     const id = `f${factories.length + 1}`;
-    const f = { id, name: String(b.name ?? 'Pabrik baru'), isActive: true, lastApprovedAt: null };
+    const f = { id, name: String(b.name ?? 'Pabrik baru'), isActive: true, lastApprovedAt: null,
+      inactive: true, accessMismatches: 0 };
     t.factories.push(f);
     factories.push({ ...f, tenantId: t.id, tenantName: t.name });
     return { id };

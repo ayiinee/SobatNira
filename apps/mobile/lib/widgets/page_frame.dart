@@ -37,7 +37,6 @@ class NiraPageScaffold extends StatelessWidget {
           actions: actions,
           actionsWidth: actionsWidth,
           outlinedBack: detailHeader,
-          gradient: tab == NiraTab.pengaturan,
         ),
         Expanded(
           child: MediaQuery.removePadding(
@@ -66,7 +65,7 @@ class NiraPageScaffold extends StatelessWidget {
     if (onNavigate case final navigate?) {
       return NiraScaffold(
         tab: tab,
-        topGap: tab == NiraTab.pengaturan ? 0 : NiraSpace.md,
+        topGap: tab == NiraTab.pengaturan ? NiraSpace.xs : NiraSpace.md,
         onNavigate: navigate,
         body: themedContent,
       );
