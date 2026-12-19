@@ -1210,17 +1210,6 @@ class ReviewApi {
     return found.skip((page - 1) * limit).take(limit).toList();
   }
 
-  /// Kloter waiting for approval: made at KIRIM, filled by production notes.
-  Future<List<Json>> kloterReviews(String factoryId) async {
-    final response = await _json(
-      _client.get(
-        _url('kloter-reviews', {'factory_id': factoryId}),
-        headers: _headers,
-      ),
-    );
-    return (response['items'] as List).cast<Json>();
-  }
-
   Future<Json> detail(String id) =>
       _json(_client.get(_url('review-tasks/$id'), headers: _headers));
 

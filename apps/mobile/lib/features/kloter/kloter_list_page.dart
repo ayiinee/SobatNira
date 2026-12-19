@@ -11,8 +11,6 @@ import '../../widgets/staggered_expansion.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
-import 'kloter_review.dart';
-import '../pekerjaan/review_api.dart' show Json;
 import 'connected_lot_pager.dart';
 import 'lot_page_footer.dart';
 
@@ -23,16 +21,10 @@ class KloterListPage extends StatefulWidget {
     this.onCreate,
     this.filterToday,
     this.pager,
-    this.reviews,
-    this.onOpenReview,
     super.key,
   });
 
   final List<DemoKloter> kloter;
-
-  /// Kloter waiting for approval; when given, they replace open lots in the list.
-  final KloterReviews? reviews;
-  final ValueChanged<Json>? onOpenReview;
   final ValueChanged<DemoKloter> onOpenKloter;
   final VoidCallback? onCreate;
   final DateTime? filterToday;
@@ -74,12 +66,6 @@ class _KloterListPageState extends State<KloterListPage> {
   @override
   void initState() {
     super.initState();
-    widget.reviews?.addListener(_reviewsChanged);
-    if (widget.reviews case final reviews? when !reviews.loading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) reviews.refresh();
-      });
-    }
     if (widget.pager case final pager? when !pager.initialized) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) pager.refresh(reset: true);
@@ -131,13 +117,8 @@ class _KloterListPageState extends State<KloterListPage> {
     return KeyEventResult.handled;
   }
 
-  void _reviewsChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    widget.reviews?.removeListener(_reviewsChanged);
     _searchDebounce?.cancel();
     _searchFocus.dispose();
     _search.dispose();
@@ -249,9 +230,6 @@ class _KloterListPageState extends State<KloterListPage> {
     final status = _statuses[_activeTab];
     final groups = <DateTime, List<DemoKloter>>{};
     var pending = 0;
-    final reviewed = {
-      for (final item in widget.reviews?.items ?? const <Json>[]) item['code'],
-    };
     for (final item in pager?.datePageItems ?? widget.kloter) {
       final matchesSearch = _selectedId != null
           ? _keyFor(item) == _selectedId
@@ -264,8 +242,6 @@ class _KloterListPageState extends State<KloterListPage> {
       }
       if (item.status == KloterStatus.review) pending++;
       if (status != null && item.status != status) continue;
-      // A kloter with notes waiting is shown by its review card.
-      if (reviewed.contains(item.code)) continue;
       final date = DateUtils.dateOnly(item.date);
       groups.putIfAbsent(date, () => []).add(item);
     }
@@ -276,9 +252,6 @@ class _KloterListPageState extends State<KloterListPage> {
       _page = _page.clamp(0, pageCount > 0 ? pageCount - 1 : 0);
     }
     final pageDates = dates.skip(_page * _datesPerPage).take(_datesPerPage);
-    final reviewCards = _activeTab == 2 || _page > 0
-        ? const <Json>[]
-        : _reviewMatches(term, idTerm);
     final inset = niraPageInset(context);
     final tabs = NiraTabs(
       labels: const ['Semua', 'Perlu Ditinjau', 'Tuntas'],
@@ -286,9 +259,7 @@ class _KloterListPageState extends State<KloterListPage> {
       inset: 12,
       selected: _activeTab,
       badgeIndex: 1,
-      badgeCount:
-          widget.reviews?.items.length ??
-          (pager == null ? pending : pager.counts?['open'] as int? ?? 0),
+      badgeCount: pager == null ? pending : pager.counts?['open'] as int? ?? 0,
       onSelected: _selectStatus,
     );
 
@@ -379,10 +350,7 @@ class _KloterListPageState extends State<KloterListPage> {
                       onChanged: _selectStatus,
                       child: RefreshIndicator(
                         onRefresh: () async {
-                          await Future.wait([
-                            ?pager?.refresh(),
-                            ?widget.reviews?.refresh(),
-                          ]);
+                          if (pager != null) await pager.refresh();
                         },
                         child: CustomScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
@@ -408,14 +376,7 @@ class _KloterListPageState extends State<KloterListPage> {
                                 sliver: SliverList.list(
                                   children: [
                                     ?statusMessage,
-                                    for (final item in reviewCards)
-                                      KloterReviewCard(
-                                        item: item,
-                                        onTap: () =>
-                                            widget.onOpenReview?.call(item),
-                                      ),
                                     if (pageDates.isEmpty &&
-                                        reviewCards.isEmpty &&
                                         statusMessage == null)
                                       _empty()
                                     else if (pageDates.isNotEmpty) ...[
@@ -460,14 +421,6 @@ class _KloterListPageState extends State<KloterListPage> {
       ],
     );
   }
-
-  List<Json> _reviewMatches(String term, String idTerm) =>
-      (widget.reviews?.items ?? const <Json>[]).where((item) {
-        if (term.isEmpty) return true;
-        final code = item['code'] as String?;
-        return (code != null && _normalizeId(code).contains(idTerm)) ||
-            '${item['supplier'] ?? ''}'.toLowerCase().contains(term);
-      }).toList();
 
   Widget _dateAccordion(
     DateTime date,
