@@ -806,7 +806,7 @@ void main() {
         expect(find.text(removed), findsNothing);
       }
       await tap(find.byTooltip('Kembali'));
-      final batchEntry = find.text('BATCH-UJI-1');
+      final batchEntry = find.text('Batch 1').first;
       await tester.scrollUntilVisible(batchEntry, 160);
       expect(find.text('1 tervalidasi · 1 dibatalkan'), findsNothing);
       expect(find.text('Semua tervalidasi'), findsNothing);
@@ -859,7 +859,7 @@ void main() {
       expect(find.text('Semua tervalidasi'), findsNothing);
       expect(find.text('Tambah batch'), findsNothing);
       expect(find.text('Stok gula kloter'), findsNothing);
-      expect(find.text('BATCH-UJI-1'), findsNothing);
+      expect(find.text('Batch 1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
       expect(caneLotIds, isEmpty);
       expect(removedReads, isEmpty);

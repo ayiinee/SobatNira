@@ -160,7 +160,7 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
             ),
           for (final batch in batches)
             KloterBatchTile(
-              title: batch['code'] as String,
+              title: batchTitle(batch),
               pending: needsReview(batch) || batch['status'] == 'cancelled',
               cancelled: batch['status'] == 'cancelled',
               juice:
@@ -189,6 +189,12 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
     },
   );
 }
+
+// The design names each batch after its wok; the unique code is the fallback.
+String batchTitle(Json batch) => switch (batch['wok_number']) {
+  final int wok => 'Batch $wok',
+  _ => batch['code'] as String,
+};
 
 class _OfficialBatchDetail extends StatefulWidget {
   const _OfficialBatchDetail({
@@ -711,7 +717,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               as String?;
       final revision = sourceRevision ?? widget.millingRevision;
       return BatchDetailPage.official(
-        officialTitle: widget.initial['code'] as String,
+        officialTitle: batchTitle(widget.initial),
         kloterCode: widget.kloterCode,
         officialReviewed: approved,
         officialNotice: _notice,
