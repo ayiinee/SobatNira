@@ -51,6 +51,17 @@ Buat tiga service di satu environment Railway `staging`. Isi variabelnya dari `.
 
 Tambahkan domain admin dan web Flutter ke `CORS_ORIGINS` di `api-staging`. Arahkan bridge WhatsApp/OpenClaw untuk akun demo ke `api-staging` melalui `SOBATNIRA_API_URL`. Satu nomor WhatsApp hanya boleh terhubung ke satu lingkungan pada satu waktu.
 
+### Demo utama memakai service Railway yang sudah ada
+
+Demo utama berjalan di web Flutter `https://sobatnira-web-production.up.railway.app` dengan API `https://sobatnira-api-production.up.railway.app`. Service itu dipindahkan ke database staging; tidak perlu membuat service baru.
+
+1. Di service API, ganti hanya `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_PASSWORD` dan `DATABASE_URL` dengan nilai staging, lalu redeploy. Token internal, R2, Redis, AI dan `CORS_ORIGINS` tetap, agar bridge WhatsApp dan layanan AI yang sudah tersambung tetap bekerja.
+2. Build ulang web Flutter dengan konfigurasi publik dari `.env.staging` (bagian 4, `flutter build web`), karena URL dan publishable key Supabase tertanam saat build.
+3. Pastikan `/health` API menjawab `ok`, lalu masuk ke web sebagai admin staging.
+4. Kirim satu foto nota dari WhatsApp operator ke nomor bot. Nota harus muncul sebagai draf di web admin.
+
+Setelah pindah, data showcase di project lama tidak lagi tampil di web ini.
+
 ## 4. Aplikasi Flutter
 
 Buat konfigurasi publik dari `.env.staging` di akar repo, lalu build APK:
