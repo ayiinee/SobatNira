@@ -304,7 +304,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
             selected: _tab,
             onSelected: _selectTab,
             height: 48,
-            inset: niraPageInset(context),
+            inset: 0,
           ),
       ],
       children: content,

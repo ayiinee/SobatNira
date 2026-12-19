@@ -331,53 +331,60 @@ class KloterSummaryCard extends StatelessWidget {
   final VoidCallback? onOpenProcess;
 
   @override
-  Widget build(BuildContext context) => KloterInfoCard(
-    title: 'Ringkasan kloter',
-    spacing: NiraSpace.sm,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, (icon, label, amount)) in metrics.indexed) ...[
-            if (index > 0)
-              const Divider(height: 1, thickness: 1, color: niraLine),
-            _metricRow(icon, label, _detailValue(amount)),
-          ],
-        ],
+      Semantics(
+        header: true,
+        child: const DetailSectionTitle('Ringkasan kloter'),
       ),
-      NiraButton(
-        'Buka data tebu dan penggilingan',
-        onOpenProcess,
-        trailingIcon: Icons.arrow_forward_rounded,
-      ),
-    ],
-  );
-
-  Widget _metricRow(IconData icon, String label, String value) => Semantics(
-    container: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: NiraSpace.xs),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Row(
+      const SizedBox(height: NiraSpace.sm),
+      for (final (_, label, amount) in metrics) ...[
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              spacing: NiraSpace.sm,
+              children: [
+                Expanded(child: Text(label, style: niraText(NiraType.body))),
+                Expanded(
+                  child: Text(
+                    _detailValue(amount),
+                    textAlign: TextAlign.end,
+                    style: niraText(NiraType.body),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Divider(height: 1, thickness: 1, color: niraLine),
+      ],
+      TextButton(
+        onPressed: onOpenProcess,
+        style: TextButton.styleFrom(
+          foregroundColor: niraGreen,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          shape: const RoundedRectangleBorder(),
+          alignment: AlignmentDirectional.centerStart,
+        ),
+        child: Row(
           spacing: NiraSpace.sm,
           children: [
-            _KloterInfoIcon(icon),
-            Expanded(child: Text(label, style: niraText(NiraType.caption))),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+            Expanded(
               child: Text(
-                value,
-                textAlign: TextAlign.end,
-                style: metricValueStyle(
-                  value,
-                  _summaryValueStyle.copyWith(fontSize: NiraType.body),
-                ),
+                'Buka data tebu dan penggilingan',
+                style: niraText(NiraType.body),
               ),
             ),
+            const Icon(Icons.chevron_right, size: 18),
           ],
         ),
       ),
-    ),
+      const Divider(height: 1, thickness: 1, color: niraLine),
+    ],
   );
 }
 
@@ -885,6 +892,7 @@ class ApprovedDocumentPreview extends StatelessWidget {
       AspectRatio(aspectRatio: NotePhotoPreview.aspectRatio, child: child);
 
   Widget _placeholder(Widget content) {
+    if (compactFallback) return content;
     final placeholder = DecoratedBox(
       decoration: BoxDecoration(
         color: const Color(0xFFF0F3EF),
@@ -894,10 +902,10 @@ class ApprovedDocumentPreview extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(NiraSpace.sm),
-        child: compactFallback ? content : Center(child: content),
+        child: Center(child: content),
       ),
     );
-    return compactFallback ? placeholder : _frame(placeholder);
+    return _frame(placeholder);
   }
 
   @override
@@ -1293,31 +1301,47 @@ class EditableFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (cardTitle case final title?) {
+    if (cardTitle != null || lineRows) {
+      final rows = LayoutBuilder(
+        builder: (context, constraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: lineRows ? 0 : NiraSpace.xs + 2,
+          children: [
+            for (final (index, field) in fields.indexed) ...[
+              if (lineRows && index > 0)
+                const Divider(height: 1, thickness: 1, color: niraLine),
+              _cardField(
+                field,
+                stacked || constraints.maxWidth < (compactValues ? 240 : 280),
+              ),
+            ],
+            if (lineRows)
+              const Divider(height: 1, thickness: 1, color: niraLine),
+          ],
+        ),
+      );
+      if (lineRows) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: NiraSpace.sm,
+          children: [
+            if (cardTitle case final title?)
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: niraText(NiraType.section, weight: FontWeight.w700),
+                ),
+              ),
+            rows,
+            ?cardFooter,
+          ],
+        );
+      }
       return KloterInfoCard(
-        title: title,
-        titleSize: lineRows ? NiraType.section : 18,
+        title: cardTitle!,
         titleAction: cardTitleAction,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: lineRows ? 0 : NiraSpace.xs + 2,
-              children: [
-                for (final (index, field) in fields.indexed) ...[
-                  if (lineRows && index > 0)
-                    const Divider(height: 1, thickness: 1, color: niraLine),
-                  _cardField(
-                    field,
-                    stacked ||
-                        constraints.maxWidth < (compactValues ? 240 : 280),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          ?cardFooter,
-        ],
+        children: [rows, ?cardFooter],
       );
     }
 
@@ -1376,7 +1400,7 @@ class EditableFields extends StatelessWidget {
       field,
       niraText(
         lineRows ? NiraType.body : NiraType.section,
-        weight: lineRows ? FontWeight.w600 : FontWeight.w700,
+        weight: lineRows ? FontWeight.w400 : FontWeight.w700,
       ),
       editable: editable,
       trailing: !stackText,
@@ -1388,12 +1412,18 @@ class EditableFields extends StatelessWidget {
       child: Ink(
         decoration: lineRows ? const BoxDecoration() : _kloterInfoRowDecoration,
         child: InkWell(
-          borderRadius: BorderRadius.circular(niraRadius),
+          borderRadius: lineRows
+              ? BorderRadius.zero
+              : BorderRadius.circular(niraRadius),
           onTap: editable ? () => onEdit!(field) : null,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: BoxConstraints(
+              minHeight: lineRows && !editable ? 40 : 48,
+            ),
             child: Padding(
-              padding: const EdgeInsets.all(NiraSpace.sm),
+              padding: lineRows
+                  ? const EdgeInsets.symmetric(vertical: 6)
+                  : const EdgeInsets.all(NiraSpace.sm),
               child: Row(
                 spacing: NiraSpace.sm,
                 children: [
@@ -1420,7 +1450,7 @@ class EditableFields extends StatelessWidget {
                             ],
                           ),
                   ),
-                  if (editable)
+                  if (editable && !lineRows)
                     const Icon(Icons.edit_rounded, size: 18, color: niraLeaf),
                 ],
               ),

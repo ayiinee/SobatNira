@@ -228,7 +228,7 @@ void main() {
     expect(find.text('Belum ada akses.'), findsOneWidget);
     expect(
       tester.widget<NiraPageHeader>(find.byType(NiraPageHeader)).gradient,
-      isTrue,
+      isFalse,
     );
     expect(
       supportRequests.map((uri) => uri.path),
@@ -347,7 +347,7 @@ void main() {
       await _tap(tester, _menu(menu));
       final header = find.byType(NiraPageHeader);
       final title = find.descendant(of: header, matching: find.text(menu));
-      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+      expect(tester.widget<NiraPageHeader>(header).gradient, isFalse);
       expect(title, findsOneWidget);
       expect(find.text(content), findsOneWidget, reason: menu);
       expect(find.text('Simpan perubahan'), findsNothing);
@@ -411,7 +411,7 @@ void main() {
       of: header,
       matching: find.text('WhatsApp saya'),
     );
-    expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+    expect(tester.widget<NiraPageHeader>(header).gradient, isFalse);
     expect(title, findsOneWidget);
     expect(find.text('Sambungkan'), findsOneWidget);
     await _tap(tester, _menu('Beranda'));

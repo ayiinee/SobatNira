@@ -385,20 +385,24 @@ void main() {
     expect(find.text('Data sintetis'), findsNothing);
     expect(find.text('Foto contoh sintetis'), findsNothing);
     final noteImage = find.descendant(
-      of: find.widgetWithText(TextButton, 'Lihat foto nota'),
+      of: find.byType(DocumentPreview),
       matching: find.byType(Image),
     );
     expect(
       tester.widget<Image>(noteImage).image,
       AssetImage(DocumentPreview.asset(false)),
     );
-    expect(find.byIcon(Icons.scale_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.speed_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.scale_outlined), findsNothing);
+    expect(find.byIcon(Icons.speed_outlined), findsNothing);
+    expect(find.text('Tebu bersih'), findsOneWidget);
+    expect(find.text('Brix tebu'), findsOneWidget);
     final intakeButton = reviewButtonRect('Verifikasi tebu masuk');
     final intakeFields = find.byType(EditableFields);
     Finder intakeText(String label) =>
         find.descendant(of: intakeFields, matching: find.text(label));
-    expect(intakeText('Detail penerimaan'), findsOneWidget);
+    expect(intakeText('Detail penerimaan'), findsNothing);
+    expect(find.text('Ringkasan proses'), findsOneWidget);
+    expect(find.text('Status foto nota'), findsNothing);
     final sender = intakeText('Pengirim');
     await tester.ensureVisible(sender);
     await tester.pumpAndSettle();
@@ -426,7 +430,7 @@ void main() {
         of: millingFields,
         matching: find.text('Detail penggilingan'),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     final operator = find.text('Operator');
     await tester.ensureVisible(operator);
@@ -690,7 +694,6 @@ void main() {
     await openDemo(tester);
     await tap(tester, find.text('MJT-260926-2A'));
     await tap(tester, find.text('Buka data tebu dan penggilingan'));
-    await tap(tester, find.text('Lihat foto nota'));
     await tap(tester, find.byTooltip('Perbesar foto'));
     final viewer = tester.widget<InteractiveViewer>(
       find.byType(InteractiveViewer),

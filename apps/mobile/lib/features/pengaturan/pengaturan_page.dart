@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
-import '../../widgets/page_header.dart';
 import 'harga_biaya_page.dart';
 import 'settings_catalog_page.dart';
 import 'settings_demo.dart';
@@ -9,7 +8,7 @@ import 'settings_forms_page.dart';
 import 'settings_general_page.dart';
 import 'settings_widgets.dart';
 
-const settingsMenuBackground = Color(0xFFE1E8E2);
+const settingsMenuBackground = Colors.white;
 
 final _entries = {
   for (final entry in [...factoryEntries, ...productionEntries])
@@ -88,13 +87,10 @@ class PengaturanPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _header(context),
-            const SizedBox(height: NiraSpace.lg),
             ColoredBox(
               color: settingsMenuBackground,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: NiraSpace.sm,
                 children: [
                   ?_section('Operasional produksi', inset, [
                     if (onOpenPekerjaan case final open?)
@@ -113,6 +109,7 @@ class PengaturanPage extends StatelessWidget {
                     row(SettingSection.forms),
                   ]),
                   ?_section('Pabrik & tim', inset, [
+                    row(SettingSection.identity),
                     row(SettingSection.operators),
                     row(SettingSection.access),
                     row(SettingSection.shifts),
@@ -273,49 +270,6 @@ class PengaturanPage extends StatelessWidget {
     if (confirmed == true && context.mounted) signOut();
   }
 
-  Widget _header(BuildContext context) {
-    final factory = connectedFactoryName ?? settings.factory.name;
-    final role = connectedRole ?? 'Pemilik';
-    final account = [?connectedAccountName, role].join(' · ');
-    final open = _entryAction(context, _entries[SettingSection.identity]!);
-    final summary = Padding(
-      padding: const EdgeInsets.all(NiraSpace.md),
-      child: Row(
-        children: [
-          const _SettingIcon('factory'),
-          const SizedBox(width: NiraSpace.md),
-          Expanded(
-            child: Text(
-              'Identitas pabrik',
-              style: niraText(NiraType.section, weight: FontWeight.w600),
-            ),
-          ),
-          if (open != null)
-            const Icon(Icons.chevron_right, color: niraGreen, size: 20),
-        ],
-      ),
-    );
-    return NiraPageHeader(
-      title: const Text('Pengaturan'),
-      showBack: false,
-      gradient: true,
-      summary: SettingsPanel(
-        padding: EdgeInsets.zero,
-        child: open == null
-            ? summary
-            : Semantics(
-                container: true,
-                label: 'Identitas pabrik',
-                value: '$factory, $account',
-                button: true,
-                onTap: open,
-                excludeSemantics: true,
-                child: InkWell(onTap: open, child: summary),
-              ),
-      ),
-    );
-  }
-
   Widget? _section(String title, double inset, List<Widget?> entries) {
     final rows = entries.whereType<Widget>().toList();
     if (rows.isEmpty) return null;
@@ -333,7 +287,7 @@ class PengaturanPage extends StatelessWidget {
   }
 
   Widget _sectionBackground(double inset, Widget child) => Container(
-    padding: EdgeInsets.symmetric(horizontal: inset, vertical: NiraSpace.md),
+    padding: EdgeInsets.symmetric(horizontal: inset, vertical: NiraSpace.sm),
     color: Colors.white,
     child: child,
   );

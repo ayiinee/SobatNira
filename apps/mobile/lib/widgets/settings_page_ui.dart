@@ -37,10 +37,7 @@ class SettingsPageFrame extends StatelessWidget {
             MediaQuery.viewInsetsOf(context).bottom == 0 &&
             MediaQuery.textScalerOf(context).scale(NiraPageHeader.titleSize) <
                 36);
-    final heading = NiraPageHeader(
-      title: Text(title),
-      gradient: gradientHeader,
-    );
+    final heading = NiraPageHeader(title: Text(title));
     final content = ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.only(
@@ -49,7 +46,6 @@ class SettingsPageFrame extends StatelessWidget {
       ),
       children: [
         if (!pinHeading) heading,
-        if (gradientHeader && !pinHeading) const SizedBox(height: NiraSpace.sm),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: niraPageInset(context)),
           child: Column(
@@ -81,7 +77,7 @@ class SettingsPageFrame extends StatelessWidget {
     );
     return NiraScaffold(
       tab: tab,
-      topGap: gradientHeader ? 0 : (fromHome ? NiraSpace.xs : NiraSpace.md),
+      topGap: gradientHeader || fromHome ? NiraSpace.xs : NiraSpace.md,
       hideNavigationWhileEditing: hideNavigationWhileEditing,
       onNavigate: onNavigate,
       bottomAction: bottomAction,

@@ -62,10 +62,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.text('Ringkasan proses'), const Offset(-240, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Detail penggilingan'), findsOneWidget);
+    expect(tester.widget<NiraTabs>(find.byType(NiraTabs)).selected, 1);
+    expect(find.text('Nira batch tercatat'), findsOneWidget);
+    expect(find.text('Tebu bersih'), findsNothing);
     await tester.drag(find.text('Ringkasan proses'), const Offset(240, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Detail penerimaan'), findsOneWidget);
+    expect(tester.widget<NiraTabs>(find.byType(NiraTabs)).selected, 0);
+    expect(find.text('Tebu bersih'), findsOneWidget);
+    expect(find.text('Nira batch tercatat'), findsNothing);
+    final tabBounds = tester.getRect(find.byType(NiraTabs));
+    await tester.tapAt(Offset(tabBounds.right - 2, tabBounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NiraTabs>(find.byType(NiraTabs)).selected, 1);
+    await tester.tapAt(Offset(tabBounds.left + 2, tabBounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NiraTabs>(find.byType(NiraTabs)).selected, 0);
     expect(tester.takeException(), isNull);
   });
 }

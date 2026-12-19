@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:sobatnira/features/laporan/connected_reports.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/laporan_page.dart';
+import 'package:sobatnira/features/laporan/report_week_picker.dart';
 import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
 import 'package:sobatnira/features/laporan/report_export_page.dart';
@@ -307,38 +308,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(plot)), findsOneWidget);
       expect(find.text('Filter data laporan'), findsNothing);
-      final monday = DateTime(
-        today.year,
-        today.month,
-        today.day - today.weekday + 1,
-      );
-      for (final (label, start, before) in [
-        (
-          'Minggu ini',
-          monday,
-          DateTime(monday.year, monday.month, monday.day + 7),
-        ),
-        (
-          'Bulan ini',
-          DateTime(today.year, today.month),
-          DateTime(today.year, today.month + 1),
-        ),
-        ('Rentang tanggal', first, DateTime(today.year, today.month, 17)),
-        ('Tahun ini', DateTime(today.year), DateTime(today.year + 1)),
-      ]) {
-        final calendar = find.byTooltip('Filter tanggal laporan');
-        await tester.tap(calendar.hitTestable());
-        await tester.pumpAndSettle();
-        if (label == 'Rentang tanggal') {
-          await tester.tap(find.bySemanticsLabel(formatDate(first)));
+      var week = reportWeek(last);
+      await tester.tap(find.byTooltip('Filter tanggal laporan').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Hari ini'), findsNothing);
+      expect(find.text('Bulan ini'), findsNothing);
+      await tester.tap(find.text('Terapkan minggu'));
+      await tester.pumpAndSettle();
+      for (final offset in [0, -1, 1]) {
+        if (offset != 0) {
+          week = shiftReportWeek(week, offset);
+          await tester.tap(
+            find
+                .byTooltip(
+                  offset < 0 ? 'Minggu sebelumnya' : 'Minggu berikutnya',
+                )
+                .hitTestable(),
+          );
           await tester.pumpAndSettle();
-          await tester.tap(find.bySemanticsLabel(formatDate(last)));
-        } else {
-          await tester.tap(find.text(label));
         }
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Terapkan periode'));
-        await tester.pumpAndSettle();
+        final start = week.start;
+        final before = DateTime(
+          week.end.year,
+          week.end.month,
+          week.end.day + 1,
+        );
         final query = requests.last.queryParameters;
         expect(DateTime.parse(query['from']!), start.toUtc());
         expect(DateTime.parse(query['before']!), before.toUtc());

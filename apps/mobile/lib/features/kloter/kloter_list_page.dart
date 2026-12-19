@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
 import '../../widgets/swipe_section.dart';
+import '../../widgets/staggered_expansion.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
@@ -483,7 +484,9 @@ class _KloterListPageState extends State<KloterListPage> {
                           const SizedBox(width: NiraSpace.sm),
                           AnimatedRotation(
                             turns: expanded ? .5 : 0,
-                            duration: const Duration(milliseconds: 200),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 360),
                             child: const Icon(
                               Icons.keyboard_arrow_down,
                               color: niraLeaf,
@@ -498,20 +501,9 @@ class _KloterListPageState extends State<KloterListPage> {
               ),
             ),
           ),
-          AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.topCenter,
-            child: expanded
-                ? Column(
-                    children: [
-                      const SizedBox(height: NiraSpace.sm),
-                      for (final item in items) _card(item),
-                    ],
-                  )
-                : const SizedBox(width: double.infinity),
+          NiraStaggeredExpansion(
+            expanded: expanded,
+            children: [for (final item in items) _card(item)],
           ),
         ],
       ),

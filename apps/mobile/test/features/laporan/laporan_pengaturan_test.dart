@@ -99,12 +99,11 @@ void main() {
     );
 
     await tap(tester, calendar);
-    await tap(tester, find.text('Hari ini'));
-    await tap(tester, find.text('Terapkan periode'));
+    expect(find.text('Hari ini'), findsNothing);
+    await tap(tester, find.text('Terapkan minggu'));
+    await tap(tester, find.byTooltip('Minggu berikutnya'));
     expect(find.text('Data tidak ditemukan'), findsOneWidget);
-    await tap(tester, calendar);
-    await tap(tester, find.text('Semua tanggal'));
-    await tap(tester, find.text('Terapkan periode'));
+    await tap(tester, find.byTooltip('Minggu sebelumnya'));
     expect(find.text('Sugeng'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Jenis grafik'));
@@ -220,7 +219,7 @@ void main() {
       await tap(tester, menu);
       final header = find.byType(NiraPageHeader);
       final title = find.descendant(of: header, matching: find.text(page.key));
-      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+      expect(tester.widget<NiraPageHeader>(header).gradient, isFalse);
       expect(title, findsOneWidget);
       expect(find.text(page.value), findsOneWidget, reason: page.key);
       await tap(tester, find.byTooltip('Kembali'));

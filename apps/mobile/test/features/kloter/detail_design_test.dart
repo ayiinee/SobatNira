@@ -351,7 +351,7 @@ void main() {
   });
 
   for (final (width, scale) in [(475.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
-    testWidgets('framed lot summary at width $width and scale $scale', (
+    testWidgets('plain lot summary at width $width and scale $scale', (
       tester,
     ) async {
       var opened = 0;
@@ -398,30 +398,11 @@ void main() {
         Icons.speed_outlined,
         Icons.water_drop_outlined,
       ]) {
-        final item = find.byIcon(icon);
-        expect(tester.widget<Icon>(item).color, Colors.white);
-        final background = tester.widget<DecoratedBox>(
-          find.ancestor(
-            of: item,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is DecoratedBox &&
-                  widget.decoration is BoxDecoration &&
-                  (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-            ),
-          ),
-        );
-        final decoration = background.decoration as BoxDecoration;
-        expect(decoration.color, niraGreen);
-        expect(decoration.shape, BoxShape.circle);
+        expect(find.byIcon(icon), findsNothing);
       }
       final action = find.widgetWithText(
-        FilledButton,
+        TextButton,
         'Buka data tebu dan penggilingan',
-      );
-      expect(
-        tester.widget<FilledButton>(action).style?.backgroundColor?.resolve({}),
-        niraGreen,
       );
       await tester.tap(action);
       expect(opened, 1);
@@ -1145,12 +1126,20 @@ void main() {
       await tester.scrollUntilVisible(intakeFields, 100);
       Finder detail(Finder matching) =>
           find.descendant(of: intakeFields, matching: matching);
-      expect(detail(find.text('Detail penerimaan')), findsOneWidget);
+      expect(detail(find.text('Detail penerimaan')), findsNothing);
+      expect(find.text('Ringkasan proses'), findsOneWidget);
       expect(detail(find.byIcon(Icons.edit_rounded)), findsNothing);
       final fields = tester.widget<EditableFields>(intakeFields).fields;
-      expect(fields.map((field) => field.label), intakeDetailLabels);
-      final dateLabel = detail(find.text(fields.first.label));
-      final dateValue = detail(find.text(fields.first.display));
+      expect(fields.map((field) => field.label), [
+        'Tebu bersih',
+        'Brix tebu',
+        ...intakeDetailLabels,
+      ]);
+      final dateField = fields.firstWhere(
+        (field) => field.label == 'Tanggal masuk',
+      );
+      final dateLabel = detail(find.text(dateField.label));
+      final dateValue = detail(find.text(dateField.display));
       expect(
         tester.getTopLeft(dateValue).dy,
         greaterThan(tester.getTopLeft(dateLabel).dy),
@@ -1160,13 +1149,14 @@ void main() {
     },
   );
 
-  testWidgets('keyboard shortcut focuses the photo heading after a jump', (
+  testWidgets('framed receipt link opens Pekerjaan from the keyboard', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final demo = DemoProduction.empty();
     addTearDown(demo.dispose);
+    var openedPekerjaan = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: niraTheme(),
@@ -1174,25 +1164,21 @@ void main() {
           kloter: connectedLot(detailLotRecord()),
           demo: demo,
           onNavigate: (_) {},
-          onOpenPekerjaan: () {},
+          onOpenPekerjaan: () => openedPekerjaan++,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final shortcut = find.text('Status foto nota');
-    Focus.of(tester.element(shortcut)).requestFocus();
+    final pekerjaan = find.text('Foto, bukti, dan revisi di Pekerjaan');
+    await tester.ensureVisible(pekerjaan);
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(pekerjaan)).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus?.debugLabel,
-      'Foto nota kedatangan',
-    );
-    expect(find.text('Foto belum tersedia').hitTestable(), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pumpAndSettle();
-    final pekerjaan = find.text('Foto, bukti, dan revisi di Pekerjaan');
-    expect(Focus.of(tester.element(pekerjaan)).hasPrimaryFocus, isTrue);
+    expect(openedPekerjaan, 1);
+    expect(find.text('Foto belum tersedia'), findsNothing);
+    expect(find.text('Status foto nota'), findsNothing);
   });
 
   testWidgets(
@@ -1221,23 +1207,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final shortcut = find.text('Status foto nota');
-      await tester.ensureVisible(shortcut);
-      await tester.tap(shortcut);
-      await tester.pumpAndSettle();
       expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
       final retry = find.text('Coba lagi foto nota');
       await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(attempts, 2);
-      expect(find.text('Foto belum tersedia'), findsOneWidget);
+      expect(find.text('Foto belum tersedia'), findsNothing);
+      expect(find.text('Foto belum dapat dimuat'), findsNothing);
       expect(retry, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('process shortcuts reach missing receipt proof with large text', (
+  testWidgets('receipt links stay usable on both tabs with large text', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 844));
@@ -1284,8 +1268,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tapVisible('Status foto nota');
-    expect(photo.hitTestable(), findsOneWidget);
+    expect(photo, findsNothing);
+    await tester.scrollUntilVisible(jobs, 150, scrollable: processScroll);
+    await tester.pumpAndSettle();
     expect(jobs.hitTestable(), findsOneWidget);
     await tester.tap(jobs);
     expect(openedPekerjaan, 1);
@@ -1313,13 +1298,14 @@ void main() {
         of: millingFields,
         matching: find.byIcon(Icons.layers_outlined),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       tester.widget<EditableFields>(millingFields).fields.map((f) => f.label),
-      millingDetailLabels,
+      ['Nira dihasilkan', ...millingDetailLabels],
     );
-    await tapVisible('Status foto nota');
+    await tester.scrollUntilVisible(jobs, 150, scrollable: processScroll);
+    await tester.pumpAndSettle();
     expect(jobs.hitTestable(), findsOneWidget);
     expect(find.text('Stok nira'), findsNothing);
     expect(find.text('Stok dan aksi'), findsNothing);
