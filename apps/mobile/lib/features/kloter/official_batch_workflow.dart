@@ -588,44 +588,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
 
   List<Widget> _actions(Json batch) {
     final costSaved = batch['costSaved'] == true;
-    final remaining = batch['remainingMl'] as String;
     return [
-      if (batch['status'] == 'draft') ...[
-        EditableFields(
-          onEdit: null,
-          lineRows: true,
-          fields: [
-            DemoField('Status biaya', costSaved ? 'Tercatat' : 'Belum diisi'),
-            DemoField(
-              'Nira yang masih perlu direservasi',
-              '${reportNumber(millilitersToLiters(remaining))} L',
-            ),
-          ],
-        ),
-      ],
-      if (batch['source_document_id'] != null)
-        ExpansionTile(
-          internalAddSemanticForOnTap: true,
-          tilePadding: EdgeInsets.zero,
-          shape: const Border(bottom: BorderSide(color: niraLine)),
-          collapsedShape: const Border(bottom: BorderSide(color: niraLine)),
-          title: const Text('Referensi nota produksi'),
-          subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
-          children: [
-            const Divider(height: 1, color: niraLine),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('ID nota'),
-              subtitle: SelectableText('${batch['source_document_id']}'),
-            ),
-            const Divider(height: 1, color: niraLine),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('ID revisi'),
-              subtitle: SelectableText('${batch['source_revision_id']}'),
-            ),
-          ],
-        ),
       if (batch['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
         const Text('Nilai dan margin belum tersedia karena rework.'),
       if (batch['status'] == 'draft' &&
@@ -757,24 +720,20 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         officialPhotoTitle: sourceRevision == null && revision != null
             ? 'Foto nota penggilingan'
             : 'Foto nota pemasakan',
-        officialPreview: batch == null
+        officialPreview: batch == null || revision == null
             ? null
             : ApprovedDocumentPreview(
                 batch: true,
-                photo: revision == null ? null : _preview(revision),
-                loadOriginal: revision == null
-                    ? null
-                    : () => widget.api.approvedPhoto(widget.scope, revision),
+                photo: _preview(revision),
+                loadOriginal: () =>
+                    widget.api.approvedPhoto(widget.scope, revision),
                 compactFallback: true,
                 errorFallback: _photoStatus(
                   'Foto belum dapat dimuat',
                   retryRevision: revision,
                   sourceRevision: revision,
                 ),
-                fallback: _photoStatus(
-                  'Foto belum tersedia',
-                  sourceRevision: revision,
-                ),
+                fallback: const SizedBox.shrink(),
               ),
         officialGradeCorrection: correction == null
             ? null

@@ -122,8 +122,8 @@ void main() {
     expect(find.text('Sari Wulandari'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Pengaturan'));
     await tester.pumpAndSettle();
-    expect(find.text('Pabrik A'), findsNothing);
-    expect(find.text('Identitas pabrik'), findsOneWidget);
+    expect(find.text('Pabrik A'), findsOneWidget);
+    expect(find.bySemanticsLabel('Identitas pabrik'), findsOneWidget);
     expect(find.text('Sari Wulandari · Pemilik'), findsNothing);
   });
 

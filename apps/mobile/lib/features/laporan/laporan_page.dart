@@ -97,8 +97,6 @@ class _LaporanPageState extends State<LaporanPage> {
         NiraTabs(
           labels: const ['Produksi', 'Margin'],
           selected: widget.analytics.tab.index,
-          height: 43,
-          inset: 20,
           onSelected: (index) =>
               widget.analytics.setTab(ReportTab.values[index]),
         ),

@@ -1175,8 +1175,6 @@ class EditableFields extends StatelessWidget {
     this.showLocked = false,
     this.stacked = false,
     this.sectionTitle,
-    this.sectionFooter,
-    this.sectionAction,
     this.showEditIcon = false,
     this.compactValues = false,
     this.formatValue,
@@ -1191,8 +1189,6 @@ class EditableFields extends StatelessWidget {
   final bool showLocked;
   final bool stacked;
   final String? sectionTitle;
-  final Widget? sectionFooter;
-  final Widget? sectionAction;
   final bool showEditIcon;
   final bool compactValues;
   final String Function(DemoField)? formatValue;
@@ -1205,19 +1201,8 @@ class EditableFields extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (sectionTitle case final title?) ...[
-            Row(
-              spacing: NiraSpace.sm,
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: DetailSectionTitle(title),
-                  ),
-                ),
-                ?sectionAction,
-              ],
-            ),
-            if (sectionAction == null) const SizedBox(height: NiraSpace.sm),
+            Semantics(header: true, child: DetailSectionTitle(title)),
+            const SizedBox(height: NiraSpace.sm),
           ],
           LayoutBuilder(
             builder: (context, constraints) => Column(
@@ -1234,7 +1219,6 @@ class EditableFields extends StatelessWidget {
               ],
             ),
           ),
-          ?sectionFooter,
         ],
       );
     }

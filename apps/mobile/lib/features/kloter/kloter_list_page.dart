@@ -287,8 +287,6 @@ class _KloterListPageState extends State<KloterListPage> {
     final inset = niraPageInset(context);
     final tabs = NiraTabs(
       labels: const ['Semua', 'Perlu Ditinjau', 'Tuntas'],
-      height: 42,
-      inset: 12,
       selected: _activeTab,
       badgeIndex: 1,
       badgeCount:
@@ -312,12 +310,7 @@ class _KloterListPageState extends State<KloterListPage> {
               return Column(
                 children: [
                   Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      inset,
-                      searchTop,
-                      inset,
-                      short ? NiraSpace.xs : 0,
-                    ),
+                    padding: EdgeInsets.fromLTRB(inset, searchTop, inset, 0),
                     child: Row(
                       spacing: 8,
                       children: [

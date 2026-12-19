@@ -299,12 +299,6 @@ class _NiraHomeState extends State<NiraHome> {
           onNavigate: _navigate,
           onOpenPekerjaan: _live == null ? null : _openUnresolvedNotes,
           connectedFactoryName: _live?.scope.factoryName,
-          connectedRole: switch (_live?.scope.role) {
-            'owner' => 'Pemilik',
-            'admin' => 'Admin',
-            _ => null,
-          },
-          connectedAccountName: _live == null ? null : _profileName,
           onConnectedEntry: _live == null
               ? null
               : {
@@ -632,16 +626,9 @@ class _NiraHomeState extends State<NiraHome> {
     child: ValueListenableBuilder<NiraTab>(
       valueListenable: _tab,
       builder: (context, tab, _) => NiraScaffold(
-        backgroundColor: tab == NiraTab.pengaturan
-            ? settingsMenuBackground
-            : niraPaper,
         floatingNavigation: true,
-        floatingNavigationBackgroundColor: tab == NiraTab.pengaturan
-            ? Colors.white
-            : null,
         topGap: switch (tab) {
-          NiraTab.pengaturan || NiraTab.agents => 0,
-          NiraTab.laporan => NiraSpace.xs,
+          NiraTab.pengaturan || NiraTab.agents || NiraTab.laporan => 0,
           _ => NiraSpace.md,
         },
         tab: tab,
