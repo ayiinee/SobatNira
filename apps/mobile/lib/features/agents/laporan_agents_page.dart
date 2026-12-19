@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/nira_loading.dart';
 import '../laporan/connected_reports.dart';
 import '../laporan/save_report_file.dart';
 import '../pekerjaan/review_api.dart';
@@ -362,10 +363,7 @@ class _LaporanAgentsPageState extends State<LaporanAgentsPage> {
           FilledButton.tonalIcon(
             onPressed: _summarizing ? null : _summarize,
             icon: _summarizing
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const NiraLoading(label: 'Menyusun ringkasan…', compact: true)
                 : const Icon(Icons.notes_rounded),
             label: Text(
               summary == null ? 'Ringkas untuk rapat' : 'Susun ulang ringkasan',

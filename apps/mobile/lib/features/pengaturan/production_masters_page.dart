@@ -230,80 +230,99 @@ class _MastersState extends State<ProductionMastersPage> {
                 label: const Text('Tambah master'),
               ),
             const SizedBox(height: NiraSpace.lg),
-            _heading(wok ? 'Daftar wajan' : 'Daftar grade'),
+            SettingsHeading(wok ? 'Daftar wajan' : 'Daftar grade'),
+            const SizedBox(height: NiraSpace.sm),
             if (latest.isEmpty)
               SettingsMessage(
                 icon: Icons.inbox_outlined,
                 message: wok
                     ? 'Belum ada wajan produksi.'
                     : 'Belum ada grade produksi.',
-              ),
-            for (final row in latest.values)
-              Padding(
-                padding: const EdgeInsets.only(bottom: NiraSpace.sm),
-                child: SettingsPanel(
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    title: Text('${row['code']} · ${row['name']}'),
-                    subtitle: Text(
-                      'Versi ${row['version']} · ${row['active'] == true ? 'Aktif' : 'Nonaktif'}'
-                      '${wok ? ' · ${row['capacityLiters']} L' : ''}',
+              )
+            else
+              SettingsRows(
+                rows: [
+                  for (final row in latest.values)
+                    SettingsRecordTile(
+                      title: '${row['code']} · ${row['name']}',
+                      detail:
+                          'Versi ${row['version']}${wok ? ' · ${row['capacityLiters']} L' : ''}',
+                      status: SettingsStatus(
+                        row['active'] == true ? 'Aktif' : 'Nonaktif',
+                        active: row['active'] == true,
+                      ),
+                      trailing: widget.scope.role == 'admin'
+                          ? IconButton(
+                              tooltip: 'Ubah master',
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                size: 20,
+                                color: niraGreen,
+                              ),
+                              onPressed: _busy || _pending != null
+                                  ? null
+                                  : () => _edit(row),
+                            )
+                          : null,
                     ),
-                    trailing: widget.scope.role == 'admin'
-                        ? IconButton(
-                            tooltip: 'Ubah master',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: _busy || _pending != null
-                                ? null
-                                : () => _edit(row),
-                          )
-                        : null,
-                  ),
-                ),
+                ],
               ),
             if (wok) ...[
-              const SizedBox(height: NiraSpace.lg),
-              _heading('Pemakaian wajan'),
+              const SizedBox(height: NiraSpace.xl),
+              const SettingsHeading('Pemakaian wajan'),
+              const SizedBox(height: NiraSpace.sm),
               const SettingsNote(
                 'Batch fisik sah dihitung sekali. Kapasitas wajan hanya informasi. '
                 'Batas minimum dan campuran gula–nira masih menunggu konfirmasi.',
               ),
-              if (usage.isEmpty) const Text('Belum ada pemakaian tercatat.'),
-              for (final row in usage)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Wajan ${row['wokNumber']}'),
-                  trailing: Text('${row['batchCount']} batch'),
+              const SizedBox(height: NiraSpace.md),
+              if (usage.isEmpty)
+                const SettingsMessage(
+                  icon: Icons.history_outlined,
+                  message: 'Belum ada pemakaian tercatat.',
+                )
+              else
+                SettingsRows(
+                  rows: [
+                    for (final row in usage)
+                      SettingsRecordTile(
+                        title: 'Wajan ${row['wokNumber']}',
+                        trailing: Text(
+                          '${row['batchCount']} batch',
+                          style: niraText(
+                            NiraType.caption,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
             ],
-            const SizedBox(height: NiraSpace.lg),
-            _heading('Riwayat versi'),
+            const SizedBox(height: NiraSpace.xl),
+            const SettingsHeading('Riwayat versi'),
+            const SizedBox(height: NiraSpace.sm),
             const SettingsNote(
               'Perubahan berlaku untuk pilihan baru. Riwayat batch tetap memakai versi sebelumnya.',
             ),
+            const SizedBox(height: NiraSpace.md),
             if (rows.isEmpty)
               const SettingsMessage(
                 icon: Icons.history_outlined,
                 message: 'Belum ada versi yang tercatat.',
-              ),
-            for (final row in rows)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.history, color: niraLeaf),
-                title: Text('${row['code']} · versi ${row['version']}'),
-                subtitle: Text(_versionNote(row)),
+              )
+            else
+              SettingsRows(
+                rows: [
+                  for (final row in rows)
+                    SettingsRecordTile(
+                      title: '${row['code']} · versi ${row['version']}',
+                      detail: _versionNote(row),
+                    ),
+                ],
               ),
           ],
         );
       },
-    ),
-  );
-
-  Widget _heading(String title) => Padding(
-    padding: const EdgeInsets.only(bottom: NiraSpace.sm),
-    child: Text(
-      title,
-      style: niraText(NiraType.section, weight: FontWeight.w700),
     ),
   );
 

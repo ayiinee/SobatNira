@@ -2,12 +2,12 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { FACTORY_SCOPE_CTE } from '../auth/access.sql';
 import { FactoryAccess } from '../auth/auth.types';
 import { DatabaseService } from '../database/database.service';
-import { LotInput, LotQuery, scopeValues } from '../production/production.dto';
+import { LotInput, LotQuery, LotUpdate, scopeValues } from '../production/production.dto';
 import { queryPage } from '../production/production.repository';
 
 export interface Lot {
   id: string; tenantId: string; factoryId: string; supplierId: string; supplierName: string;
-  displayCode: string | null; receivedAt: Date; createdAt: Date; updatedAt: Date;
+  displayCode: string | null; receivedAt: Date; createdAt: Date; updatedAt: Date; version: number;
 }
 
 interface ApprovedLotRecord {
@@ -39,7 +39,7 @@ export interface LotDetail extends LotSummary {
 }
 
 const COLUMNS = `l.id, l.tenant_id AS "tenantId", l.factory_id AS "factoryId", l.supplier_id AS "supplierId",
-  l.display_code AS "displayCode", l.received_at AS "receivedAt", l.created_at AS "createdAt", l.updated_at AS "updatedAt"`;
+  l.display_code AS "displayCode", l.received_at AS "receivedAt", l.created_at AS "createdAt", l.updated_at AS "updatedAt", l.version`;
 
 function approvedRecord(alias: 'i' | 'm') {
   const correction = alias === 'i' ? 'ic' : 'mc';
@@ -192,22 +192,26 @@ export class LotsRepository {
         RETURNING ${COLUMNS}
       ), audited AS (
         INSERT INTO sobatnira.production_audit_events
-          (tenant_id, factory_id, entity_type, entity_id, action, actor_id, after_data)
-        SELECT c."tenantId", c."factoryId", 'lot', c.id, 'created', $1::uuid, to_jsonb(c) FROM changed c
+          (tenant_id, factory_id, entity_type, entity_id, action, actor_id, after_data, occurred_at)
+        SELECT c."tenantId", c."factoryId", 'lot', c.id, 'created', $1::uuid, to_jsonb(c), clock_timestamp() FROM changed c
       ) SELECT c.*, s.name AS "supplierName" FROM changed c
         JOIN sobatnira.suppliers s ON s.tenant_id = c."tenantId" AND s.id = c."supplierId"
     `, [...scopeValues(access), input.supplierId, input.displayCode ?? null, input.receivedAt]);
     return result.rows[0];
   }
 
-  async update(access: FactoryAccess, id: string, input: LotInput): Promise<Lot | undefined> {
+  async update(access: FactoryAccess, id: string, input: LotUpdate): Promise<Lot | undefined> {
     return this.database.transaction(async (tx) => {
-      const locked = await tx.query<{ supplierId: string; receivedAt: Date }>(`WITH ${FACTORY_SCOPE_CTE}
-        SELECT l.supplier_id AS "supplierId", l.received_at AS "receivedAt" FROM sobatnira.lots l
+      const locked = await tx.query<{ supplierId: string; receivedAt: Date; version: number }>(`WITH ${FACTORY_SCOPE_CTE}
+        SELECT l.supplier_id AS "supplierId", l.received_at AS "receivedAt", l.version FROM sobatnira.lots l
         JOIN authorized_scope scope ON scope."tenantId" = l.tenant_id AND scope."factoryId" = l.factory_id
         WHERE l.id = $4::uuid FOR UPDATE OF l`, [...scopeValues(access), id]);
       const lot = locked.rows[0];
       if (!lot) return undefined;
+      if (lot.version !== input.version) throw new ConflictException({
+        code: 'LOT_VERSION_CONFLICT',
+        message: 'Kloter sudah berubah. Muat data terbaru sebelum menyimpan ulang.',
+      });
       const changesOfficialFields = (input.supplierId !== undefined && input.supplierId !== lot.supplierId) ||
         (input.receivedAt !== undefined && Date.parse(input.receivedAt) !== lot.receivedAt.getTime());
       if (changesOfficialFields) {
@@ -230,8 +234,8 @@ export class LotsRepository {
         FROM previous p WHERE l.id = p.id RETURNING ${COLUMNS}
       ), audited AS (
         INSERT INTO sobatnira.production_audit_events
-          (tenant_id, factory_id, entity_type, entity_id, action, actor_id, before_data, after_data)
-        SELECT c."tenantId", c."factoryId", 'lot', c.id, 'updated', $1::uuid, to_jsonb(p), to_jsonb(c)
+          (tenant_id, factory_id, entity_type, entity_id, action, actor_id, before_data, after_data, occurred_at)
+        SELECT c."tenantId", c."factoryId", 'lot', c.id, 'updated', $1::uuid, to_jsonb(p), to_jsonb(c), clock_timestamp()
         FROM changed c JOIN previous p ON p.id = c.id
       ) SELECT c.*, s.name AS "supplierName" FROM changed c
         JOIN sobatnira.suppliers s ON s.tenant_id = c."tenantId" AND s.id = c."supplierId"

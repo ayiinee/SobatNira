@@ -12,8 +12,7 @@ import '../beranda/quick_action_icon.dart';
 import '../beranda/quota_banner.dart';
 import '../kloter/connected_production.dart';
 import '../kloter/official_batch_workflow.dart';
-import '../kloter/juice_transfer_page.dart';
-import '../kloter/lot_closure_page.dart';
+import '../kloter/lot_history_page.dart';
 import '../kloter/production_catalog_page.dart';
 import '../kloter/production_lot_editor.dart';
 import '../pekerjaan/pekerjaan_page.dart';
@@ -21,7 +20,6 @@ import '../pekerjaan/android_review_push.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/demo_lot_fixture.dart';
 import '../kloter/kloter_detail_page.dart';
-import '../kloter/kloter_detail_widgets.dart' show KloterCaneStockBanner;
 import '../kloter/kloter_list_page.dart';
 import '../laporan/demo_analytics.dart';
 import '../laporan/laporan_page.dart';
@@ -304,9 +302,13 @@ class _NiraHomeState extends State<NiraHome> {
           settings: _settings,
           onNavigate: _navigate,
           onOpenPekerjaan: _live == null ? null : _openPekerjaan,
-          connectedProfile: _live == null
-              ? null
-              : '$_profileName · ${widget.scope!.factoryName}',
+          connectedFactoryName: _live?.scope.factoryName,
+          connectedRole: switch (_live?.scope.role) {
+            'owner' => 'Pemilik',
+            'admin' => 'Admin',
+            _ => null,
+          },
+          connectedAccountName: _live == null ? null : _profileName,
           onConnectedEntry: _live == null
               ? null
               : {
@@ -347,8 +349,23 @@ class _NiraHomeState extends State<NiraHome> {
             final push? when push.available => ListenableBuilder(
               listenable: push,
               builder: (_, _) => SwitchListTile(
-                title: const Text('Notifikasi pekerjaan Android'),
-                subtitle: push.error == null ? null : Text(push.error!),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: NiraSpace.md,
+                ),
+                secondary: const SizedBox(
+                  width: 40,
+                  child: Icon(Icons.notifications_none, color: niraGreen),
+                ),
+                title: Text(
+                  'Notifikasi pekerjaan Android',
+                  style: niraText(NiraType.body, weight: FontWeight.w600),
+                ),
+                subtitle: push.error == null
+                    ? null
+                    : Text(
+                        push.error!,
+                        style: niraText(NiraType.caption, color: niraLeaf),
+                      ),
                 value: push.enabled,
                 onChanged: push.busy ? null : (_) => push.toggle(),
               ),
@@ -456,7 +473,6 @@ class _NiraHomeState extends State<NiraHome> {
             child: PekerjaanPage(
               api: widget.api!,
               factoryId: widget.scope!.factoryId,
-              factoryName: widget.scope!.factoryName,
               active: true,
               onNavigate: _navigate,
             ),
@@ -597,8 +613,15 @@ class _NiraHomeState extends State<NiraHome> {
     child: ValueListenableBuilder<NiraTab>(
       valueListenable: _tab,
       builder: (context, tab, _) => NiraScaffold(
+        backgroundColor: tab == NiraTab.pengaturan
+            ? settingsMenuBackground
+            : niraPaper,
         floatingNavigation: true,
+        floatingNavigationBackgroundColor: tab == NiraTab.pengaturan
+            ? Colors.white
+            : null,
         topGap: switch (tab) {
+          NiraTab.pengaturan => 0,
           NiraTab.laporan || NiraTab.agents => NiraSpace.xs,
           _ => NiraSpace.md,
         },
@@ -660,19 +683,13 @@ class _LotDetailState extends State<_LotDetail> {
     });
   }
 
-  Future<void> _open(Widget page) async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => page));
-    if (mounted) _reload();
-  }
-
   @override
   Widget build(BuildContext context) => FutureBuilder<Json>(
     future: _request,
     builder: (context, snapshot) {
-      if (snapshot.connectionState == ConnectionState.done &&
-          snapshot.hasData) {
+      final detailComplete = snapshot.connectionState == ConnectionState.done;
+      final detailReady = detailComplete && snapshot.hasData;
+      if (detailReady) {
         _lot = connectedLot(snapshot.requireData);
       }
       final canManage =
@@ -680,18 +697,21 @@ class _LotDetailState extends State<_LotDetail> {
       return KloterDetailPage(
         kloter: _lot,
         demo: widget.demo,
+        canOpenProcess: detailReady,
         onNavigate: widget.onNavigate,
         onOpenPekerjaan: widget.onOpenPekerjaan,
-        onOpenSugarStock: snapshot.hasError || _api.usesLegacyProduction
-            ? null
-            : () => _open(
-                SugarStockPage(
-                  api: _api,
-                  scope: _scope,
-                  synthetic: _synthetic,
-                  lot: (id: _id, code: _lot.code),
+        onOpenHistory: detailReady && !_api.usesLegacyProduction
+            ? () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => LotHistoryPage(
+                    api: _api,
+                    scope: _scope,
+                    lotId: _id,
+                    lotCode: _lot.code,
+                  ),
                 ),
-              ),
+              )
+            : null,
         approvedPhoto: (revision) =>
             _api.approvedPhoto(_scope, revision, variant: 'preview'),
         approvedPhotoOriginal: (revision) =>
@@ -706,29 +726,6 @@ class _LotDetailState extends State<_LotDetail> {
                 return saved;
               }
             : null,
-        onTransfer: canManage
-            ? () => _open(
-                JuiceTransferPage(
-                  api: _api,
-                  scope: _scope,
-                  lotId: _id,
-                  onChanged: widget.live.refresh,
-                  onNavigate: widget.onNavigate,
-                ),
-              )
-            : null,
-        onClosure: snapshot.hasError || (_synthetic && _scope.role != 'admin')
-            ? null
-            : () => _open(
-                LotClosurePage(
-                  api: _api,
-                  scope: _scope,
-                  synthetic: _synthetic,
-                  lotId: _id,
-                  onNavigate: widget.onNavigate,
-                  onChanged: widget.live.refresh,
-                ),
-              ),
         production: OfficialLotBatches(
           api: _api,
           scope: _scope,
@@ -739,11 +736,6 @@ class _LotDetailState extends State<_LotDetail> {
           kloter: _lot,
           onOpenPekerjaan: widget.onOpenPekerjaan,
           millingRevision: _lot.noteRevision(intake: false),
-          canCreate:
-              _scope.role == 'admin' &&
-              !_synthetic &&
-              _lot.milling.verified &&
-              _lot.record?['status'] != 'closed',
           onNavigate: widget.onNavigate,
           onChanged: () {
             _reload();
@@ -751,25 +743,12 @@ class _LotDetailState extends State<_LotDetail> {
           },
           reportLink: _production,
         ),
-        loadStock: () => _api.juice(_scope, _id, synthetic: _synthetic),
-        caneStock: KloterCaneStockBanner(
-          key: ValueKey((
-            _scope.tenantId,
-            _scope.factoryId,
-            _id,
-            _synthetic,
-            _request,
-          )),
-          loadStock: () async {
-            final stock = await _api.caneStock(
-              _scope,
-              _id,
-              synthetic: _synthetic,
-            );
-            return stock['quantityKg'] as String?;
-          },
-        ),
-        statusMessage: snapshot.hasError
+        statusMessage: !detailComplete
+            ? Semantics(
+                liveRegion: true,
+                child: const Text('Memuat data kloter…'),
+              )
+            : snapshot.hasError
             ? _LoadFailed(snapshot.error!, _reload)
             : null,
       );

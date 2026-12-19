@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/nira_loading.dart';
 
 import '../pekerjaan/review_api.dart';
 import '../kloter/demo_production.dart' show formatDate;
@@ -42,7 +43,7 @@ Future<void> openReportExpiryNotifications(
                   onTap: () => Navigator.pop(context, 'work'),
                 ),
               if (snapshot.connectionState != ConnectionState.done)
-                const LinearProgressIndicator()
+                const NiraLoading(label: 'Memuat notifikasi…')
               else if (snapshot.hasError)
                 const Text(
                   'Pengingat laporan belum bisa dimuat. Buka kembali untuk mencoba lagi.',

@@ -58,15 +58,36 @@ class _ReportOverview extends StatelessWidget {
   final bool ready;
   final VoidCallback? onSettings;
 
+  String get _periodLabel {
+    final range = report.dateRange;
+    if (range == null || report.isProfit) return report.period;
+    final start = range.start;
+    final end = range.end;
+    if (DateUtils.isSameDay(start, end)) return formatDate(end);
+    if (DateUtils.isSameMonth(start, end)) {
+      return '${start.day}–${formatDate(end)}';
+    }
+    return '${formatDate(start)} – ${formatDate(end)}';
+  }
+
   @override
-  Widget build(BuildContext context) => ReportSummaryCard(
-    title: report.totalLabel,
-    value: ready ? report.totalDisplay : '—',
-    factoryName: report.factory,
-    note: ready ? report.scopeNote : null,
-    synthetic: report.synthetic,
-    action: ReportPeriodButton(onPressed: onSettings),
-  );
+  Widget build(BuildContext context) {
+    final recap = report.recap;
+    return ReportSummaryCard(
+      title: report.totalLabel,
+      compact: !report.isProfit,
+      value: ready ? recapQuantity(report.totalDisplay) : '—',
+      factoryName: report.factory,
+      period: _periodLabel,
+      periodSemantics: report.period,
+      coverage: ready && recap != null
+          ? recapCoverage(recap.sugarCount, recap.kloter.length)
+          : null,
+      note: ready ? report.scopeNote : null,
+      synthetic: report.synthetic,
+      action: ReportPeriodButton(onPressed: onSettings),
+    );
+  }
 }
 
 class _ProfitReportDetails extends StatelessWidget {

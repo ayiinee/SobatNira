@@ -4,13 +4,11 @@ Status: disetujui untuk semua fase (0–5) pada 10 Desember 2026.
 
 Spec: [desain dashboard superadmin](../specs/2026-12-10-superadmin-dashboard-design.md). Dokumen ini adalah turunan finalnya. Jika keduanya berbeda, dokumen ini yang berlaku. Pembaruan sesudah spec dicatat di bagian "Perubahan sejak spec".
 
-Rencana yang sudah selesai: Fase 0 [superadmin-phase0-foundation](2026-12-10-superadmin-phase0-foundation.md), Fase 1 [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md), Fase 2 [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md), Fase 3 [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md), Fase 4 [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md), Fase 5 [superadmin-phase5-overview](2026-12-13-superadmin-phase5-overview.md), Fase 6 [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
-Rencana rinci berikutnya: tidak ada fase berikutnya di rencana induk.
+Implementasi Fase 0–6 selesai. Lihat status rilis per fase di bawah dan [panduan operasional dashboard](../../admin-dashboard.md).
 
 ## Cara memakai dokumen ini
 
 - Setiap fase punya cakupan, model data, endpoint, layar, titik instrumentasi, kriteria terima, dan ketergantungan.
-- Sebelum fase dikerjakan, buat rencana tugas rinci per fase di `docs/superpowers/plans/` (pola Fase 0). Rencana rinci mengutip dokumen ini sebagai acuan.
 - Dokumen pendukung (keputusan harga, tarif provider, desain UI, kebijakan privasi, dan lainnya) dicantumkan di bagian "Dokumen pendukung". Bila dokumen pendukung menetapkan angka atau aturan, angka itu mengalahkan contoh di sini.
 - Nama tabel, kolom, dan endpoint di bawah adalah rancangan. Pembuat rencana rinci boleh menyesuaikan setelah membaca kode, selama perilaku dan kriteria terimanya tetap.
 
@@ -64,8 +62,6 @@ Sisa sebelum dipakai:
 Hasil: kondisi pilot terlihat dari data yang sudah ada. Tidak ada tabel bisnis baru dan tidak ada aksi tulis.
 
 Catatan penyelesaian (10 Desember 2026): migrasi 048 dan 049 sudah diterapkan. Definisi yang dipertajam saat implementasi: job dianggap tertahan bila `QUEUED` melewati `stuck_job_minutes` atau lease `PROCESSING`/`SENDING` sudah habis; draf di funnel adopsi dihitung per dokumen. Kesehatan worker dan bridge WhatsApp baru terlihat lewat angka antrean.
-
-Rencana rinci: [superadmin-phase1-monitor](2026-12-10-superadmin-phase1-monitor.md).
 
 ### Cakupan
 
@@ -126,8 +122,6 @@ Hasil: biaya per nota dan per tenant terukur.
 
 Catatan penyelesaian (10 Desember 2026): migrasi 050 dan 051 sudah diterapkan. Penyimpangan yang disetujui: event dicatat oleh sapuan berkala `platform_usage_capture` atas tabel sumber (tiap 10 menit, aktif dengan `USAGE_CAPTURE_ENABLED=true`), bukan di transaksi kejadiannya, sehingga intake tidak pernah terhalang dan kontrak `apps/ai` tidak berubah. Sapuan mundur 2 hari dari event terakhir yang tercatat, jadi jeda karena job mati ikut tersapu. `GEMINI_CALL` memakai nilai terbesar dari `reread_attempts` dan jumlah respons terukur. Waktu notifikasi WhatsApp memakai `available_at` karena tabelnya tidak punya `created_at`. Tarif belum diisi.
 
-Rencana rinci: [superadmin-phase2-metering](2026-12-10-superadmin-phase2-metering.md).
-
 ### Model data
 
 - `sobatnira.usage_events`: `id`, `tenant_id`, `factory_id`, `kind`, `quantity numeric`, `idempotency_key text UNIQUE`, `occurred_at`, `source_ref jsonb`. Nilai `kind`:
@@ -163,8 +157,6 @@ Rencana rinci: [superadmin-phase2-metering](2026-12-10-superadmin-phase2-meterin
 Hasil: onboarding, paket, dan kuota berjalan tanpa SQL manual.
 
 Catatan penyelesaian (10 Desember 2026): migrasi 052 dan 053 sudah diterapkan. Penyimpangan yang disetujui: langganan berjalan ditentukan dari rentang tanggal, sehingga langganan yang diakhiri karena ganti paket tetap berlaku di tanggalnya sendiri, dan baris terbaru menang bila tumpang tindih. Respons kuota memuat `notesLevel` dan `aiLevel` selain `level` gabungan. Semua route tulis mengembalikan 200. Undangan akun baru aktif hanya dengan `PLATFORM_INVITES_ENABLED=true`.
-
-Rencana rinci: [superadmin-phase3-manage](2026-12-10-superadmin-phase3-manage.md).
 
 ### Cakupan dan model data
 
@@ -220,8 +212,6 @@ Catatan penyelesaian (13 Desember 2026): migrasi 054 diuji di PostgreSQL loopbac
 - Kedaluwarsa permintaan dihitung saat dibaca, tanpa job.
 - Aksi owner tercatat di baris izin dan permintaan, bukan di `platform_audit_events`, karena tabel itu mewajibkan pelaku superadmin.
 - Teks persetujuan masih sementara.
-
-Rencana rinci: [superadmin-phase4-support-access](2026-12-13-superadmin-phase4-support-access.md).
 
 ### Model data
 
@@ -285,7 +275,7 @@ Catatan penyelesaian (13 Desember 2026): migrasi 055 dan kode API serta admin se
 
 Hasil: owner menerima kabar WhatsApp untuk kuota dan akses support.
 
-Catatan penyelesaian (13 Desember 2026): migrasi 056 dan kode API serta Flutter selesai dan lulus tes. Migrasi 056 sudah diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API dan APK belum dirilis. Dokumentasi: bagian "Notifikasi WhatsApp (Fase 6)" di `docs/admin-dashboard.md`. Rencana rinci: [superadmin-phase6-whatsapp-notify](2026-12-13-superadmin-phase6-whatsapp-notify.md).
+Catatan penyelesaian (13 Desember 2026): migrasi 056 dan kode API serta Flutter selesai dan lulus tes. Migrasi 056 sudah diterapkan ke database Supabase bersama (ledger `sobatnira._migrations` dengan checksum file). API dan APK belum dirilis. Lihat [Notifikasi WhatsApp (Fase 6)](../../admin-dashboard.md#notifikasi-whatsapp-fase-6).
 
 ### Cakupan
 

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/nira_loading.dart';
 import '../../widgets/page_frame.dart';
 import '../kloter/demo_production.dart' show formatDate;
 import '../kloter/kloter_date_filter.dart';
@@ -328,7 +329,7 @@ class _OwnerReportExportPageState extends State<OwnerReportExportPage> {
           ),
           if (_busy) ...[
             const SizedBox(height: NiraSpace.lg),
-            const LinearProgressIndicator(semanticsLabel: 'Memuat ekspor'),
+            const NiraLoading(label: 'Memuat ekspor…'),
           ],
           if (_error case final error?) ...[
             const SizedBox(height: NiraSpace.lg),

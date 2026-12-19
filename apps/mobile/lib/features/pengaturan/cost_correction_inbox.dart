@@ -11,11 +11,13 @@ class CostCorrectionInbox extends StatefulWidget {
   const CostCorrectionInbox({
     required this.api,
     required this.scope,
+    this.fromSettings = false,
     super.key,
   });
 
   final ReviewApi api;
   final FactoryScope scope;
+  final bool fromSettings;
 
   @override
   State<CostCorrectionInbox> createState() => _CostCorrectionInboxState();
@@ -91,6 +93,7 @@ class _CostCorrectionInboxState extends State<CostCorrectionInbox> {
     },
     child: NiraPageScaffold(
       title: const Text('Pengajuan koreksi biaya'),
+      tab: widget.fromSettings ? NiraTab.pengaturan : NiraTab.beranda,
       body: FutureBuilder<Json>(
         future: _page,
         builder: (context, snapshot) {
@@ -125,41 +128,52 @@ class _CostCorrectionInboxState extends State<CostCorrectionInbox> {
                 const SettingsMessage(
                   icon: Icons.receipt_long_outlined,
                   message: 'Belum ada pengajuan koreksi biaya.',
-                ),
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: NiraSpace.md),
-                  child: SettingsPanel(
-                    padding: EdgeInsets.zero,
-                    child: ExpansionTile(
-                      internalAddSemanticForOnTap: true,
-                      title: Text(item['lotCode'] as String),
-                      subtitle: Text(switch (item['status']) {
-                        'pending' => 'Menunggu persetujuan',
-                        'approved' => 'Disetujui',
-                        _ => 'Perlu diajukan ulang',
-                      }),
-                      children: [
-                        ListTile(
-                          title: const Text('Alasan'),
-                          subtitle: Text(item['reason'] as String),
+                )
+              else
+                SettingsGroup(
+                  title: 'Daftar pengajuan',
+                  rows: [
+                    for (final item in items)
+                      ExpansionTile(
+                        internalAddSemanticForOnTap: true,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        title: Text(
+                          item['lotCode'] as String,
+                          style: niraText(
+                            NiraType.body,
+                            weight: FontWeight.w600,
+                          ),
                         ),
-                        for (final (key, title) in _fields)
-                          ListTile(
-                            title: Text(title),
-                            subtitle: Text(
-                              reportMoney((item['proposed'] as Json)[key]),
+                        subtitle: SettingsNote(switch (item['status']) {
+                          'pending' => 'Menunggu persetujuan',
+                          'approved' => 'Disetujui',
+                          _ => 'Perlu diajukan ulang',
+                        }),
+                        children: [
+                          SettingsRecordTile(
+                            title: 'Alasan',
+                            detail: item['reason'] as String,
+                          ),
+                          for (final (key, title) in _fields)
+                            SettingsRecordTile(
+                              title: title,
+                              detail: reportMoney(
+                                (item['proposed'] as Json)[key],
+                              ),
                             ),
-                          ),
-                        if (widget.scope.role == 'owner' &&
-                            item['status'] == 'pending')
-                          FilledButton(
-                            onPressed: _busy ? null : () => _approve(item),
-                            child: const Text('Tinjau persetujuan'),
-                          ),
-                      ],
-                    ),
-                  ),
+                          if (widget.scope.role == 'owner' &&
+                              item['status'] == 'pending')
+                            Padding(
+                              padding: const EdgeInsets.all(NiraSpace.lg),
+                              child: FilledButton(
+                                onPressed: _busy ? null : () => _approve(item),
+                                child: const Text('Tinjau persetujuan'),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
                 ),
               if (_offset > 0)
                 TextButton(

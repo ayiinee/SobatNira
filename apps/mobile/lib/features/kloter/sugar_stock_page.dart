@@ -348,6 +348,7 @@ class _SugarStockState extends State<SugarStockPage> {
 
   @override
   Widget build(BuildContext context) => NiraPageScaffold(
+    detailHeader: widget.lot != null || widget.reworkBatchId != null,
     title: Text(
       widget.reworkBatchId != null
           ? 'Gula sumber rework'
@@ -640,7 +641,7 @@ class _SugarStockState extends State<SugarStockPage> {
                         _data = _load();
                       }),
               ),
-            if (_busy || loading) const LinearProgressIndicator(),
+            if (_busy || loading) const NiraLoading(label: 'Memuat stok gula…'),
           ],
         );
       },

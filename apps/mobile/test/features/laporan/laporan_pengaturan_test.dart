@@ -1,23 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/pengaturan/pengaturan_page.dart';
 import 'package:sobatnira/features/pengaturan/settings_demo.dart';
 import 'package:sobatnira/main.dart';
+import 'package:sobatnira/widgets/page_header.dart';
+
+import '../../support/inter_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
-    final inter = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      inter.addFont(
-        rootBundle.load('assets/sobatnira/fonts/Inter-$weight.ttf'),
-      );
-    }
-    await inter.load();
-  });
+  setUpAll(loadInterTestFont);
 
   Future<void> openDemo(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(393, 853));
@@ -34,6 +28,11 @@ void main() {
   }
 
   Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+  final factoryIdentity = find.byWidgetPredicate(
+    (widget) =>
+        widget is Semantics && widget.properties.label == 'Identitas pabrik',
+  );
 
   Future<void> settings(WidgetTester tester) async {
     await openDemo(tester);
@@ -57,7 +56,8 @@ void main() {
           body: PengaturanPage(
             settings: data,
             onNavigate: (_) {},
-            connectedProfile: 'Admin · Pabrik Demo',
+            connectedFactoryName: 'Pabrik Demo',
+            connectedRole: 'Admin',
             onConnectedEntry: {
               SettingSection.operators: () => opensOperators++,
             },
@@ -67,7 +67,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Identitas pabrik'), findsNothing);
+    expect(factoryIdentity, findsNothing);
+    expect(find.text('Pabrik aktif'), findsNothing);
+    expect(find.text('Pabrik Demo'), findsNothing);
+    expect(find.text('Operasional produksi'), findsNothing);
+    expect(find.text('Akun & notifikasi'), findsNothing);
+    expect(find.text('Penyimpanan data'), findsNothing);
     await tap(tester, find.text('Pegawai & WhatsApp'));
     expect(opensOperators, 1);
   });
@@ -193,7 +198,9 @@ void main() {
     tester,
   ) async {
     await settings(tester);
-    expect(find.text('Pak Putu Alvin'), findsOneWidget);
+    expect(find.text('Pabrik Demo'), findsNothing);
+    expect(find.text('Pemilik'), findsNothing);
+    expect(factoryIdentity, findsOneWidget);
     const pages = {
       'Identitas pabrik': 'Nama pabrik',
       'Fasilitas Produksi': 'Tambah wajan',
@@ -207,7 +214,14 @@ void main() {
       'Harga & Biaya': 'Harga per grade',
     };
     for (final page in pages.entries) {
-      await tap(tester, find.text(page.key));
+      final menu = page.key == 'Identitas pabrik'
+          ? factoryIdentity
+          : find.text(page.key);
+      await tap(tester, menu);
+      final header = find.byType(NiraPageHeader);
+      final title = find.descendant(of: header, matching: find.text(page.key));
+      expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
+      expect(title, findsOneWidget);
       expect(find.text(page.value), findsOneWidget, reason: page.key);
       await tap(tester, find.byTooltip('Kembali'));
       expect(tester.takeException(), isNull, reason: page.key);
@@ -218,25 +232,26 @@ void main() {
     tester,
   ) async {
     await settings(tester);
-    await tap(tester, find.text('Identitas pabrik'));
+    await tap(tester, factoryIdentity);
     await tester.enterText(field('Nama pabrik'), '');
     await tap(tester, find.text('Simpan perubahan'));
     expect(find.text('Isi kolom ini.'), findsOneWidget);
     await tester.enterText(field('Nama pabrik'), 'Draf Batal');
     await tap(tester, find.text('Batal'));
-    await tap(tester, find.text('Identitas pabrik'));
+    await tap(tester, factoryIdentity);
     expect(find.text('Pabrik Demo'), findsOneWidget);
 
     await tester.enterText(field('Nama pabrik'), 'Pabrik Uji');
     await tap(tester, find.text('Simpan perubahan'));
     await tap(tester, find.byTooltip('Kembali'));
-    await tap(tester, find.text('Identitas pabrik'));
+    expect(find.text('Pabrik Uji'), findsNothing);
+    await tap(tester, factoryIdentity);
     expect(find.text('Pabrik Uji'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await settings(tester);
-    await tap(tester, find.text('Identitas pabrik'));
+    await tap(tester, factoryIdentity);
     expect(find.text('Pabrik Demo'), findsOneWidget);
   });
 

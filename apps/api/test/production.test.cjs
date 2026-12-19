@@ -56,7 +56,9 @@ test('lot input requires a supplier and explicit event time, with an optional ma
   assert.deepEqual(parseLotInput({ supplierId, receivedAt: '2026-11-16T08:00:00+07:00', displayCode: ' DEMO-01 ' }), {
     supplierId, receivedAt: '2026-11-16T01:00:00.000Z', displayCode: 'DEMO-01',
   });
-  assert.deepEqual(parseLotInput({ displayCode: null }, true), { displayCode: null });
+  assert.deepEqual(parseLotInput({ displayCode: null, version: 1 }, true), { displayCode: null, version: 1 });
+  assert.throws(() => parseLotInput({ displayCode: null }, true), BadRequestException);
+  assert.throws(() => parseLotInput({ displayCode: null, version: 0 }, true), BadRequestException);
   for (const input of [{ supplierId }, { receivedAt: '2026-11-16T01:00:00Z' },
     { supplierId: 'invalid', receivedAt: '2026-11-16T01:00:00Z' },
     { supplierId, receivedAt: '2026-11-16T01:00:00Z', netWeightKg: 1250 },

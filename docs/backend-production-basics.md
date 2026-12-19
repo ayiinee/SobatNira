@@ -131,6 +131,8 @@ GET /lots?receivedFrom=2026-11-16T00:00:00Z&receivedBefore=2026-11-17T00:00:00Z
 
 History berisi `id`, `action`, `actorId`, `before`, `after` dan `occurredAt`. Riwayat pemasok dibatasi pada pabrik asal perubahan, meskipun master pemasoknya dibagikan dalam tenant. Snapshot kloter menyimpan referensi pemasok, bukan salinan nama pemasok.
 
+Setelah migrasi `052_lot_version_and_juice_confirmation.sql`, respons kloter menyertakan `version`. `PATCH /lots/:lotId` wajib mengirim versi yang dibaca saat form dibuka. Bila versi sudah berubah, API mengembalikan `409` dengan kode `LOT_VERSION_CONFLICT`. Flutter meminta pengguna memuat data terbaru sebelum menyimpan kembali. Di **Detail kloter**, tautan **Riwayat perubahan kloter** menampilkan pelaku dan waktu. Riwayat batch tersedia dari **Penelusuran batch**. Riwayat menampilkan **Anda** untuk akun sendiri dan ID akun untuk pelaku lain.
+
 ### Validasi dan error
 
 Field di luar kontrak, termasuk `tenantId`, `factoryId`, role, status pengesahan dan berat produksi, ditolak dengan `400`. Tenant, pabrik dan actor selalu diambil dari konteks akses backend. Body PATCH kosong juga ditolak.
