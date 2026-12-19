@@ -57,7 +57,6 @@ void main() {
             settings: data,
             onNavigate: (_) {},
             connectedFactoryName: 'Pabrik Demo',
-            connectedRole: 'Admin',
             onConnectedEntry: {
               SettingSection.operators: () => opensOperators++,
             },
@@ -69,7 +68,7 @@ void main() {
 
     expect(factoryIdentity, findsNothing);
     expect(find.text('Pabrik aktif'), findsNothing);
-    expect(find.text('Pabrik Demo'), findsNothing);
+    expect(find.text('Pabrik Demo'), findsOneWidget);
     expect(find.text('Operasional produksi'), findsNothing);
     expect(find.text('Akun & notifikasi'), findsNothing);
     expect(find.text('Penyimpanan data'), findsNothing);
@@ -199,7 +198,12 @@ void main() {
     tester,
   ) async {
     await settings(tester);
-    expect(find.text('Pabrik Demo'), findsNothing);
+    expect(
+      tester.widget<NiraPageHeader>(find.byType(NiraPageHeader)).gradient,
+      isTrue,
+    );
+    expect(find.text('Pabrik Demo'), findsOneWidget);
+    expect(find.text('Pabrik aktif'), findsNothing);
     expect(find.text('Pemilik'), findsNothing);
     expect(factoryIdentity, findsOneWidget);
     const pages = {
@@ -245,7 +249,7 @@ void main() {
     await tester.enterText(field('Nama pabrik'), 'Pabrik Uji');
     await tap(tester, find.text('Simpan perubahan'));
     await tap(tester, find.byTooltip('Kembali'));
-    expect(find.text('Pabrik Uji'), findsNothing);
+    expect(find.text('Pabrik Uji'), findsOneWidget);
     await tap(tester, factoryIdentity);
     expect(find.text('Pabrik Uji'), findsOneWidget);
 

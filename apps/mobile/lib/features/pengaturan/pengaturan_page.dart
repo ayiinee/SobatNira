@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
+import '../../widgets/page_header.dart';
 import 'harga_biaya_page.dart';
 import 'settings_catalog_page.dart';
 import 'settings_demo.dart';
 import 'settings_forms_page.dart';
 import 'settings_general_page.dart';
 import 'settings_widgets.dart';
-
-const settingsMenuBackground = Colors.white;
 
 final _entries = {
   for (final entry in [...factoryEntries, ...productionEntries])
@@ -20,8 +19,6 @@ class PengaturanPage extends StatelessWidget {
     required this.settings,
     required this.onNavigate,
     this.connectedFactoryName,
-    this.connectedRole,
-    this.connectedAccountName,
     this.onConnectedEntry,
     this.entryAvailability = const {},
     this.onOpenPekerjaan,
@@ -34,8 +31,6 @@ class PengaturanPage extends StatelessWidget {
   final SettingsDemo settings;
   final ValueChanged<NiraTab> onNavigate;
   final String? connectedFactoryName;
-  final String? connectedRole;
-  final String? connectedAccountName;
   final Map<SettingSection, VoidCallback>? onConnectedEntry;
   final Map<SettingSection, Future<bool>> entryAvailability;
   final VoidCallback? onOpenPekerjaan;
@@ -79,6 +74,38 @@ class PengaturanPage extends StatelessWidget {
         return _row(context, _entries[section]!);
       }
 
+      final sections = [
+        _section('Operasional produksi', inset, [
+          if (onOpenPekerjaan case final open?)
+            _menuRow('Pekerjaan', 'form', open),
+          row(SettingSection.facilities),
+          for (final entry in catalogLinks.entries)
+            _menuRow(
+              entry.key,
+              entry.key == 'Pemasok' ? 'people' : 'science',
+              entry.value,
+            ),
+          row(SettingSection.grades),
+          row(SettingSection.prices),
+          row(SettingSection.rules),
+          row(SettingSection.additives),
+          row(SettingSection.forms),
+        ]),
+        _section('Pabrik & tim', inset, [
+          row(SettingSection.operators),
+          row(SettingSection.access),
+          row(SettingSection.shifts),
+        ]),
+        _section('Akun & notifikasi', inset, [
+          row(SettingSection.whatsapp),
+          reviewPushSetting,
+          row(SettingSection.support),
+        ]),
+        _section('Penyimpanan data', inset, [row(SettingSection.retention)]),
+        if (onSignOut case final signOut?)
+          _sectionPadding(inset, _signOutButton(context, signOut)),
+      ].whereType<Widget>().toList();
+
       return SingleChildScrollView(
         key: const PageStorageKey('pengaturan-scroll'),
         padding: EdgeInsets.only(
@@ -87,51 +114,65 @@ class PengaturanPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ColoredBox(
-              color: settingsMenuBackground,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ?_section('Operasional produksi', inset, [
-                    if (onOpenPekerjaan case final open?)
-                      _menuRow('Pekerjaan', 'form', open),
-                    row(SettingSection.facilities),
-                    for (final entry in catalogLinks.entries)
-                      _menuRow(
-                        entry.key,
-                        entry.key == 'Pemasok' ? 'people' : 'science',
-                        entry.value,
-                      ),
-                    row(SettingSection.grades),
-                    row(SettingSection.prices),
-                    row(SettingSection.rules),
-                    row(SettingSection.additives),
-                    row(SettingSection.forms),
-                  ]),
-                  ?_section('Pabrik & tim', inset, [
-                    row(SettingSection.identity),
-                    row(SettingSection.operators),
-                    row(SettingSection.access),
-                    row(SettingSection.shifts),
-                  ]),
-                  ?_section('Akun & notifikasi', inset, [
-                    row(SettingSection.whatsapp),
-                    reviewPushSetting,
-                    row(SettingSection.support),
-                  ]),
-                  ?_section('Penyimpanan data', inset, [
-                    row(SettingSection.retention),
-                  ]),
-                  if (onSignOut case final signOut?)
-                    _sectionBackground(inset, _signOutButton(context, signOut)),
-                ],
-              ),
+            NiraPageHeader(
+              title: const Text('Pengaturan'),
+              showBack: false,
+              gradient: true,
+              summary: _factoryCard(context),
             ),
+            for (final section in sections) ...[
+              const ColoredBox(
+                color: Colors.white,
+                child: SizedBox(height: NiraSpace.sm),
+              ),
+              section,
+            ],
           ],
         ),
       );
     },
   );
+
+  Widget _factoryCard(BuildContext context) {
+    final name = connectedFactoryName ?? settings.factory.name;
+    final open = _entryAction(context, _entries[SettingSection.identity]!);
+    return SettingsPanel(
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        label: open == null ? null : 'Identitas pabrik',
+        value: open == null ? null : name,
+        button: open != null,
+        onTap: open,
+        excludeSemantics: open != null,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.all(NiraSpace.md),
+            child: Row(
+              spacing: NiraSpace.sm,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE9EFEB),
+                    borderRadius: BorderRadius.circular(niraRadius),
+                  ),
+                  child: const _SettingIcon('factory'),
+                ),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: niraText(NiraType.section, weight: FontWeight.w600),
+                  ),
+                ),
+                if (open != null)
+                  const Icon(Icons.chevron_right, color: niraGreen, size: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _signOutButton(BuildContext context, VoidCallback signOut) {
     final red = Theme.of(context).colorScheme.error;
@@ -272,7 +313,7 @@ class PengaturanPage extends StatelessWidget {
   Widget? _section(String title, double inset, List<Widget?> entries) {
     final rows = entries.whereType<Widget>().toList();
     if (rows.isEmpty) return null;
-    return _sectionBackground(
+    return _sectionPadding(
       inset,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,9 +326,8 @@ class PengaturanPage extends StatelessWidget {
     );
   }
 
-  Widget _sectionBackground(double inset, Widget child) => Container(
-    padding: EdgeInsets.symmetric(horizontal: inset, vertical: NiraSpace.sm),
-    color: Colors.white,
+  Widget _sectionPadding(double inset, Widget child) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset, vertical: NiraSpace.md),
     child: child,
   );
 

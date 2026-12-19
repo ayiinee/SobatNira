@@ -267,8 +267,6 @@ class _AgentsPageState extends State<AgentsPage>
           builder: (context, _) => NiraTabs(
             labels: const ['Analisis Pintar', 'Insight Data', 'Tanya AI'],
             selected: _tabs.index,
-            height: NiraTabs.primaryHeight,
-            inset: NiraTabs.primaryInset,
             badgeIndex: attention > 0 ? 1 : null,
             badgeCount: attention,
             badgeDescription: 'temuan perlu perhatian',

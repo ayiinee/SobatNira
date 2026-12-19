@@ -285,7 +285,6 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget _tabs([ScrollController? controller]) => NiraTabs(
     labels: const ['Tinjau', 'Tuntas'],
     selected: _selected,
-    inset: 27,
     wideIndicator: true,
     onSelected: (value) {
       if (controller != null && controller.hasClients) controller.jumpTo(0);

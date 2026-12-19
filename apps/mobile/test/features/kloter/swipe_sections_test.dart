@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart';
+import 'package:sobatnira/features/kloter/kloter_detail_widgets.dart';
 import 'package:sobatnira/features/kloter/kloter_list_page.dart';
 import 'package:sobatnira/features/kloter/kloter_process_page.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
@@ -71,6 +72,7 @@ void main() {
     expect(find.text('Tebu bersih'), findsOneWidget);
     expect(find.text('Nira batch tercatat'), findsNothing);
     final tabBounds = tester.getRect(find.byType(NiraTabs));
+    expect(tabBounds.top, tester.getBottomLeft(find.byType(KloterHeading)).dy);
     await tester.tapAt(Offset(tabBounds.right - 2, tabBounds.center.dy));
     await tester.pumpAndSettle();
     expect(tester.widget<NiraTabs>(find.byType(NiraTabs)).selected, 1);

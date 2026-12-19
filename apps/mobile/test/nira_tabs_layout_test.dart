@@ -40,8 +40,6 @@ void main() {
                 selected: selected,
                 badgeIndex: 1,
                 badgeCount: 3,
-                height: NiraTabs.primaryHeight,
-                inset: NiraTabs.primaryInset,
                 onSelected: (value) => setState(() => selected = value),
               ),
             ),
@@ -51,6 +49,23 @@ void main() {
       await tester.pumpAndSettle();
       final label = find.text('Perlu Ditinjau');
       final badge = find.text('3');
+      final badgeBackground = find.ancestor(
+        of: badge,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == niraGold,
+        ),
+      );
+      final badgeSize = tester.getSize(badgeBackground);
+      expect(badgeSize.width, badgeSize.height);
+      expect(
+        (tester.widget<DecoratedBox>(badgeBackground).decoration
+                as BoxDecoration)
+            .shape,
+        BoxShape.circle,
+      );
       final tabBar = find.byType(NiraTabs);
       final bounds = tester.getRect(tabBar);
       final tabs = find.descendant(of: tabBar, matching: find.byType(InkWell));
@@ -60,12 +75,14 @@ void main() {
       final last = tester.getRect(tabs.at(2));
       expect(first.width, closeTo(middle.width, .01));
       expect(middle.width, closeTo(last.width, .01));
+      expect(first.left, bounds.left);
+      expect(last.right, closeTo(bounds.right, .01));
       expect(first.right, closeTo(middle.left, .01));
       expect(middle.right, closeTo(last.left, .01));
       for (final area in [first, middle, last]) {
         expect(area.top, bounds.top);
         expect(area.bottom, bounds.bottom);
-        expect(area.height, NiraTabs.primaryHeight);
+        expect(area.height, NiraTabs.minimumHeight);
       }
       await tester.tap(label);
       for (final duration in [160, 200]) {

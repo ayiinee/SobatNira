@@ -254,7 +254,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
           padding: EdgeInsets.only(
             left: niraPageInset(context),
             right: niraPageInset(context),
-            bottom: NiraSpace.sm,
           ),
           child: Stack(
             clipBehavior: Clip.none,
@@ -302,8 +301,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
             labels: const ['Ringkasan', 'Masak', 'Grade'],
             selected: _tab,
             onSelected: _selectTab,
-            height: 48,
-            inset: 0,
           ),
       ],
       children: content,

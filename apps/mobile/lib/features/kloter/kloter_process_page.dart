@@ -168,13 +168,11 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                   )
                 : null,
           ),
-          const SizedBox(height: NiraSpace.sm),
           NiraTabs(
             labels: const ['Tebu masuk', 'Penggilingan'],
             selected: _selected,
             wideIndicator: true,
             stacked: largeText,
-            inset: 0,
             onSelected: _selectTab,
           ),
         ],
