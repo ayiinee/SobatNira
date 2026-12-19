@@ -21,6 +21,7 @@ import '../kloter/demo_production.dart';
 import '../kloter/demo_lot_fixture.dart';
 import '../kloter/kloter_detail_page.dart';
 import '../kloter/kloter_list_page.dart';
+import '../kloter/kloter_review.dart';
 import '../laporan/demo_analytics.dart';
 import '../laporan/laporan_page.dart';
 import '../laporan/connected_report_controls.dart';
@@ -78,6 +79,10 @@ class _NiraHomeState extends State<NiraHome> {
           synthetic: widget.synthetic,
           onSyntheticChanged: widget.onSyntheticChanged,
         );
+  // Kloter waiting for approval: shown in Perlu Ditinjau and in Beranda's Tinjau tab.
+  late final _reviews = widget.api == null || widget.scope == null
+      ? null
+      : KloterReviews(() => widget.api!.kloterReviews(widget.scope!.factoryId));
   final _storage = PageStorageBucket();
   late final _analytics = DemoAnalytics(
     production: widget.api == null ? _demo : null,
@@ -190,6 +195,8 @@ class _NiraHomeState extends State<NiraHome> {
       builder: (context, _) => switch (tab) {
         NiraTab.beranda => BerandaPage(
           pager: _live?.home,
+          reviews: _reviews,
+          onOpenReview: _openKloterReview,
           kloter: _demo.kloter,
           onOpenKloter: _openKloter,
           onQuickAction: _openQuickAction,
@@ -244,6 +251,8 @@ class _NiraHomeState extends State<NiraHome> {
             'kloter-${widget.scope?.factoryId}-${_live?.reports.synthetic}',
           ),
           pager: _live?.browser,
+          reviews: _reviews,
+          onOpenReview: _openKloterReview,
           kloter: _demo.kloter,
           onOpenKloter: _openKloter,
           filterToday: _live?.reports.filterToday,
@@ -505,6 +514,7 @@ class _NiraHomeState extends State<NiraHome> {
     _analytics.dispose();
     _demo.dispose();
     _live?.dispose();
+    _reviews?.dispose();
     _settings.dispose();
     super.dispose();
   }
@@ -583,6 +593,24 @@ class _NiraHomeState extends State<NiraHome> {
         ),
       ),
     );
+  }
+
+  Future<void> _openKloterReview(Json item) async {
+    final reviews = _reviews;
+    if (reviews == null) return;
+    await _navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => KloterReviewPage(
+          api: widget.api!,
+          reviews: reviews,
+          code: item['code'] as String?,
+          initial: item,
+          onNavigate: _navigate,
+        ),
+      ),
+    );
+    // An approved kloter moves to Tuntas.
+    if (mounted) await Future.wait([?_live?.refresh(), reviews.refresh()]);
   }
 
   Future<void> _openKloter(DemoKloter kloter) async {

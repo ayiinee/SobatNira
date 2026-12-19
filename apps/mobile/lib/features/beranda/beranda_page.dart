@@ -12,6 +12,8 @@ import '../kloter/connected_lot_pager.dart';
 import '../kloter/lot_page_footer.dart';
 import 'quick_action_icon.dart';
 import 'factory_picker.dart';
+import '../kloter/kloter_review.dart';
+import '../pekerjaan/review_api.dart' show Json;
 
 class BerandaPage extends StatefulWidget {
   const BerandaPage({
@@ -31,6 +33,8 @@ class BerandaPage extends StatefulWidget {
     this.synthetic = false,
     this.statusMessage,
     this.pager,
+    this.reviews,
+    this.onOpenReview,
     super.key,
   });
 
@@ -51,6 +55,10 @@ class BerandaPage extends StatefulWidget {
   final ConnectedLotPager? pager;
   final String? period;
 
+  /// Kloter waiting for approval; when given, they fill the Tinjau tab.
+  final KloterReviews? reviews;
+  final ValueChanged<Json>? onOpenReview;
+
   @override
   State<BerandaPage> createState() => _BerandaPageState();
 }
@@ -64,7 +72,18 @@ class _BerandaPageState extends State<BerandaPage> {
   double? _quickActionsTop;
 
   @override
+  void initState() {
+    super.initState();
+    widget.reviews?.addListener(_reviewsChanged);
+  }
+
+  void _reviewsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.reviews?.removeListener(_reviewsChanged);
     _sheet.dispose();
     super.dispose();
   }
@@ -90,8 +109,13 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget build(BuildContext context) {
     final pager = widget.pager;
     final status = _selected == 0 ? KloterStatus.review : KloterStatus.done;
+    final reviewing = widget.reviews != null && _selected == 0;
+    // A kloter with notes waiting is shown by its review card.
+    final reviewed = reviewing
+        ? {for (final item in widget.reviews!.items) item['code']}
+        : const <Object?>{};
     final items = (pager?.items ?? widget.kloter)
-        .where((item) => item.status == status)
+        .where((item) => item.status == status && !reviewed.contains(item.code))
         .toList();
     final statusMessage = pager == null
         ? widget.statusMessage
@@ -229,12 +253,24 @@ class _BerandaPageState extends State<BerandaPage> {
     List<DemoKloter> items,
     Widget? statusMessage,
   ) {
-    final showEmpty = statusMessage == null && items.isEmpty;
+    final reviews = widget.reviews != null && _selected == 0
+        ? widget.reviews!.items
+        : const <Json>[];
+    final showEmpty = statusMessage == null && items.isEmpty && reviews.isEmpty;
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(inset, NiraSpace.md, inset, NiraSpace.lg),
       sliver: SliverMainAxisGroup(
         slivers: [
           if (statusMessage != null) SliverToBoxAdapter(child: statusMessage),
+          SliverList.list(
+            children: [
+              for (final item in reviews)
+                KloterReviewCard(
+                  item: item,
+                  onTap: () => widget.onOpenReview?.call(item),
+                ),
+            ],
+          ),
           SliverList.builder(
             itemCount: showEmpty ? 1 : items.length,
             itemBuilder: (context, index) =>
@@ -310,7 +346,7 @@ class _BerandaPageState extends State<BerandaPage> {
     child: Text(
       widget.pager != null
           ? (_selected == 0
-                ? 'Belum ada kloter terbuka.'
+                ? 'Tidak ada kloter yang perlu ditinjau.'
                 : 'Belum ada kloter tuntas.')
           : widget.kloter.isEmpty
           ? 'Belum ada kloter di pabrik ini.'
