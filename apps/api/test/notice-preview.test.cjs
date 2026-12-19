@@ -24,7 +24,8 @@ test('previewBoxes keeps only evidence of the revision asset and tones like the 
   const note = boxedNote();
   const boxes = previewBoxes(note, 'A', 'overview');
   assert.ok(!boxes.some(box => box.bbox[0] === 0.5), 'asset B box drawn');
-  const expected = fields(note).filter(([, field]) => field.evidence.some(item => item.asset_id === 'A') && fieldTone(field))
+  const stickerLabel = path => /^cane_blocks\.(\d+)\.cane_label$/.test(path) && note.cane_blocks[path.split('.')[1]].sticker;
+  const expected = fields(note).filter(([path, field]) => !stickerLabel(path) && field.evidence.some(item => item.asset_id === 'A') && fieldTone(field))
     .map(([, field]) => fieldTone(field));
   assert.deepEqual(boxes.map(box => box.tone), expected);
   assert.ok(boxes.some(box => box.tone === 'unread') && boxes.some(box => box.tone === 'unsure'));
@@ -71,4 +72,12 @@ test('renderPreview crops, colours and orients', async () => {
 
   const zoom = await sharp(await renderPreview(await white(4000, 3000), [{ bbox: [0.5, 0.5, 0.02, 0.01], tone: 'focus' }], 'question')).metadata();
   assert.ok(zoom.width <= 1024);
+});
+
+test('the kloter code of a pasted sticker gets no box of its own', () => {
+  const note = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100], rows: [[1, '19:25', 257]] }], '2026-11-17');
+  for (const [, field] of fields(note)) field.evidence = [{ asset_id: 'a', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [0.1, 0.1, 0.1, 0.02] }];
+  note.cane_blocks[0].cane_label = cell('cane_label', 'TGL PROD. : 17-11-', 'ILLEGIBLE');
+  note.cane_blocks[0].cane_label.evidence = [{ asset_id: 'a', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [0.5, 0.5, 0.1, 0.02] }];
+  assert.equal(previewBoxes(note, 'a', 'overview').some(box => box.bbox[0] === 0.5), false);
 });

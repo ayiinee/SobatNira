@@ -53,6 +53,9 @@ export function previewBoxes(note: Note, assetId: string, view: PreviewView, que
     if (row && !rows.has(`${row[1]}.${row[2]}`)) rows.set(`${row[1]}.${row[2]}`, rows.size + 1);
   }
   return all.flatMap(([path, field]) => {
+    // With a pasted sticker the kloter comes from the sticker; OCR text there is not a code to check.
+    const label = /^cane_blocks\.(\d+)\.cane_label$/.exec(path);
+    if (label && (note.cane_blocks as { sticker?: unknown }[])[Number(label[1])]?.sticker) return [];
     const tone = toneOf(field), bbox = boxOf(field, assetId);
     if (!tone || !bbox) return [];
     const pan = /^cane_blocks\.(\d+)\.batches\.(\d+)\.pan_number$/.exec(path);

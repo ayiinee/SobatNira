@@ -99,6 +99,12 @@ const corrected = (field: Field) => field.source === 'OPERATOR_CORRECTION' || fi
 const staysRecorded = (old: Field, field: Field, path: string) => field.status !== 'READ' || optionalField(path) ||
   path.includes('.section.') || corrected(old);
 
+// The recorded value wins, but its box follows the newest photo when that photo shows the field.
+function keepRecorded(field: Field, old: Field) {
+  const evidence = field.evidence?.length ? field.evidence : old.evidence;
+  Object.assign(field, old, { evidence });
+}
+
 function mergeFields(previous: Record<string, unknown>, incoming: Record<string, unknown>, prefix: string, issues: Issue[],
   settled?: Set<Field>) {
   const oldFields = new Map(fields(previous));
@@ -110,7 +116,7 @@ function mergeFields(previous: Record<string, unknown>, incoming: Record<string,
       continue;
     }
     if (missing.has(field.status) || (settled && staysRecorded(old, field, `${prefix}.${path}`))) {
-      Object.assign(field, old);
+      keepRecorded(field, old);
       settled?.add(field);
     }
     else if (field.status === 'READ' && field.normalized_value !== old.normalized_value) {
@@ -363,7 +369,7 @@ export function mergeProduction(recorded: Note, incoming: Note, bookedLabels = n
     // The printed form has no page header; these values come from the first visible section.
     for (const [key, field] of Object.entries(next.header as Record<string, Field>)) {
       const old = (previous.header as Record<string, Field>)[key];
-      if (old?.status === 'READ') Object.assign(field, old);
+      if (old?.status === 'READ') keepRecorded(field, old);
     }
   } else mergeFields(previous.header as Record<string, unknown>, next.header as Record<string, unknown>, 'header', issues);
   const carried = [...absent].map(old => structuredClone(old));

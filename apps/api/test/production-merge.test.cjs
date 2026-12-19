@@ -117,3 +117,20 @@ test('a continued section finds its rows when the first section is cut off', () 
   const back = mergeProduction(recorded([tail]), page([long]));
   assert.deepEqual(back.note.cane_blocks[0].batches.map(row => row.slot), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
+
+test('a kept value points at where it stands on the newest photo', () => {
+  const box = (asset, y) => [{ asset_id: asset, coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [0.1, y, 0.1, 0.02] }];
+  const before = recorded([makmur]);
+  const after = page([makmur]);
+  before.cane_blocks[0].sticker.supplier_name.evidence = box('old', 0.1);
+  after.cane_blocks[0].sticker.supplier_name.evidence = box('new', 0.3);
+  before.header.chef.evidence = box('old', 0.2);
+  after.header.chef.evidence = box('new', 0.4);
+  after.cane_blocks[0].sticker.brix = cell('brix', null, 'ILLEGIBLE');
+  before.cane_blocks[0].sticker.brix.evidence = box('old', 0.5);
+  const { note } = mergeProduction(before, after);
+  assert.deepEqual(note.cane_blocks[0].sticker.supplier_name.evidence, box('new', 0.3));
+  assert.deepEqual(note.header.chef.evidence, box('new', 0.4));
+  // Nothing read on the new photo: the recorded value keeps its own box.
+  assert.deepEqual(note.cane_blocks[0].sticker.brix.evidence, box('old', 0.5));
+});
