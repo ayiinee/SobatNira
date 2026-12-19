@@ -38,44 +38,44 @@ class PeriodPickerDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title case final heading?) ...[
-          Row(
-            spacing: NiraSpace.sm,
-            children: [
-              const CircleAvatar(
-                radius: 18,
-                backgroundColor: Color(0xFFE5F0E5),
-                child: Icon(
-                  Icons.calendar_month_outlined,
-                  size: 19,
-                  color: niraGreen,
+            Row(
+              spacing: NiraSpace.sm,
+              children: [
+                const CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Color(0xFFE5F0E5),
+                  child: Icon(
+                    Icons.calendar_month_outlined,
+                    size: 19,
+                    color: niraGreen,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: NiraSpace.xs,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        heading,
-                        style: niraText(
-                          NiraType.section,
-                          weight: FontWeight.w700,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: NiraSpace.xs,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          heading,
+                          style: niraText(
+                            NiraType.section,
+                            weight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    if (description case final text?)
-                      Text(
-                        text,
-                        style: niraText(NiraType.caption, color: niraLeaf),
-                      ),
-                  ],
+                      if (description case final text?)
+                        Text(
+                          text,
+                          style: niraText(NiraType.caption, color: niraLeaf),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const Divider(height: 20, color: niraLine),
+              ],
+            ),
+            const Divider(height: 20, color: niraLine),
           ],
           Flexible(
             child: SingleChildScrollView(

@@ -16,64 +16,65 @@ void main() {
     expect(leap.end, DateTime(2028, 3, 5));
   });
 
-  testWidgets('calendar selects a whole week and changes month from its title', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 700));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    DateTimeRange? applied;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: niraTheme(),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              child: const Text('Kalender'),
-              onPressed: () async {
-                applied = await showReportWeekPicker(
-                  context,
-                  reportWeek(DateTime(2025, 7, 14)),
-                );
-              },
+  testWidgets(
+    'calendar selects a whole week and changes month from its title',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      DateTimeRange? applied;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: niraTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                child: const Text('Kalender'),
+                onPressed: () async {
+                  applied = await showReportWeekPicker(
+                    context,
+                    reportWeek(DateTime(2025, 7, 14)),
+                  );
+                },
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Kalender'));
-    await tester.pumpAndSettle();
-    final monday = find.text('Sen');
-    final startDate = find.text('Tanggal awal');
-    expect(
-      tester.getTopLeft(startDate).dx,
-      greaterThan(tester.getTopLeft(monday).dx),
-    );
-    expect(find.text('Hari ini'), findsNothing);
-    expect(find.text('Bulan ini'), findsNothing);
-    expect(find.text('AI notes'), findsNothing);
-    expect(find.text('Pilih minggu'), findsNothing);
-    expect(find.byIcon(Icons.chevron_left), findsNothing);
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
-    await tester.tap(find.bySemanticsLabel('16 Juli 2025'));
-    await tester.pumpAndSettle();
-    expect(applied, isNull);
-    await tester.tap(find.text('Juli 2025'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bulan berikutnya'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('21 Agustus 2025'));
-    await tester.pumpAndSettle();
-    await tester.binding.setSurfaceSize(const Size(360, 700));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(startDate).dy,
-      greaterThan(tester.getBottomLeft(monday).dy),
-    );
-    expect(find.text('18 Agustus 2025'), findsOneWidget);
-    expect(find.text('24 Agustus 2025'), findsOneWidget);
-    await tester.tap(find.text('Terapkan minggu'));
-    await tester.pumpAndSettle();
-    expect(applied!.start, DateTime(2025, 8, 18));
-    expect(applied!.end, DateTime(2025, 8, 24));
-  });
+      );
+      await tester.tap(find.text('Kalender'));
+      await tester.pumpAndSettle();
+      final monday = find.text('Sen');
+      final startDate = find.text('Tanggal awal');
+      expect(
+        tester.getTopLeft(startDate).dx,
+        greaterThan(tester.getTopLeft(monday).dx),
+      );
+      expect(find.text('Hari ini'), findsNothing);
+      expect(find.text('Bulan ini'), findsNothing);
+      expect(find.text('AI notes'), findsNothing);
+      expect(find.text('Pilih minggu'), findsNothing);
+      expect(find.byIcon(Icons.chevron_left), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      await tester.tap(find.bySemanticsLabel('16 Juli 2025'));
+      await tester.pumpAndSettle();
+      expect(applied, isNull);
+      await tester.tap(find.text('Juli 2025'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bulan berikutnya'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('21 Agustus 2025'));
+      await tester.pumpAndSettle();
+      await tester.binding.setSurfaceSize(const Size(360, 700));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(startDate).dy,
+        greaterThan(tester.getBottomLeft(monday).dy),
+      );
+      expect(find.text('18 Agustus 2025'), findsOneWidget);
+      expect(find.text('24 Agustus 2025'), findsOneWidget);
+      await tester.tap(find.text('Terapkan minggu'));
+      await tester.pumpAndSettle();
+      expect(applied!.start, DateTime(2025, 8, 18));
+      expect(applied!.end, DateTime(2025, 8, 24));
+    },
+  );
 }
