@@ -33,7 +33,11 @@
     "seed:production": "npm run build --silent && node scripts/seed-production.cjs",
     "seed:flutter-demo": "npm run build --silent && node scripts/seed-flutter-demo.cjs",
     "test:batches-db": "npm run build && node --test test/integration/batches-database.test.cjs",
-    "test:platform-db": "npm run build && node --test test/integration/platform-database.test.cjs"
+    "test:platform-db": "npm run build && node --test test/integration/platform-database.test.cjs",
+    "staging:seed": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/seed-staging.cjs",
+    "staging:reset": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/staging-reset.cjs",
+    "staging:check": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/staging-check.cjs",
+    "test:staging-db": "npm run build && node --test --test-concurrency=1 test/integration/staging-seed-database.test.cjs test/integration/staging-reset-database.test.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1169.0",
