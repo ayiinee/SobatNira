@@ -270,12 +270,6 @@ class MobileReviewController {
       { documentType, receivedFrom, receivedBefore });
   }
 
-  @Get('kloter-reviews')
-  @Header('Cache-Control', 'private, no-store')
-  async kloterReviews(@Headers('authorization') token: string, @Query('factory_id') factory: string) {
-    return this.review.kloterReviews(await this.review.user(token), requireUuid(factory));
-  }
-
   @Get('review-tasks/:id')
   @Header('Cache-Control', 'private, no-store')
   async detail(@Headers('authorization') token: string, @Param('id') id: string) {

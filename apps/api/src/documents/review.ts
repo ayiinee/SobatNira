@@ -18,7 +18,6 @@ import { parseStockReconciliation, StockReconciliation } from './stock-reconcili
 import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
 import { assignKloterCode, findKloter } from './kloter-code';
-import { groupKloterReviews, PendingNote, WAITING_REVIEW } from './kloter-reviews';
 import { noteReported } from '../whatsapp/news';
 import { kloterLinks } from './kloter-links';
 
@@ -151,37 +150,6 @@ export class Review {
       [user, status, limit, (page - 1) * limit, factory === undefined ? null : requireUuid(factory),
         revision === undefined ? null : requireUuid(revision), documentType ?? null, from, before]);
     return { items: rows, page, page_size: limit };
-  }
-
-  // Kloter waiting for approval, as the Kloter page shows them: made at KIRIM, filled by production notes.
-  async kloterReviews(user: string, factory: string) {
-    const { rows } = await this.db.query<PendingNote>(`SELECT DISTINCT ON (t.document_id) t.id AS task_id,t.document_id,
-        t.status,d.document_type,r.version,m.received_at,k.code AS receipt_code,k.arrived_at,r.extraction
-      FROM admin_review_tasks t JOIN source_documents d ON d.id=t.document_id AND d.current_revision_id=t.revision_id
-      JOIN review_memberships a ON a.factory_id=d.factory_id AND a.user_id=$1 AND a.active AND ${ACTIVE_REVIEW_ACCESS_SQL}
-      JOIN document_revisions r ON r.id=t.revision_id JOIN document_submissions s ON s.id=r.submission_id
-      JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id
-      LEFT JOIN kloter_codes k ON k.document_id=d.id
-      WHERE d.factory_id=$2 AND t.status=ANY($3::text[])
-      ORDER BY t.document_id,t.created_at DESC,t.id`, [user, factory, WAITING_REVIEW]);
-    const items = groupKloterReviews(rows);
-    // A kloter already approved keeps its receipt from the recorded lot.
-    const codes = items.flatMap(item => item.code !== null && item.supplier === null ? [item.code] : []);
-    if (codes.length) {
-      const { rows: lots } = await this.db.query<{ code: string; supplier: string; received_at: string; net_weight_kg: string | null;
-        cane_type: string | null; brix: string | null }>(`SELECT DISTINCT ON (l.display_code) l.display_code AS code,
-          s.name AS supplier,l.received_at,i.net_weight_kg,i.cane_type_code AS cane_type,i.brix
-        FROM sobatnira.lots l JOIN sobatnira.suppliers s ON s.tenant_id=l.tenant_id AND s.id=l.supplier_id
-        LEFT JOIN sobatnira.intake_records i ON (i.tenant_id,i.factory_id,i.lot_id)=(l.tenant_id,l.factory_id,l.id) AND NOT i.is_synthetic
-        WHERE l.factory_id=$1 AND l.display_code=ANY($2::text[]) ORDER BY l.display_code,l.received_at DESC`, [factory, codes]);
-      for (const lot of lots) {
-        const item = items.find(entry => entry.code === lot.code)!;
-        Object.assign(item, { supplier: lot.supplier, received_at: lot.received_at,
-          net_weight_kg: lot.net_weight_kg === null ? null : Number(lot.net_weight_kg), cane_type: lot.cane_type,
-          brix: lot.brix === null ? null : Number(lot.brix) });
-      }
-    }
-    return { items };
   }
 
   async detail(user: string, id: string) {
