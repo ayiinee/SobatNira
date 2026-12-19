@@ -58,17 +58,16 @@ type LotRef = { tenant: string; factory: string; id: string; code: string };
 const LOT: LotRef = { tenant: 'l.tenant_id', factory: 'l.factory_id', id: 'l.id', code: 'l.display_code' };
 const PAGE: LotRef = { tenant: 'page."tenantId"', factory: 'page."factoryId"', id: 'page.id', code: 'page."displayCode"' };
 
-// The newest note naming this kloter that still waits for the admin: the receipt by its kloter code,
+// A note naming this kloter that still waits for the admin: the receipt by its kloter code,
 // a production note by the kloter label of a section.
-function waitingNote(lot: LotRef, type: 'TRUCK_ARRIVAL_NOTE' | 'PRODUCTION_NOTE' | null) {
-  return `SELECT jsonb_build_object('taskId',t.id,'documentId',d.id,'revisionId',t.revision_id) FROM public.admin_review_tasks t
+function waitingNote(lot: LotRef) {
+  return `SELECT 1 FROM public.admin_review_tasks t
     JOIN public.source_documents d ON d.id=t.document_id AND d.current_revision_id=t.revision_id
     JOIN public.document_revisions r ON r.id=t.revision_id LEFT JOIN public.kloter_codes k ON k.document_id=d.id
     WHERE d.factory_id=${lot.factory} AND t.status IN ('PENDING_VALIDATION','MANUAL_REVIEW_REQUIRED','RETURNED_FOR_CORRECTION')
-      ${type ? `AND d.document_type='${type}'` : ''}
       AND (k.code=${lot.code} OR r.extraction->'cane_blocks' @> jsonb_build_array(jsonb_build_object('cane_label',
         jsonb_build_object('status','READ','normalized_value',${lot.code}))))
-    ORDER BY t.created_at DESC LIMIT 1`;
+`;
 }
 
 // "Tuntas" as the demo design shows it: receipt and milling approved, every batch approved, no note waiting.
@@ -81,13 +80,11 @@ function lotDone(lot: LotRef, synthetic: string) {
       AND EXISTS(SELECT 1 FROM sobatnira.milling_records m WHERE (m.tenant_id,m.factory_id,m.lot_id)=${scope} AND m.is_synthetic=${synthetic})
       AND NOT EXISTS(SELECT 1 FROM sobatnira.production_batches b WHERE (b.tenant_id,b.factory_id,b.lot_id)=${scope}
         AND b.is_synthetic=${synthetic} AND b.status='draft')
-      AND NOT EXISTS(${waitingNote(lot, null)})))`;
+      AND NOT EXISTS(${waitingNote(lot)})))`;
 }
 
 const summaryColumns = (lot: LotRef, synthetic: string) => `
   CASE WHEN ${lotDone(lot, synthetic)} THEN 'closed' ELSE 'open' END AS status,
-  (${waitingNote(lot, 'TRUCK_ARRIVAL_NOTE')}) AS "pendingIntake",
-  (${waitingNote(lot, 'PRODUCTION_NOTE')}) AS "pendingMilling",
   trim_scale(i.net_weight_kg * 1000)::text AS "netWeightGrams",
   i.cane_type_code AS "caneTypeCode", trim_scale(i.brix)::text AS brix,
   trim_scale(COALESCE(mc.quantity_after, m.juice_produced_liters))::text AS "juiceProducedLiters",
