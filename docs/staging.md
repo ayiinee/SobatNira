@@ -19,7 +19,7 @@ Kata sandi akun disimpan di `.tmp/staging/demo-accounts.json`. File ini privat d
 1. Salin `.env.staging.example` menjadi `.env.staging` di akar repo.
 2. Isi `SOBATNIRA_STAGING_PROJECT_REF` dengan ref project staging.
 3. Isi `SUPABASE_URL`, kunci publishable dan secret, serta `DATABASE_URL` pooler dari dashboard project staging.
-4. Isi R2 dengan bucket staging privat yang terpisah dari bucket showcase.
+4. Isi R2. Bucket staging terpisah paling aman. Staging boleh memakai bucket showcase karena kunci objek berbasis hash atau ID tenant, tetapi jangan jalankan `reconcile-media.js` dengan mode cleanup dari staging: skrip itu menghapus foto yang tidak dikenal database staging, termasuk foto showcase.
 5. Isi `STAGING_OPERATOR_PHONE` dengan nomor WhatsApp operator demo.
 
 Setiap skrip staging memeriksa `SOBATNIRA_DEPLOYMENT=staging`. Skrip juga memastikan `SUPABASE_URL` dan `DATABASE_URL` menunjuk ref yang sama. Project showcase dan project lama selalu ditolak.
@@ -81,4 +81,4 @@ npm run staging:reset -- --apply --confirm <project-ref>
 npm run staging:check
 ```
 
-Hentikan worker dokumen di `api-staging` sebelum reset agar tidak terjadi lock wait. Reset mengosongkan semua tabel transaksi, mengembalikan anggota, operator, paket, dan versi master pabrik demo ke kondisi seed, lalu menjalankan seed lagi. Akun, keanggotaan, superadmin, operator, master data, dan paket tetap ada. Reset tidak menghapus file foto di bucket R2 staging. Tautan WhatsApp owner/admin dan registrasi push Android ikut terhapus, jadi sambungkan ulang setelah reset. Tenant atau pabrik tambahan yang dibuat saat gladi tidak dihapus; `staging:check` akan menandainya di `Tenant tunggal`.
+Hentikan worker dokumen di `api-staging` sebelum reset agar tidak terjadi lock wait. Reset mengosongkan semua tabel transaksi, mengembalikan anggota, operator, paket, dan versi master pabrik demo ke kondisi seed, lalu menjalankan seed lagi. Akun, keanggotaan, superadmin, operator, master data, dan paket tetap ada. Reset tidak menghapus file foto di bucket R2. Tautan WhatsApp owner/admin dan registrasi push Android ikut terhapus, jadi sambungkan ulang setelah reset. Tenant atau pabrik tambahan yang dibuat saat gladi tidak dihapus; `staging:check` akan menandainya di `Tenant tunggal`.
