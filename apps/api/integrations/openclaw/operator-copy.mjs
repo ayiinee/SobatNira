@@ -135,11 +135,13 @@ function stickerQuestion(note, revision, total) {
   const { field_path: path, issue_code: code } = revision.pending_question;
   const receipts = revision.issues?.find(issue => issue.code === code && issue.field_path === path)?.receipts ?? [];
   const section = sectionNumber(note, path.split('.')[1]);
-  const typed = `*JAWAB ${answerExample(path)}*`;
+  const sticker = note?.cane_blocks?.[path.split('.')[1]]?.sticker;
+  const pasted = sticker ? ['supplier_name', 'receipt_date'].map(key => key === 'receipt_date' && day(readValue(sticker[key]))
+    ? shortDay.format(Date.parse(readValue(sticker[key]))) : readValue(sticker[key])).filter(Boolean).map(clean).join(' · ') : '';
   if (code === 'STICKER_DOUBTFUL' && receipts.length) {
     return ['', `🤔 *Nota tempel bagian ${section} milik tebu yang mana?*${total}`,
       ...receipts.map((item, index) => `${index + 1}. ${receiptText(item)}`),
-      '👉 Ketik nomornya, misalnya *1*', `Tidak ada di daftar? Ketik kodenya, misalnya ${typed}`];
+      '👉 Ketik nomornya, misalnya *1*', 'Tidak ada di daftar? Kirim foto nota penerimaannya dan ketik *KIRIM*.'];
   }
   if (code === 'RECEIPT_NOT_CONFIRMED') {
     return ['', `🕓 *Nota penerimaan bagian ${section} belum di-KIRIM*${total}`, ...receipts.map(receiptText),
@@ -147,8 +149,8 @@ function stickerQuestion(note, revision, total) {
   }
   if (code === 'STICKER_RECEIPT_NOT_FOUND') {
     return ['', `📭 *Nota penerimaan bagian ${section} belum ada*${total}`,
-      '👉 Kirim foto nota penerimaannya dan ketik *KIRIM*, lalu foto lagi halaman ini.',
-      `Sudah tahu kodenya? Ketik misalnya ${typed}`];
+      // The kloter ID is made from the receipt, so the operator sends the receipt instead of typing a code.
+      `👉 Kirim foto nota penerimaan ${pasted} dan ketik *KIRIM*, lalu foto lagi halaman ini.`];
   }
   return null;
 }

@@ -53,6 +53,7 @@ test('a doubtful sticker is answered by a number', async () => {
 1. MKM-260926-1A · Kebun Makmur · 26 Sep · 9.500 kg
 2. MKM-260926-2A · Kebun Makmur · 26 Sep · 7.400 kg
 👉 Ketik nomornya, misalnya *1*`), summary(doubtful));
+  assert.doesNotMatch(summary(doubtful), /kodenya/);
   const { field_path: path } = doubtful.pending_question;
   assert.deepEqual(answerValue(path, '2', doubtful.pending_question), { value: 'MKM-260926-2A' });
   assert.match(answerValue(path, '3', doubtful.pending_question).error, /1 sampai 2/);
@@ -83,7 +84,9 @@ test('a sticker without a sent receipt says what to do', async () => {
   const missing = summary(question('STICKER_RECEIPT_NOT_FOUND', {}));
   assert.match(missing, /Nota penerimaan bagian 2 belum ada\*/);
   assert.match(missing, /Kloter dari nota tempel\*\nKebun Rejo · 26 Sep · Brix 18,5 · BL · 8\.640 kg/);
-  assert.match(missing, /\*JAWAB MKM-260926-1A\*/);
+  // The kloter ID comes from the receipt: the operator is never asked to type a code.
+  assert.doesNotMatch(missing, /JAWAB|kode/i);
+  assert.match(missing, /Kirim foto nota penerimaan Kebun Rejo · 26 Sep/);
 });
 
 test('a repeated page photo reports only what is new', async () => {

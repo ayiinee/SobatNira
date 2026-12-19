@@ -56,6 +56,21 @@ export function matchSticker(sticker: Sticker, receipts: Receipt[]): Match {
 }
 
 /** Finds the receipt behind every sticker and writes its kloter code into the section's label. */
+/** A kloter of a stickered section is found from its receipt (blueprint OCR, 2026-12-19); OCR text in that place is dropped. */
+export function ignoreStickerLabelReading(note: Note, issues: Issue[]): Issue[] {
+  const dropped = new Set<string>();
+  (note.cane_blocks as Block[]).forEach((block, index) => {
+    const label = block.cane_label;
+    if (!block.sticker || !label || ['SYSTEM_DERIVED', 'OPERATOR_CORRECTION', 'ADMIN_CORRECTION'].includes(label.source)) return;
+    Object.assign(label, { status: 'NOT_PRESENT', raw_value: null, normalized_value: null, confidence: null, evidence: [] });
+    delete label.alternatives;
+    dropped.add(`cane_blocks.${index}.cane_label`);
+  });
+  const kept = (list: Issue[]) => list.filter(issue => !issue.field_path || !dropped.has(issue.field_path));
+  if (Array.isArray(note.issues)) note.issues = kept(note.issues);
+  return kept(issues);
+}
+
 export async function resolveStickers(db: Queryable, factoryId: string, note: Note, issues: Issue[]): Promise<Issue[]> {
   const blocks = note.cane_blocks as Block[];
   const open = (block: Block) => !!block.sticker && read(block.cane_label) === null;

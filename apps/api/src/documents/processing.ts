@@ -6,7 +6,7 @@ import { audit, operatorTypeHint, Revision } from './intake';
 import { hasNews, initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
 import { attachToSheet, bookedLabels, PAGE_CONTINUED } from './sheet-attach';
 import { attachIntakeCandidates } from './lot-candidates';
-import { resolveStickers, stickerProductionDate } from './sticker-match';
+import { ignoreStickerLabelReading, resolveStickers, stickerProductionDate } from './sticker-match';
 import { openClarifications } from './clarifications';
 import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
@@ -149,7 +149,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
           source_sha256: work.sha256,
         }, result?.processing.source_sha256);
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`production:${work.factory_id}`]);
-        issues = await resolveStickers(db, work.factory_id, extraction, issues);
+        issues = await resolveStickers(db, work.factory_id, extraction, ignoreStickerLabelReading(extraction, issues));
         const { rows: [previous] } = await db.query<{ extraction: Note; recorded: boolean }>(`SELECT r.extraction,
             r.operator_status<>'PENDING' AS recorded FROM document_revisions r
           WHERE r.document_id=$1 AND r.version<$2 AND r.extraction->>'document_type'='PRODUCTION_NOTE'
