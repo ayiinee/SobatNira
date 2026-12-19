@@ -6,7 +6,7 @@ import { audit, operatorTypeHint, Revision } from './intake';
 import { hasNews, initializeProductionBatchIds, mergeProduction, resetProductionReferences } from './revisions';
 import { attachToSheet, bookedLabels, PAGE_CONTINUED } from './sheet-attach';
 import { attachIntakeCandidates } from './lot-candidates';
-import { resolveStickers } from './sticker-match';
+import { resolveStickers, stickerProductionDate } from './sticker-match';
 import { openClarifications } from './clarifications';
 import { operatorChecks } from './operator-readiness';
 import { enqueueNotice } from './notices';
@@ -182,6 +182,7 @@ export class DocumentProcessor implements OnModuleInit, OnModuleDestroy {
           }
         }
         if (extraction) {
+          issues = stickerProductionDate(extraction, issues);
           issues.push(...await attachIntakeCandidates(db, work.factory_id, extraction));
           issues = withOutputIssues(extraction, issues, work.submission_id);
         }

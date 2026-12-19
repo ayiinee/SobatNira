@@ -124,3 +124,31 @@ test('only fields that decide the record are asked', () => {
   assert.deepEqual(asked(page([[null, null, 82]])), ['pan_number', 'jam_turun']);
   assert.deepEqual(asked(page([[1, null, null, null]])), []);
 });
+
+test('the page date comes from the sticker TGL. PROD. when the TGL column is unclear', () => {
+  const { stickerProductionDate } = require('../dist/documents/sticker-match');
+  const note = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100], rows: [[1, '19:25', 257]] }], '2026-11-17');
+  note.header.production_date = cell('production_date', '17 u', 'AMBIGUOUS');
+  note.cane_blocks[0].section.production_date = cell('production_date', '17 u', 'AMBIGUOUS');
+  note.header.production_date.evidence = [{ asset_id: 'a', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [0.08, 0.2, 0.03, 0.02] }];
+  const kept = { code: 'OCR_VISION_DISAGREE', severity: 'WARNING', message: 'x', field_path: 'cane_blocks.0.batches.0.brix' };
+  const issues = stickerProductionDate(note, [kept, ...['header', 'cane_blocks.0.section'].map(root =>
+    ({ code: 'OCR_VISION_DISAGREE', severity: 'WARNING', message: 'x', field_path: `${root}.production_date` }))]);
+  for (const field of [note.header.production_date, note.cane_blocks[0].section.production_date]) {
+    assert.deepEqual([field.status, field.normalized_value, field.source, field.raw_value], ['READ', '2026-11-17', 'SYSTEM_DERIVED', '17 u']);
+  }
+  assert.deepEqual(note.header.production_date.evidence[0].bbox, [0.08, 0.2, 0.03, 0.02]);
+  assert.deepEqual(issues, [kept]);
+});
+
+test('a readable TGL column or disagreeing stickers keep the page date as read', () => {
+  const { stickerProductionDate } = require('../dist/documents/sticker-match');
+  const read = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100], rows: [[1, '19:25', 257]] }], '2026-11-18');
+  stickerProductionDate(read, []);
+  assert.equal(read.header.production_date.normalized_value, '2026-11-18');
+  const two = pageNote([{ sticker: ['2026-11-17', 'A', 9100], rows: [[1, '19:25', 257]] },
+    { sticker: ['2026-11-18', 'B', 9100], rows: [[2, '20:25', 257]] }], '2026-11-17');
+  two.header.production_date = cell('production_date', '17 u', 'AMBIGUOUS');
+  stickerProductionDate(two, []);
+  assert.equal(two.header.production_date.status, 'AMBIGUOUS');
+});

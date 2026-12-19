@@ -110,6 +110,31 @@ export async function resolveStickers(db: Queryable, factoryId: string, note: No
 }
 
 /** The official spelling of a kloter code typed by hand, or the text itself when the factory has no such code. */
+// TGL. PROD. printed on the pasted sticker is the production date of its rows (factory rule, 2026-12-19).
+// The handwritten TGL column often holds only the day, so an unclear page date takes the sticker date.
+export function stickerProductionDate(note: Note, issues: Issue[]): Issue[] {
+  const blocks = (note.cane_blocks ?? []) as { sticker?: Record<string, Field>; section?: Record<string, Field> }[];
+  const dateOf = (block: (typeof blocks)[number]) => {
+    const field = block.sticker?.receipt_date;
+    return field?.status === 'READ' && typeof field.normalized_value === 'string' ? field.normalized_value : null;
+  };
+  const filled = new Set<string>();
+  const fill = (field: Field | undefined, date: string | null, path: string) => {
+    if (!field || !date || field.status === 'READ') return;
+    Object.assign(field, { status: 'READ', normalized_value: date, source: 'SYSTEM_DERIVED', confidence: null });
+    delete field.alternatives;
+    filled.add(path);
+  };
+  blocks.forEach((block, index) => fill(block.section?.production_date, dateOf(block), `cane_blocks.${index}.section.production_date`));
+  const dates = new Set(blocks.map(dateOf).filter(date => date !== null));
+  if (dates.size === 1 && blocks.every(block => !block.sticker || dateOf(block))) {
+    fill((note.header as Record<string, Field> | undefined)?.production_date, [...dates][0], 'header.production_date');
+  }
+  const open = (list: Issue[]) => list.filter(issue => !issue.field_path || !filled.has(issue.field_path));
+  if (Array.isArray(note.issues)) note.issues = open(note.issues);
+  return open(issues);
+}
+
 export async function officialCode(db: Queryable, factoryId: string, value: unknown) {
   if (typeof value !== 'string' || !codeKey(value)) return value;
   const { rows: [known] } = await db.query<{ code: string }>(`SELECT code FROM kloter_codes
