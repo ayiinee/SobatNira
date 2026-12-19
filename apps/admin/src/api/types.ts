@@ -1,5 +1,8 @@
 // Hand-copied from apps/api (platform.types.ts, migration 049, platform-read.controller.ts); keep in sync.
-export interface TenantFactory { id: string; name: string; isActive: boolean; lastApprovedAt: string | null }
+export interface TenantFactory {
+  id: string; name: string; isActive: boolean; lastApprovedAt: string | null;
+  inactive: boolean; accessMismatches: number; // migration 057
+}
 export interface Tenant {
   id: string; name: string; isActive: boolean; createdAt: string; lastApprovedAt: string | null;
   factories: TenantFactory[];

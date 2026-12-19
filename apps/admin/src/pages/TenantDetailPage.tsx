@@ -10,6 +10,7 @@ import { fmtAgo, fmtDate, fmtNumber } from '../lib/format';
 import { routeHref } from '../routes';
 import { LEVEL, LEVEL_TONE } from './level';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonRows } from '../ui';
+import { FactoryHealth } from './factory-health';
 import './ops.css';
 
 type Factory = Tenant['factories'][number];
@@ -164,6 +165,7 @@ export function TenantDetailPage({ token, id, modules }: { token: string; id: st
                     <div className="op-cell">
                       <strong>{f.name} <Badge tone={f.isActive ? 'ok' : 'danger'}>{f.isActive ? 'Aktif' : 'Disuspend'}</Badge></strong>
                       <small>Nota sah terakhir {fmtDate(f.lastApprovedAt)}</small>
+                      <span><FactoryHealth factories={[f]} /></span>
                     </div>
                     <div className="op-cell">
                       {canPlans && (quota.isError ? <p className="op-error" role="alert">{apiErrorMessage(quota.error)}</p>

@@ -6,6 +6,7 @@ import type { Page, Tenant } from '../api/types';
 import { ActionDialog } from '../components/ActionDialog';
 import { DataTable } from '../components/DataTable';
 import { fmtDate, fmtNumber } from '../lib/format';
+import { FactoryHealth, factoryHealth } from './factory-health';
 import { routeHref } from '../routes';
 import { Badge, Button, ErrorState, PageHeader, SkeletonRows } from '../ui';
 import './ops.css';
@@ -51,6 +52,8 @@ export function TenantsPage({ token, modules }: { token: string; modules: string
               { id: 'status', header: 'Status', accessorFn: (t) => (t.isActive ? 'Aktif' : 'Disuspend'),
                 cell: (c) => <Badge tone={c.row.original.isActive ? 'ok' : 'danger'}>{c.getValue<string>()}</Badge> },
               { id: 'factories', header: 'Jumlah pabrik', accessorFn: (t) => t.factories.length, cell: (c) => fmtNumber(c.getValue<number>()) },
+              { id: 'health', header: 'Kesehatan pabrik', accessorFn: (t) => factoryHealth(t.factories).map((b) => b.label).join(', '),
+                cell: (c) => <FactoryHealth factories={c.row.original.factories} /> },
               { id: 'lastApproved', header: 'Nota sah terakhir', accessorFn: (t) => t.lastApprovedAt, cell: (c) => fmtDate(c.getValue<string | null>()) },
               { id: 'createdAt', header: 'Dibuat', accessorFn: (t) => t.createdAt, cell: (c) => fmtDate(c.getValue<string>()) },
             ]}

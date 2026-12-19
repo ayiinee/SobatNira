@@ -54,6 +54,17 @@ test('platform read model lists tenants, factory users and audit without content
     assert.equal(new Date(f1.lastApprovedAt).toISOString(), '2026-11-02T03:00:00.000Z');
     assert.equal(tenants[1].factories.find((f) => f.id === F2).lastApprovedAt, null);
     assert.equal(new Date(tenants[1].last_approved_at).toISOString(), '2026-11-02T03:00:00.000Z');
+    // Health per factory: owner has no review access yet, and the only approval is older than the threshold.
+    assert.equal(f1.inactive, true);
+    assert.equal(f1.accessMismatches, 1);
+    assert.equal(tenants[1].factories.find((f) => f.id === F2).accessMismatches, 0);
+    await client.query("INSERT INTO review_memberships(user_id, factory_id, role) VALUES ($1, $2, 'OWNER')", [ownerId, F1]);
+    await client.query('UPDATE document_approvals SET approved_at = now() WHERE document_id = $1', [document]);
+    const healthy = (await q('SELECT * FROM sobatnira.platform_tenant($1)', [tA]))[0].factories.find((f) => f.id === F1);
+    assert.equal(healthy.inactive, false);
+    assert.equal(healthy.accessMismatches, 0);
+    await client.query('DELETE FROM review_memberships WHERE user_id = $1 AND factory_id = $2', [ownerId, F1]);
+    await client.query("UPDATE document_approvals SET approved_at = '2026-11-02T03:00:00Z' WHERE document_id = $1", [document]);
 
     const page = await q('SELECT * FROM sobatnira.platform_tenants($1,$2,1)', [tenants[0].created_at, tenants[0].id]);
     assert.deepEqual(page.map((t) => t.name), ['A']);
