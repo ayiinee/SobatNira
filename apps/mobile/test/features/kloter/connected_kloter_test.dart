@@ -163,13 +163,7 @@ void main() {
       expect(find.text('Operator Belum Terhubung'), findsNothing);
       await tester.tap(find.bySemanticsLabel('Pengaturan'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Pekerjaan'));
-      await tester.tap(find.text('Pekerjaan'));
-      await tester.pumpAndSettle();
-      expect(find.text('Semua status'), findsOneWidget);
-      expect(find.text('Filter nota'), findsOneWidget);
-      expect(find.textContaining('Operator Belum Terhubung'), findsOneWidget);
-      expect(find.text('DRAFT-KLOTER'), findsNothing);
+      expect(find.text('Pekerjaan'), findsNothing);
       final review = requests.where(
         (uri) => uri.path.startsWith('/api/v1/mobile/'),
       );

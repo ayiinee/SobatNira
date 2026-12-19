@@ -187,7 +187,7 @@ void main() {
     await tester.tap(bell);
     await tester.pumpAndSettle();
     expect(find.text('Laporan bisa diunduh 2 hari lagi'), findsOneWidget);
-    expect(find.text('Pekerjaan'), findsOneWidget);
+    expect(find.text('Pekerjaan'), findsNothing);
 
     Navigator.of(
       tester.element(find.text('Laporan bisa diunduh 2 hari lagi')),
@@ -560,13 +560,9 @@ void main() {
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
-      final pekerjaan = find.text('Pekerjaan');
-      expect(pekerjaan, findsNothing);
-      await tester.tap(find.bySemanticsLabel('Pengaturan'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(pekerjaan, 150);
+      expect(find.text('Pekerjaan'), findsNothing);
       rejectReview = true;
-      await tester.tap(pekerjaan);
+      await tester.tap(find.bySemanticsLabel('Kloter'));
       await tester.pumpAndSettle();
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsOneWidget);
       expect(find.byType(BerandaPage), findsNothing);

@@ -21,7 +21,6 @@ class PengaturanPage extends StatelessWidget {
     this.connectedFactoryName,
     this.onConnectedEntry,
     this.entryAvailability = const {},
-    this.onOpenPekerjaan,
     this.reviewPushSetting,
     this.onSignOut,
     this.catalogLinks = const {},
@@ -33,7 +32,6 @@ class PengaturanPage extends StatelessWidget {
   final String? connectedFactoryName;
   final Map<SettingSection, VoidCallback>? onConnectedEntry;
   final Map<SettingSection, Future<bool>> entryAvailability;
-  final VoidCallback? onOpenPekerjaan;
   final Widget? reviewPushSetting;
   final VoidCallback? onSignOut;
   final Map<String, VoidCallback> catalogLinks;
@@ -76,8 +74,6 @@ class PengaturanPage extends StatelessWidget {
 
       final sections = [
         _section('Operasional produksi', inset, [
-          if (onOpenPekerjaan case final open?)
-            _menuRow('Pekerjaan', 'form', open),
           row(SettingSection.facilities),
           for (final entry in catalogLinks.entries)
             _menuRow(
