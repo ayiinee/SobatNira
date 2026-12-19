@@ -53,11 +53,8 @@ void main() {
       'Tercatat pada 12 dari 17 kloter.',
       'Nama pabrik',
     );
-    expectCoverageBelow(
-      'Rp6.290.000',
-      'Tercatat pada 10 dari 17 kloter.',
-      'Jumlah kloter',
-    );
+    expect(find.text('Ringkasan produksi'), findsNothing);
+    expect(find.text('Margin tercatat'), findsNothing);
 
     analytics.setDateFilter(
       KloterDateFilter(
@@ -69,11 +66,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expectCoverageBelow(
-      'Rp5.510.000',
-      'Tercatat pada 9 dari 11 kloter.',
-      'Jumlah kloter',
-    );
+    expect(find.text('Ringkasan produksi'), findsNothing);
     expect(find.text('Tercatat pada 12 dari 17 kloter.'), findsNothing);
   });
 
@@ -103,6 +96,7 @@ void main() {
               ),
             ),
           );
+          double? dateRightEdge;
           for (final (start, end, label) in [
             (DateTime(2026, 5), DateTime(2026, 5, 2), '1–2 Mei 2026'),
             (
@@ -139,12 +133,9 @@ void main() {
               findsOneWidget,
               reason: '$width px, text scale $scale',
             );
-            if (width <= 360 || scale == 2 || start.year != end.year) {
-              expect(
-                tester.getTopLeft(period).dx,
-                tester.getTopLeft(find.text('Pabrik Demo')).dx,
-              );
-            }
+            final rightEdge = tester.getTopRight(period).dx;
+            dateRightEdge ??= rightEdge;
+            expect(rightEdge, closeTo(dateRightEdge, 1));
             expect(tester.takeException(), isNull);
           }
         }

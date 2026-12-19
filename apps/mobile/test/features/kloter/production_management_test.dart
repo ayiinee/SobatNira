@@ -534,7 +534,8 @@ void main() {
           signIn: (_, _) async => api,
         ),
       );
-      await press(tester, 'Masuk');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).first,
         'fixture@example.invalid',

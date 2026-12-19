@@ -240,6 +240,8 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     bottomAction: bottomAction,
     body: KloterDetailBody(
       section: _tab,
+      sectionCount: 3,
+      onSectionChanged: _selectTab,
       keepContentMounted: _tab == 0,
       padding: EdgeInsets.fromLTRB(
         niraPageInset(context),

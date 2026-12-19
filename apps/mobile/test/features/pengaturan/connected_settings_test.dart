@@ -348,7 +348,7 @@ void main() {
       final header = find.byType(NiraPageHeader);
       final title = find.descendant(of: header, matching: find.text(menu));
       expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
-      expect(title, findsNothing);
+      expect(title, findsOneWidget);
       expect(find.text(content), findsOneWidget, reason: menu);
       expect(find.text('Simpan perubahan'), findsNothing);
       expect(find.text('Isi biaya'), findsNothing);
@@ -412,7 +412,7 @@ void main() {
       matching: find.text('WhatsApp saya'),
     );
     expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
-    expect(title, findsNothing);
+    expect(title, findsOneWidget);
     expect(find.text('Sambungkan'), findsOneWidget);
     await _tap(tester, _menu('Beranda'));
     await _tap(tester, find.byTooltip('Pilih pabrik'));

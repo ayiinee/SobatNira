@@ -158,14 +158,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Belum tersedia'), findsOneWidget);
+      expect(find.text('Ringkasan produksi'), findsNothing);
       expect(find.text('Tercatat pada 0 dari 1 kloter.'), findsNothing);
     }
 
     await reports.setDimensions({});
     await tester.pumpAndSettle();
-    expect(find.text('-Rp1'), findsOneWidget);
-    expect(find.text('Tercatat pada 1 dari 2 kloter.'), findsNWidgets(2));
+    expect(find.text('Ringkasan produksi'), findsNothing);
+    expect(find.text('Tercatat pada 1 dari 2 kloter.'), findsOneWidget);
   });
 
   testWidgets('kalender langsung dan kedua grafik membagikan periode laporan', (
@@ -659,7 +659,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total gula final'), findsOneWidget);
       expect(find.text('30,5 kg'), findsWidgets);
-      expect(find.text('Ringkasan produksi'), findsOneWidget);
+      expect(find.text('Ringkasan produksi'), findsNothing);
       expect(find.text('Produksi per kloter'), findsOneWidget);
       final export = find.text('Ekspor laporan');
       await tester.scrollUntilVisible(

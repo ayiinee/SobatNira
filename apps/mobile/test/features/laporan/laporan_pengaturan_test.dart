@@ -221,7 +221,7 @@ void main() {
       final header = find.byType(NiraPageHeader);
       final title = find.descendant(of: header, matching: find.text(page.key));
       expect(tester.widget<NiraPageHeader>(header).gradient, isTrue);
-      expect(title, findsNothing);
+      expect(title, findsOneWidget);
       expect(find.text(page.value), findsOneWidget, reason: page.key);
       await tap(tester, find.byTooltip('Kembali'));
       expect(tester.takeException(), isNull, reason: page.key);

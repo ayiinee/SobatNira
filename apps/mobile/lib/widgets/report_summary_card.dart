@@ -117,47 +117,42 @@ class ReportSummaryCard extends StatelessWidget {
                             vertical: NiraSpace.sm,
                           )
                         : const EdgeInsets.all(NiraSpace.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: NiraSpace.xs,
-                      children: [
-                        Row(
-                          spacing: NiraSpace.xs,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final factory = _scopeFact(
+                          Icons.factory_outlined,
+                          'Nama pabrik',
+                          factoryName,
+                          label,
+                        );
+                        final text = period;
+                        if (text == null) return factory;
+                        final date = _scopeFact(
+                          Icons.calendar_month_outlined,
+                          'Tanggal',
+                          text,
+                          label,
+                          alignRight: true,
+                          semanticsLabel:
+                              'Periode laporan, ${periodSemantics ?? text}',
+                        );
+                        if (constraints.maxWidth <
+                            216 * MediaQuery.textScalerOf(context).scale(1)) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: NiraSpace.sm,
+                            children: [factory, date],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: NiraSpace.sm,
                           children: [
-                            const Icon(
-                              Icons.factory_outlined,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                            Flexible(child: Text('Nama pabrik', style: label)),
+                            Expanded(flex: 2, child: factory),
+                            Expanded(flex: 3, child: date),
                           ],
-                        ),
-                        Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: period == null ? 0 : 16 + NiraSpace.xs,
-                          ),
-                          child: Text(factoryName, style: label),
-                        ),
-                        if (period case final text?)
-                          Row(
-                            spacing: NiraSpace.xs,
-                            children: [
-                              const Icon(
-                                Icons.calendar_month_outlined,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              Flexible(
-                                child: Text(
-                                  text,
-                                  style: label,
-                                  semanticsLabel:
-                                      'Periode laporan, ${periodSemantics ?? text}',
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -191,6 +186,38 @@ class ReportSummaryCard extends StatelessWidget {
       ],
     );
   }
+
+  Widget _scopeFact(
+    IconData icon,
+    String title,
+    String value,
+    TextStyle style, {
+    bool alignRight = false,
+    String? semanticsLabel,
+  }) => Column(
+    crossAxisAlignment: alignRight
+        ? CrossAxisAlignment.end
+        : CrossAxisAlignment.start,
+    spacing: NiraSpace.xs,
+    children: [
+      Row(
+        mainAxisAlignment: alignRight
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        spacing: NiraSpace.xs,
+        children: [
+          Icon(icon, size: 16, color: Colors.white),
+          Flexible(child: Text(title, style: style)),
+        ],
+      ),
+      Text(
+        value,
+        textAlign: alignRight ? TextAlign.end : TextAlign.start,
+        semanticsLabel: semanticsLabel,
+        style: style,
+      ),
+    ],
+  );
 }
 
 class ReportPeriodButton extends StatelessWidget {

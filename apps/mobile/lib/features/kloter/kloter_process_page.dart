@@ -222,6 +222,8 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
             ),
       body: KloterDetailBody(
         section: _selected,
+        sectionCount: 2,
+        onSectionChanged: _selectTab,
         padding: EdgeInsets.fromLTRB(inset, NiraSpace.lg, inset, NiraSpace.lg),
         scrollHeader: largeText || shortViewport,
         keepContentMounted: true,
@@ -335,9 +337,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                                 ],
                               ],
                               onGreen: true,
-                              valueSize: largeText
-                                  ? NiraType.title
-                                  : NiraType.metric,
+                              valueSize: 18,
                             ),
                           ],
                         ),
@@ -384,6 +384,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           const SizedBox(height: NiraSpace.lg),
           EditableFields(
             cardTitle: intake ? 'Detail penerimaan' : 'Detail penggilingan',
+            lineRows: true,
             fieldIcons: _processFieldIcons,
             fields: detailFields(
               intake ? intakeDetailLabels : millingDetailLabels,

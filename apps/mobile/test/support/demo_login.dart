@@ -8,7 +8,7 @@ Finder loginSheetButton(String label) => find.descendant(
 );
 
 Future<void> openDemoLogin(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+  await tester.pump(const Duration(seconds: 2));
   await tester.pumpAndSettle();
 }
 

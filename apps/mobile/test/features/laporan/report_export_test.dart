@@ -198,7 +198,7 @@ void main() {
           expect(find.text('Margin kloter'), findsWidgets);
         } else {
           expect(find.text('Produksi per kloter'), findsOneWidget);
-          expect(find.text('Ringkasan produksi'), findsOneWidget);
+          expect(find.text('Ringkasan produksi'), findsNothing);
         }
         expect(find.text(row), findsOneWidget);
         if (label == 'Laba') {

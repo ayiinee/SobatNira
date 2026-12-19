@@ -129,7 +129,7 @@ void main() {
     await tester.pumpWidget(
       SobatNiraApp(configurationErrors: const [], signIn: (_, _) async => api),
     );
-    await tap(tester, find.text('Masuk'));
+    await openDemoLogin(tester);
     await tester.enterText(
       find.byType(TextField).first,
       'admin@example.invalid',

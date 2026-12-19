@@ -39,7 +39,6 @@ class SettingsPageFrame extends StatelessWidget {
                 36);
     final heading = NiraPageHeader(
       title: Text(title),
-      showTitle: !gradientHeader,
       gradient: gradientHeader,
     );
     final content = ListView(

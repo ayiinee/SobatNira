@@ -225,11 +225,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
               !approved.containsKey(lot.id))
             lot,
     ];
-    final summaryNotes = [
-      if (_dateFilter case final filter?) filter.label,
-      if (report != null && approved.isNotEmpty)
-        '${approved.length} kloter dengan perhitungan biaya',
-    ];
+    final summaryNotes = [if (_dateFilter case final filter?) filter.label];
     return SettingsPageFrame(
       title: widget.fromSettings ? 'Harga & Biaya' : 'Biaya Operasional',
       keepTitleVisible: widget.fromSettings,

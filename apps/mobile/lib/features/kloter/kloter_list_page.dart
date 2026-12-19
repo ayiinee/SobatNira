@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
+import '../../widgets/swipe_section.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
@@ -50,6 +51,16 @@ class _KloterListPageState extends State<KloterListPage> {
   static const _statuses = [null, KloterStatus.review, KloterStatus.done];
   static const _datesPerPage = 10;
   static const _searchControlSize = 48.0;
+
+  void _selectStatus(int index) {
+    FocusScope.of(context).unfocus();
+    _scrollToTop();
+    setState(() {
+      _activeTab = index;
+      _page = 0;
+    });
+    _updateRemote();
+  }
 
   @override
   void initState() {
@@ -248,15 +259,7 @@ class _KloterListPageState extends State<KloterListPage> {
       selected: _activeTab,
       badgeIndex: 1,
       badgeCount: pager == null ? pending : pager.counts?['open'] as int? ?? 0,
-      onSelected: (index) {
-        FocusScope.of(context).unfocus();
-        _scrollToTop();
-        setState(() {
-          _activeTab = index;
-          _page = 0;
-        });
-        _updateRemote();
-      },
+      onSelected: _selectStatus,
     );
 
     final showHeader =
@@ -340,67 +343,72 @@ class _KloterListPageState extends State<KloterListPage> {
                   ),
                   if (!short) tabs,
                   Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () async {
-                        if (pager != null) await pager.refresh();
-                      },
-                      child: CustomScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        key: const PageStorageKey('kloter-scroll'),
-                        controller: _scroll,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        slivers: [
-                          if (short) SliverToBoxAdapter(child: tabs),
-                          if (statusMessage is NiraLoading)
-                            SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: statusMessage,
-                            )
-                          else
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                inset,
-                                10,
-                                inset,
-                                NiraSpace.lg,
-                              ),
-                              sliver: SliverList.list(
-                                children: [
-                                  ?statusMessage,
-                                  if (pageDates.isEmpty &&
-                                      statusMessage == null)
-                                    _empty()
-                                  else if (pageDates.isNotEmpty) ...[
-                                    for (final date in pageDates)
-                                      _dateAccordion(
-                                        date,
-                                        groups[date]!,
-                                        latest: date == pageDates.first,
-                                      ),
-                                    if (pageCount > 1)
-                                      NiraPagination(
-                                        page: _page + 1,
-                                        pageCount:
-                                            pager?.hasMoreDateItems == true
-                                            ? null
-                                            : pageCount,
-                                        onPrevious: _page > 0
-                                            ? () => _showPage(_page - 1)
-                                            : null,
-                                        onNext: _page + 1 < pageCount
-                                            ? () => _showPage(_page + 1)
-                                            : null,
-                                      ),
+                    child: NiraSwipeSection(
+                      index: _activeTab,
+                      count: 3,
+                      onChanged: _selectStatus,
+                      child: RefreshIndicator(
+                        onRefresh: () async {
+                          if (pager != null) await pager.refresh();
+                        },
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          key: const PageStorageKey('kloter-scroll'),
+                          controller: _scroll,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            if (short) SliverToBoxAdapter(child: tabs),
+                            if (statusMessage is NiraLoading)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: statusMessage,
+                              )
+                            else
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  inset,
+                                  10,
+                                  inset,
+                                  NiraSpace.lg,
+                                ),
+                                sliver: SliverList.list(
+                                  children: [
+                                    ?statusMessage,
+                                    if (pageDates.isEmpty &&
+                                        statusMessage == null)
+                                      _empty()
+                                    else if (pageDates.isNotEmpty) ...[
+                                      for (final date in pageDates)
+                                        _dateAccordion(
+                                          date,
+                                          groups[date]!,
+                                          latest: date == pageDates.first,
+                                        ),
+                                      if (pageCount > 1)
+                                        NiraPagination(
+                                          page: _page + 1,
+                                          pageCount:
+                                              pager?.hasMoreDateItems == true
+                                              ? null
+                                              : pageCount,
+                                          onPrevious: _page > 0
+                                              ? () => _showPage(_page - 1)
+                                              : null,
+                                          onNext: _page + 1 < pageCount
+                                              ? () => _showPage(_page + 1)
+                                              : null,
+                                        ),
+                                    ],
+                                    if (pager != null &&
+                                        pager.hasMoreDateItems &&
+                                        _page + 1 >= pageCount)
+                                      LotPageFooter(pager),
                                   ],
-                                  if (pager != null &&
-                                      pager.hasMoreDateItems &&
-                                      _page + 1 >= pageCount)
-                                    LotPageFooter(pager),
-                                ],
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -490,10 +498,21 @@ class _KloterListPageState extends State<KloterListPage> {
               ),
             ),
           ),
-          if (expanded) ...[
-            const SizedBox(height: NiraSpace.sm),
-            for (final item in items) _card(item),
-          ],
+          AnimatedSize(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeInOutCubic,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Column(
+                    children: [
+                      const SizedBox(height: NiraSpace.sm),
+                      for (final item in items) _card(item),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
         ],
       ),
     );

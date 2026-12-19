@@ -73,11 +73,6 @@ class _ReportOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final recap = report.recap;
-    final note =
-        report.scopeNote ??
-        (report.provisional && report.isProfit
-            ? 'Margin kloter terbuka masih sementara.'
-            : null);
     return ReportSummaryCard(
       title: report.totalLabel,
       compact: !report.isProfit,
@@ -88,7 +83,7 @@ class _ReportOverview extends StatelessWidget {
       coverage: ready && recap != null
           ? recapCoverage(recap.sugarCount, recap.kloter.length)
           : null,
-      note: ready ? note : null,
+      note: ready ? report.scopeNote : null,
       synthetic: report.synthetic,
       action: ReportPeriodButton(onPressed: onSettings),
     );
@@ -433,11 +428,6 @@ class _ReportExportPageState extends State<ReportExportPage> {
                       ConnectedReportStatus(reports: reports),
                     ?widget.statusMessage,
                     if (report.recap case final recap? when dataReady) ...[
-                      const SizedBox(height: NiraSpace.md),
-                      ProductionRecapSummary(
-                        recap: recap,
-                        provisional: report.provisional,
-                      ),
                       const SizedBox(height: NiraSpace.md),
                       ProductionRecapSection(
                         key: ValueKey((

@@ -10,6 +10,7 @@ import '../../widgets/adaptive_value.dart';
 import '../../widgets/note_photo_preview.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/summary_card.dart';
+import '../../widgets/swipe_section.dart';
 import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
@@ -26,6 +27,8 @@ class KloterDetailBody extends StatelessWidget {
     required this.children,
     this.scrollHeader = false,
     this.keepContentMounted = false,
+    this.onSectionChanged,
+    this.sectionCount = 0,
     super.key,
   });
 
@@ -35,10 +38,20 @@ class KloterDetailBody extends StatelessWidget {
   final List<Widget> children;
   final bool scrollHeader;
   final bool keepContentMounted;
+  final ValueChanged<int>? onSectionChanged;
+  final int sectionCount;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      Widget swipe(Widget child) => onSectionChanged == null
+          ? child
+          : NiraSwipeSection(
+              index: section,
+              count: sectionCount,
+              onChanged: onSectionChanged!,
+              child: child,
+            );
       final titleSize = MediaQuery.textScalerOf(context).scale(NiraType.title);
       // Keep the destinations of in-page links mounted outside the viewport.
       final content = keepContentMounted
@@ -50,20 +63,22 @@ class KloterDetailBody extends StatelessWidget {
             ]
           : children;
       if (scrollHeader || constraints.maxHeight < 200 + titleSize * 3) {
-        return CustomScrollView(
-          key: ValueKey(section),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: header,
+        return swipe(
+          CustomScrollView(
+            key: ValueKey(section),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: header,
+                ),
               ),
-            ),
-            SliverPadding(
-              padding: padding,
-              sliver: SliverList.list(children: content),
-            ),
-          ],
+              SliverPadding(
+                padding: padding,
+                sliver: SliverList.list(children: content),
+              ),
+            ],
+          ),
         );
       }
       return Column(
@@ -71,10 +86,12 @@ class KloterDetailBody extends StatelessWidget {
         children: [
           ...header,
           Expanded(
-            child: ListView(
-              key: ValueKey(section),
-              padding: padding,
-              children: content,
+            child: swipe(
+              ListView(
+                key: ValueKey(section),
+                padding: padding,
+                children: content,
+              ),
             ),
           ),
         ],
@@ -377,6 +394,7 @@ class KloterInfoCard extends StatelessWidget {
     required this.children,
     this.titleAction,
     this.spacing = NiraSpace.md,
+    this.titleSize = 18,
     super.key,
   });
 
@@ -384,13 +402,14 @@ class KloterInfoCard extends StatelessWidget {
   final List<Widget> children;
   final Widget? titleAction;
   final double spacing;
+  final double titleSize;
 
   @override
   Widget build(BuildContext context) {
     final heading = Semantics(
       container: true,
       headingLevel: 2,
-      child: Text(title, style: niraText(18, weight: FontWeight.w700)),
+      child: Text(title, style: niraText(titleSize, weight: FontWeight.w700)),
     );
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -1254,6 +1273,7 @@ class EditableFields extends StatelessWidget {
     this.cardTitleAction,
     this.compactValues = false,
     this.formatValue,
+    this.lineRows = false,
     super.key,
   });
 
@@ -1269,25 +1289,30 @@ class EditableFields extends StatelessWidget {
   final Widget? cardTitleAction;
   final bool compactValues;
   final String Function(DemoField)? formatValue;
+  final bool lineRows;
 
   @override
   Widget build(BuildContext context) {
     if (cardTitle case final title?) {
       return KloterInfoCard(
         title: title,
+        titleSize: lineRows ? NiraType.section : 18,
         titleAction: cardTitleAction,
         children: [
           LayoutBuilder(
             builder: (context, constraints) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: NiraSpace.xs + 2,
+              spacing: lineRows ? 0 : NiraSpace.xs + 2,
               children: [
-                for (final field in fields)
+                for (final (index, field) in fields.indexed) ...[
+                  if (lineRows && index > 0)
+                    const Divider(height: 1, thickness: 1, color: niraLine),
                   _cardField(
                     field,
                     stacked ||
                         constraints.maxWidth < (compactValues ? 240 : 280),
                   ),
+                ],
               ],
             ),
           ),
@@ -1349,7 +1374,10 @@ class EditableFields extends StatelessWidget {
     final label = Text(field.label, style: niraText(NiraType.body));
     final value = _fieldValue(
       field,
-      niraText(NiraType.section, weight: FontWeight.w700),
+      niraText(
+        lineRows ? NiraType.body : NiraType.section,
+        weight: lineRows ? FontWeight.w600 : FontWeight.w700,
+      ),
       editable: editable,
       trailing: !stackText,
     );
@@ -1358,7 +1386,7 @@ class EditableFields extends StatelessWidget {
       label: editable ? 'Edit ${field.label}' : null,
       button: editable,
       child: Ink(
-        decoration: _kloterInfoRowDecoration,
+        decoration: lineRows ? const BoxDecoration() : _kloterInfoRowDecoration,
         child: InkWell(
           borderRadius: BorderRadius.circular(niraRadius),
           onTap: editable ? () => onEdit!(field) : null,

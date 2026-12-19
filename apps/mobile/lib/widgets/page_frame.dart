@@ -34,7 +34,6 @@ class NiraPageScaffold extends StatelessWidget {
       children: [
         NiraPageHeader(
           title: title,
-          showTitle: tab != NiraTab.pengaturan,
           actions: actions,
           actionsWidth: actionsWidth,
           outlinedBack: detailHeader,

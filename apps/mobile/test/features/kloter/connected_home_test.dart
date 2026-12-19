@@ -514,7 +514,7 @@ void main() {
       expect(find.text('Biaya Operasional'), findsOneWidget);
       expect(find.text('Total biaya produksi'), findsOneWidget);
       expect(find.text('Rp225.000'), findsOneWidget);
-      expect(find.text('1 kloter dengan perhitungan biaya'), findsOneWidget);
+      expect(find.text('1 kloter dengan perhitungan biaya'), findsNothing);
       await tester.tap(find.text('Isi biaya'));
       await tester.pumpAndSettle();
       final inputs = find.byType(TextFormField);

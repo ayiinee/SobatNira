@@ -297,7 +297,6 @@ class PengaturanPage extends StatelessWidget {
     );
     return NiraPageHeader(
       title: const Text('Pengaturan'),
-      showTitle: false,
       showBack: false,
       gradient: true,
       summary: SettingsPanel(
