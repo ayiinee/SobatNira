@@ -565,6 +565,10 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               : formatQuantity(widget.kloter!.brix, '°Bx'),
         ),
         DemoField('Hasil timbang', _weight(batch['physical_weight_kg'])),
+        DemoField(
+          'Jam turun',
+          '${date.hour.toString().padLeft(2, '0')}.${date.minute.toString().padLeft(2, '0')}',
+        ),
       ],
       cooking: [
         DemoField('Tanggal masak', formatDate(date)),

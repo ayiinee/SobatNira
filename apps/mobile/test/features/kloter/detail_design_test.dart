@@ -596,10 +596,10 @@ void main() {
     expect(find.text('83,500125 L'), findsOneWidget);
     expect(find.text('18,5 °Bx'), findsOneWidget);
     expect(find.text('29,25 kg'), findsOneWidget);
-    expect(
-      fields.singleWhere((field) => field.label == 'Jam turun').value,
-      '—',
-    );
+    expect(fields.singleWhere((field) => field.label == 'Jam turun').value, () {
+      final local = DateTime.parse('2026-11-10T04:00:00Z').toLocal();
+      return '${local.hour.toString().padLeft(2, '0')}.${local.minute.toString().padLeft(2, '0')}';
+    }());
     expect(
       fields.singleWhere((field) => field.label == 'Bagian kloter').value,
       '—',
