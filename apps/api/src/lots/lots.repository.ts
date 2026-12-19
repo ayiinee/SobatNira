@@ -54,8 +54,8 @@ function approvedRecord(alias: 'i' | 'm') {
   ) END`;
 }
 
-const SUMMARY_COLUMNS = `
-  CASE WHEN c.lot_id IS NULL THEN 'open' ELSE 'closed' END AS status,
+const summaryColumns = (factory = 'l.factory_id', code = 'l.display_code') => `
+  CASE WHEN ${waitingLot(factory, code)} THEN 'open' ELSE 'closed' END AS status,
   trim_scale(i.net_weight_kg * 1000)::text AS "netWeightGrams",
   i.cane_type_code AS "caneTypeCode", trim_scale(i.brix)::text AS brix,
   trim_scale(COALESCE(mc.quantity_after, m.juice_produced_liters))::text AS "juiceProducedLiters",
@@ -74,10 +74,16 @@ function summaryJoins(synthetic: '$5' | 'true' | 'false', page = false) {
         AND c.is_synthetic = ${synthetic} AND c.reopened_at IS NULL`;
 }
 
-function closedLot(synthetic: boolean) {
-  return `EXISTS(SELECT 1 FROM sobatnira.lot_closures c
-    WHERE (c.tenant_id,c.factory_id,c.lot_id)=(l.tenant_id,l.factory_id,l.id)
-      AND c.is_synthetic=${synthetic ? 'true' : 'false'} AND c.reopened_at IS NULL)`;
+// "Perlu Ditinjau" means a note naming this kloter still waits for approval; "Tuntas" means every note is approved.
+// The receipt names it through its kloter code, a production note through the kloter label of a section.
+function waitingLot(factory: string, code: string) {
+  return `EXISTS(SELECT 1 FROM public.admin_review_tasks t
+    JOIN public.source_documents d ON d.id=t.document_id AND d.current_revision_id=t.revision_id
+    JOIN public.document_revisions r ON r.id=t.revision_id
+    LEFT JOIN public.kloter_codes k ON k.document_id=d.id
+    WHERE d.factory_id=${factory} AND t.status IN ('PENDING_VALIDATION','MANUAL_REVIEW_REQUIRED','RETURNED_FOR_CORRECTION')
+      AND (k.code=${code} OR r.extraction->'cane_blocks' @> jsonb_build_array(jsonb_build_object('cane_label',
+        jsonb_build_object('status','READ','normalized_value',${code})))))`;
 }
 
 @Injectable()
@@ -89,7 +95,7 @@ export class LotsRepository {
     const ctes = `${FACTORY_SCOPE_CTE}, filtered AS ${query.pagination === 'cursor' ? 'NOT MATERIALIZED ' : ''}(
       SELECT ${COLUMNS}, s.name AS "supplierName"${query.pagination === 'cursor'
         ? `, to_char(l.received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorReceivedAt"` : ''}
-        ${counts ? `, ${closedLot(synthetic)} AS "isClosed"` : ''}
+        ${counts ? `, NOT ${waitingLot('l.factory_id', 'l.display_code')} AS "isClosed"` : ''}
       FROM sobatnira.lots l
       JOIN authorized_scope scope ON scope."tenantId" = l.tenant_id AND scope."factoryId" = l.factory_id
       JOIN sobatnira.suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
@@ -105,7 +111,7 @@ export class LotsRepository {
         AND ($6::timestamptz IS NULL OR l.received_at >= $6)
         AND ($7::timestamptz IS NULL OR l.received_at < $7)
         AND ($8::uuid IS NULL OR l.id=$8)
-        ${query.status ? `AND ${query.status === 'open' ? 'NOT ' : ''}${closedLot(synthetic)}` : ''}
+        ${query.status ? `AND ${query.status === 'closed' ? 'NOT ' : ''}${waitingLot('l.factory_id', 'l.display_code')}` : ''}
     )`;
     const values = [...scopeValues(access), query.q ?? null, query.supplierId ?? null,
       query.receivedFrom ?? null, query.receivedBefore ?? null, query.lotId ?? null];
@@ -142,7 +148,7 @@ export class LotsRepository {
     const { ctes, values } = this.selection(access, query);
     const enrichment = query.includeSummary ? {
       columns: `${synthetic ? 'true AS synthetic, ' : ''}summary.*`,
-      joins: `LEFT JOIN LATERAL (SELECT ${SUMMARY_COLUMNS} FROM (SELECT 1) seed
+      joins: `LEFT JOIN LATERAL (SELECT ${summaryColumns('page."factoryId"', 'page."displayCode"')} FROM (SELECT 1) seed
         ${summaryJoins(synthetic ? 'true' : 'false', true)}) summary ON page.id IS NOT NULL`,
     } : undefined;
     if (query.pagination === 'cursor') return this.cursorPage(ctes, values, query, enrichment);
@@ -170,7 +176,7 @@ export class LotsRepository {
       WITH ${FACTORY_SCOPE_CTE}
       SELECT ${COLUMNS}, s.name AS "supplierName", $5::boolean AS synthetic,
         c.id AS "closureId", c.closed_at AS "closedAt", c.closed_by AS "closedBy",
-        ${SUMMARY_COLUMNS}
+        ${summaryColumns()}
       FROM sobatnira.lots l
       JOIN authorized_scope scope ON scope."tenantId" = l.tenant_id AND scope."factoryId" = l.factory_id
       JOIN sobatnira.suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
