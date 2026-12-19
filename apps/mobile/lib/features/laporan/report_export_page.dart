@@ -322,7 +322,7 @@ class _ReportExportPageState extends State<ReportExportPage> {
       await filterConnectedReport(context, reports);
       return;
     }
-    final result = await showKloterDateFilter(
+    final result = await showReportDateFilter(
       context,
       widget.analytics.dateFilter,
       today: widget.approvedLots == null

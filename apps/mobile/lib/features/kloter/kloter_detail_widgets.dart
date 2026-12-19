@@ -15,6 +15,12 @@ import 'demo_production.dart';
 
 const reviewActionHeight = 52.0;
 const reviewedActionHeight = 48.0;
+const kloterDetailTopGap = NiraSpace.xs;
+const kloterIdentityPadding = EdgeInsets.symmetric(
+  horizontal: NiraSpace.md,
+  vertical: NiraSpace.md + 2,
+);
+const kloterIdentityTitleSize = 18.0;
 // Preserve the baseline's flat panels while retaining the shared API.
 const kloterPanelShadows = <BoxShadow>[];
 const kloterItemShadows = <BoxShadow>[];
@@ -112,28 +118,16 @@ class DetailTitle extends StatelessWidget {
 }
 
 class KloterHeading extends StatelessWidget {
-  const KloterHeading(
-    this.kloter, {
-    this.inset,
-    this.compact = false,
-    this.statusBadge,
-    super.key,
-  });
+  const KloterHeading(this.kloter, {this.inset, this.statusBadge, super.key});
   final DemoKloter kloter;
   final double? inset;
-  final bool compact;
   final Widget? statusBadge;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.symmetric(horizontal: inset ?? niraPageInset(context)),
     child: Container(
-      padding: compact
-          ? const EdgeInsets.all(NiraSpace.sm + 2)
-          : const EdgeInsets.symmetric(
-              horizontal: NiraSpace.lg,
-              vertical: NiraSpace.md,
-            ),
+      padding: kloterIdentityPadding,
       decoration: BoxDecoration(
         gradient: niraSummaryGradient,
         borderRadius: BorderRadius.circular(niraRadius),
@@ -153,7 +147,7 @@ class KloterHeading extends StatelessWidget {
                 child: Text(
                   kloter.code,
                   style: niraText(
-                    compact ? NiraType.section : 18,
+                    kloterIdentityTitleSize,
                     color: niraYellow,
                     weight: FontWeight.w700,
                   ),
@@ -182,7 +176,7 @@ class KloterHeading extends StatelessWidget {
                         : MainAxisAlignment.start,
                     spacing: NiraSpace.xs,
                     children: [
-                      Icon(icon, size: compact ? 13 : 14, color: Colors.white),
+                      Icon(icon, size: 14, color: Colors.white),
                       Flexible(
                         child: Text(
                           label,
@@ -199,7 +193,7 @@ class KloterHeading extends StatelessWidget {
                     value,
                     textAlign: right ? TextAlign.right : TextAlign.left,
                     style: niraText(
-                      compact ? NiraType.caption : NiraType.body,
+                      NiraType.caption,
                       color: Colors.white,
                       weight: FontWeight.w600,
                     ),
@@ -229,8 +223,8 @@ class KloterHeading extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: NiraSpace.sm,
                 children: [
-                  Expanded(flex: compact ? 1 : 2, child: supplier),
-                  Expanded(flex: compact ? 1 : 3, child: date),
+                  Expanded(flex: 2, child: supplier),
+                  Expanded(flex: 3, child: date),
                 ],
               );
             },

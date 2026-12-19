@@ -236,6 +236,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     Widget? bottomAction,
   }) => NiraScaffold(
     tab: NiraTab.kloter,
+    topGap: kloterDetailTopGap,
     onNavigate: widget.onNavigate,
     bottomAction: bottomAction,
     body: KloterDetailBody(
@@ -245,7 +246,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       keepContentMounted: _tab == 0,
       padding: EdgeInsets.fromLTRB(
         niraPageInset(context),
-        NiraSpace.lg,
+        NiraSpace.md,
         niraPageInset(context),
         NiraSpace.lg,
       ),
@@ -842,10 +843,7 @@ class _BatchIdentity extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: NiraSpace.md,
-            horizontal: NiraSpace.lg,
-          ),
+          padding: kloterIdentityPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: NiraSpace.sm,
@@ -859,7 +857,7 @@ class _BatchIdentity extends StatelessWidget {
                   Text(
                     title,
                     style: niraText(
-                      NiraType.metric,
+                      kloterIdentityTitleSize,
                       color: niraYellow,
                       weight: FontWeight.w700,
                     ),
@@ -877,7 +875,7 @@ class _BatchIdentity extends StatelessWidget {
                     ),
                   ],
                 ),
-                style: niraText(NiraType.body, color: Colors.white),
+                style: niraText(NiraType.caption, color: Colors.white),
               ),
             ],
           ),

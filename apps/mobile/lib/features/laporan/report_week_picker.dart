@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../sobatnira_ui.dart';
+import '../../widgets/period_picker_dialog.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/kloter_date_filter.dart';
 
@@ -78,13 +79,8 @@ class _ReportWeekNavigatorState extends State<ReportWeekNavigator> {
 Future<DateTimeRange?> showReportWeekPicker(
   BuildContext context,
   DateTimeRange current,
-) => showModalBottomSheet<DateTimeRange>(
+) => showDialog<DateTimeRange>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  backgroundColor: niraPaper,
-  constraints: const BoxConstraints(maxWidth: niraMaxContentWidth),
   builder: (_) => _WeekPicker(current: current),
 );
 
@@ -98,70 +94,44 @@ class _WeekPicker extends StatefulWidget {
 class _WeekPickerState extends State<_WeekPicker> {
   late DateTimeRange _week = reportWeek(widget.current.start);
   late DateTime _month = DateTime(_week.start.year, _week.start.month);
-  void _select(DateTimeRange week) => setState(() {
-    _week = week;
-    _month = DateTime(week.start.year, week.start.month);
-  });
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Pilih minggu',
-            textAlign: TextAlign.center,
-            style: niraText(NiraType.section, weight: FontWeight.w700),
+  Widget build(BuildContext context) => PeriodPickerDialog(
+    startDate: formatDate(_week.start),
+    endDate: formatDate(_week.end),
+    applyLabel: 'Terapkan minggu',
+    onApply: () => Navigator.pop(context, _week),
+    calendar: Column(
+      children: [
+        PopupMenuButton<int>(
+          tooltip: 'Ganti bulan',
+          onSelected: (offset) => setState(
+            () => _month = DateTime(_month.year, _month.month + offset),
           ),
-          ReportWeekNavigator(
-            range: _week,
-            onMove: (offset) => _select(shiftReportWeek(_week, offset)),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: -1, child: Text('Bulan sebelumnya')),
+            PopupMenuItem(value: 1, child: Text('Bulan berikutnya')),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: NiraSpace.md,
+              vertical: NiraSpace.sm,
+            ),
+            child: Text(
+              '${monthName(_month)} ${_month.year}',
+              style: niraText(NiraType.body, weight: FontWeight.w600),
+            ),
           ),
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Bulan sebelumnya',
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month - 1),
-                ),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Text(
-                  '${monthName(_month)} ${_month.year}',
-                  textAlign: TextAlign.center,
-                  style: niraText(NiraType.body, weight: FontWeight.w600),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Bulan berikutnya',
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month + 1),
-                ),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-          KloterRangeCalendar(
-            month: _month,
-            start: _week.start,
-            end: _week.end,
-            onDateSelected: (day) => setState(() {
-              _week = reportWeek(day);
-              _month = DateTime(day.year, day.month);
-            }),
-          ),
-          const SizedBox(height: NiraSpace.sm),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: () => Navigator.pop(context, _week),
-            child: const Text('Terapkan minggu'),
-          ),
-        ],
-      ),
+        ),
+        KloterRangeCalendar(
+          month: _month,
+          start: _week.start,
+          end: _week.end,
+          onDateSelected: (day) => setState(() {
+            _week = reportWeek(day);
+            _month = DateTime(day.year, day.month);
+          }),
+        ),
+      ],
     ),
   );
 }

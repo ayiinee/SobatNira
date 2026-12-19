@@ -65,7 +65,7 @@ class KloterDetailPage extends StatelessWidget {
       final inset = niraPageInset(context);
       return NiraScaffold(
         tab: NiraTab.kloter,
-        topGap: NiraSpace.xs,
+        topGap: kloterDetailTopGap,
         onNavigate: onNavigate,
         body: KloterDetailBody(
           section: 0,

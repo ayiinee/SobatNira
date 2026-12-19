@@ -133,6 +133,7 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
     final photo = connected ? _photo(revision) : null;
     return NiraScaffold(
       tab: NiraTab.kloter,
+      topGap: kloterDetailTopGap,
       onNavigate: widget.onNavigate,
       bottomAction: connected || review.verified
           ? null
@@ -146,14 +147,13 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         section: _selected,
         sectionCount: 2,
         onSectionChanged: _selectTab,
-        padding: EdgeInsets.fromLTRB(inset, NiraSpace.lg, inset, NiraSpace.lg),
+        padding: EdgeInsets.fromLTRB(inset, NiraSpace.md, inset, NiraSpace.lg),
         scrollHeader: largeText || shortViewport,
         keepContentMounted: true,
         header: [
           const DetailTitle('Detail kloter'),
           KloterHeading(
             kloter,
-            compact: true,
             statusBadge: review.verified
                 ? Semantics(
                     container: true,

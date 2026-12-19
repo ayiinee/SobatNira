@@ -143,8 +143,7 @@ class PengaturanPage extends StatelessWidget {
         foregroundColor: red,
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        elevation: 3,
-        shadowColor: const Color(0x33174B35),
+        shadowColor: Colors.transparent,
         side: const BorderSide(color: niraLine),
         padding: const EdgeInsets.symmetric(
           horizontal: NiraSpace.md,
@@ -280,7 +279,7 @@ class PengaturanPage extends StatelessWidget {
         children: [
           SettingsHeading(title, weight: FontWeight.bold),
           const SizedBox(height: NiraSpace.sm),
-          SettingsRows(rows: rows, dividerIndent: 60, elevation: 3),
+          SettingsRows(rows: rows, dividerIndent: 60),
         ],
       ),
     );
