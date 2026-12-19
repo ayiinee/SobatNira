@@ -98,7 +98,7 @@ class _WeekPickerState extends State<_WeekPicker> {
   Widget build(BuildContext context) => PeriodPickerDialog(
     startDate: formatDate(_week.start),
     endDate: formatDate(_week.end),
-    applyLabel: 'Terapkan minggu',
+    applyLabel: 'Terima',
     onApply: () => Navigator.pop(context, _week),
     calendar: Column(
       children: [

@@ -313,7 +313,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hari ini'), findsNothing);
       expect(find.text('Bulan ini'), findsNothing);
-      await tester.tap(find.text('Terapkan minggu'));
+      await tester.tap(find.text('Terima'));
       await tester.pumpAndSettle();
       for (final offset in [0, -1, 1]) {
         if (offset != 0) {

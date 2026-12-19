@@ -71,7 +71,14 @@ void main() {
       );
       expect(find.text('18 Agustus 2025'), findsOneWidget);
       expect(find.text('24 Agustus 2025'), findsOneWidget);
-      await tester.tap(find.text('Terapkan minggu'));
+      final cancel = tester.getRect(
+        find.widgetWithText(OutlinedButton, 'Batal'),
+      );
+      final accept = find.widgetWithText(FilledButton, 'Terima');
+      final acceptRect = tester.getRect(accept);
+      expect(cancel.size, acceptRect.size);
+      expect(cancel.right, lessThan(acceptRect.left));
+      await tester.tap(accept);
       await tester.pumpAndSettle();
       expect(applied!.start, DateTime(2025, 8, 18));
       expect(applied!.end, DateTime(2025, 8, 24));
