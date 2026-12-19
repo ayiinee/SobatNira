@@ -179,10 +179,11 @@ class _KloterRecap extends StatelessWidget {
                       style: niraText(NiraType.caption, color: niraLeaf),
                     ),
                   ),
-                  Flexible(
+                  Expanded(
+                    flex: 2,
                     child: Text(
                       formatDate(lot.date),
-                      textAlign: TextAlign.end,
+                      textAlign: TextAlign.center,
                       style: niraText(NiraType.caption, color: niraLeaf),
                     ),
                   ),

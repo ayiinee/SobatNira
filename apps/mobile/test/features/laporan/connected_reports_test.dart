@@ -309,13 +309,15 @@ void main() {
       expect(find.byKey(ValueKey(plot)), findsOneWidget);
       expect(find.text('Filter data laporan'), findsNothing);
       var week = reportWeek(last);
-      await tester.tap(find.byTooltip('Filter tanggal laporan').hitTestable());
-      await tester.pumpAndSettle();
-      expect(find.text('Hari ini'), findsNothing);
-      expect(find.text('Bulan ini'), findsNothing);
-      await tester.tap(find.text('Terima'));
-      await tester.pumpAndSettle();
       for (final offset in [0, -1, 1]) {
+        expect(find.byTooltip('Minggu sebelumnya'), findsNothing);
+        expect(find.byTooltip('Minggu berikutnya'), findsNothing);
+        await tester.tap(
+          find.byTooltip('Filter tanggal laporan').hitTestable(),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Hari ini'), findsNothing);
+        expect(find.text('Bulan ini'), findsNothing);
         if (offset != 0) {
           week = shiftReportWeek(week, offset);
           await tester.tap(
@@ -327,6 +329,8 @@ void main() {
           );
           await tester.pumpAndSettle();
         }
+        await tester.tap(find.text('Terima'));
+        await tester.pumpAndSettle();
         final start = week.start;
         final before = DateTime(
           week.end.year,

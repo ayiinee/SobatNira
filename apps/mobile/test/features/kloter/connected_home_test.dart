@@ -705,22 +705,22 @@ void main() {
       );
       await tap(find.text('Pemasok first'));
       final openProcess = find.widgetWithText(
-        TextButton,
+        FilledButton,
         'Buka data tebu dan penggilingan',
       );
       expect(find.text('Memuat data kloter…'), findsOneWidget);
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
       firstDetail.complete(http.Response('{}', 503));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
       await tap(find.text('Coba lagi'));
       expect(find.text('Coba lagi'), findsNothing);
       expect(find.text('Memuat data kloter…'), findsOneWidget);
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNull);
       retriedDetail.complete(_json(first));
       await tester.pumpAndSettle();
       expect(find.text('Memuat data kloter…'), findsNothing);
-      expect(tester.widget<TextButton>(openProcess).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(openProcess).onPressed, isNotNull);
       expect(find.text('1.250,01 kg'), findsOneWidget);
       expect(find.text('OCR-SAMA'), findsOneWidget);
       expect(find.text('Pemasok first'), findsOneWidget);

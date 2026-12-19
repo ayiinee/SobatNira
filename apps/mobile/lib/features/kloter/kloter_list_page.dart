@@ -282,7 +282,7 @@ class _KloterListPageState extends State<KloterListPage> {
                       inset,
                       searchTop,
                       inset,
-                      short ? NiraSpace.xs : NiraSpace.sm,
+                      short ? NiraSpace.xs : 0,
                     ),
                     child: Row(
                       spacing: 8,

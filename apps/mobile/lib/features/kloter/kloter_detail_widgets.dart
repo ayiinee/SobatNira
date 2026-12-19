@@ -355,29 +355,13 @@ class KloterSummaryCard extends StatelessWidget {
         ),
         const Divider(height: 1, thickness: 1, color: niraLine),
       ],
-      TextButton(
-        onPressed: onOpenProcess,
-        style: TextButton.styleFrom(
-          foregroundColor: niraGreen,
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          shape: const RoundedRectangleBorder(),
-          alignment: AlignmentDirectional.centerStart,
-        ),
-        child: Row(
-          spacing: NiraSpace.sm,
-          children: [
-            Expanded(
-              child: Text(
-                'Buka data tebu dan penggilingan',
-                style: niraText(NiraType.body),
-              ),
-            ),
-            const Icon(Icons.chevron_right, size: 18),
-          ],
-        ),
+      const SizedBox(height: NiraSpace.md),
+      NiraButton(
+        'Buka data tebu dan penggilingan',
+        onOpenProcess,
+        trailingIcon: Icons.arrow_forward_rounded,
+        shadow: false,
       ),
-      const Divider(height: 1, thickness: 1, color: niraLine),
     ],
   );
 }

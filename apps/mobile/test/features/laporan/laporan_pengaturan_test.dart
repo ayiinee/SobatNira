@@ -100,10 +100,12 @@ void main() {
 
     await tap(tester, calendar);
     expect(find.text('Hari ini'), findsNothing);
-    await tap(tester, find.text('Terima'));
     await tap(tester, find.byTooltip('Minggu berikutnya'));
+    await tap(tester, find.text('Terima'));
     expect(find.text('Data tidak ditemukan'), findsOneWidget);
+    await tap(tester, calendar);
     await tap(tester, find.byTooltip('Minggu sebelumnya'));
+    await tap(tester, find.text('Terima'));
     expect(find.text('Sugeng'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Jenis grafik'));

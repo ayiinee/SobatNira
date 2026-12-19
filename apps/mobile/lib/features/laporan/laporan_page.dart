@@ -82,12 +82,6 @@ class _LaporanPageState extends State<LaporanPage> {
     }
   }
 
-  Widget _weekControl() => ReportWeekNavigator(
-    range: _week,
-    onMove: (offset) => _applyWeek(shiftReportWeek(_week, offset)),
-    onPick: _dateFilter,
-  );
-
   Future<void> _dateFilter() async {
     FocusScope.of(context).unfocus();
     final result = await showReportWeekPicker(context, _week);
@@ -262,14 +256,12 @@ class _LaporanPageState extends State<LaporanPage> {
               )
               .toList(),
           onFilter: _dateFilter,
-          periodControl: _weekControl(),
         )
       : ProductionChart(
           analytics: widget.analytics,
           reports: _reports,
           onFilter: _dateFilter,
           range: _week,
-          periodControl: _weekControl(),
         );
 
   Widget _rendemenTable(Widget header) => _tableSection(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
 import 'package:sobatnira/features/laporan/report_week_picker.dart';
 import 'package:sobatnira/sobatnira_ui.dart';
 
@@ -52,8 +53,15 @@ void main() {
       expect(find.text('Bulan ini'), findsNothing);
       expect(find.text('AI notes'), findsNothing);
       expect(find.text('Pilih minggu'), findsNothing);
-      expect(find.byIcon(Icons.chevron_left), findsNothing);
-      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      final previousWeek = find.byTooltip('Minggu sebelumnya');
+      final nextWeek = find.byTooltip('Minggu berikutnya');
+      await tester.tap(previousWeek);
+      await tester.pumpAndSettle();
+      expect(find.text('7 Juli 2025'), findsOneWidget);
+      expect(find.text('13 Juli 2025'), findsOneWidget);
+      await tester.tap(nextWeek);
+      await tester.pumpAndSettle();
+      expect(find.text('14 Juli 2025'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('16 Juli 2025'));
       await tester.pumpAndSettle();
       expect(applied, isNull);
@@ -71,6 +79,19 @@ void main() {
       );
       expect(find.text('18 Agustus 2025'), findsOneWidget);
       expect(find.text('24 Agustus 2025'), findsOneWidget);
+      final calendar = find.byType(KloterRangeCalendar);
+      await tester.drag(calendar, const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('25 Agustus 2025'), findsOneWidget);
+      expect(find.text('31 Agustus 2025'), findsOneWidget);
+      await tester.drag(calendar, const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('September 2025'), findsOneWidget);
+      expect(find.text('1 September 2025'), findsOneWidget);
+      await tester.drag(calendar, const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('25 Agustus 2025'), findsOneWidget);
+      expect(applied, isNull);
       final cancel = tester.getRect(
         find.widgetWithText(OutlinedButton, 'Batal'),
       );
@@ -80,8 +101,8 @@ void main() {
       expect(cancel.right, lessThan(acceptRect.left));
       await tester.tap(accept);
       await tester.pumpAndSettle();
-      expect(applied!.start, DateTime(2025, 8, 18));
-      expect(applied!.end, DateTime(2025, 8, 24));
+      expect(applied!.start, DateTime(2025, 8, 25));
+      expect(applied!.end, DateTime(2025, 8, 31));
     },
   );
 }

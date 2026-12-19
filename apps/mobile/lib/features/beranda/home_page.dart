@@ -621,8 +621,8 @@ class _NiraHomeState extends State<NiraHome> {
             ? Colors.white
             : null,
         topGap: switch (tab) {
-          NiraTab.pengaturan => 0,
-          NiraTab.laporan || NiraTab.agents => NiraSpace.xs,
+          NiraTab.pengaturan || NiraTab.agents => 0,
+          NiraTab.laporan => NiraSpace.xs,
           _ => NiraSpace.md,
         },
         tab: tab,
