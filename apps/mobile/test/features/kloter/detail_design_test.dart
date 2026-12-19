@@ -1217,6 +1217,31 @@ void main() {
     expect(find.text('Status foto nota'), findsNothing);
   });
 
+  testWidgets('connected kloter opens its waiting note from Verifikasi', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final demo = DemoProduction.empty();
+    addTearDown(demo.dispose);
+    final opened = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: KloterProcessPage(
+          kloter: connectedLot({...detailLotRecord(), 'intake': null}),
+          demo: demo,
+          onNavigate: (_) {},
+          onOpenSourceNote: opened.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Verifikasi tebu masuk'));
+    await tester.pumpAndSettle();
+    expect(opened, [true]);
+  });
+
   testWidgets(
     'failed preview can retry without replacing a missing document status',
     (tester) async {

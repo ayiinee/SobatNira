@@ -145,11 +145,18 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
       tab: NiraTab.kloter,
       topGap: kloterDetailTopGap,
       onNavigate: widget.onNavigate,
-      bottomAction: connected || review.verified
+      bottomAction:
+          review.verified || connected && widget.onOpenSourceNote == null
           ? null
           : NiraButton(
               intake ? 'Verifikasi tebu masuk' : 'Verifikasi penggilingan',
-              () => verifyDemoReview(context, widget.demo, review),
+              () async {
+                if (!connected) {
+                  return verifyDemoReview(context, widget.demo, review);
+                }
+                // The note's own approval page; the kloter reloads on return.
+                widget.onOpenSourceNote!(intake);
+              },
               visualDensity: VisualDensity.standard,
               minimumHeight: reviewActionHeight,
             ),
