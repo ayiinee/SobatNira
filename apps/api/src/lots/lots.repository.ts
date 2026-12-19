@@ -83,10 +83,17 @@ function lotDone(lot: LotRef, synthetic: string) {
       AND NOT EXISTS(${waitingNote(lot)})))`;
 }
 
+// Until the receipt is approved, the kloter card shows what the sent receipt read.
+const receipt = (lot: LotRef, key: string) => `(SELECT r.extraction->'header'->'${key}'->>'normalized_value'
+  FROM public.kloter_codes k JOIN public.source_documents d ON d.id=k.document_id
+  JOIN public.document_revisions r ON r.id=d.current_revision_id
+  WHERE k.factory_id=${lot.factory} AND k.code=${lot.code} AND r.extraction->'header'->'${key}'->>'status'='READ' LIMIT 1)`;
+
 const summaryColumns = (lot: LotRef, synthetic: string) => `
   CASE WHEN ${lotDone(lot, synthetic)} THEN 'closed' ELSE 'open' END AS status,
-  trim_scale(i.net_weight_kg * 1000)::text AS "netWeightGrams",
-  i.cane_type_code AS "caneTypeCode", trim_scale(i.brix)::text AS brix,
+  trim_scale(COALESCE(i.net_weight_kg, ${receipt(lot, 'net_weight_kg')}::numeric) * 1000)::text AS "netWeightGrams",
+  COALESCE(i.cane_type_code, ${receipt(lot, 'cane_type')}) AS "caneTypeCode",
+  trim_scale(COALESCE(i.brix, ${receipt(lot, 'brix')}::numeric))::text AS brix,
   trim_scale(COALESCE(mc.quantity_after, m.juice_produced_liters))::text AS "juiceProducedLiters",
   ${approvedRecord('i')} AS intake, ${approvedRecord('m')} AS milling`;
 
