@@ -54,12 +54,45 @@ function approvedRecord(alias: 'i' | 'm') {
   ) END`;
 }
 
-const SUMMARY_COLUMNS = `
-  CASE WHEN c.lot_id IS NULL THEN 'open' ELSE 'closed' END AS status,
+type LotRef = { tenant: string; factory: string; id: string; code: string };
+const LOT: LotRef = { tenant: 'l.tenant_id', factory: 'l.factory_id', id: 'l.id', code: 'l.display_code' };
+const PAGE: LotRef = { tenant: 'page."tenantId"', factory: 'page."factoryId"', id: 'page.id', code: 'page."displayCode"' };
+
+// The newest note naming this kloter that still waits for the admin: the receipt by its kloter code,
+// a production note by the kloter label of a section.
+function waitingNote(lot: LotRef, type: 'TRUCK_ARRIVAL_NOTE' | 'PRODUCTION_NOTE' | null) {
+  return `SELECT jsonb_build_object('taskId',t.id,'documentId',d.id,'revisionId',t.revision_id) FROM public.admin_review_tasks t
+    JOIN public.source_documents d ON d.id=t.document_id AND d.current_revision_id=t.revision_id
+    JOIN public.document_revisions r ON r.id=t.revision_id LEFT JOIN public.kloter_codes k ON k.document_id=d.id
+    WHERE d.factory_id=${lot.factory} AND t.status IN ('PENDING_VALIDATION','MANUAL_REVIEW_REQUIRED','RETURNED_FOR_CORRECTION')
+      ${type ? `AND d.document_type='${type}'` : ''}
+      AND (k.code=${lot.code} OR r.extraction->'cane_blocks' @> jsonb_build_array(jsonb_build_object('cane_label',
+        jsonb_build_object('status','READ','normalized_value',${lot.code}))))
+    ORDER BY t.created_at DESC LIMIT 1`;
+}
+
+// "Tuntas" as the demo design shows it: receipt and milling approved, every batch approved, no note waiting.
+// A lot closed with lot_closures stays done.
+function lotDone(lot: LotRef, synthetic: string) {
+  const scope = `(${lot.tenant},${lot.factory},${lot.id})`;
+  return `(EXISTS(SELECT 1 FROM sobatnira.lot_closures c WHERE (c.tenant_id,c.factory_id,c.lot_id)=${scope}
+      AND c.is_synthetic=${synthetic} AND c.reopened_at IS NULL)
+    OR (EXISTS(SELECT 1 FROM sobatnira.intake_records i WHERE (i.tenant_id,i.factory_id,i.lot_id)=${scope} AND i.is_synthetic=${synthetic})
+      AND EXISTS(SELECT 1 FROM sobatnira.milling_records m WHERE (m.tenant_id,m.factory_id,m.lot_id)=${scope} AND m.is_synthetic=${synthetic})
+      AND NOT EXISTS(SELECT 1 FROM sobatnira.production_batches b WHERE (b.tenant_id,b.factory_id,b.lot_id)=${scope}
+        AND b.is_synthetic=${synthetic} AND b.status='draft')
+      AND NOT EXISTS(${waitingNote(lot, null)})))`;
+}
+
+const summaryColumns = (lot: LotRef, synthetic: string) => `
+  CASE WHEN ${lotDone(lot, synthetic)} THEN 'closed' ELSE 'open' END AS status,
+  (${waitingNote(lot, 'TRUCK_ARRIVAL_NOTE')}) AS "pendingIntake",
+  (${waitingNote(lot, 'PRODUCTION_NOTE')}) AS "pendingMilling",
   trim_scale(i.net_weight_kg * 1000)::text AS "netWeightGrams",
   i.cane_type_code AS "caneTypeCode", trim_scale(i.brix)::text AS brix,
   trim_scale(COALESCE(mc.quantity_after, m.juice_produced_liters))::text AS "juiceProducedLiters",
   ${approvedRecord('i')} AS intake, ${approvedRecord('m')} AS milling`;
+
 
 function summaryJoins(synthetic: '$5' | 'true' | 'false', page = false) {
   const scope = page ? '(page."tenantId",page."factoryId",page.id)' : '(l.tenant_id,l.factory_id,l.id)';
@@ -74,12 +107,6 @@ function summaryJoins(synthetic: '$5' | 'true' | 'false', page = false) {
         AND c.is_synthetic = ${synthetic} AND c.reopened_at IS NULL`;
 }
 
-function closedLot(synthetic: boolean) {
-  return `EXISTS(SELECT 1 FROM sobatnira.lot_closures c
-    WHERE (c.tenant_id,c.factory_id,c.lot_id)=(l.tenant_id,l.factory_id,l.id)
-      AND c.is_synthetic=${synthetic ? 'true' : 'false'} AND c.reopened_at IS NULL)`;
-}
-
 @Injectable()
 export class LotsRepository {
   constructor(private readonly database: DatabaseService) {}
@@ -89,7 +116,7 @@ export class LotsRepository {
     const ctes = `${FACTORY_SCOPE_CTE}, filtered AS ${query.pagination === 'cursor' ? 'NOT MATERIALIZED ' : ''}(
       SELECT ${COLUMNS}, s.name AS "supplierName"${query.pagination === 'cursor'
         ? `, to_char(l.received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorReceivedAt"` : ''}
-        ${counts ? `, ${closedLot(synthetic)} AS "isClosed"` : ''}
+        ${counts ? `, ${lotDone(LOT, String(synthetic))} AS "isClosed"` : ''}
       FROM sobatnira.lots l
       JOIN authorized_scope scope ON scope."tenantId" = l.tenant_id AND scope."factoryId" = l.factory_id
       JOIN sobatnira.suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
@@ -105,7 +132,7 @@ export class LotsRepository {
         AND ($6::timestamptz IS NULL OR l.received_at >= $6)
         AND ($7::timestamptz IS NULL OR l.received_at < $7)
         AND ($8::uuid IS NULL OR l.id=$8)
-        ${query.status ? `AND ${query.status === 'open' ? 'NOT ' : ''}${closedLot(synthetic)}` : ''}
+        ${query.status ? `AND ${query.status === 'open' ? 'NOT ' : ''}${lotDone(LOT, String(synthetic))}` : ''}
     )`;
     const values = [...scopeValues(access), query.q ?? null, query.supplierId ?? null,
       query.receivedFrom ?? null, query.receivedBefore ?? null, query.lotId ?? null];
@@ -142,7 +169,7 @@ export class LotsRepository {
     const { ctes, values } = this.selection(access, query);
     const enrichment = query.includeSummary ? {
       columns: `${synthetic ? 'true AS synthetic, ' : ''}summary.*`,
-      joins: `LEFT JOIN LATERAL (SELECT ${SUMMARY_COLUMNS} FROM (SELECT 1) seed
+      joins: `LEFT JOIN LATERAL (SELECT ${summaryColumns(PAGE, synthetic ? 'true' : 'false')} FROM (SELECT 1) seed
         ${summaryJoins(synthetic ? 'true' : 'false', true)}) summary ON page.id IS NOT NULL`,
     } : undefined;
     if (query.pagination === 'cursor') return this.cursorPage(ctes, values, query, enrichment);
@@ -170,7 +197,7 @@ export class LotsRepository {
       WITH ${FACTORY_SCOPE_CTE}
       SELECT ${COLUMNS}, s.name AS "supplierName", $5::boolean AS synthetic,
         c.id AS "closureId", c.closed_at AS "closedAt", c.closed_by AS "closedBy",
-        ${SUMMARY_COLUMNS}
+        ${summaryColumns(LOT, '$5')}
       FROM sobatnira.lots l
       JOIN authorized_scope scope ON scope."tenantId" = l.tenant_id AND scope."factoryId" = l.factory_id
       JOIN sobatnira.suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
