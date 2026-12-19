@@ -29,20 +29,23 @@ async function seedStaging(client, { users, operatorPhone }) {
   const { tenant, factory } = STAGING_IDS;
   const clash = await client.query('SELECT 1 FROM sobatnira.tenants WHERE lower(name)=lower($1) AND id<>$2', [TENANT_NAME, tenant]);
   if (clash.rowCount) throw new StagingTargetError('Nama tenant demo sudah dipakai tenant lain.');
-  await client.query('INSERT INTO sobatnira.tenants(id,name) VALUES($1,$2) ON CONFLICT (id) DO NOTHING', [tenant, TENANT_NAME]);
-  await client.query('INSERT INTO sobatnira.factories(id,tenant_id,name) VALUES($1,$2,$3) ON CONFLICT (id) DO NOTHING', [factory, tenant, FACTORY_NAME]);
+  // Upserts undo rehearsal edits (suspend, rename, role change) so a reseed restores the demo state.
+  await client.query(`INSERT INTO sobatnira.tenants(id,name) VALUES($1,$2)
+    ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, is_active=true`, [tenant, TENANT_NAME]);
+  await client.query(`INSERT INTO sobatnira.factories(id,tenant_id,name) VALUES($1,$2,$3)
+    ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, is_active=true`, [factory, tenant, FACTORY_NAME]);
   if ((await client.query('SELECT 1 FROM sobatnira.factory_memberships WHERE user_id=$1', [users.superadmin])).rowCount) {
     throw new StagingTargetError('Akun superadmin tidak boleh menjadi anggota pabrik.');
   }
   for (const role of ['admin', 'owner']) {
     const user = users[role];
-    await client.query('INSERT INTO sobatnira.tenant_memberships(tenant_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [tenant, user]);
-    await client.query('INSERT INTO sobatnira.factory_memberships(tenant_id,factory_id,user_id,role) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [tenant, factory, user, role]);
+    await client.query(`INSERT INTO sobatnira.tenant_memberships(tenant_id,user_id) VALUES($1,$2)
+      ON CONFLICT (tenant_id,user_id) DO UPDATE SET is_active=true`, [tenant, user]);
+    await client.query(`INSERT INTO sobatnira.factory_memberships(tenant_id,factory_id,user_id,role) VALUES($1,$2,$3,$4)
+      ON CONFLICT (tenant_id,factory_id,user_id) DO UPDATE SET role=EXCLUDED.role, is_active=true`, [tenant, factory, user, role]);
     // Review access mirrors the factory role so the dashboard reports the member as in sync.
     await client.query(`INSERT INTO review_memberships(user_id,factory_id,role,active) VALUES($1,$2,$3,true)
       ON CONFLICT (user_id,factory_id) DO UPDATE SET role=EXCLUDED.role, active=true`, [user, factory, role.toUpperCase()]);
-    await client.query('UPDATE sobatnira.tenant_memberships SET is_active=true WHERE tenant_id=$1 AND user_id=$2', [tenant, user]);
-    await client.query('UPDATE sobatnira.factory_memberships SET is_active=true WHERE factory_id=$1 AND user_id=$2', [factory, user]);
   }
   await client.query(`INSERT INTO sobatnira.platform_admins(user_id) VALUES($1)
     ON CONFLICT (user_id) DO UPDATE SET is_active=true`, [users.superadmin]);

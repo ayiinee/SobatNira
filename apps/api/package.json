@@ -37,7 +37,8 @@
     "staging:seed": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/seed-staging.cjs",
     "staging:reset": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/staging-reset.cjs",
     "staging:check": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/staging-check.cjs",
-    "test:staging-db": "npm run build && node --test --test-concurrency=1 test/integration/staging-seed-database.test.cjs test/integration/staging-reset-database.test.cjs"
+    "test:staging-db": "npm run build && node --test --test-concurrency=1 test/integration/staging-seed-database.test.cjs test/integration/staging-reset-database.test.cjs",
+    "staging:migrate": "npm run build --silent && node --env-file-if-exists=../../.env.staging scripts/staging-target.cjs && node --env-file-if-exists=../../.env.staging dist/database/migrate.js && node --env-file-if-exists=../../.env.staging dist/documents/migrate.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1169.0",

@@ -29,14 +29,13 @@ Setiap skrip staging memeriksa `SOBATNIRA_DEPLOYMENT=staging`. Skrip juga memast
 Jalankan dari `apps/api`:
 
 ```powershell
-node --env-file=../../.env.staging dist/database/migrate.js
-node --env-file=../../.env.staging dist/documents/migrate.js
+npm run staging:migrate
 npm run staging:seed
 npm run staging:seed -- --apply
 npm run staging:check
 ```
 
-Jalankan `npm run build` sebelum dua perintah migrasi. Perintah `staging:seed` tanpa `--apply` hanya dry-run, jadi semua perubahan database di-rollback. Bila API memakai role runtime terpisah, jalankan `scripts/database-runtime-grants.sql` sebagai pemilik database setelah migrasi. `staging:check` harus menampilkan `Staging siap demo.`
+`staging:migrate` memeriksa target staging lebih dulu, termasuk `DATABASE_MIGRATION_URL` bila diisi, lalu menjalankan migrasi bisnis dan OCR. Perintah `staging:seed` tanpa `--apply` hanya dry-run, jadi semua perubahan database di-rollback. Bila API memakai role runtime terpisah, jalankan `scripts/database-runtime-grants.sql` sebagai pemilik database setelah migrasi. `staging:check` harus menampilkan `Staging siap demo.`
 
 Lalu periksa advisor keamanan dan performa project staging di dashboard Supabase.
 
@@ -57,7 +56,7 @@ Tambahkan domain admin dan web Flutter ke `CORS_ORIGINS` di `api-staging`. Arahk
 Buat konfigurasi publik dari `.env.staging` di akar repo, lalu build APK:
 
 ```powershell
-$env:SOBATNIRA_ENV_FILE='.env.staging'; node .\tools\mobile_config.mjs
+$env:SOBATNIRA_ENV_FILE='.env.staging'; node .\tools\mobile_config.mjs; Remove-Item Env:SOBATNIRA_ENV_FILE
 cd apps/mobile
 flutter build apk --release --dart-define-from-file=../../.tmp/mobile/public-defines.json
 ```
@@ -82,4 +81,4 @@ npm run staging:reset -- --apply --confirm <project-ref>
 npm run staging:check
 ```
 
-Reset mengosongkan semua tabel transaksi, lalu menjalankan seed lagi. Akun, keanggotaan, superadmin, operator, master data, dan paket tetap ada. Reset tidak menghapus file foto di bucket R2 staging.
+Hentikan worker dokumen di `api-staging` sebelum reset agar tidak terjadi lock wait. Reset mengosongkan semua tabel transaksi, mengembalikan anggota, operator, paket, dan versi master pabrik demo ke kondisi seed, lalu menjalankan seed lagi. Akun, keanggotaan, superadmin, operator, master data, dan paket tetap ada. Reset tidak menghapus file foto di bucket R2 staging. Tautan WhatsApp owner/admin dan registrasi push Android ikut terhapus, jadi sambungkan ulang setelah reset. Tenant atau pabrik tambahan yang dibuat saat gladi tidak dihapus; `staging:check` akan menandainya di `Tenant tunggal`.

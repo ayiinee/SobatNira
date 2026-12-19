@@ -29,5 +29,15 @@ test('staging target rejects anything that is not the declared staging project',
     { ...valid, DATABASE_URL: `postgresql://postgres.${other}:x@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres` },
     { ...valid, DATABASE_URL: `postgresql://postgres:x@127.0.0.1:5432/${ref}` },
     { ...valid, DATABASE_URL: 'not a url' },
+    // Migration and role-separated URLs take precedence over DATABASE_URL in the runners.
+    { ...valid, DATABASE_MIGRATION_URL: `postgresql://postgres.${other}:x@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres` },
+    { ...valid, DATABASE_OCR_URL: 'postgresql://postgres.vimmrnccaiweovnydybq:x@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres' },
   ]) assert.throws(() => assertStagingTarget(env), StagingTargetError);
+});
+
+test('staging-target CLI exits non-zero without a staging env', () => {
+  const { spawnSync } = require('node:child_process');
+  const run = spawnSync(process.execPath, [require.resolve('../scripts/staging-target.cjs')], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /SOBATNIRA_DEPLOYMENT=staging/);
 });
