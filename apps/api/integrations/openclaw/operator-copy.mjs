@@ -51,15 +51,27 @@ function shown(key, value) {
   return (key.endsWith('_date') && day(value)) || clean(value);
 }
 
-// One cell: "" when the note has no such field, "–" when the cell is still empty, "❓" when it cannot be read.
+// The colour of a field in the summary and in the marked photo; null when there is nothing written to judge.
+// Keep in step with toneOf in apps/api/src/documents/notice-preview.ts.
+export function fieldTone(field) {
+  if (!field || ['NOT_PRESENT', 'BLANK', 'NOT_YET_FILLED'].includes(field.status)) return null;
+  if (field.status !== 'READ' || field.normalized_value == null) return 'unread';
+  return ['PADDLE_OCR', 'GEMINI_REREAD'].includes(field.source) && typeof field.confidence === 'number' &&
+    field.confidence < LOW_CONFIDENCE ? 'unsure' : 'ok';
+}
+const UNREAD = '🔴';
+const UNSURE = '🟡';
+const RULE = '━━━━━━━━━━';
+
+// One cell: "" when the note has no such field, "–" when the cell is still empty, 🔴 when it cannot be read, 🟡 after a doubtful value.
 function cell(key, field) {
   if (!field || field.status === 'NOT_PRESENT') return '';
-  if (['BLANK', 'NOT_YET_FILLED'].includes(field.status)) return '–';
-  if (field.status !== 'READ' || field.normalized_value == null) return '❓';
+  const tone = fieldTone(field);
+  if (!tone) return '–';
+  if (tone === 'unread') return UNREAD;
   const unit = field.unit === 'kg' && (typeof field.normalized_value === 'number' ||
     !/\bkg\s*$/i.test(field.normalized_value)) ? ' kg' : '';
-  const unsure = ['PADDLE_OCR', 'GEMINI_REREAD'].includes(field.source) && typeof field.confidence === 'number' && field.confidence < LOW_CONFIDENCE;
-  return shown(key, field.normalized_value) + unit + (unsure ? ' ⚠️' : '');
+  return shown(key, field.normalized_value) + unit + (tone === 'unsure' ? ` ${UNSURE}` : '');
 }
 
 const readValue = field => field?.status === 'READ' ? field.normalized_value : null;
@@ -145,14 +157,15 @@ function questionLines(note, revision) {
   const { field_path: path, issue_code: code, candidates } = revision.pending_question;
   const total = revision.question_count > 1 ? ` (1/${revision.question_count})` : '';
   const sticker = stickerQuestion(note, revision, total);
-  if (sticker) return sticker;
-  const lines = ['', `❓ *Perlu dilengkapi${total}*`, `> *${place(note, path)}*`, why[code] ?? why.REQUIRED_FIELD];
+  if (sticker) return ['', RULE, ...sticker.slice(1)];
+  const count = revision.question_count > 1 ? ` 1 dari ${revision.question_count}` : '';
+  const lines = ['', RULE, `❓ *Pertanyaan${count}: ${place(note, path)}*`, why[code] ?? why.REQUIRED_FIELD];
   if (candidates?.length) {
-    lines.push(`Kemungkinan: ${candidates.map(value => `*${shown(path.split('.').at(-1), value)}*`).join(' atau ')}`);
+    lines.push(`Terbaca ${candidates.map(value => `"${shown(path.split('.').at(-1), value)}"`).join(' atau ')}.`);
   }
   lines.push(answerKind(path) === 'text'
-    ? `👉 Ketik *JAWAB* lalu isinya, misalnya *JAWAB ${answerExample(path)}*`
-    : `👉 Ketik nilainya saja, misalnya *${answerExample(path)}*`);
+    ? `Balas dengan *JAWAB* lalu isinya, contoh: *JAWAB ${answerExample(path)}*`
+    : `Balas dengan nilainya, contoh: *${answerExample(path)}*`);
   return lines;
 }
 
@@ -196,8 +209,12 @@ function truckBody(note, revision) {
   return lines;
 }
 
-const stickerText = sticker => ['receipt_date', 'supplier_name', 'brix', 'cane_type', 'net_weight_kg'].flatMap(key => {
-  const text = cell(key, sticker[key]);
+// Supplier first: that is how operators name a pasted sticker.
+const stickerText = sticker => ['supplier_name', 'receipt_date', 'brix', 'cane_type', 'net_weight_kg'].flatMap(key => {
+  let text = cell(key, sticker[key]);
+  if (key === 'receipt_date' && day(readValue(sticker[key]))) {
+    text = shortDay.format(Date.parse(readValue(sticker[key]))) + (fieldTone(sticker[key]) === 'unsure' ? ` ${UNSURE}` : '');
+  }
   return text && text !== '–' ? [key === 'brix' ? `Brix ${text}` : text] : [];
 }).join(' · ');
 
@@ -212,10 +229,10 @@ function additions(note, revision) {
 
 function productionBody(note, revision, added) {
   const header = note.header ?? {};
-  const top = [`📅 *${cell('production_date', header.production_date) || '❓'}*`];
+  const top = [`Tanggal ${cell('production_date', header.production_date) || UNREAD}`];
   for (const key of ['shift', 'chef']) {
     const text = cell(key, header[key]);
-    if (text) top.push(`${labels[key]} *${text}*`);
+    if (text) top.push(`${labels[key]} ${text}`);
   }
   const lines = [top.join(' · ')];
   const links = new Map((revision.kloter_links ?? []).map(link => [link.block, link]));
@@ -226,9 +243,10 @@ function productionBody(note, revision, added) {
   for (const [b, block] of (note.cane_blocks ?? []).entries()) {
     const pasted = block.sticker && readValue(block.cane_label) === null && stickerText(block.sticker);
     if (visible(`cane_blocks.${b}.`, added.blocks.has(b))) {
-      lines.push('', `🔖 *Kloter ${cell('cane_label', block.cane_label) || '❓'}*`, ...(links.has(b) ? linkLines(links.get(b)) : []),
-        ...(pasted ? [`🏷️ Nota tempel: ${pasted}`] : []));
+      lines.push('', pasted ? '*Kloter dari nota tempel*' : `*Kloter ${cell('cane_label', block.cane_label) || UNREAD}*`,
+        ...(pasted ? [pasted] : []), ...(links.has(b) ? linkLines(links.get(b)) : []));
     }
+    const rows = [];
     for (const [r, row] of (block.batches ?? []).entries()) {
       count++;
       const output = row.output ?? {};
@@ -240,15 +258,21 @@ function productionBody(note, revision, added) {
       if (!visible(`cane_blocks.${b}.batches.${r}.`, added.rows.has(`${b}.${r}`))) continue;
       const jam = cell('jam_turun', row.cooking?.jam_turun);
       const done = [grade, result].some(value => value && value !== '–');
-      lines.push(`${count}. Wajan ${cell('pan_number', row.pan_number) || '❓'}${jam && jam !== '–' ? ` · turun ${jam}` : ''} → ${
-        done ? `*${[grade, result].filter(Boolean).join(' · ')}*` : '_belum ada hasil_'}`);
       const detail = [['Brix', cell('brix', row.brix)], ['Isi', cell('isi_kg', row.cooking?.isi_kg)],
-        ['Gamping', cell('gamping', row.cooking?.gamping)], ['Tambah', cell('tambah_kg', output.tambah_kg)]].filter(([, text]) => text && text !== '–');
-      if (detail.length) lines.push(`   _${detail.map(([name, text]) => `${name} ${text}`).join(' · ')}_`);
+        ['Gamping', cell('gamping', row.cooking?.gamping)], ['Tambah', cell('tambah_kg', output.tambah_kg)]]
+        .filter(([, text]) => text && text !== '–').map(([name, text]) => `${name} ${text}`).join(' · ');
+      rows.push({ detail, line: `${count}. Wajan ${cell('pan_number', row.pan_number) || UNREAD}${jam && jam !== '–' ? ` · turun ${jam}` : ''} · ${
+        done ? [grade, result].filter(value => value && value !== '–').join(' ') : 'belum ada hasil'}` });
     }
+    if (!rows.length) continue;
+    lines.push('*Hasil masak*');
+    // One detail line when every row of the kloter carries the same Brix, Isi, Gamping and Tambah.
+    const shared = rows.length > 1 && rows[0].detail && rows.every(row => row.detail === rows[0].detail);
+    for (const row of rows) lines.push(row.line, ...(!shared && row.detail ? [`   ${row.detail}`] : []));
+    if (shared) lines.push(`Semua baris: ${rows[0].detail}`);
   }
-  if (continued) lines.push('', '_Baris lain sama seperti yang sudah dikirim._');
-  lines.push('', `📊 *Total:* ${count} masakan · *${number.format(total)} kg*${unread ? ` _(${unread} baris belum terbaca)_` : ''}`);
+  if (continued) lines.push('', 'Baris lain sama seperti yang sudah dikirim.');
+  lines.push('', `*Total: ${count} masakan · ${number.format(total)} kg*${unread ? ` (${unread} baris belum terbaca)` : ''}`);
   return lines;
 }
 
@@ -258,7 +282,7 @@ function returnedLines(revision) {
     'Perbaiki dengan *UBAH* atau foto ulang, lalu ketik *KIRIM* lagi.'];
 }
 
-const retake = '📷 Foto kurang jelas? Balas foto nota ini dengan foto baru + caption *FOTO ULANG*';
+const retake = '📷 Foto buram? Balas foto nota dengan foto baru + *FOTO ULANG*';
 
 export function receipt(accepted) {
   const label = reference(accepted.document_id);
@@ -300,8 +324,8 @@ export function summary(revision, { retryQueued = false } = {}) {
       `• Jika ini *foto terbaru dari nota yang sama*, balas ringkasan nota ${others[0] ?? 'sebelumnya'} dengan foto ini`].join('\n');
   }
   const production = note?.document_type === 'PRODUCTION_NOTE';
-  const title = !note ? '⚠️ *FOTO BELUM TERBACA*' : production ? '🏭 *NOTA PRODUKSI*' : '🚚 *NOTA KEDATANGAN TRUK*';
-  const heading = `${title}\n${label}${revision.version > 1 ? ` · revisi ${revision.version}` : ''}`;
+  const title = !note ? '⚠️ *Foto belum terbaca*' : production ? '🏭 *Nota Produksi*' : '🚚 *Nota Kedatangan Truk*';
+  const heading = `${title}${label ? ` · ${label}` : ''}${revision.version > 1 ? ` · revisi ${revision.version}` : ''}`;
   const returned = revision.workflow_status === 'RETURNED_FOR_CORRECTION';
   if (!note) {
     const failed = revision.processing_status === 'FAILED_FINAL';
@@ -326,10 +350,10 @@ export function summary(revision, { retryQueued = false } = {}) {
   });
   const lines = [heading, ...(news.length ? ['', '📄 *Halaman yang sama, ada tambahan*',
     `🆕 ${news.map(([count, name]) => `${count} ${name}`).join(' · ')}`] : []), ...(changes.length ? ['', '🔄 *Berubah dari foto sebelumnya*', ...changes.slice(0, 5),
-    ...(changes.length > 5 ? [`_dan ${changes.length - 5} perubahan lain_`] : [])] : []),
+    ...(changes.length > 5 ? [`dan ${changes.length - 5} perubahan lain`] : [])] : []),
   ...(production ? productionBody(note, revision, added) : truckBody(note, revision))];
   if (returned) lines.push(...returnedLines(revision));
-  if (lines.some(line => /\S ⚠️/.test(line))) lines.push('_⚠️ di samping nilai = tulisan kurang jelas, mohon cek di foto._');
+  if (lines.some(line => line.includes(UNSURE) || line.includes(UNREAD))) lines.push('', `${UNSURE} ragu  ${UNREAD} tidak terbaca — lihat kotak di foto`);
   if (retryQueued) lines.push('', '🔁 Ringkasan dijadwalkan untuk dikirim ulang.');
   else if (revision.pending_question) {
     lines.push(...questionLines(note, revision));

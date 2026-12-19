@@ -82,7 +82,7 @@ test('a sticker without a sent receipt says what to do', async () => {
   assert.match(waiting, /lalu foto lagi halaman ini/);
   const missing = summary(question('STICKER_RECEIPT_NOT_FOUND', {}));
   assert.match(missing, /Nota penerimaan bagian 2 belum ada\*/);
-  assert.match(missing, /Nota tempel: 26 Sep 2026 · Kebun Rejo · Brix 18,5 · BL · 8\.640 kg/);
+  assert.match(missing, /Kloter dari nota tempel\*\nKebun Rejo · 26 Sep · Brix 18,5 · BL · 8\.640 kg/);
   assert.match(missing, /\*JAWAB MKM-260926-1A\*/);
 });
 
@@ -99,7 +99,7 @@ test('a repeated page photo reports only what is new', async () => {
   const continued = summary(revision(note, { can_confirm: true, issues: [...issues, { code: 'PAGE_CONTINUED' }],
     changed_fields: issues.map(issue => issue.field_path) }));
   assert.doesNotMatch(continued, /1\. Wajan 1 /);
-  assert.match(continued, /2\. Wajan 4 [^]*3\. Wajan 2 [^]*4\. Wajan 3 [^]*Total:\* 4 masakan · \*322 kg\*/);
+  assert.match(continued, /2\. Wajan 4 [^]*3\. Wajan 2 [^]*4\. Wajan 3 [^]*Total: 4 masakan · 322 kg\*/);
   const filled = mergeProduction(page({ ...makmur, rows: [[1, '19:40', null]] }), page(makmur)).issues;
   assert.match(summary(revision(page(makmur), { issues: filled, changed_fields: filled.map(issue => issue.field_path) })),
     /Berubah dari foto sebelumnya\*\n• Baris 1 · Wajan 1 — Berat hasil: \*82 kg\*/);
@@ -127,9 +127,9 @@ test('a value that only the second reading saw is marked for checking', async ()
   const { summary } = await copy;
   const note = page(makmur);
   Object.assign(note.cane_blocks[0].batches[0].output.hasil_kg, { source: 'GEMINI_REREAD', confidence: .8 });
-  assert.match(summary(revision(note, { can_confirm: true })), /82 kg ⚠️/);
+  assert.match(summary(revision(note, { can_confirm: true })), /82 kg 🟡/);
   Object.assign(note.cane_blocks[0].batches[0].output.hasil_kg, { source: 'ADMIN_CORRECTION' });
-  assert.doesNotMatch(summary(revision(note, { can_confirm: true })), /82 kg ⚠️/);
+  assert.doesNotMatch(summary(revision(note, { can_confirm: true })), /82 kg 🟡/);
 });
 
 test('a truck that arrived before 07.00 keeps its day in Jakarta', async () => {
@@ -137,4 +137,32 @@ test('a truck that arrived before 07.00 keeps its day in Jakarta', async () => {
   const lot = { supplier: 'Kebun Makmur', received_at: '2026-09-25T22:50:00+00:00', net_weight_kg: '9500' };
   const text = summary(revision(page(makmur), { can_confirm: true, kloter_links: [{ block: 0, code: 'MKM-260926-1A', status: 'MATCHED', lot }] }));
   assert.match(text, /Kebun Makmur · 26 Sep 2026 · 9\.500 kg/);
+});
+
+const unclearPage = details => {
+  const { pageNote } = require('./integration/document-fixture.cjs');
+  const note = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100, 'CN', 20],
+    rows: [[1, '19:25', 257], [2, '19:45', 257], [3, '21:30', 257]] }], '2026-11-17');
+  note.header.production_date = cell('production_date', '2026-11-17', 'AMBIGUOUS');
+  note.cane_blocks[0].batches[0].pan_number = cell('pan_number', 1, 'ILLEGIBLE');
+  note.cane_blocks[0].batches[2].output.hasil_kg.confidence = .5;
+  details?.(note.cane_blocks[0].batches);
+  return revision(note, { processing_status: 'NEEDS_CLARIFICATION', question_count: 4,
+    pending_question: { id: randomUUID(), field_path: 'header.production_date', issue_code: 'OCR_VISION_DISAGREE', candidates: ['17 u', '17'] } });
+};
+
+test('production summary marks unsure and unread values with colours and drops italics', async () => {
+  const { summary } = await copy;
+  const text = summary(unclearPage());
+  assert.ok(!/_[^_\n]+_/.test(text), text);
+  for (const part of ['Tanggal 🔴', 'Wajan 🔴', '257 kg 🟡', 'Semua baris: Brix', '🟡 ragu  🔴 tidak terbaca', '━━━━━━━━━━',
+    '❓ *Pertanyaan 1 dari 4: Tanggal produksi*']) assert.ok(text.includes(part), `${part}\n${text}`);
+  assert.ok(!text.includes('⚠️') && !/ ❓/.test(text), text);
+});
+
+test('rows with different details keep their own detail line', async () => {
+  const { summary } = await copy;
+  const text = summary(unclearPage(rows => { rows[1].brix = cell('brix', 21); }));
+  assert.ok(!text.includes('Semua baris'), text);
+  assert.equal(text.split('\n').filter(line => /^\s+Brix/.test(line)).length, 3, text);
 });
