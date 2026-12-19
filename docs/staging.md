@@ -58,7 +58,7 @@ Demo utama berjalan di web Flutter `https://sobatnira-web-production.up.railway.
 1. Di service API, ganti hanya `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_PASSWORD` dan `DATABASE_URL` dengan nilai staging, lalu redeploy. Token internal, R2, Redis, AI dan `CORS_ORIGINS` tetap, agar bridge WhatsApp dan layanan AI yang sudah tersambung tetap bekerja.
 2. Build ulang web Flutter dengan konfigurasi publik dari `.env.staging` (bagian 4, `flutter build web`), karena URL dan publishable key Supabase tertanam saat build.
 3. Pastikan `/health` API menjawab `ok`, lalu masuk ke web sebagai admin staging.
-4. Jalankan bridge WhatsApp (OpenClaw profil `sobatnira-demo`) dengan `SOBATNIRA_API_URL` mengarah ke API Railway. Jalankan dari direktori state profil, bukan dari akar repo: OpenClaw membaca `.env` di direktori kerja, dan `.env` repo bisa menimpa URL itu ke `127.0.0.1:3000`. Periksa `openclaw --profile sobatnira-demo channels status --probe` sampai akun `sobatnira` berstatus `connected`.
+4. Bridge WhatsApp dan OCR berjalan di VPS (service user `sobatnira-openclaw` dan `sobatnira-ai`). `SOBATNIRA_API_URL` bridge dan `OCR_MEDIA_BASE_URL` OCR mengarah ke API Railway. OCR dibuka lewat Caddy di `https://ai.16-179-87-209.sslip.io`, dan `AI_BASE_URL` di Railway mengarah ke sana. Hanya satu bridge yang boleh tersambung ke nomor bot. Matikan bridge lokal sebelum demo.
 5. Kirim satu foto nota dari WhatsApp operator ke nomor bot. Nota harus muncul sebagai draf di web admin.
 
 Setelah merge `main`, jalankan `npm run staging:migrate` lagi sebelum deploy API. Endpoint `/internal/v1/whatsapp/ready` mengembalikan 503 bila ada migrasi bisnis yang belum terpasang, dan bridge berhenti menerima foto.
@@ -96,3 +96,5 @@ npm run staging:check
 ```
 
 Hentikan worker dokumen di `api-staging` sebelum reset agar tidak terjadi lock wait. Reset mengosongkan semua tabel transaksi, mengembalikan anggota, operator, paket, dan versi master pabrik demo ke kondisi seed, lalu menjalankan seed lagi. Akun, keanggotaan, superadmin, operator, master data, dan paket tetap ada. Reset tidak menghapus file foto di bucket R2. Tautan WhatsApp owner/admin dan registrasi push Android ikut terhapus, jadi sambungkan ulang setelah reset. Tenant atau pabrik tambahan yang dibuat saat gladi tidak dihapus; `staging:check` akan menandainya di `Tenant tunggal`.
+
+Service API Railway masih terhubung ke branch GitHub `feat/kloter-production-review`. Setiap perubahan variabel memicu redeploy dari branch itu, bukan dari kode `main`. Setelah mengubah variabel, deploy ulang kode `main` dengan `railway up`, lalu periksa `/internal/v1/whatsapp/ready`.
