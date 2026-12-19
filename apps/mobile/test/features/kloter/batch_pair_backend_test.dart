@@ -136,7 +136,6 @@ void main() {
               lotId: _lot,
               kloterCode: 'SIM',
               caneWeight: '1250',
-              onOpenPekerjaan: () {},
               millingRevision: null,
               onNavigate: (_) {},
               onChanged: () {},

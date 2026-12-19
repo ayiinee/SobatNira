@@ -12,6 +12,7 @@ class ConnectedLotPager extends ChangeNotifier {
     this.scope, {
     this.synthetic = false,
     this.status,
+    this.date,
   });
   final ReviewApi api;
   final FactoryScope scope;
@@ -66,6 +67,7 @@ class ConnectedLotPager extends ChangeNotifier {
       final batch = (page['items'] as List).cast<Json>();
       for (final row in batch) {
         final lot = connectedLot(row);
+        if (date?.contains(lot.date) == false) continue;
         if (id != null
             ? lot.id == id
             : query.isEmpty ||

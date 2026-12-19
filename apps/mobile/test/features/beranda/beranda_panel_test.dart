@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sobatnira/features/beranda/beranda_page.dart';
+import 'package:sobatnira/features/kloter/connected_production.dart';
+import 'package:sobatnira/features/kloter/kloter_card.dart';
+import 'package:sobatnira/sobatnira_ui.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart';
 import 'package:sobatnira/main.dart';
 import 'package:sobatnira/widgets/adaptive_value.dart';
@@ -8,7 +12,7 @@ import 'package:sobatnira/features/kloter/demo_lot_fixture.dart';
 
 void main() {
   testWidgets(
-    'panel kloter ditarik tanpa menggeser header dan memuat 7/9 kloter',
+    'panel kloter ditarik tanpa menggeser header dan menampilkan kloter hari ini',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 853));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -55,27 +59,69 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.text('Keuntungan')), header);
       expect(tester.getTopLeft(handle).dy, closeTo(shortcutsTop - 4, 1));
-      final scrollable = find.descendant(
-        of: find.byKey(const ValueKey('beranda-kloter-list')),
-        matching: find.byType(Scrollable),
+      expect(
+        find.text('Belum ada kloter yang perlu ditinjau hari ini.'),
+        findsOneWidget,
       );
-      await tester.scrollUntilVisible(
-        find.text('MJT-200926-1A'),
-        150,
-        scrollable: scrollable,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('MJT-200926-1A').hitTestable(), findsOneWidget);
+      expect(find.byType(KloterCard), findsNothing);
       await tester.tap(find.text('Tuntas'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('MJT-160926-1A'),
-        150,
-        scrollable: scrollable,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('MJT-160926-1A').hitTestable(), findsOneWidget);
+      expect(find.text('Belum ada kloter tuntas hari ini.'), findsOneWidget);
+      expect(find.byType(KloterCard), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'daily previews cap both statuses at five and open the full list',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final today = DateUtils.dateOnly(DateTime.now());
+      DemoKloter lot(String code, String status, DateTime date) =>
+          connectedLot({
+            'id': code,
+            'displayCode': code,
+            'supplierName': 'Pemasok sintetis',
+            'receivedAt': date.toIso8601String(),
+            'status': status,
+          });
+      final lots = [
+        lot('Kemarin', 'open', today.subtract(const Duration(days: 1))),
+        for (var i = 1; i <= 6; i++) lot('Tinjau-$i', 'open', today),
+        for (var i = 1; i <= 6; i++) lot('Tuntas-$i', 'closed', today),
+      ];
+      DemoKloter? opened;
+      Widget page() => MaterialApp(
+        theme: niraTheme(),
+        home: Scaffold(
+          body: BerandaPage(kloter: lots, onOpenKloter: (lot) => opened = lot),
+        ),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      for (final status in ['Tinjau', 'Tuntas']) {
+        await tester.tap(find.text(status));
+        await tester.pumpAndSettle();
+        expect(find.byType(KloterCard), findsNWidgets(5));
+        expect(find.text('Kemarin'), findsNothing);
+        expect(find.text('$status-6'), findsNothing);
+        final more = find.text('Lihat selengkapnya');
+        await tester.ensureVisible(more);
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        final sixth = find.text('$status-6');
+        await tester.ensureVisible(sixth);
+        await tester.tap(sixth);
+        await tester.pumpAndSettle();
+        expect(opened?.code, '$status-6');
+        expect(find.byType(KloterCard), findsNWidgets(5));
+      }
+      lots.removeLast();
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.byType(KloterCard), findsNWidgets(5));
+      expect(find.text('Lihat selengkapnya'), findsNothing);
     },
   );
 

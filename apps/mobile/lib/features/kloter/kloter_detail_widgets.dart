@@ -861,10 +861,19 @@ class DocumentPreview extends StatelessWidget {
     required bool batch,
     ImageProvider? photo,
     Future<Uint8List?> Function()? loadOriginal,
+    bool showExample = true,
+    String? title,
+    VoidCallback? onReview,
   }) => showDialog<void>(
     context: context,
-    builder: (context) =>
-        _DocumentViewer(batch: batch, photo: photo, loadOriginal: loadOriginal),
+    builder: (context) => _DocumentViewer(
+      batch: batch,
+      photo: photo,
+      loadOriginal: loadOriginal,
+      showExample: showExample,
+      title: title,
+      onReview: onReview,
+    ),
   );
 
   void _open(BuildContext context) =>
@@ -921,6 +930,15 @@ class ApprovedDocumentPreview extends StatelessWidget {
   final List<BoxShadow>? boxShadow;
   final Future<Uint8List?> Function()? loadOriginal;
 
+  Future<void> open(BuildContext context, {required String title}) =>
+      DocumentPreview.open(
+        context,
+        batch: batch,
+        title: title,
+        showExample: false,
+        loadOriginal: loadOriginal ?? (photo == null ? null : () => photo!),
+      );
+
   Widget _frame(Widget child) =>
       AspectRatio(aspectRatio: NotePhotoPreview.aspectRatio, child: child);
 
@@ -967,10 +985,20 @@ class ApprovedDocumentPreview extends StatelessWidget {
 }
 
 class _DocumentViewer extends StatefulWidget {
-  const _DocumentViewer({required this.batch, this.photo, this.loadOriginal});
+  const _DocumentViewer({
+    required this.batch,
+    this.photo,
+    this.loadOriginal,
+    this.showExample = true,
+    this.title,
+    this.onReview,
+  });
   final bool batch;
   final ImageProvider? photo;
   final Future<Uint8List?> Function()? loadOriginal;
+  final bool showExample;
+  final String? title;
+  final VoidCallback? onReview;
 
   @override
   State<_DocumentViewer> createState() => _DocumentViewerState();
@@ -997,6 +1025,9 @@ class _DocumentViewerState extends State<_DocumentViewer> {
 
   Widget _image() {
     if (_original == null) {
+      if (widget.photo == null && !widget.showExample) {
+        return _unavailable(missing: true);
+      }
       return _zoomImage(
         widget.photo ?? AssetImage(DocumentPreview.asset(widget.batch)),
       );
@@ -1008,13 +1039,17 @@ class _DocumentViewerState extends State<_DocumentViewer> {
           return const NiraLoading(label: 'Memuat foto asli…');
         }
         final bytes = snapshot.data;
-        return bytes == null ? _unavailable() : _zoomImage(MemoryImage(bytes));
+        return bytes == null || bytes.isEmpty
+            ? _unavailable(missing: !snapshot.hasError)
+            : _zoomImage(MemoryImage(bytes));
       },
     );
   }
 
-  Widget _unavailable() {
-    final message = _original == null
+  Widget _unavailable({bool missing = false}) {
+    final message = missing
+        ? 'Foto belum tersedia'
+        : _original == null
         ? 'Foto belum dapat dimuat.'
         : 'Foto asli belum dapat dimuat.';
     return Center(
@@ -1026,6 +1061,14 @@ class _DocumentViewerState extends State<_DocumentViewer> {
             TextButton(
               onPressed: _retryOriginal,
               child: const Text('Coba lagi foto asli'),
+            ),
+          if (widget.onReview case final open?)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                open();
+              },
+              child: const Text('Tinjau nota dan revisi'),
             ),
         ],
       ),
@@ -1077,7 +1120,18 @@ class _DocumentViewerState extends State<_DocumentViewer> {
             ),
             child: Row(
               children: [
-                const Spacer(),
+                if (widget.title case final title?)
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: niraText(
+                        NiraType.section,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
                 IconButton(
                   tooltip: 'Tutup nota',
                   onPressed: () => Navigator.pop(context),

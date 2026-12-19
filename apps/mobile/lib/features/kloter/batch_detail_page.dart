@@ -7,6 +7,7 @@ import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
 import '../../widgets/cane_motif.dart';
 import '../../widgets/review_status_label.dart';
+import '../../widgets/note_photo_preview.dart';
 import 'demo_production.dart';
 import 'demo_lot_fixture.dart';
 import 'detail_fields.dart';
@@ -73,7 +74,7 @@ class BatchDetailPage extends StatefulWidget {
   final bool officialCancelled;
   final BatchDetailData? officialData;
   final Widget? officialStatus;
-  final Widget? officialPreview;
+  final ApprovedDocumentPreview? officialPreview;
   final String officialPhotoTitle;
   final List<Widget> officialActions;
   final BatchGradeCorrection? officialGradeCorrection;
@@ -97,7 +98,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   bool get _largeText =>
       MediaQuery.textScalerOf(context).scale(NiraType.body) > 18;
 
-  final _noteHeading = FocusNode(debugLabel: 'Foto nota pemasakan');
   final _gradeHeading = FocusNode(debugLabel: 'Hasil dan Grade');
 
   bool? _validationNotice;
@@ -119,7 +119,6 @@ class _BatchDetailPageState extends State<BatchDetailPage>
 
   @override
   void dispose() {
-    _noteHeading.dispose();
     _gradeHeading.dispose();
     _noticeTimer?.cancel();
     _noticeAnimation.dispose();
@@ -320,23 +319,11 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   }
 
   void _showPhoto() {
-    if (_tab != 0) {
-      _selectTab(0);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _tab == 0) _showPhoto();
-      });
-      return;
+    if (_official) {
+      widget.officialPreview?.open(context, title: widget.officialPhotoTitle);
+    } else {
+      DocumentPreview.open(context, batch: true, title: 'Foto nota pemasakan');
     }
-    final target = _noteHeading.context;
-    if (target == null) return;
-    _noteHeading.requestFocus();
-    Scrollable.ensureVisible(
-      target,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-      curve: Curves.easeOut,
-    );
   }
 
   List<BatchDetailGrade> get _recordedGrades =>
@@ -381,24 +368,21 @@ class _BatchDetailPageState extends State<BatchDetailPage>
     'BTP lainnya': Icons.inventory_2_outlined,
   };
 
-  Widget _summaryFields(
-    String title,
-    List<String> labels, {
-    Widget? titleAction,
-  }) => EditableFields(
-    cardTitle: title,
-    fieldIcons: _fieldIcons,
-    cardTitleAction: titleAction,
-    compactValues: true,
-    stacked: _largeText,
-    fields: detailFields(labels, _data?.summary ?? _batch.review.fields),
-    formatValue: (field) => switch (field.unit) {
-      'L' => '${field.value} L',
-      'Kg' => '${field.value} kg',
-      _ => field.display,
-    },
-    onEdit: _official || _reviewed ? null : _editField,
-  );
+  Widget _summaryFields(String title, List<String> labels, {Widget? footer}) =>
+      EditableFields(
+        cardTitle: title,
+        fieldIcons: _fieldIcons,
+        cardFooter: footer,
+        compactValues: true,
+        stacked: _largeText,
+        fields: detailFields(labels, _data?.summary ?? _batch.review.fields),
+        formatValue: (field) => switch (field.unit) {
+          'L' => '${field.value} L',
+          'Kg' => '${field.value} kg',
+          _ => field.display,
+        },
+        onEdit: _official || _reviewed ? null : _editField,
+      );
 
   List<Widget> _summary() {
     final preview = _official
@@ -408,12 +392,11 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       _summaryFields(
         'Ringkasan proses',
         batchOverviewLabels,
-        titleAction: preview == null
+        footer: preview == null
             ? null
-            : IconButton(
-                tooltip: 'Lihat foto nota',
+            : NotePhotoButton(
+                description: widget.officialPhotoTitle,
                 onPressed: _showPhoto,
-                icon: const Icon(Icons.photo_outlined, color: niraGreen),
               ),
       ),
       const SizedBox(height: NiraSpace.lg),
@@ -430,14 +413,7 @@ class _BatchDetailPageState extends State<BatchDetailPage>
       ],
       if (preview != null) ...[
         const SizedBox(height: NiraSpace.lg),
-        Focus(
-          focusNode: _noteHeading,
-          skipTraversal: true,
-          child: KloterInfoCard(
-            title: widget.officialPhotoTitle,
-            children: [preview],
-          ),
-        ),
+        KloterInfoCard(title: widget.officialPhotoTitle, children: [preview]),
       ],
     ];
   }
@@ -630,11 +606,9 @@ class _BatchDetailPageState extends State<BatchDetailPage>
   );
 
   List<Widget> _cooking() {
-    final document = _official
-        ? (widget.officialPreview == null ? null : _showPhoto)
-        : () {
-            DocumentPreview.open(context, batch: true);
-          };
+    final document = _official && widget.officialPreview == null
+        ? null
+        : _showPhoto;
     return [
       for (final (title, labels) in batchCookingSections) ...[
         if (title != batchCookingSections.first.$1)

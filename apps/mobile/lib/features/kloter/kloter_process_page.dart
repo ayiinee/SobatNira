@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/adaptive_value.dart';
+import '../../widgets/note_photo_preview.dart';
 import '../../widgets/review_status_label.dart';
 
 import 'demo_production.dart';
@@ -48,16 +49,7 @@ class KloterProcessPage extends StatefulWidget {
 
 class _KloterProcessPageState extends State<KloterProcessPage> {
   int _selected = 0;
-  final _intakeNote = FocusNode(debugLabel: 'Foto nota kedatangan');
-  final _millingNote = FocusNode(debugLabel: 'Foto nota produksi');
   final _photos = <String, Future<Uint8List?>?>{};
-
-  @override
-  void dispose() {
-    _intakeNote.dispose();
-    _millingNote.dispose();
-    super.dispose();
-  }
 
   void _selectTab(int value) {
     if (value == _selected) return;
@@ -68,30 +60,6 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
     if (await widget.onEdit!() && mounted) Navigator.of(context).pop();
   }
 
-  Future<void> _jumpTo(FocusNode heading) async {
-    final target = heading.context;
-    if (target == null) return;
-    heading.requestFocus();
-    await Scrollable.ensureVisible(
-      target,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-      curve: Curves.easeOut,
-    );
-  }
-
-  Widget _sectionHeading(String title, {FocusNode? focusNode}) {
-    final heading = Semantics(
-      container: true,
-      headingLevel: 2,
-      child: DetailSectionTitle(title),
-    );
-    return focusNode == null
-        ? heading
-        : Focus(focusNode: focusNode, skipTraversal: true, child: heading);
-  }
-
   Future<Uint8List?>? _photo(String? revision) => revision == null
       ? null
       : _photos.putIfAbsent(
@@ -99,25 +67,28 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           () => widget.approvedPhoto?.call(revision),
         );
 
-  Widget _noteShortcut(String label, Widget leading, FocusNode target) =>
-      TextButton.icon(
-        onPressed: () => _jumpTo(target),
-        icon: leading,
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: NiraSpace.xs,
-          children: [
-            Flexible(child: Text(label)),
-            const Icon(Icons.chevron_right_rounded, size: 16),
-          ],
-        ),
-        style: TextButton.styleFrom(
-          foregroundColor: Colors.white,
-          minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: NiraSpace.xs),
-          alignment: AlignmentDirectional.centerStart,
-        ),
-      );
+  void _showPhoto({
+    required bool intake,
+    required bool connected,
+    required String? revision,
+  }) {
+    final load = widget.approvedPhotoOriginal ?? widget.approvedPhoto;
+    final review = widget.onOpenSourceNote;
+    DocumentPreview.open(
+      context,
+      batch: !intake,
+      showExample: !connected,
+      title: intake ? 'Foto nota kedatangan' : 'Foto nota produksi',
+      loadOriginal: connected && revision != null && load != null
+          ? () => load(revision)
+          : null,
+      onReview: !connected
+          ? null
+          : review != null
+          ? () => review(intake)
+          : widget.onOpenPekerjaan,
+    );
+  }
 
   Widget _noteThumbnail(ImageProvider? photo) {
     const fallback = Icon(Icons.photo_outlined, size: 20);
@@ -141,16 +112,18 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
   Widget _noteSection({
     required bool intake,
     required bool connected,
-    required FocusNode heading,
     required String? revision,
     required Future<Uint8List?>? photo,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: NiraSpace.sm,
     children: [
-      _sectionHeading(
-        intake ? 'Foto nota kedatangan' : 'Foto nota produksi',
-        focusNode: heading,
+      Semantics(
+        container: true,
+        headingLevel: 2,
+        child: DetailSectionTitle(
+          intake ? 'Foto nota kedatangan' : 'Foto nota produksi',
+        ),
       ),
       if (connected)
         ApprovedDocumentPreview(
@@ -212,7 +185,6 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
         MediaQuery.textScalerOf(context).scale(NiraType.body) > 20;
     final revision = kloter.noteRevision(intake: intake);
     final photo = connected ? _photo(revision) : null;
-    final noteHeading = intake ? _intakeNote : _millingNote;
     return NiraScaffold(
       tab: NiraTab.kloter,
       onNavigate: widget.onNavigate,
@@ -356,26 +328,30 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
                         NiraSpace.md,
                         NiraSpace.xs,
                       ),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: FutureBuilder<Uint8List?>(
-                          future: photo,
-                          builder: (context, snapshot) {
-                            final bytes = snapshot.data;
-                            final ImageProvider? thumbnail = !connected
-                                ? AssetImage(DocumentPreview.asset(!intake))
-                                : bytes == null || bytes.isEmpty
-                                ? null
-                                : MemoryImage(bytes);
-                            return _noteShortcut(
-                              thumbnail != null
-                                  ? 'Lihat foto nota'
-                                  : 'Status foto nota',
-                              _noteThumbnail(thumbnail),
-                              noteHeading,
-                            );
-                          },
-                        ),
+                      child: FutureBuilder<Uint8List?>(
+                        future: photo,
+                        builder: (context, snapshot) {
+                          final bytes = snapshot.data;
+                          final ImageProvider? thumbnail = !connected
+                              ? AssetImage(DocumentPreview.asset(!intake))
+                              : bytes == null || bytes.isEmpty
+                              ? null
+                              : MemoryImage(bytes);
+                          return NotePhotoButton(
+                            label: connected && revision == null
+                                ? 'Status foto nota'
+                                : 'Lihat foto nota',
+                            description: intake
+                                ? 'Nota kedatangan tebu'
+                                : 'Nota produksi',
+                            thumbnail: _noteThumbnail(thumbnail),
+                            onPressed: () => _showPhoto(
+                              intake: intake,
+                              connected: connected,
+                              revision: revision,
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -413,7 +389,6 @@ class _KloterProcessPageState extends State<KloterProcessPage> {
           _noteSection(
             intake: intake,
             connected: connected,
-            heading: noteHeading,
             revision: revision,
             photo: photo,
           ),

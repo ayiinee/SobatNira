@@ -88,7 +88,6 @@ Widget detailLotPage(
       caneWeight: lot.weight,
       kloter: lot,
       millingRevision: millingRevision,
-      onOpenPekerjaan: () {},
       onNavigate: (_) {},
       onChanged: () {},
       reportLink: ([id]) async {},
@@ -576,7 +575,10 @@ void main() {
                 }
               : {
                   ...detailBatchRecord(),
+                  'source_document_id': 'source-document',
                   'source_revision_id': 'batch-revision',
+                  'source_block': 'block-1',
+                  'source_row': 'row-1',
                 },
         );
       }),
@@ -619,22 +621,21 @@ void main() {
     expect(find.text('27 kg × Rp20.000/kg'), findsOneWidget);
     expect(find.text('Grade B'), findsNothing);
     expect(find.byType(ApprovedDocumentPreview).hitTestable(), findsNothing);
-    final photoLink = find.byTooltip('Lihat foto nota');
+    expect(find.text('Referensi nota produksi'), findsNothing);
+    expect(find.text('Tinjau nota sumber'), findsNothing);
+    final photoLink = find.text('Lihat foto nota');
     await tester.ensureVisible(photoLink);
+    await tester.pumpAndSettle();
+    final beforePhoto = tester.getTopLeft(photoLink);
     await tester.tap(photoLink);
     await tester.pumpAndSettle();
-    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
-    expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
-    await tester.tap(find.text('Coba lagi memuat foto').hitTestable());
-    await tester.pumpAndSettle();
-    final preview = tester.getSize(find.byType(ApprovedDocumentPreview));
-    expect(preview.width / preview.height, closeTo(2.4, .01));
-    await tester.tap(find.byTooltip('Perbesar foto'));
-    await tester.pumpAndSettle();
-    expect(revisionReads, 3);
-    expect(photoVariants, ['preview', 'preview', 'original']);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byTooltip('Tutup nota'), findsOneWidget);
+    expect(revisionReads, 2);
+    expect(photoVariants, ['preview', 'original']);
     await tester.tap(find.byTooltip('Tutup nota'));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(photoLink), beforePhoto);
     final gradeLink = find.widgetWithText(TextButton, 'Lihat rincian grade');
     await Scrollable.ensureVisible(tester.element(gradeLink), alignment: .5);
     await tester.pumpAndSettle();
@@ -675,7 +676,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Foto pemasakan').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.text('Foto nota pemasakan').hitTestable(), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.tap(find.byTooltip('Tutup nota'));
+    await tester.pumpAndSettle();
+    expect(find.text('Foto pemasakan').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1159,7 +1163,7 @@ void main() {
     },
   );
 
-  testWidgets('keyboard shortcut focuses the photo heading after a jump', (
+  testWidgets('keyboard photo button opens the note dialog directly', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -1183,15 +1187,19 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
+    final popup = find.byType(Dialog);
+    expect(popup, findsOneWidget);
     expect(
-      FocusManager.instance.primaryFocus?.debugLabel,
-      'Foto nota kedatangan',
+      find.descendant(of: popup, matching: find.text('Foto belum tersedia')),
+      findsOneWidget,
     );
-    expect(find.text('Foto belum tersedia').hitTestable(), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(
+      find.descendant(of: popup, matching: find.text('Tinjau nota dan revisi')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Tutup nota'));
     await tester.pumpAndSettle();
-    final pekerjaan = find.text('Tinjau nota dan revisi');
-    expect(Focus.of(tester.element(pekerjaan)).hasPrimaryFocus, isTrue);
+    expect(shortcut.hitTestable(), findsOneWidget);
   });
 
   testWidgets(
@@ -1213,25 +1221,32 @@ void main() {
             demo: demo,
             onNavigate: (_) {},
             approvedPhoto: (_) async {
-              if (++attempts == 1) throw StateError('fixture failure');
+              if (++attempts <= 2) throw StateError('fixture failure');
               return null;
             },
           ),
         ),
       );
       await tester.pumpAndSettle();
-      final shortcut = find.text('Status foto nota');
+      final shortcut = find.text('Lihat foto nota');
       await tester.ensureVisible(shortcut);
       await tester.tap(shortcut);
       await tester.pumpAndSettle();
-      expect(find.text('Foto belum dapat dimuat'), findsOneWidget);
-      final retry = find.text('Coba lagi foto nota');
+      expect(find.text('Foto asli belum dapat dimuat.'), findsOneWidget);
+      final retry = find.text('Coba lagi foto asli');
       await tester.ensureVisible(retry);
       await tester.tap(retry);
       await tester.pumpAndSettle();
-      expect(attempts, 2);
-      expect(find.text('Foto belum tersedia'), findsOneWidget);
-      expect(retry, findsNothing);
+      expect(attempts, 3);
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text('Foto belum tersedia'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Tutup nota'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );
@@ -1264,8 +1279,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Edit kloter'), findsNothing);
-    final photo = find.text('Foto belum tersedia');
-    final jobs = find.text('Tinjau nota dan revisi');
+    final photo = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text('Foto belum tersedia'),
+    );
+    final jobs = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text('Tinjau nota dan revisi'),
+    );
     final processScroll = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable && widget.axisDirection == AxisDirection.down,
@@ -1287,6 +1308,7 @@ void main() {
     expect(photo.hitTestable(), findsOneWidget);
     expect(jobs.hitTestable(), findsOneWidget);
     await tester.tap(jobs);
+    await tester.pumpAndSettle();
     expect(openedPekerjaan, 1);
     expect(find.byTooltip('Perbesar foto'), findsNothing);
 
@@ -1320,6 +1342,8 @@ void main() {
     );
     await tapVisible('Status foto nota');
     expect(jobs.hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('Tutup nota'));
+    await tester.pumpAndSettle();
     expect(find.text('Stok nira'), findsNothing);
     expect(find.text('Stok dan aksi'), findsNothing);
     expect(find.text('Nira tersedia'), findsNothing);
@@ -1368,6 +1392,8 @@ void main() {
       );
       expect(button.onPressed, isNull);
       expect(find.byType(BatchReviewActions), findsOneWidget);
+      expect(find.text('Status biaya'), findsNothing);
+      if (!synthetic) expect(find.text('Isi biaya kloter'), findsOneWidget);
       expect(
         find.text(
           synthetic

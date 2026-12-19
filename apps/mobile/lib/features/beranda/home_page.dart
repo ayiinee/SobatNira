@@ -827,8 +827,6 @@ class _LotDetailState extends State<_LotDetail> {
             kloterCode: _lot.code,
             caneWeight: _lot.weight,
             kloter: _lot,
-            onOpenPekerjaan: () => _openSourceNote(false),
-            onOpenSourceNote: (revision) => _openSourceNote(false, revision),
             millingRevision: _lot.noteRevision(intake: false),
             onNavigate: widget.onNavigate,
             onChanged: () {

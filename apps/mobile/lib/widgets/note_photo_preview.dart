@@ -2,6 +2,65 @@ import 'package:flutter/material.dart';
 
 import '../sobatnira_ui.dart';
 
+class NotePhotoButton extends StatelessWidget {
+  const NotePhotoButton({
+    required this.onPressed,
+    required this.description,
+    this.label = 'Lihat foto nota',
+    this.thumbnail,
+    super.key,
+  });
+
+  final VoidCallback onPressed;
+  final String label;
+  final String description;
+  final Widget? thumbnail;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: niraGreen,
+      side: const BorderSide(color: niraGreen),
+      minimumSize: const Size(0, 52),
+      padding: const EdgeInsets.symmetric(
+        horizontal: NiraSpace.md,
+        vertical: NiraSpace.sm,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(niraRadius),
+      ),
+    ),
+    child: Row(
+      spacing: NiraSpace.sm,
+      children: [
+        thumbnail ?? const Icon(Icons.photo_outlined, size: 24),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: niraText(
+                  NiraType.body,
+                  color: niraGreen,
+                  weight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                description,
+                style: niraText(NiraType.caption, color: niraLeaf),
+              ),
+            ],
+          ),
+        ),
+        const Icon(Icons.open_in_full, size: 18),
+      ],
+    ),
+  );
+}
+
 class NotePhotoPreview extends StatelessWidget {
   const NotePhotoPreview({
     required this.thumbnail,

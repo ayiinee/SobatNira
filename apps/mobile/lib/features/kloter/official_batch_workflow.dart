@@ -28,8 +28,6 @@ class OfficialLotBatches extends StatefulWidget {
     required this.kloterCode,
     required this.caneWeight,
     this.kloter,
-    required this.onOpenPekerjaan,
-    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.onChanged,
@@ -44,8 +42,6 @@ class OfficialLotBatches extends StatefulWidget {
   final String kloterCode;
   final String caneWeight;
   final DemoKloter? kloter;
-  final VoidCallback onOpenPekerjaan;
-  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final VoidCallback onChanged;
@@ -88,8 +84,6 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
           kloterCode: widget.kloterCode,
           caneWeight: widget.caneWeight,
           kloter: widget.kloter,
-          onOpenPekerjaan: widget.onOpenPekerjaan,
-          onOpenSourceNote: widget.onOpenSourceNote,
           millingRevision: widget.millingRevision,
           onNavigate: widget.onNavigate,
           reportLink: widget.reportLink,
@@ -208,8 +202,6 @@ class _OfficialBatchDetail extends StatefulWidget {
     required this.kloterCode,
     required this.caneWeight,
     this.kloter,
-    required this.onOpenPekerjaan,
-    this.onOpenSourceNote,
     required this.millingRevision,
     required this.onNavigate,
     required this.reportLink,
@@ -222,8 +214,6 @@ class _OfficialBatchDetail extends StatefulWidget {
   final String kloterCode;
   final String caneWeight;
   final DemoKloter? kloter;
-  final VoidCallback onOpenPekerjaan;
-  final ValueChanged<String?>? onOpenSourceNote;
   final String? millingRevision;
   final ValueChanged<NiraTab> onNavigate;
   final Future<void> Function([String? batchId]) reportLink;
@@ -262,16 +252,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           onPressed: () => _retryPhoto(revision),
           child: const Text('Coba lagi memuat foto'),
         ),
-      TextButton(
-        onPressed: widget.onOpenSourceNote == null
-            ? widget.onOpenPekerjaan
-            : () => widget.onOpenSourceNote!(
-                retryRevision ??
-                    widget.initial['source_revision_id'] as String? ??
-                    widget.millingRevision,
-              ),
-        child: const Text('Tinjau nota sumber'),
-      ),
     ],
   );
 
@@ -603,7 +583,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         EditableFields(
           onEdit: null,
           fields: [
-            DemoField('Status biaya', costSaved ? 'Tercatat' : 'Belum diisi'),
             DemoField(
               'Nira yang masih perlu direservasi',
               '${reportNumber(millilitersToLiters(remaining))} L',
@@ -611,24 +590,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           ],
         ),
       ],
-      if (batch['source_document_id'] != null)
-        NiraOutline(
-          ExpansionTile(
-            internalAddSemanticForOnTap: true,
-            title: const Text('Referensi nota produksi'),
-            subtitle: Text('${batch['source_block']} · ${batch['source_row']}'),
-            children: [
-              ListTile(
-                title: const Text('ID nota'),
-                subtitle: SelectableText('${batch['source_document_id']}'),
-              ),
-              ListTile(
-                title: const Text('ID revisi'),
-                subtitle: SelectableText('${batch['source_revision_id']}'),
-              ),
-            ],
-          ),
-        ),
       if (batch['financialStatus'] == 'REWORK_FINANCIALS_PENDING')
         const Text('Nilai dan margin belum tersedia karena rework.'),
       if (batch['status'] == 'draft' &&
@@ -779,11 +740,6 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
             ? null
             : _correctionGrade(correction, canCorrect),
         officialActions: [
-          if (widget.onOpenSourceNote != null && revision != null)
-            DocumentLink(
-              'Tinjau nota sumber',
-              () => widget.onOpenSourceNote!(revision),
-            ),
           if (current != null)
             ..._actions(current)
           else ...[

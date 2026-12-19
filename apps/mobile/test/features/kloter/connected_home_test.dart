@@ -45,6 +45,9 @@ Json _lot(String id, {String receivedAt = '2026-11-10T04:00:00Z'}) => {
   },
 };
 
+Json _todayLot(String id) =>
+    _lot(id, receivedAt: DateTime.now().toUtc().toIso8601String());
+
 http.Response _json(Object result) => http.Response(
   jsonEncode(result),
   200,
@@ -284,9 +287,9 @@ void main() {
           return _json({
             'items': [
               if (synthetic)
-                {..._lot('example'), 'synthetic': true}
+                {..._todayLot('example'), 'synthetic': true}
               else
-                _lot('official'),
+                _todayLot('official'),
             ],
             'total': 1,
           });
@@ -306,6 +309,23 @@ void main() {
       expect(live.error, isNull);
       expect(live.reports.error, isNull);
       expect(live.lots.single.id, 'example');
+      final today = DateUtils.dateOnly(DateTime.now());
+      for (final request in requests.where(
+        (uri) => uri.path.contains('/lots'),
+      )) {
+        expect(
+          request.queryParameters['receivedFrom'],
+          today.toUtc().toIso8601String(),
+        );
+        expect(
+          request.queryParameters['receivedBefore'],
+          DateTime(
+            today.year,
+            today.month,
+            today.day + 1,
+          ).toUtc().toIso8601String(),
+        );
+      }
       expect(
         requests.map((uri) => uri.path.split('/').last),
         unorderedEquals(['lots', 'counts', 'production-report']),
@@ -349,7 +369,7 @@ void main() {
           if (request.url.path.endsWith('/factories/A/lots')) {
             expect(request.url.queryParameters['includeSummary'], 'true');
             return _json({
-              'items': [_lot('A')],
+              'items': [_todayLot('A')],
               'total': 1,
             });
           }
@@ -464,7 +484,7 @@ void main() {
       expect(find.text('OCR-A'), findsNothing);
       nextFactory.complete(
         _json({
-          'items': [_lot('B'), _lot('draft')],
+          'items': [_todayLot('B'), _todayLot('draft')],
           'total': 2,
         }),
       );
