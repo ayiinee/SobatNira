@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../sobatnira_ui.dart';
+import 'nira_loading.dart';
 
 class NotePhotoPreview extends StatelessWidget {
   const NotePhotoPreview({
@@ -45,15 +46,12 @@ class NotePhotoPreview extends StatelessWidget {
               ),
               icon: CircleAvatar(
                 radius: 16,
-                backgroundColor: niraGreen,
+                backgroundColor: opening ? niraPaper : niraGreen,
                 foregroundColor: Colors.white,
                 child: opening
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
+                    ? const NiraLoading(
+                        label: 'Memuat foto asli…',
+                        compact: true,
                       )
                     : const Icon(Icons.open_in_full, size: 18),
               ),

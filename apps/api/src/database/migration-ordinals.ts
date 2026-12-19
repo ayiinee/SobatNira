@@ -1,5 +1,5 @@
 // Released identities are full filenames. Never rename a migration already recorded by a database.
-// These two merged release groups are pinned; later ordinal collisions remain errors.
+// Merged migration identities are pinned; additional ordinal collisions remain errors.
 const released = {
   "business": {
     "001": {
@@ -21,6 +21,10 @@ const released = {
     "045": {
       "045_juice_top_up.sql": "f88cde89c033a9b8860ad0e5eeb4396f0d659b0add08e8c701f4152f1f338ff0",
       "045_production_read_cache.sql": "6e127bd49e2b3678baa747d7fadaa8095810af8196aea20faece1509ab576fd1"
+    },
+    "052": {
+      "052_lot_version_and_juice_confirmation.sql": "fb0bf16f204530e0de1ff0e03efaa9e5571cdea597ee56605b6a7c4f8fe613bb",
+      "052_platform_management.sql": "0bf1d112b4a44607a597a10ec7a5a366cdd9d50b83bb16bc711f3ae1fc48de6b"
     }
   },
   "ocr": {

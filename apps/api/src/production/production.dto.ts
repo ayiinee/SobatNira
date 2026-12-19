@@ -4,6 +4,7 @@ import { FactoryAccess, UUID_PATTERN } from '../auth/auth.types';
 export interface Pagination { limit: number; offset: number }
 export interface SupplierInput { name?: string; isActive?: boolean }
 export interface LotInput { supplierId?: string; displayCode?: string | null; receivedAt?: string }
+export interface LotUpdate extends LotInput { version: number }
 export interface CatalogQuery extends Pagination { q?: string; isActive?: boolean }
 export type SupplierQuery = CatalogQuery;
 export interface LotQuery extends Pagination { q?: string; supplierId?: string; receivedFrom?: string; receivedBefore?: string; includeSummary?: boolean; synthetic?: boolean;
@@ -76,14 +77,22 @@ export function parseSupplierInput(input: unknown, patch = false): SupplierInput
   return result;
 }
 
-export function parseLotInput(input: unknown, patch = false): LotInput {
-  const record = object(input, ['supplierId', 'displayCode', 'receivedAt']);
+export function parseLotInput(input: unknown): LotInput;
+export function parseLotInput(input: unknown, patch: true): LotUpdate;
+export function parseLotInput(input: unknown, patch = false): LotInput | LotUpdate {
+  const { version, ...record } = object(input, patch
+    ? ['supplierId', 'displayCode', 'receivedAt', 'version']
+    : ['supplierId', 'displayCode', 'receivedAt']);
   if (!Object.keys(record).length) throw new BadRequestException('Minimal satu field diperlukan.');
   const result: LotInput = {};
   if (!patch || record.supplierId !== undefined) result.supplierId = uuid(record.supplierId, 'supplierId');
   if (!patch || record.receivedAt !== undefined) result.receivedAt = timestamp(record.receivedAt, 'receivedAt');
   if ('displayCode' in record) result.displayCode = record.displayCode === null ? null : text(record.displayCode, 'displayCode', 100);
-  return result;
+  if (!patch) return result;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+    throw new BadRequestException('Versi kloter diperlukan. Muat ulang detail sebelum menyimpan.');
+  }
+  return { ...result, version };
 }
 
 export function parseCatalogQuery(input: unknown): CatalogQuery {

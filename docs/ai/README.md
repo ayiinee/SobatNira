@@ -1,6 +1,6 @@
 # Menjalankan intake dan review nota
 
-Skema JSON dan contoh sintetis tersedia di [schemas](schemas/) dan [examples](examples/). Status pengujian tercatat di [log implementasi](IMPLEMENTATION_LOG.md). PRD dan register keputusan tim disimpan secara privat di `docs/internal/ai/`.
+Skema JSON dan contoh sintetis tersedia di [schemas](schemas/) dan [examples](examples/). PRD dan register keputusan tim disimpan secara privat di `docs/internal/ai/`.
 
 Panduan optimisasi terbaru: [foto dan preview privat](../photo-optimization.md),
 [worker/review](../worker-queue-optimization.md),
@@ -8,7 +8,7 @@ Panduan optimisasi terbaru: [foto dan preview privat](../photo-optimization.md),
 [simulasi inventaris storage tanpa penghapusan](../storage-audit.md), dan
 [ceklis seluruh tahap](../optimization-checklist.md).
 
-Lihat [hasil Implementation Pack](IMPLEMENTATION_PROGRESS.md) untuk status terkini dan [kontrak capability owner](CAPABILITY_API.md) untuk membaca data resmi melalui NestJS.
+Lihat [keputusan arsitektur AI](ARCHITECTURE_DECISIONS.md), [kontrak capability owner](CAPABILITY_API.md), dan [panduan acceptance sintetis](#acceptance-otomatis-di-chrome).
 
 ## Optimisasi upload WhatsApp (tahap 1)
 
@@ -98,7 +98,7 @@ Panggilan pertama PaddleOCR mengunduh model. Gunakan `PADDLE_PDX_CACHE_HOME` unt
    - Buka tugas dari **Perlu tinjauan manual**. Lengkapi tanggal `2026-11-16`, pemasok `PEMASOK DEMO`, jenis tebu `BL`, berat `1250` dan catatan pemeriksaan. Simpan draf dan sahkan ke kloter `OCR-B-UJI`.
    - Buka **Nota Produksi** revisi kedua. Validasi blok `DEMO-A` ke kloter A dengan `90` L dan blok `DEMO-B` ke kloter B dengan `85` L. Isi waktu penggilingan `2026-11-16T09:00:00+07:00` pada kedua blok. Angka liter berasal dari input eksplisit pengujian.
 
-5. Buka **Kloter** dan pilih kloter A. Periksa berat 1250 kg, nira tersedia 90 L, serta referensi dan foto kedua nota sah. Pilih **Tambah batch**, kode `SMOKE-UJI`, wajan 1, waktu masak `2026-11-16T10:00:00+07:00`, 40000 mL nira, hasil fisik 25 kg, grade A 25 kg dan Rp20000/kg. Isi biaya tebu, operasional, bahan dan lainnya masing-masing Rp100000, Rp20000, Rp5000 dan Rp0. Pilih **Reservasi nira**, lalu **Validasi** di Detail Batch.
+5. Setelah Nota Produksi disahkan, tunggu terminal menampilkan kode draf fixture yang sudah siap. Buka **Kloter** dan pilih kloter A. Periksa berat 1250 kg, nira dihasilkan 90 L, serta referensi dan foto kedua nota sah. Buka `SMOKE-UJI` dari daftar batch. Skrip uji menyiapkan draf ini melalui API dengan 40 L nira dan 25 kg Grade A seharga Rp20.000/kg. Isi biaya tebu, operasional, bahan, dan lainnya masing-masing Rp100.000, Rp20.000, Rp5.000, dan Rp0. Pilih **Reservasi nira**, reservasi 40 L, lalu **Validasi** di Detail Batch.
 6. Di **Laporan**, pilih semua tanggal atau 16 November 2026 dan cocokkan angka pada tabel. Dari **Beranda → Rekap**, gunakan **Simpan PDF** dan periksa periode, `SMOKE-UJI` dan 25 kg gula final. Simpan bukti visual Detail Kloter, Laporan, dan Pengaturan pada ukuran 418 × 966. Bandingkan dengan build acuan UI tim pada ukuran yang sama, dengan memperhitungkan data fixture dan aksi yang bergantung pada akun. Simpan PDF serta hasil terminal `Smoke Flutter dan PostgreSQL lulus` dari setiap checkout. Tekan Ctrl+C sebelum menjalankan checkout berikutnya.
 
    | Pemeriksaan | Hasil yang diharapkan |

@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../sobatnira_ui.dart';
 import '../../widgets/nira_loading.dart';
+import '../../widgets/swipe_section.dart';
+import '../../widgets/staggered_expansion.dart';
 import 'demo_production.dart';
 import 'kloter_card.dart';
 import 'kloter_date_filter.dart';
@@ -50,6 +52,16 @@ class _KloterListPageState extends State<KloterListPage> {
   static const _statuses = [null, KloterStatus.review, KloterStatus.done];
   static const _datesPerPage = 10;
   static const _searchControlSize = 48.0;
+
+  void _selectStatus(int index) {
+    FocusScope.of(context).unfocus();
+    _scrollToTop();
+    setState(() {
+      _activeTab = index;
+      _page = 0;
+    });
+    _updateRemote();
+  }
 
   @override
   void initState() {
@@ -248,155 +260,165 @@ class _KloterListPageState extends State<KloterListPage> {
       selected: _activeTab,
       badgeIndex: 1,
       badgeCount: pager == null ? pending : pager.counts?['open'] as int? ?? 0,
-      onSelected: (index) {
-        FocusScope.of(context).unfocus();
-        _scrollToTop();
-        setState(() {
-          _activeTab = index;
-          _page = 0;
-        });
-        _updateRemote();
-      },
+      onSelected: _selectStatus,
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final short = constraints.maxHeight < 180;
-        final searchTop = short ? NiraSpace.xs : NiraSpace.lg;
-        return Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                inset,
-                searchTop,
-                inset,
-                short ? NiraSpace.xs : NiraSpace.sm,
-              ),
-              child: Row(
-                spacing: 8,
+    final showHeader =
+        MediaQuery.sizeOf(context).height >= 500 &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final short = constraints.maxHeight < 180;
+              final searchTop = short || showHeader
+                  ? NiraSpace.xs
+                  : NiraSpace.lg;
+              return Column(
                 children: [
-                  Expanded(
-                    child: FocusTraversalGroup(
-                      policy: WidgetOrderTraversalPolicy(),
-                      child: Focus(
-                        canRequestFocus: false,
-                        onFocusChange: (focused) {
-                          if (!focused) _closeSuggestions();
-                        },
-                        onKeyEvent: (_, event) => _suggestionKey(
-                          event,
-                          showSuggestions ? suggestions : const [],
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      inset,
+                      searchTop,
+                      inset,
+                      short ? NiraSpace.xs : NiraSpace.sm,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: FocusTraversalGroup(
+                            policy: WidgetOrderTraversalPolicy(),
+                            child: Focus(
+                              canRequestFocus: false,
+                              onFocusChange: (focused) {
+                                if (!focused) _closeSuggestions();
+                              },
+                              onKeyEvent: (_, event) => _suggestionKey(
+                                event,
+                                showSuggestions ? suggestions : const [],
+                              ),
+                              child: OverlayPortal.overlayChildLayoutBuilder(
+                                controller: _suggestions,
+                                child: _searchBox(showSuggestions),
+                                overlayChildBuilder: (context, anchor) {
+                                  final height =
+                                      constraints.maxHeight -
+                                      searchTop -
+                                      anchor.childSize.height;
+                                  if (!showSuggestions || height <= 0) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final origin = MatrixUtils.transformPoint(
+                                    anchor.childPaintTransform,
+                                    Offset(0, anchor.childSize.height - 1),
+                                  );
+                                  return Stack(
+                                    children: [
+                                      Positioned(
+                                        left: origin.dx,
+                                        top: origin.dy,
+                                        width: anchor.childSize.width,
+                                        child: _suggestionPanel(
+                                          suggestions,
+                                          maxHeight: math.min(height, 290),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
                         ),
-                        child: OverlayPortal.overlayChildLayoutBuilder(
-                          controller: _suggestions,
-                          child: _searchBox(showSuggestions),
-                          overlayChildBuilder: (context, anchor) {
-                            final height =
-                                constraints.maxHeight -
-                                searchTop -
-                                anchor.childSize.height;
-                            if (!showSuggestions || height <= 0) {
-                              return const SizedBox.shrink();
-                            }
-                            final origin = MatrixUtils.transformPoint(
-                              anchor.childPaintTransform,
-                              Offset(0, anchor.childSize.height - 1),
-                            );
-                            return Stack(
-                              children: [
-                                Positioned(
-                                  left: origin.dx,
-                                  top: origin.dy,
-                                  width: anchor.childSize.width,
-                                  child: _suggestionPanel(
-                                    suggestions,
-                                    maxHeight: math.min(height, 290),
-                                  ),
+                        _filterButton(context),
+                        if (widget.onCreate case final create?)
+                          IconButton(
+                            tooltip: 'Tambah kloter',
+                            onPressed: create,
+                            icon: const Icon(Icons.add, color: niraGreen),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (!short) tabs,
+                  Expanded(
+                    child: NiraSwipeSection(
+                      index: _activeTab,
+                      count: 3,
+                      onChanged: _selectStatus,
+                      child: RefreshIndicator(
+                        onRefresh: () async {
+                          if (pager != null) await pager.refresh();
+                        },
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          key: const PageStorageKey('kloter-scroll'),
+                          controller: _scroll,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            if (short) SliverToBoxAdapter(child: tabs),
+                            if (statusMessage is NiraLoading)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: statusMessage,
+                              )
+                            else
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  inset,
+                                  10,
+                                  inset,
+                                  NiraSpace.lg,
                                 ),
-                              ],
-                            );
-                          },
+                                sliver: SliverList.list(
+                                  children: [
+                                    ?statusMessage,
+                                    if (pageDates.isEmpty &&
+                                        statusMessage == null)
+                                      _empty()
+                                    else if (pageDates.isNotEmpty) ...[
+                                      for (final date in pageDates)
+                                        _dateAccordion(
+                                          date,
+                                          groups[date]!,
+                                          latest: date == pageDates.first,
+                                        ),
+                                      if (pageCount > 1)
+                                        NiraPagination(
+                                          page: _page + 1,
+                                          pageCount:
+                                              pager?.hasMoreDateItems == true
+                                              ? null
+                                              : pageCount,
+                                          onPrevious: _page > 0
+                                              ? () => _showPage(_page - 1)
+                                              : null,
+                                          onNext: _page + 1 < pageCount
+                                              ? () => _showPage(_page + 1)
+                                              : null,
+                                        ),
+                                    ],
+                                    if (pager != null &&
+                                        pager.hasMoreDateItems &&
+                                        _page + 1 >= pageCount)
+                                      LotPageFooter(pager),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  _filterButton(context),
-                  if (widget.onCreate case final create?)
-                    IconButton(
-                      tooltip: 'Tambah kloter',
-                      onPressed: create,
-                      icon: const Icon(Icons.add, color: niraGreen),
-                    ),
                 ],
-              ),
-            ),
-            if (!short) tabs,
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  if (pager != null) await pager.refresh();
-                },
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  key: const PageStorageKey('kloter-scroll'),
-                  controller: _scroll,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  slivers: [
-                    if (short) SliverToBoxAdapter(child: tabs),
-                    if (statusMessage is NiraLoading)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: statusMessage,
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          inset,
-                          10,
-                          inset,
-                          NiraSpace.lg,
-                        ),
-                        sliver: SliverList.list(
-                          children: [
-                            ?statusMessage,
-                            if (pageDates.isEmpty && statusMessage == null)
-                              _empty()
-                            else if (pageDates.isNotEmpty) ...[
-                              for (final date in pageDates)
-                                _dateAccordion(
-                                  date,
-                                  groups[date]!,
-                                  latest: date == pageDates.first,
-                                ),
-                              if (pageCount > 1)
-                                NiraPagination(
-                                  page: _page + 1,
-                                  pageCount: pager?.hasMoreDateItems == true
-                                      ? null
-                                      : pageCount,
-                                  onPrevious: _page > 0
-                                      ? () => _showPage(_page - 1)
-                                      : null,
-                                  onNext: _page + 1 < pageCount
-                                      ? () => _showPage(_page + 1)
-                                      : null,
-                                ),
-                            ],
-                            if (pager != null &&
-                                pager.hasMoreDateItems &&
-                                _page + 1 >= pageCount)
-                              LotPageFooter(pager),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -462,7 +484,9 @@ class _KloterListPageState extends State<KloterListPage> {
                           const SizedBox(width: NiraSpace.sm),
                           AnimatedRotation(
                             turns: expanded ? .5 : 0,
-                            duration: const Duration(milliseconds: 200),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 360),
                             child: const Icon(
                               Icons.keyboard_arrow_down,
                               color: niraLeaf,
@@ -477,10 +501,10 @@ class _KloterListPageState extends State<KloterListPage> {
               ),
             ),
           ),
-          if (expanded) ...[
-            const SizedBox(height: NiraSpace.sm),
-            for (final item in items) _card(item),
-          ],
+          NiraStaggeredExpansion(
+            expanded: expanded,
+            children: [for (final item in items) _card(item)],
+          ),
         ],
       ),
     );

@@ -20,5 +20,6 @@ knowledge-pack/
 *.keystore
 
 *.tsbuildinfo
+/.scratch/
 !apps/admin/public/art/
 !apps/admin/public/fonts/

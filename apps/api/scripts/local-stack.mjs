@@ -375,12 +375,31 @@ async function smoke(ocrOnly = false) {
   console.log(`1. Nota Kedatangan Truk ${truckTask} → ${lotA.code}`);
   console.log(`2. Draf manual ${manualTask} → ${lotB.code}`);
   console.log(`3. Nota Produksi ${productionTask} → ${lotA.label} : ${lotA.code} : 90 L, ${lotB.label} : ${lotB.code} : 85 L`);
-  const { reservationRequestId: browserReservationRequestId, ...browserEvidence } = acceptanceOutput
-    ? await runAcceptanceBrowser(browserOrigin, acceptanceOutput)
-    : {};
   const approved = async (tasks, timeout) => waitFor(async () =>
     (await db.query("SELECT count(*)::int AS count FROM admin_review_tasks WHERE id=ANY($1::uuid[]) AND status='VALIDATED'",
       [tasks])).rows[0].count === tasks.length, 'Smoke menunggu validasi dari Flutter', timeout);
+  const scopedRequest = async (path, method = 'GET', body, token = userTokens['admin@example.invalid'], factoryId = factory) => {
+    const response = await fetch(`${browserOrigin}/tenants/${tenant}/factories/${factoryId}${path}`, { method, headers: { Authorization: `Bearer ${token}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5_000) });
+    return { status: response.status, data: await response.json() };
+  };
+  const code = acceptance ? 'SMOKE-UJI' : `SMOKE-${lotA.id.slice(0, 8)}`;
+  const seedDraft = async () => {
+    await approved([productionTask], acceptanceOutput ? 120_000 : 600_000);
+    const draft = await scopedRequest('/production/batches', 'POST', {
+      id: randomUUID(), lotId: lotA.id, code, wokNumber: 1,
+      occurredAt: '2026-11-16T10:00:00+07:00', quantityMl: '40000', physicalWeightKg: '25',
+      grades: [{ code: 'A', weightKg: '25', pricePerKgRupiah: '20000' }],
+    });
+    assert.equal(draft.status, 201, JSON.stringify(draft.data));
+    console.log(`Draf fixture ${code} siap di Detail Kloter ${lotA.code}.`);
+    console.log('Isi biaya Rp100000, Rp20000, Rp5000, Rp0. Reservasi 40 L lalu sahkan batch.');
+  };
+  const [{ reservationRequestId: browserReservationRequestId, ...browserEvidence }] = await Promise.all([
+    acceptanceOutput ? runAcceptanceBrowser(browserOrigin, acceptanceOutput) : Promise.resolve({}),
+    seedDraft(),
+  ]);
   await approved([truckTask, manualTask], 600_000);
   const { rows: intake } = await db.query(`SELECT i.lot_id,i.ocr_revision_id,s.quantity_delta_kg::text AS weight
     FROM sobatnira.intake_records i JOIN sobatnira.sugarcane_stock_movements s ON s.intake_record_id=i.id
@@ -389,7 +408,6 @@ async function smoke(ocrOnly = false) {
   assert.deepEqual(intake.find((row) => row.ocr_revision_id === first.revision), { lot_id: lotA.id, ocr_revision_id: first.revision, weight: '1250' });
   assert.equal(intake.find((row) => row.lot_id === lotB.id)?.weight, '1250');
   console.log('Kedua penerimaan sah dan masing-masing mencatat 1250 kg tebu.');
-  await approved([productionTask], 600_000);
   const { rows: milling } = await db.query(`SELECT m.ocr_cane_label AS label,m.lot_id,m.ocr_revision_id,
       s.quantity_delta_kg::text AS cane,j.quantity_delta_liters::text AS juice
     FROM sobatnira.milling_records m
@@ -421,15 +439,6 @@ async function smoke(ocrOnly = false) {
   const summary = (await summaries.json()).items.find((item) => item.id === lotA.id);
   assert.equal(summary.netWeightGrams, '1250000');
   assert.equal(summary.juiceProducedLiters, '90');
-  const scopedRequest = async (path, method = 'GET', body, token = userTokens['admin@example.invalid'], factoryId = factory) => {
-    const response = await fetch(`${browserOrigin}/tenants/${tenant}/factories/${factoryId}${path}`, { method, headers: { Authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5_000) });
-    return { status: response.status, data: await response.json() };
-  };
-  const code = acceptance ? 'SMOKE-UJI' : `SMOKE-${lotA.id.slice(0, 8)}`;
-  console.log(`Nota sah. Pada detail ${lotA.code}, buat batch ${code}, wajan 1, masak setelah penggilingan, 40000 mL, hasil fisik 25 kg, grade A 25 kg, Rp20000/kg.`);
-  console.log('Isi biaya Rp100000, Rp20000, Rp5000, Rp0. Reservasi nira lalu sahkan batch.');
   const batch = await waitFor(async () => (await db.query(`SELECT id, quantity_ml::text AS volume
       FROM sobatnira.production_batches WHERE lot_id=$1 AND code=$2 AND status='approved'`, [lotA.id, code])).rows[0],
     'Smoke menunggu pengesahan batch dari Flutter', 600_000);

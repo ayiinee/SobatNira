@@ -75,7 +75,7 @@ Untuk lingkungan demo terpisah dengan satu pabrik bersih, ikuti [panduan staging
 
 ## Flutter dengan Supabase dan backend dari .env
 
-Pastikan `.env` di akar repo sudah berisi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. Isi `API_BASE_URL` dengan URL dasar layanan Railway untuk memakai backend yang sudah di-deploy. Untuk backend lokal, ikuti [konfigurasi backend](backend-configuration.md) dan jalankan `npm run dev` dari `apps/api`.
+Pastikan `.env` di akar repo sudah berisi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. Isi `API_BASE_URL` dengan URL dasar backend terhubung. Untuk backend lokal, ikuti [konfigurasi backend](backend-configuration.md) dan jalankan `npm run dev` dari `apps/api`.
 
 Dari akar repo jalankan:
 
@@ -116,6 +116,12 @@ npm.cmd run db:seed:demo
 Seeder memerlukan `NODE_ENV=development` serta `SUPABASE_SECRET_KEY` untuk membuat akun Auth sintetis `admin.demo@example.invalid`. Seeder mengonfirmasi akun ini melalui Admin API tanpa mengirim email, lalu memberi akses admin hanya ke **Pabrik Demo Sintetis**. Seeder membuat satu usaha, satu pabrik, dua pemasok, dua jenis tebu dan tiga kloter dengan ID tetap, sehingga pengulangan tidak menggandakan data. Stok tetap nol sampai nota disahkan melalui alur bisnis.
 
 Email dan kata sandi acak disimpan di `.tmp/mobile/demo-login.json`, di luar Git dan di luar konfigurasi publik Flutter. Gunakan akun tersebut pada layar login. Seeder menolak mengambil alih akun lain yang memakai email demo; akun yang dinonaktifkan tidak diaktifkan ulang. Jika file login hilang, pengulangan seeder mengganti kata sandi khusus akun demo yang ditandai oleh seeder ini.
+
+## Demo NestJS di Vercel
+
+Gunakan akar repositori sebagai Root Directory. [`vercel.json`](../vercel.json) memilih Container Runtime yang membangun Dockerfile NestJS. Tetapkan `PORT=3000` pada proyek Vercel dan gunakan deployment tanpa kredensial produksi. [`.vercelignore`](../.vercelignore) mengecualikan file konfigurasi lokal, dokumen internal, dan aplikasi lain dari unggahan CLI.
+
+Setelah deployment, periksa `GET /health` untuk respons `200` dan `GET /auth/me` tanpa token untuk respons `401`. Dockerfile memakai `NODE_ENV=production`, sehingga `GET /demo/draft` mengembalikan `404`. Untuk mendemokan tampilan dan data contoh di Flutter, gunakan `dev-mobile.cmd --demo`. Mode itu memakai fixture offline. Deployment NestJS ini digunakan untuk smoke test HTTP tanpa Supabase, OCR, atau WhatsApp.
 
 ## Kerjakan satu layanan
 
@@ -269,3 +275,14 @@ Supabase yang dipakai tes platform, termasuk created_at, updated_at, last_sign_i
 Fixture OCR per-schema memverifikasi migrasi cache public yang telah terpasang,
 lalu mencatat dependensi bersama itu pada ledger fixture tanpa memasang trigger
 public dua kali. Tes cache terpisah tetap memakai schema public sesungguhnya.
+
+
+### Integrasi branch dengan migrasi 052
+
+Integrasi mempertahankan `052_lot_version_and_juice_confirmation.sql` dan
+`052_platform_management.sql` sebagai identitas terpisah berdasarkan nama lengkap
+serta checksum LF. Registry `migration-ordinals` mematok keduanya; isi SQL dan nama
+file tidak diubah. Benturan ordinal baru tetap ditolak. Gunakan ordinal bisnis
+minimal 057 untuk migrasi baru pada gabungan ini. Jalankan preflight terhadap
+ledger database tujuan sebelum migrasi; keberhasilan tes lokal tidak menyatakan
+bahwa database remote sudah diperbarui.

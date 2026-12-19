@@ -17,8 +17,8 @@ class KloterCard extends StatelessWidget {
     final pending = kloter.status == KloterStatus.review;
     const foreground = Colors.white;
     final titleColor = pending ? foreground : niraYellow;
+    final status = kloter.statusLabel;
     const detailWeight = FontWeight.w500;
-    final status = pending ? 'Perlu ditinjau' : 'Tervalidasi';
     return Semantics(
       label: '${kloter.code}, $status',
       button: true,
@@ -71,7 +71,6 @@ class KloterCard extends StatelessWidget {
                               ),
                               ReviewStatusLabel(
                                 pending: pending,
-                                onGoldSurface: pending,
                                 label: status,
                               ),
                             ],

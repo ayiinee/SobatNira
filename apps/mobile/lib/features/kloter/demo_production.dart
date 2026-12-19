@@ -222,6 +222,12 @@ class DemoKloter {
       : intake.verified && milling.verified && batchesToReview == 0
       ? KloterStatus.done
       : KloterStatus.review;
+
+  String get statusLabel => switch (status) {
+    KloterStatus.review => 'Perlu ditinjau',
+    KloterStatus.done => 'Tervalidasi',
+  };
+
   final DemoReview intake;
   final DemoReview milling;
   final List<DemoBatch> batches;

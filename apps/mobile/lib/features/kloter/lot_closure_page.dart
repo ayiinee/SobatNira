@@ -163,6 +163,7 @@ class _LotClosurePageState extends State<LotClosurePage> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_working,
     child: NiraPageScaffold(
+      detailHeader: true,
       onNavigate: widget.onNavigate == null
           ? null
           : (tab) {

@@ -6,9 +6,14 @@ import 'package:flutter/services.dart';
 import '../../sobatnira_ui.dart';
 
 class LoginWelcomePage extends StatelessWidget {
-  const LoginWelcomePage({required this.onContinue, super.key});
+  const LoginWelcomePage({
+    required this.onContinue,
+    this.showEntry = true,
+    super.key,
+  });
 
   final VoidCallback onContinue;
+  final bool showEntry;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -115,7 +120,7 @@ class LoginWelcomePage extends StatelessWidget {
             ),
           ),
         ),
-        _WelcomeEntry(onContinue: onContinue),
+        if (showEntry) _WelcomeEntry(onContinue: onContinue),
       ],
     );
   }
@@ -290,14 +295,12 @@ class _WelcomeGreenField extends CustomPainter {
 class LoginFormSheet extends StatefulWidget {
   const LoginFormSheet({
     required this.onSubmit,
-    required this.onBack,
     this.busy = false,
     this.message,
     super.key,
   });
 
   final void Function(String email, String password) onSubmit;
-  final VoidCallback onBack;
   final bool busy;
   final String? message;
 
@@ -351,7 +354,7 @@ class _LoginFormSheetState extends State<LoginFormSheet> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !widget.busy,
+    canPop: false,
     child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Material(
@@ -371,18 +374,7 @@ class _LoginFormSheetState extends State<LoginFormSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: widget.busy ? null : widget.onBack,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(48, 48),
-                      visualDensity: VisualDensity.standard,
-                    ),
-                    child: const Text('Batalkan'),
-                  ),
-                ),
+                const SizedBox(height: NiraSpace.lg),
                 Semantics(
                   header: true,
                   namesRoute: true,

@@ -264,7 +264,7 @@ class _DateFilterSheetState extends State<_DateFilterSheet> {
                     ),
                   ],
                 ),
-                _KloterRangeCalendar(
+                KloterRangeCalendar(
                   month: _month,
                   start: _start,
                   end: _end,
@@ -296,8 +296,8 @@ class _DateFilterSheetState extends State<_DateFilterSheet> {
   }
 }
 
-class _KloterRangeCalendar extends StatelessWidget {
-  const _KloterRangeCalendar({
+class KloterRangeCalendar extends StatelessWidget {
+  const KloterRangeCalendar({
     required this.month,
     required this.start,
     required this.end,

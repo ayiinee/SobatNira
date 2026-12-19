@@ -8,8 +8,10 @@ import 'package:http/testing.dart';
 import 'package:sobatnira/features/laporan/connected_reports.dart';
 import 'package:sobatnira/features/laporan/demo_analytics.dart';
 import 'package:sobatnira/features/laporan/laporan_page.dart';
+import 'package:sobatnira/features/laporan/report_week_picker.dart';
 import 'package:sobatnira/features/laporan/report_detail_page.dart';
 import 'package:sobatnira/features/laporan/printable_report.dart';
+import 'package:sobatnira/features/laporan/report_export_page.dart';
 import 'package:sobatnira/features/laporan/report_pdf.dart';
 import 'package:sobatnira/features/kloter/demo_production.dart' show formatDate;
 import 'package:sobatnira/features/kloter/kloter_date_filter.dart';
@@ -100,6 +102,73 @@ Json fixture() => {
 http.Response response(Json value) => http.Response(jsonEncode(value), 200);
 
 void main() {
+  testWidgets('recap distinguishes unavailable margin from missing records', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final reports = ConnectedReports(
+      ReviewApi(
+        'token',
+        client: MockClient((request) async {
+          final report = fixture();
+          final selection = request.url.queryParameters;
+          if (selection.containsKey('grade') ||
+              selection.containsKey('batchId')) {
+            final lot = (report['items'] as List).cast<Json>().first;
+            return response({
+              ...report,
+              'totals': {
+                ...report['totals'] as Json,
+                'productionMarginRupiah': null,
+              },
+              'items': [
+                {...lot, 'calculation': null, 'filteredSugarKg': '30.5'},
+              ],
+            });
+          }
+          return response(report);
+        }),
+      ),
+      scope,
+    );
+    addTearDown(reports.dispose);
+    final analytics = DemoAnalytics();
+    addTearDown(analytics.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: ReportExportPage(
+          kind: PrintableReportKind.production,
+          analytics: analytics,
+          reports: reports,
+          factory: 'Pabrik uji',
+          onNavigate: (_) {},
+        ),
+      ),
+    );
+    for (final selection in [
+      {'grade': 'A'},
+      {'batchId': 'batch'},
+    ]) {
+      await reports.setDimensions(selection);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Biaya dan margin tidak tersedia untuk filter batch atau grade.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Ringkasan produksi'), findsNothing);
+      expect(find.text('Tercatat pada 0 dari 1 kloter.'), findsNothing);
+    }
+
+    await reports.setDimensions({});
+    await tester.pumpAndSettle();
+    expect(find.text('Ringkasan produksi'), findsNothing);
+    expect(find.text('Tercatat pada 1 dari 2 kloter.'), findsOneWidget);
+  });
+
   testWidgets('kalender langsung dan kedua grafik membagikan periode laporan', (
     tester,
   ) async {
@@ -239,38 +308,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(plot)), findsOneWidget);
       expect(find.text('Filter data laporan'), findsNothing);
-      final monday = DateTime(
-        today.year,
-        today.month,
-        today.day - today.weekday + 1,
-      );
-      for (final (label, start, before) in [
-        (
-          'Minggu ini',
-          monday,
-          DateTime(monday.year, monday.month, monday.day + 7),
-        ),
-        (
-          'Bulan ini',
-          DateTime(today.year, today.month),
-          DateTime(today.year, today.month + 1),
-        ),
-        ('Rentang tanggal', first, DateTime(today.year, today.month, 17)),
-        ('Tahun ini', DateTime(today.year), DateTime(today.year + 1)),
-      ]) {
-        final calendar = find.byTooltip('Filter tanggal laporan');
-        await tester.tap(calendar.hitTestable());
-        await tester.pumpAndSettle();
-        if (label == 'Rentang tanggal') {
-          await tester.tap(find.bySemanticsLabel(formatDate(first)));
+      var week = reportWeek(last);
+      await tester.tap(find.byTooltip('Filter tanggal laporan').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Hari ini'), findsNothing);
+      expect(find.text('Bulan ini'), findsNothing);
+      await tester.tap(find.text('Terapkan minggu'));
+      await tester.pumpAndSettle();
+      for (final offset in [0, -1, 1]) {
+        if (offset != 0) {
+          week = shiftReportWeek(week, offset);
+          await tester.tap(
+            find
+                .byTooltip(
+                  offset < 0 ? 'Minggu sebelumnya' : 'Minggu berikutnya',
+                )
+                .hitTestable(),
+          );
           await tester.pumpAndSettle();
-          await tester.tap(find.bySemanticsLabel(formatDate(last)));
-        } else {
-          await tester.tap(find.text(label));
         }
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Terapkan periode'));
-        await tester.pumpAndSettle();
+        final start = week.start;
+        final before = DateTime(
+          week.end.year,
+          week.end.month,
+          week.end.day + 1,
+        );
         final query = requests.last.queryParameters;
         expect(DateTime.parse(query['from']!), start.toUtc());
         expect(DateTime.parse(query['before']!), before.toUtc());
@@ -369,6 +431,47 @@ void main() {
       expect(reports.data, isNull);
       expect(reports.amount('productionMarginRupiah', money: true), '—');
       expect(reports.error, isNotNull);
+    },
+  );
+
+  test(
+    'supplier filters preserve the synthetic date used by Hari ini',
+    () async {
+      final requests = <Uri>[];
+      final reports = ConnectedReports(
+        ReviewApi(
+          'token',
+          client: MockClient((request) async {
+            requests.add(request.url);
+            return response({
+              ...fixture(),
+              'latestReceivedAt': DateTime(
+                2026,
+                10,
+                request.url.queryParameters.containsKey('supplierId') ? 16 : 20,
+                12,
+              ).toIso8601String(),
+            });
+          }),
+        ),
+        scope,
+        synthetic: true,
+      );
+      addTearDown(reports.dispose);
+      await reports.refresh();
+      await reports.setDimensions({'supplierId': 'supplier-a'});
+      await reports.setFilter(
+        KloterDateFilter.preset(KloterPeriod.today, today: reports.filterToday),
+      );
+      await reports.setDimensions({});
+      expect(
+        DateTime.parse(requests.last.queryParameters['from']!).toLocal(),
+        DateTime(2026, 10, 20),
+      );
+      expect(
+        reports.printable(PrintableReportKind.production).period,
+        '20 Oktober 2026 - 20 Oktober 2026',
+      );
     },
   );
 

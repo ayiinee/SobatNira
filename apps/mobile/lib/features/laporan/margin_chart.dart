@@ -16,9 +16,15 @@ String marginChartLabel(double thousands) =>
     : chartTick(thousands);
 
 class MarginChart extends StatefulWidget {
-  const MarginChart({required this.rows, this.onFilter, super.key});
+  const MarginChart({
+    required this.rows,
+    this.onFilter,
+    this.periodControl,
+    super.key,
+  });
   final List<AnalyticsRow> rows;
   final VoidCallback? onFilter;
+  final Widget? periodControl;
 
   @override
   State<MarginChart> createState() => _MarginChartState();
@@ -56,6 +62,7 @@ class _MarginChartState extends State<MarginChart> {
             ],
           ),
           const SizedBox(height: NiraSpace.sm),
+          ?widget.periodControl,
           if (widget.rows.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),
