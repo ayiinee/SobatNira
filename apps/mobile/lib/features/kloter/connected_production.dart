@@ -21,6 +21,7 @@ class ConnectedProduction extends ChangeNotifier {
          api,
          scope,
          synthetic: synthetic,
+         previewLimit: homePreviewLimit,
          status: 'open',
          date: KloterDateFilter.preset(
            KloterPeriod.today,
@@ -35,6 +36,7 @@ class ConnectedProduction extends ChangeNotifier {
     browser.addListener(notifyListeners);
     reviewNotes.addListener(notifyListeners);
   }
+  static const homePreviewLimit = 5;
   final ReviewApi api;
   final FactoryScope scope;
   final ConnectedReports reports;
@@ -58,8 +60,8 @@ class ConnectedProduction extends ChangeNotifier {
     browser.date = null;
     browser.status = null;
     unawaited(home.refresh(reset: true));
-    // Clear both sources immediately, including an unopened/offstage list.
-    unawaited(browser.refresh(reset: true));
+    // An unopened browser has no rows to clear. Its first visit uses the new source.
+    if (browser.initialized) unawaited(browser.refresh(reset: true));
   }
 
   Future<void> refresh() => _disposed
