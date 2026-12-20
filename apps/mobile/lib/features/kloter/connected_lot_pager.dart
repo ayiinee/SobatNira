@@ -27,6 +27,9 @@ class ConnectedLotPager extends ChangeNotifier {
   String? nextCursor;
   Object? error;
   Object? moreError;
+  Object? countsError;
+  Object? suggestionsError;
+  bool retryingMetadata = false;
   bool loading = false;
   bool loadingMore = false;
   bool initialized = false;
@@ -154,6 +157,61 @@ class ConnectedLotPager extends ChangeNotifier {
     return refresh(reset: true);
   }
 
+  Future<void> _metadata(
+    int generation,
+    Future<Json> request, {
+    bool suggest = false,
+  }) async {
+    try {
+      final result = await request;
+      if (generation != _generation) return;
+      if (suggest) {
+        suggestions = List.unmodifiable(
+          (result['items'] as List).cast<Json>().map(connectedLot),
+        );
+        suggestionsError = null;
+      } else {
+        if (['total', 'open', 'closed'].any((key) => result[key] is! int)) {
+          throw const FormatException('Hitungan kloter tidak lengkap.');
+        }
+        counts = result;
+        countsError = null;
+      }
+    } catch (failure) {
+      if (generation != _generation) return;
+      if (suggest) {
+        suggestionsError = failure;
+      } else {
+        counts = null;
+        countsError = failure;
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> retryMetadata() async {
+    if (_disposed || loading || retryingMetadata) return;
+    final generation = _generation;
+    retryingMetadata = true;
+    notifyListeners();
+    await Future.wait([
+      if (countsError != null)
+        _metadata(generation, api.lotCounts(scope, filters)),
+      if (suggestionsError != null)
+        _metadata(
+          generation,
+          api.lotSuggestions(
+            scope,
+            {...filters, 'status': ?status}..remove('searchMode'),
+          ),
+          suggest: true,
+        ),
+    ]);
+    if (generation != _generation) return;
+    retryingMetadata = false;
+    notifyListeners();
+  }
+
   Future<void> refresh({bool reset = false}) async {
     if (_disposed) return;
     final generation = ++_generation;
@@ -163,7 +221,8 @@ class ConnectedLotPager extends ChangeNotifier {
     loading = true;
     initialized = true;
     loadingMore = false;
-    error = moreError = null;
+    error = moreError = countsError = suggestionsError = null;
+    retryingMetadata = false;
     if (reset) {
       _loadedPages = 1;
       items = const [];
@@ -175,19 +234,15 @@ class ConnectedLotPager extends ChangeNotifier {
     notifyListeners();
     try {
       final firstRequest = _firstCursorPage(pageFilters);
-      final metadataRequest = api.supportsLotCursor
-          ? Future.wait([
-              api.lotCounts(scope, base),
-              if (base.containsKey('q'))
-                api.lotSuggestions(
-                  scope,
-                  {...pageFilters}..remove('searchMode'),
-                ),
-            ])
+      final countsRequest = api.supportsLotCursor
+          ? api.lotCounts(scope, base)
           : null;
-      // An older server can reject cursor pagination while metadata is in flight.
-      // Handle those unused failures without delaying the legacy fallback.
-      metadataRequest?.ignore();
+      final suggestionsRequest = api.supportsLotCursor && base.containsKey('q')
+          ? api.lotSuggestions(scope, {...pageFilters}..remove('searchMode'))
+          : null;
+      // The cursor can fail or switch to the legacy endpoint before metadata arrives.
+      countsRequest?.ignore();
+      suggestionsRequest?.ignore();
       final first = await firstRequest;
       if (generation != _generation) return;
       if (first == null) {
@@ -210,22 +265,18 @@ class ConnectedLotPager extends ChangeNotifier {
           loadedPages++;
           if (generation != _generation) return;
         }
-        final responses = await metadataRequest!;
-        if (generation != _generation) return;
-        final summary = responses[0];
-        if (['total', 'open', 'closed'].any((key) => summary[key] is! int)) {
-          throw const FormatException('Hitungan kloter tidak lengkap.');
-        }
         items = List.unmodifiable(rows.values);
         _loadedPages = loadedPages;
-        counts = summary;
         nextCursor = page['nextCursor'] as String?;
         _legacyRows = null;
-        suggestions = responses.length < 2
-            ? const []
-            : List.unmodifiable(
-                (responses[1]['items'] as List).cast<Json>().map(connectedLot),
-              );
+        loading = false;
+        notifyListeners();
+        await Future.wait([
+          if (countsRequest != null) _metadata(generation, countsRequest),
+          if (suggestionsRequest != null)
+            _metadata(generation, suggestionsRequest, suggest: true),
+        ]);
+        return;
       }
     } catch (failure) {
       if (generation != _generation) return;

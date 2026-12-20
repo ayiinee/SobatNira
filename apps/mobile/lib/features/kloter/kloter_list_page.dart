@@ -240,13 +240,15 @@ class _KloterListPageState extends State<KloterListPage> {
         !(suggestions.length == 1 && _idRank(suggestions.single, idTerm) == 0);
     final status = _statuses[_activeTab];
     final groups = <DateTime, List<DemoKloter>>{};
+    final visibleCodes = {
+      for (final lot in pager?.datePageItems ?? widget.kloter)
+        _normalizeId(lot.code),
+    };
     final draftNotes = <(String, KloterReviewNote)>[
       if (widget.reviewNotes != null && _selectedId == null)
         for (final note in widget.reviewNotes!.notes)
           for (final code in note.draftCodes)
-            if (!(pager?.datePageItems ?? widget.kloter).any(
-                  (lot) => _normalizeId(lot.code) == _normalizeId(code),
-                ) &&
+            if (!visibleCodes.contains(_normalizeId(code)) &&
                 (term.isEmpty ||
                     _normalizeId(code).contains(idTerm) ||
                     note.sender.toLowerCase().contains(term)) &&
@@ -288,7 +290,7 @@ class _KloterListPageState extends State<KloterListPage> {
     final tabs = NiraTabs(
       labels: const ['Semua', 'Perlu Ditinjau', 'Tuntas'],
       selected: _activeTab,
-      badgeIndex: 1,
+      badgeIndex: pager != null && pager.counts == null ? null : 1,
       badgeCount:
           (pager == null ? pending : pager.counts?['open'] as int? ?? 0) +
           draftNotes.map((entry) => entry.$1).toSet().length,
@@ -407,6 +409,21 @@ class _KloterListPageState extends State<KloterListPage> {
                                 sliver: SliverList.list(
                                   children: [
                                     ?statusMessage,
+                                    if (pager != null &&
+                                        statusMessage == null &&
+                                        (pager.countsError != null ||
+                                            pager.suggestionsError != null))
+                                      TextButton.icon(
+                                        onPressed: pager.retryingMetadata
+                                            ? null
+                                            : pager.retryMetadata,
+                                        icon: const Icon(Icons.refresh),
+                                        label: Text(
+                                          pager.countsError != null
+                                              ? 'Jumlah kloter belum tersedia. Coba lagi'
+                                              : 'Saran pencarian belum tersedia. Coba lagi',
+                                        ),
+                                      ),
                                     if (widget.reviewNotes?.error != null)
                                       TextButton.icon(
                                         onPressed: () =>
