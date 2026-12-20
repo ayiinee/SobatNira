@@ -21,6 +21,7 @@ class ConnectedProduction extends ChangeNotifier {
          api,
          scope,
          synthetic: synthetic,
+         previewLimit: homePreviewLimit,
          status: 'open',
          date: KloterDateFilter.preset(
            KloterPeriod.today,
@@ -35,6 +36,7 @@ class ConnectedProduction extends ChangeNotifier {
     browser.addListener(notifyListeners);
     reviewNotes.addListener(notifyListeners);
   }
+  static const homePreviewLimit = 5;
   final ReviewApi api;
   final FactoryScope scope;
   final ConnectedReports reports;
@@ -44,6 +46,8 @@ class ConnectedProduction extends ChangeNotifier {
   final ValueChanged<bool>? onSyntheticChanged;
   bool _synthetic;
   bool _disposed = false;
+  bool _browserStale = false;
+  late final source = ValueNotifier<bool>(_synthetic);
   List<DemoKloter> get lots => home.items;
   bool get loading => home.loading;
   Object? get error => home.error;
@@ -51,6 +55,8 @@ class ConnectedProduction extends ChangeNotifier {
   void _sourceChanged() {
     if (_synthetic == reports.synthetic) return;
     _synthetic = reports.synthetic;
+    source.value = _synthetic;
+    _browserStale = false;
     onSyntheticChanged?.call(_synthetic);
     home.synthetic = browser.synthetic = _synthetic;
     browser.search = '';
@@ -58,8 +64,32 @@ class ConnectedProduction extends ChangeNotifier {
     browser.date = null;
     browser.status = null;
     unawaited(home.refresh(reset: true));
-    // Clear both sources immediately, including an unopened/offstage list.
-    unawaited(browser.refresh(reset: true));
+    // An unopened browser has no rows to clear. Its first visit uses the new source.
+    if (browser.initialized) unawaited(browser.refresh(reset: true));
+  }
+
+  // Invalidate hidden detail immediately. Only rebuild it when the user
+  // returns; the home summary and the five-row preview stay up to date.
+  Future<void> afterChange({
+    required bool browserVisible,
+    required bool reportVisible,
+    bool includeReviews = false,
+  }) async {
+    if (_disposed) return;
+    _browserStale = browser.initialized && !browserVisible;
+    await Future.wait([
+      if (reportVisible) reports.refresh() else reports.refreshHome(),
+      home.refresh(reset: true),
+      if (browserVisible && browser.initialized) browser.refresh(),
+      if (includeReviews && reviewNotes.initialized && !_synthetic)
+        reviewNotes.refreshAfterWrite(),
+    ]);
+  }
+
+  Future<void> visitBrowser() async {
+    if (_disposed || !_browserStale) return;
+    _browserStale = false;
+    await browser.refresh(reset: true);
   }
 
   Future<void> refresh() => _disposed
@@ -78,6 +108,7 @@ class ConnectedProduction extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     reports.removeListener(_sourceChanged);
+    source.dispose();
     reports.summary.removeListener(notifyListeners);
     home.removeListener(notifyListeners);
     browser.removeListener(notifyListeners);

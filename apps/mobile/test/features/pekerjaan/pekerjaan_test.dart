@@ -16,6 +16,7 @@ void main() {
     (tester) async {
       var reads = 0;
       var writes = 0;
+      final changes = <bool>[];
       final api = ReviewApi(
         'synthetic-token',
         client: MockClient((request) async {
@@ -55,10 +56,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: niraTheme(),
-          home: ReviewDetailPage(api: api, taskId: 'task-demo'),
+          home: ReviewDetailPage(
+            api: api,
+            taskId: 'task-demo',
+            onChanged: changes.add,
+          ),
         ),
       );
       await tester.pumpAndSettle();
+      expect(changes, isEmpty);
       expect(find.byIcon(Icons.refresh), findsNothing);
       final returnButton = find.widgetWithText(OutlinedButton, 'Kembalikan');
       await tester.scrollUntilVisible(returnButton, 160);
@@ -71,6 +77,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(reads, 2);
       expect(writes, 1);
+      expect(changes, [true]);
       final latest = find.text('Dikonfirmasi Operator Demo pada revisi 2');
       await tester.scrollUntilVisible(latest, -160);
       expect(latest, findsOneWidget);

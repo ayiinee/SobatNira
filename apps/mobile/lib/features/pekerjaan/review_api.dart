@@ -881,6 +881,7 @@ class ReviewApi {
     FactoryScope scope, {
     Map<String, String> filters = const {},
     String? after,
+    int limit = 30,
   }) async {
     try {
       return await _productionGet(
@@ -888,7 +889,7 @@ class ReviewApi {
         query: {
           ...filters,
           'pagination': 'cursor',
-          'limit': '30',
+          'limit': '$limit',
           'includeSummary': 'true',
           'after': ?after,
         },

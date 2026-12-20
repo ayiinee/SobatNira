@@ -22,10 +22,14 @@ class ReviewDetailPage extends StatefulWidget {
   const ReviewDetailPage({
     required this.api,
     required this.taskId,
+    this.onChanged,
     this.onNavigate,
     this.tab = NiraTab.pengaturan,
     super.key,
   });
+
+  /// True for official postings or a write whose outcome needs reconciliation.
+  final ValueChanged<bool>? onChanged;
   final ValueChanged<NiraTab>? onNavigate;
   final NiraTab tab;
   final ReviewApi api;
@@ -106,6 +110,8 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
       _retrySignature = signature;
       _retryKey = ReviewApi.actionKey();
     }
+    final notifyChange = widget.onChanged;
+    var affectsProduction = true;
     setState(() => _saving = true);
     try {
       final outcome = await widget.api.change(
@@ -114,6 +120,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         values,
         key: _retryKey!,
       );
+      affectsProduction = action == 'validate' || action == 'reconcile';
       if (!mounted) return;
       _retrySignature = null;
       setState(() {
@@ -141,6 +148,7 @@ class _ReviewDetailPageState extends State<ReviewDetailPage> {
         ),
       );
     } finally {
+      notifyChange?.call(affectsProduction);
       if (mounted) setState(() => _saving = false);
     }
   }

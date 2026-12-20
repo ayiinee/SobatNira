@@ -78,6 +78,12 @@ class KloterReviewNotes extends ChangeNotifier {
   List<KloterReviewNote> get unresolved =>
       notes.where((note) => note.unresolved).toList();
 
+  Future<void> refreshAfterWrite() async {
+    // An in-flight queue may have started before the revision was committed.
+    if (_pending case final previous?) await previous;
+    if (!_disposed) await refresh();
+  }
+
   Future<void> refresh() => _pending ??= _refresh().whenComplete(() {
     _pending = null;
   });

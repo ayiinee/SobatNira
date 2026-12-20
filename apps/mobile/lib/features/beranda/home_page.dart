@@ -186,12 +186,26 @@ class _NiraHomeState extends State<NiraHome> {
     );
   }
 
+  Listenable _tabData(NiraTab tab) {
+    final live = _live;
+    if (live == null) return Listenable.merge([_demo, _analytics]);
+    return switch (tab) {
+      NiraTab.beranda => Listenable.merge([live.home, live.reports.summary]),
+      NiraTab.kloter => Listenable.merge([
+        live.browser,
+        live.reviewNotes,
+        live.source,
+      ]),
+      NiraTab.agents => live.source,
+      // Both pages already listen to their own models.
+      NiraTab.laporan || NiraTab.pengaturan => Listenable.merge([]),
+    };
+  }
+
   Widget _pageFor(NiraTab tab) => _pages.putIfAbsent(
     tab,
     () => ListenableBuilder(
-      listenable: _live == null
-          ? Listenable.merge([_demo, _analytics])
-          : Listenable.merge([_live, _live.reports]),
+      listenable: _tabData(tab),
       builder: (context, _) => switch (tab) {
         NiraTab.beranda => BerandaPage(
           pager: _live?.home,
@@ -441,7 +455,17 @@ class _NiraHomeState extends State<NiraHome> {
     );
   }
 
+  Future<void> _afterChange({bool includeReviews = false}) async {
+    if (!mounted) return;
+    await _live?.afterChange(
+      browserVisible: _tab.value == NiraTab.kloter,
+      reportVisible: _tab.value == NiraTab.laporan,
+      includeReviews: includeReviews,
+    );
+  }
+
   Future<void> _openCatalog(ProductionCatalog kind) async {
+    var changed = false;
     await _navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => ProductionCatalogPage(
@@ -449,19 +473,37 @@ class _NiraHomeState extends State<NiraHome> {
           scope: widget.scope!,
           kind: kind,
           onNavigate: _navigate,
+          onChanged: () => changed = true,
         ),
       ),
     );
-    if (mounted && kind != ProductionCatalog.operators) await _live?.refresh();
+    if (changed && kind != ProductionCatalog.operators) await _afterChange();
   }
 
-  Future<void> _openReviewTask(
+  Future<bool> _openReviewTask(
     String taskId, {
     NiraTab tab = NiraTab.kloter,
   }) async {
+    var changed = false;
+    var productionChanged = false;
+    var returned = false;
+    Future<void> reload() async {
+      if (!mounted || !changed) return;
+      if (productionChanged) {
+        await _afterChange(includeReviews: true);
+      } else {
+        await _live?.reviewNotes.refreshAfterWrite();
+      }
+    }
+
     await _navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => ReviewDetailPage(
+          onChanged: (affectsProduction) {
+            changed = true;
+            productionChanged = productionChanged || affectsProduction;
+            if (returned) unawaited(reload());
+          },
           api: widget.api!,
           taskId: taskId,
           tab: tab,
@@ -469,7 +511,9 @@ class _NiraHomeState extends State<NiraHome> {
         ),
       ),
     );
-    if (mounted) await _live?.refresh();
+    returned = true;
+    await reload();
+    return productionChanged;
   }
 
   Future<void> _openUnresolvedNotes() async {
@@ -493,7 +537,6 @@ class _NiraHomeState extends State<NiraHome> {
         ),
       ),
     );
-    if (mounted) await _live.refresh();
   }
 
   Future<bool> _editLot([Json? lot]) async {
@@ -507,7 +550,7 @@ class _NiraHomeState extends State<NiraHome> {
         ),
       ),
     );
-    if (mounted && saved == true) await _live?.refresh();
+    if (saved == true) await _afterChange(includeReviews: true);
     return saved == true;
   }
 
@@ -528,6 +571,7 @@ class _NiraHomeState extends State<NiraHome> {
     navigator.popUntil((route) => route.isFirst);
     if (tab == NiraTab.laporan) _live?.reports.ensureDetails();
     if (_tab.value == tab) return;
+    if (tab == NiraTab.kloter) unawaited(_live?.visitBrowser());
     if (tab == NiraTab.kloter && _live?.reports.synthetic == false) {
       unawaited(_live!.reviewNotes.refresh());
     }
@@ -618,6 +662,7 @@ class _NiraHomeState extends State<NiraHome> {
                 onEdit: _editLot,
                 onNavigate: _navigate,
                 onOpenReviewTask: _openReviewTask,
+                onProductionChanged: () => _afterChange(),
               ),
       ),
     );
@@ -661,6 +706,7 @@ class _LotDetail extends StatefulWidget {
     required this.onEdit,
     required this.onNavigate,
     required this.onOpenReviewTask,
+    required this.onProductionChanged,
   });
 
   final DemoKloter initial;
@@ -668,7 +714,8 @@ class _LotDetail extends StatefulWidget {
   final DemoProduction demo;
   final Future<bool> Function(Json) onEdit;
   final ValueChanged<NiraTab> onNavigate;
-  final Future<void> Function(String) onOpenReviewTask;
+  final Future<bool> Function(String) onOpenReviewTask;
+  final VoidCallback onProductionChanged;
 
   @override
   State<_LotDetail> createState() => _LotDetailState();
@@ -694,8 +741,8 @@ class _LotDetailState extends State<_LotDetail> {
   }
 
   Future<void> _openReview(String taskId) async {
-    await widget.onOpenReviewTask(taskId);
-    if (mounted) _reload();
+    final changed = await widget.onOpenReviewTask(taskId);
+    if (mounted && changed) _reload();
   }
 
   Future<void> _openSourceNote(bool intake, [String? revision]) async {
@@ -832,7 +879,7 @@ class _LotDetailState extends State<_LotDetail> {
             onNavigate: widget.onNavigate,
             onChanged: () {
               _reload();
-              widget.live.refresh();
+              widget.onProductionChanged();
             },
             reportLink: _production,
           ),

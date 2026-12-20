@@ -55,6 +55,69 @@ http.Response _json(Object result) => http.Response(
 );
 
 void main() {
+  testWidgets('home defers additional rows until the preview is expanded', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final requests = <Uri>[];
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((request) async {
+        final uri = request.url;
+        requests.add(uri);
+        if (uri.path.endsWith('/production-report')) {
+          return _json({
+            'view': 'summary',
+            'items': [],
+            'grades': [],
+            'totals': {'lotCount': 6},
+          });
+        }
+        expect(uri.path, endsWith('/lots'));
+        final next = uri.queryParameters['after'];
+        if (next == null) {
+          expect(uri.queryParameters['limit'], '5');
+          return _json({
+            'items': [for (var i = 1; i <= 5; i++) _todayLot('$i')],
+            'nextCursor': 'after-five',
+          });
+        }
+        expect(next, 'after-five');
+        expect(uri.queryParameters['limit'], '30');
+        return _json({
+          'items': [_todayLot('6')],
+          'nextCursor': null,
+        });
+      }),
+    );
+    final live = ConnectedProduction(api, FactoryScope.fromJson(_factory('A')));
+    addTearDown(api.close);
+    addTearDown(live.dispose);
+    await live.refresh();
+    expect(requests, hasLength(2));
+    expect(live.lots, hasLength(5));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BerandaPage(
+            pager: live.home,
+            kloter: const [],
+            onOpenKloter: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final more = find.text('Lihat selengkapnya');
+    expect(live.home.hasMore, isTrue);
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(3));
+    expect(live.lots.last.code, 'OCR-6');
+  });
+
   test(
     'account label uses profile name then email without inventing a name',
     () {
@@ -329,7 +392,7 @@ void main() {
       }
       expect(
         requests.map((uri) => uri.path.split('/').last),
-        unorderedEquals(['lots', 'counts', 'production-report']),
+        unorderedEquals(['lots', 'production-report']),
       );
       await api.factoryBatches(scope, 'example', synthetic: true, offset: 20);
       final changed = Completer<void>();
@@ -343,6 +406,8 @@ void main() {
       await live.reports.setSynthetic(false);
       await changed.future;
       expect(changes, [false]);
+      expect(live.browser.initialized, isFalse);
+      expect(requests.where((u) => u.path.endsWith('/lots')), hasLength(2));
       expect(live.lots.single.id, 'official');
     },
   );

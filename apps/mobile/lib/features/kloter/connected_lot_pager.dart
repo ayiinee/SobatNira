@@ -11,9 +11,13 @@ class ConnectedLotPager extends ChangeNotifier {
     this.api,
     this.scope, {
     this.synthetic = false,
+    this.previewLimit,
     this.status,
     this.date,
   });
+  // A preview uses the first cursor to decide whether to offer more rows.
+  // Only the full browser needs totals across statuses.
+  final int? previewLimit;
   final ReviewApi api;
   final FactoryScope scope;
   bool synthetic;
@@ -117,7 +121,11 @@ class ConnectedLotPager extends ChangeNotifier {
   Future<Json?> _firstCursorPage(Map<String, String> filters) async {
     if (!api.supportsLotCursor) return null;
     try {
-      return await api.lotCursor(scope, filters: filters);
+      return await api.lotCursor(
+        scope,
+        filters: filters,
+        limit: previewLimit ?? 30,
+      );
     } on ReviewApiError catch (failure) {
       if (!failure.unsupportedQuery) rethrow;
       return null;
@@ -234,7 +242,7 @@ class ConnectedLotPager extends ChangeNotifier {
     notifyListeners();
     try {
       final firstRequest = _firstCursorPage(pageFilters);
-      final countsRequest = api.supportsLotCursor
+      final countsRequest = api.supportsLotCursor && previewLimit == null
           ? api.lotCounts(scope, base)
           : null;
       final suggestionsRequest = api.supportsLotCursor && base.containsKey('q')

@@ -9,6 +9,7 @@ import '../../widgets/summary_card.dart';
 import '../kloter/demo_production.dart';
 import '../kloter/kloter_card.dart';
 import '../kloter/connected_lot_pager.dart';
+import '../kloter/connected_production.dart';
 import '../kloter/lot_page_footer.dart';
 import '../kloter/kloter_date_filter.dart';
 import 'quick_action_icon.dart';
@@ -57,7 +58,7 @@ class BerandaPage extends StatefulWidget {
 }
 
 class _BerandaPageState extends State<BerandaPage> {
-  static const _previewLimit = 5;
+  static const _previewLimit = ConnectedProduction.homePreviewLimit;
   int _selected = 0;
   late DateTime _day = DateUtils.dateOnly(DateTime.now());
   Timer? _dayTimer;
@@ -129,10 +130,7 @@ class _BerandaPageState extends State<BerandaPage> {
   Widget build(BuildContext context) {
     final pager = widget.pager;
     final items = _dailyItems();
-    final hasMore =
-        items.length > _previewLimit ||
-        (pager?.counts?[_selected == 0 ? 'open' : 'closed'] as int? ?? 0) >
-            _previewLimit;
+    final hasMore = items.length > _previewLimit || (pager?.hasMore ?? false);
     final statusMessage = pager == null
         ? widget.statusMessage
         : lotListStatus(pager);
@@ -300,6 +298,9 @@ class _BerandaPageState extends State<BerandaPage> {
 
   Future<void> _showAll() async {
     final pager = widget.pager;
+    if (pager != null && pager.hasMore && pager.items.length <= _previewLimit) {
+      unawaited(pager.loadMore());
+    }
     final selected = await showModalBottomSheet<DemoKloter>(
       context: context,
       isScrollControlled: true,
@@ -388,6 +389,7 @@ class _BerandaPageState extends State<BerandaPage> {
     wideIndicator: true,
     onSelected: (value) {
       if (controller != null && controller.hasClients) controller.jumpTo(0);
+      if (value == _selected && widget.pager?.error == null) return;
       setState(() => _selected = value);
       _filterPager();
     },

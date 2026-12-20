@@ -178,6 +178,11 @@ void main() {
         review.every((uri) => uri.queryParameters['factory_id'] == 'B'),
         isTrue,
       );
+      final readsBeforeBack = requests.length;
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Filter nota'), findsNothing);
+      expect(requests, hasLength(readsBeforeBack));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
