@@ -1,6 +1,6 @@
-import { open } from 'node:fs/promises';
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { createOperatorAgent } from './operator-agent.mjs';
 import { createOwnerNarrator, createOwnerSelector, ownerReply } from './owner-agent.mjs';
 import { answerKind, answerValue, confirmed, draftList, editedText, editPath, numbered, operatorHelp, operatorInstructions,
@@ -32,7 +32,7 @@ async function attachment(root, path) {
 }
 
 export function createBridge({ apiUrl, token, mediaDir, request = fetch, classifyIntent,
-  ownerAgent = false, selectOwnerView, narrateOwnerResult, executionTelemetry = false, observe = () => {} }) {
+  ownerAgent = false, selectOwnerView, narrateOwnerResult, executionTelemetry = false, observe = () => {}, previewTimeoutMs = 8_000 }) {
   const call = async (endpoint, options = {}, messageId) => {
     const headers = { ...options.headers, 'X-Internal-Service-Token': token };
     if (messageId) headers['Idempotency-Key'] = `baileys:${messageId}`;
@@ -349,7 +349,30 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         ...(error instanceof BridgeError && error.status === 403 && { discard: true }) };
     }
   }
-  async function deliverNotice(send) {
+  // Marked photos go out before the summary. They are best effort: only the text decides SENT.
+  async function sendPreviews(notice, revision, sendMedia) {
+    const outcome = [];
+    let folder;
+    try {
+      folder = await mkdtemp(join(tmpdir(), 'sobatnira-preview-'));
+      for (const view of ['overview', ...(revision.pending_question ? ['question'] : [])]) {
+        const result = await request(new URL(`/internal/v1/whatsapp/documents/${notice.document_id}/revisions/${notice.revision_id}/preview?view=${view}`, apiUrl),
+          { headers: { 'X-Internal-Service-Token': token, 'X-Operator-Phone': notice.phone_e164 },
+            signal: AbortSignal.timeout(previewTimeoutMs), redirect: 'error' });
+        if (!result.ok) { outcome.push(`${view}:${result.status}`); continue; }
+        const path = join(folder, `${view}.jpg`);
+        await writeFile(path, Buffer.from(await result.arrayBuffer()));
+        await sendMedia({ to: notice.phone_e164, text: '', replyToId: notice.reply_to_id, path, folder });
+        outcome.push(`${view}:sent`);
+      }
+    } catch (error) {
+      outcome.push(`error:${error?.name ?? 'Error'}`);
+    } finally {
+      if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {});
+    }
+    observe({ event: 'whatsapp_notice_preview', revisionId: notice.revision_id, outcome: outcome.join(',') });
+  }
+  async function deliverNotice(send, sendMedia) {
     const notice = await claimNotice('notices/claim');
     if (!notice) return false;
     const started = performance.now();
@@ -373,6 +396,7 @@ export function createBridge({ apiUrl, token, mediaDir, request = fetch, classif
         const gate = await call(`notices/${notice.id}/begin`, {method:'POST',
           headers:{'Content-Type':'application/json'},body:JSON.stringify({claim_token:notice.claim_token})});
         if (!gate.ready) return true;
+        if (notice.kind === 'OCR_RESULT' && sendMedia) await sendPreviews(notice, revision, sendMedia);
         outcome = 'UNKNOWN_DELIVERY';
         const value = await send({ to: notice.phone_e164, text, replyToId: notice.reply_to_id });
         if (typeof value === 'string' && value.trim() && value.length <= 255) {
@@ -478,7 +502,7 @@ export default {
     const roles = process.env.WHATSAPP_ROLES_ENABLED === 'true' &&
       createRoles({ call: bridge.call, download: bridge.download, send, sendMedia, tempDir: tmpdir() });
     const turns = createTurns(async () => {
-      await bridge.deliverNotice(send).catch(() => api.logger.warn('SobatNira notice queue unavailable'));
+      await bridge.deliverNotice(send, sendMedia).catch(() => api.logger.warn('SobatNira notice queue unavailable'));
       if (ownerAgent && process.env.REPORT_EXPORT_ENABLED === 'true') {
         await bridge.deliverReportNotice(send).catch(() => api.logger.warn('SobatNira report notice queue unavailable'));
       }

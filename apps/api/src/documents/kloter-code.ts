@@ -84,7 +84,10 @@ export async function assignKloterCode(db: Queryable, input: { documentId: strin
   supplier: string; receiptDate: string; confirmedAt: Date }) {
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`kloter-code:${input.factoryId}`]);
   const existing = await findKloter(db, input.documentId);
-  if (existing) return existing;
+  if (existing) {
+    await ensureKloterLot(db, input.factoryId, existing, input.supplier);
+    return existing;
+  }
   const [year, month, day] = input.receiptDate.split('-');
   const stem = `${codePrefix(input.supplier)}-${day}${month}${year.slice(2)}-`;
   const key = supplierKey(input.supplier);
@@ -103,7 +106,30 @@ export async function assignKloterCode(db: Queryable, input: { documentId: strin
   await db.query(`INSERT INTO kloter_codes (document_id,factory_id,code,supplier_key,receipt_date,arrived_at,arrival_estimated,operator_id)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (document_id) DO NOTHING`,
   [input.documentId, input.factoryId, `${stem}${delivery}${letter}`, key, input.receiptDate, at, estimated, input.operatorId]);
-  return (await findKloter(db, input.documentId))!;
+  const kloter = (await findKloter(db, input.documentId))!;
+  await ensureKloterLot(db, input.factoryId, kloter, input.supplier);
+  return kloter;
+}
+
+/**
+ * The kloter shows on the Kloter page as soon as its receipt is sent with KIRIM (blueprint, 2026-12-19).
+ * Stock is still posted only when the admin verifies the receipt.
+ */
+export async function ensureKloterLot(db: Queryable, factoryId: string, kloter: { code: string; arrived_at: string },
+  supplier: string): Promise<string> {
+  const { rows: [lot] } = await db.query<{ id: string }>(`SELECT id FROM sobatnira.lots
+    WHERE factory_id=$1 AND upper(display_code)=upper($2) LIMIT 1`, [factoryId, kloter.code]);
+  if (lot) return lot.id;
+  const { rows: [factory] } = await db.query<{ tenant_id: string }>('SELECT tenant_id FROM sobatnira.factories WHERE id=$1', [factoryId]);
+  const { rows: masters } = await db.query<{ id: string; name: string }>(`SELECT id,name FROM sobatnira.suppliers
+    WHERE tenant_id=$1 AND is_active`, [factory.tenant_id]);
+  const name = matchSupplier(supplier, masters.map(master => master.name));
+  const supplierId = masters.find(master => master.name === name)?.id ?? (await db.query<{ id: string }>(
+    'INSERT INTO sobatnira.suppliers (tenant_id,name) VALUES ($1,$2) RETURNING id', [factory.tenant_id, supplier.trim()])).rows[0].id;
+  const { rows: [created] } = await db.query<{ id: string }>(`INSERT INTO sobatnira.lots
+    (tenant_id,factory_id,supplier_id,display_code,received_at) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+  [factory.tenant_id, factoryId, supplierId, kloter.code, kloter.arrived_at]);
+  return created.id;
 }
 
 /** Receipts confirmed before kloter codes existed, and not booked yet, get theirs before a photo can need them. */

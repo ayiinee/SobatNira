@@ -7,7 +7,6 @@ import '../agents/agents_backend.dart';
 import '../agents/agents_page.dart';
 import '../beranda/beranda_page.dart';
 import '../pekerjaan/review_detail_page.dart';
-import '../pekerjaan/pekerjaan_page.dart';
 import '../bantuan/bantuan_page.dart';
 import '../beranda/quick_action_icon.dart';
 import '../beranda/quota_banner.dart';
@@ -41,7 +40,6 @@ import '../pengaturan/connected_expenses_page.dart';
 import '../../sobatnira_ui.dart';
 import '../../widgets/settings_page_ui.dart';
 
-import '../../widgets/page_frame.dart';
 
 class NiraHome extends StatefulWidget {
   const NiraHome({
@@ -220,11 +218,7 @@ class _NiraHomeState extends State<NiraHome> {
           onFactoryChanged: _live == null ? null : _selectFactory,
           profile: _live == null ? null : _profileName,
           onOpenNotifications: _live != null && widget.scope?.role == 'owner'
-              ? () => openReportExpiryNotifications(
-                  context,
-                  _live.reports,
-                  openWork: _openUnresolvedNotes,
-                )
+              ? () => openReportExpiryNotifications(context, _live.reports)
               : null,
           summary: _summary(),
           period: switch ((_live == null
@@ -314,7 +308,6 @@ class _NiraHomeState extends State<NiraHome> {
         NiraTab.pengaturan => PengaturanPage(
           settings: _settings,
           onNavigate: _navigate,
-          onOpenPekerjaan: _live == null ? null : _openUnresolvedNotes,
           connectedFactoryName: _live?.scope.factoryName,
           onConnectedEntry: _live == null
               ? null
@@ -514,29 +507,6 @@ class _NiraHomeState extends State<NiraHome> {
     returned = true;
     await reload();
     return productionChanged;
-  }
-
-  Future<void> _openUnresolvedNotes() async {
-    final reviews = _live!.reviewNotes;
-    await _navigator.push<void>(
-      MaterialPageRoute(
-        builder: (_) => NiraPageScaffold(
-          title: const Text('Pekerjaan'),
-          tab: NiraTab.pengaturan,
-          onNavigate: _navigate,
-          body: SafeArea(
-            child: PekerjaanPage(
-              api: widget.api!,
-              factoryId: widget.scope!.factoryId,
-              active: true,
-              onNavigate: _navigate,
-              unresolvedNotes: reviews,
-              onOpenTask: (id) => _openReviewTask(id, tab: NiraTab.pengaturan),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<bool> _editLot([Json? lot]) async {

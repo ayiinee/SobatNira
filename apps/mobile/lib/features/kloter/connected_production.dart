@@ -6,7 +6,6 @@ import '../pekerjaan/review_api.dart';
 import 'demo_production.dart';
 import 'connected_lot_pager.dart';
 import 'kloter_review_notes.dart';
-import 'kloter_date_filter.dart';
 import '../laporan/connected_reports.dart';
 
 class ConnectedProduction extends ChangeNotifier {
@@ -22,11 +21,8 @@ class ConnectedProduction extends ChangeNotifier {
          scope,
          synthetic: synthetic,
          previewLimit: homePreviewLimit,
+         // Beranda opens on Tinjau: every kloter awaiting review, any day.
          status: 'open',
-         date: KloterDateFilter.preset(
-           KloterPeriod.today,
-           today: DateTime.now(),
-         ),
        ),
        browser = ConnectedLotPager(api, scope, synthetic: synthetic),
        _synthetic = synthetic {

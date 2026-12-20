@@ -207,7 +207,7 @@ void main() {
           return detailResponse({
             'items': [
               for (var i = 1; i <= total; i++)
-                {...detailBatchRecord(), 'code': 'BATCH-$i'},
+                {...detailBatchRecord(), 'code': 'BATCH-$i', 'wok_number': i},
             ].skip(offset).take(limit).toList(),
           });
         }),
@@ -219,20 +219,20 @@ void main() {
       await tester.pumpAndSettle();
       final next = find.byTooltip('Berikutnya');
       if (total == 20) {
-        await tester.scrollUntilVisible(find.text('BATCH-20'), 180);
+        await tester.scrollUntilVisible(find.text('Batch 20'), 180);
         expect(find.text('Semua tervalidasi'), findsNothing);
-        expect(find.text('BATCH-20'), findsOneWidget);
+        expect(find.text('Batch 20'), findsOneWidget);
         expect(next, findsNothing);
       } else {
         await tester.scrollUntilVisible(next, 180);
         await tester.pumpAndSettle();
-        expect(find.text('BATCH-20'), findsOneWidget);
-        expect(find.text('BATCH-21'), findsNothing);
+        expect(find.text('Batch 20'), findsOneWidget);
+        expect(find.text('Batch 21'), findsNothing);
         await tester.tap(next);
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('BATCH-21'), 180);
-        expect(find.text('BATCH-21'), findsOneWidget);
-        expect(find.text('BATCH-20'), findsNothing);
+        await tester.scrollUntilVisible(find.text('Batch 21'), 180);
+        expect(find.text('Batch 21'), findsOneWidget);
+        expect(find.text('Batch 20'), findsNothing);
         expect(next, findsNothing);
       }
     });
@@ -249,6 +249,7 @@ void main() {
       ...detailBatchRecord(status: 'cancelled'),
       'id': 'cancelled',
       'code': 'BATCH-BATAL',
+      'wok_number': 2,
     };
     final api = ReviewApi(
       'fixture',
@@ -279,7 +280,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
     }
 
-    await open('BATCH-UJI');
+    await open('Batch 1');
     expect(find.byType(NiraLoading), findsOneWidget);
     expect(find.text('Tervalidasi'), findsNothing);
     pending.complete(
@@ -297,7 +298,7 @@ void main() {
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
 
-    await open('BATCH-BATAL');
+    await open('Batch 2');
     await tester.pumpAndSettle();
     expect(find.text('Dibatalkan'), findsOneWidget);
     expect(find.text('Validasi'), findsNothing);
@@ -571,7 +572,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BATCH-UJI'));
+    await tester.tap(find.text('Batch 1'));
     await tester.pumpAndSettle();
     expect(find.byType(BatchDetailPage), findsOneWidget);
     expect(
@@ -595,13 +596,13 @@ void main() {
     expect(find.text('83,500125 L'), findsOneWidget);
     expect(find.text('18,5 °Bx'), findsOneWidget);
     expect(find.text('29,25 kg'), findsOneWidget);
-    expect(
-      fields.singleWhere((field) => field.label == 'Jam turun').value,
-      '—',
-    );
+    expect(fields.singleWhere((field) => field.label == 'Jam turun').value, () {
+      final local = DateTime.parse('2026-11-10T04:00:00Z').toLocal();
+      return '${local.hour.toString().padLeft(2, '0')}.${local.minute.toString().padLeft(2, '0')}';
+    }());
     expect(
       fields.singleWhere((field) => field.label == 'Bagian kloter').value,
-      '—',
+      '100',
     );
     expect(find.textContaining('Margin kumulatif kloter'), findsNothing);
     await tester.scrollUntilVisible(find.text('Rp540.000'), 100);
@@ -746,7 +747,7 @@ void main() {
         MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('BATCH-UJI'));
+      await tester.tap(find.text('Batch 1'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -828,7 +829,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BATCH-UJI'));
+    await tester.tap(find.text('Batch 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Grade').first);
     await tester.pumpAndSettle();
@@ -980,7 +981,7 @@ void main() {
         MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('BATCH-UJI'));
+      await tester.tap(find.text('Batch 1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Validasi'));
       await tester.pumpAndSettle();
@@ -994,7 +995,7 @@ void main() {
       final validatedHeight = tester
           .getSize(find.widgetWithText(FilledButton, 'Buka koreksi batch'))
           .height;
-      expect(find.text('BATCH-UJI berhasil divalidasi'), findsOneWidget);
+      expect(find.text('Batch 1 berhasil divalidasi'), findsOneWidget);
       await tester.tap(find.text('Buka koreksi batch'));
       await tester.pumpAndSettle();
       final dialog = find.byType(AlertDialog);
@@ -1042,7 +1043,7 @@ void main() {
         tester.widget<KloterBatchTile>(find.byType(KloterBatchTile)).pending,
         isTrue,
       );
-      await tester.tap(find.text('BATCH-UJI'));
+      await tester.tap(find.text('Batch 1'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Hasil sah terakhir'), findsOneWidget);
       final weight = find.text('Hasil timbang');
@@ -1217,6 +1218,31 @@ void main() {
     expect(find.text('Status foto nota'), findsNothing);
   });
 
+  testWidgets('connected kloter opens its waiting note from Verifikasi', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final demo = DemoProduction.empty();
+    addTearDown(demo.dispose);
+    final opened = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: niraTheme(),
+        home: KloterProcessPage(
+          kloter: connectedLot({...detailLotRecord(), 'intake': null}),
+          demo: demo,
+          onNavigate: (_) {},
+          onOpenSourceNote: opened.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Verifikasi tebu masuk'));
+    await tester.pumpAndSettle();
+    expect(opened, [true]);
+  });
+
   testWidgets(
     'failed preview can retry without replacing a missing document status',
     (tester) async {
@@ -1385,7 +1411,7 @@ void main() {
         MaterialApp(theme: niraTheme(), home: detailLotPage(api, demo)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('BATCH-UJI'));
+      await tester.tap(find.text('Batch 1'));
       await tester.pumpAndSettle();
       final button = tester.widget<NiraButton>(
         find.widgetWithText(NiraButton, 'Validasi'),

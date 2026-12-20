@@ -182,8 +182,8 @@ test('progressive merge preserves evidence and distinct runs with reused wajan',
     changed_fields: ['cane_blocks.0.batches.0.output.hasil_kg'] });
   assert.match(review, /Baris 2 · Wajan .* — Berat hasil/);
   assert.match(review, /Berubah dari foto sebelumnya/);
-  assert.ok(review.indexOf('Berubah dari foto sebelumnya') < review.indexOf('Perlu dilengkapi'));
-  assert.match(review, /Ketik nilainya saja, misalnya \*25\*/);
+  assert.ok(review.indexOf('Berubah dari foto sebelumnya') < review.indexOf('Pertanyaan: '));
+  assert.match(review, /Balas dengan nilainya, contoh: \*25\*/);
   assert.doesNotMatch(review, /KIRIM/);
   assert.match(summary({ processing_status: 'QUEUED' }), /menunggu giliran dibaca/);
   assert.match(summary({ processing_status: 'PROCESSING' }), /sedang dibaca/);
@@ -192,7 +192,7 @@ test('progressive merge preserves evidence and distinct runs with reused wajan',
   // KIRIM verifies the whole note, so every row is in the same message.
   const ready = summary({ extraction: lengthy, processing_status: 'EXTRACTED', can_confirm: true });
   assert.match(ready, /7\. Wajan/);
-  assert.match(ready, /Total:\* 7 masakan · \*175 kg\*/);
+  assert.match(ready, /Total: 7 masakan · 175 kg\*/);
   assert.match(ready, /Ketik \*KIRIM\*/);
   incoming.cane_blocks[0].batches.push(structuredClone(repeatedPan));
   assert.equal(mergeProduction(original, incoming).issues[0].code, 'ROW_MATCH_REQUIRED');
@@ -550,13 +550,13 @@ test('short WhatsApp commands work without a quote when one draft is open', asyn
   const say = async (body, extra = {}) => (await bridge.handle({ ...event, body, ...extra }, {})).text;
   const lastAction = () => JSON.parse(calls.findLast(([url]) => url.pathname.endsWith('text-events'))[1].body).action;
 
-  assert.match(await say('STATUS'), /Belum ada nota|NOTA KEDATANGAN TRUK/);
+  assert.match(await say('STATUS'), /Belum ada nota|Nota Kedatangan Truk/);
   drafts = [{ document_id, revision_id, document_type: 'TRUCK_ARRIVAL_NOTE', summary_sent: true, question_id, needs_choice: false }];
   const draft = await say('STATUS');
   assert.match(draft, /Berat bersih: \*5\.050 kg\*/);
   assert.match(draft, /🆕 Kloter \*K-243\* belum terdaftar/);
-  assert.match(draft, /Perlu dilengkapi \(1\/2\)/);
-  assert.match(draft, /Kemungkinan: \*1\.250\* atau \*1\.280\*/);
+  assert.match(draft, /Pertanyaan 1 dari 2: /);
+  assert.match(draft, /Terbaca "1\.250" atau "1\.280"\./);
   assert.doesNotMatch(draft, /Ketik \*KIRIM\*/);
   assert.doesNotMatch(draft, new RegExp(document_id));
   assert.equal(calls[0][1].headers['X-Chat-Id'], 'SYNTHETIC');
@@ -605,14 +605,14 @@ test('production summaries link kloter codes, edits address global rows, and app
     kloter_links: [
       { block: 0, code: 'K-247', status: 'MATCHED', days: 0, lot: { supplier: 'Kebun Sidorukun', received_at: '2026-11-17T00:25:00Z', net_weight_kg: '1265' } },
       { block: 1, code: 'K-248', status: 'PENDING', date_conflict: true, truck: { arrival_date: '2026-11-18', supplier: 'Kebun Rejo', net_weight_kg: 900 } }] });
-  assert.match(text, /📅 \*17 Nov 2026\* · Sif \*A\* · Chef \*Indra\*/);
+  assert.match(text, /Tanggal 17 Nov 2026 · Sif A · Chef Indra/);
   assert.match(text, /✅ Cocok dengan nota truk: Kebun Sidorukun · 17 Nov 2026 · 1\.265 kg/);
   assert.match(text, /🕓 Nota truk \*K-248\* sudah ada \(Kebun Rejo · 18 Nov 2026 · 900 kg\), tetapi belum disahkan admin/);
   assert.match(text, /Tanggal produksi lebih awal/);
-  assert.match(text, /2\. Wajan 2 ⚠️ · turun 13:19 → \*AP · 25 kg\*/);
-  assert.match(text, /3\. Wajan 3 · turun 14:23 → \*BP · 26 kg\*/);
-  assert.match(text, /Total:\* 3 masakan · \*80 kg\*/);
-  assert.match(text, /tulisan kurang jelas/);
+  assert.match(text, /2\. Wajan 2 🟡 · turun 13:19 · AP 25 kg/);
+  assert.match(text, /3\. Wajan 3 · turun 14:23 · BP 26 kg/);
+  assert.match(text, /Total: 3 masakan · 80 kg\*/);
+  assert.match(text, /🟡 ragu  🔴 tidak terbaca/);
   assert.deepEqual(editPath(note, '3 HASIL 27'), { path: 'cane_blocks.1.batches.0.output.hasil_kg', value: '27' });
   assert.deepEqual(editPath(note, 'TANGGAL 18-11-2026'), { path: 'header.production_date', value: '18-11-2026' });
   assert.match(editPath(note, 'KLOTER K-250').error, /bagian 1, 2/);

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { DatabaseSession } from '../database/database.service';
 import { MillingRepository } from '../milling/milling.repository';
 import { decimal } from '../production/decimal';
+import { createNoteBatches } from '../production/note-batches';
 import { object, Pagination, text, timestamp, uuid } from '../production/production.dto';
 import { Field, Note } from './contracts';
 import { requireProductionAccess } from './production-access';
@@ -168,6 +169,9 @@ export class ProductionMilling {
       }
       await this.milling.postMilling(db, access, { ...mapping, reportedBatches: blocks.get(mapping.caneLabel)! },
         intake, { synthetic: false, ocrDocumentId: input.documentId, ocrRevisionId: input.revisionId, caneLabel: mapping.caneLabel });
+      // Each wok row of the block becomes a draft batch for the admin to validate (1 wajan = 1 batch).
+      await createNoteBatches(db, access, { documentId: input.documentId, revisionId: input.revisionId, extraction: input.note },
+        mapping.lotId, mapping.caneLabel, mapping.occurredAt);
     }
 
     for (const topUp of topUps) {

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sobatnira/features/beranda/beranda_page.dart';
 import 'package:sobatnira/features/kloter/kloter_list_page.dart';
 import 'package:sobatnira/features/laporan/laporan_page.dart';
-import 'package:sobatnira/features/pekerjaan/pekerjaan_page.dart';
 import 'package:sobatnira/features/pengaturan/pengaturan_page.dart';
 import 'package:sobatnira/main.dart';
 
@@ -21,7 +20,6 @@ void main() {
     expect(find.byType(KloterListPage, skipOffstage: false), findsNothing);
     expect(find.byType(LaporanPage, skipOffstage: false), findsNothing);
     expect(find.byType(PengaturanPage, skipOffstage: false), findsNothing);
-    expect(find.byType(PekerjaanPage, skipOffstage: false), findsNothing);
     expect(tester.takeException(), isNull);
 
     expect(find.widgetWithText(OutlinedButton, 'Pekerjaan'), findsNothing);

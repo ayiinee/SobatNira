@@ -46,7 +46,7 @@ void main() {
             calls.add('reviews');
             return response({'items': []});
           }
-          calls.add(q['receivedFrom'] != null ? 'home' : 'browser');
+          calls.add(q['limit'] == '5' ? 'home' : 'browser');
           return response({'items': [], 'nextCursor': null});
         }),
       );

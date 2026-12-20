@@ -250,7 +250,7 @@ void main() {
     await tester.tap(bell);
     await tester.pumpAndSettle();
     expect(find.text('Laporan bisa diunduh 2 hari lagi'), findsOneWidget);
-    expect(find.text('Pekerjaan'), findsOneWidget);
+    expect(find.text('Pekerjaan'), findsNothing);
 
     Navigator.of(
       tester.element(find.text('Laporan bisa diunduh 2 hari lagi')),
@@ -373,22 +373,12 @@ void main() {
       expect(live.error, isNull);
       expect(live.reports.error, isNull);
       expect(live.lots.single.id, 'example');
-      final today = DateUtils.dateOnly(DateTime.now());
+      // Beranda's Tinjau keeps every open kloter, whatever day it came in.
       for (final request in requests.where(
         (uri) => uri.path.contains('/lots'),
       )) {
-        expect(
-          request.queryParameters['receivedFrom'],
-          today.toUtc().toIso8601String(),
-        );
-        expect(
-          request.queryParameters['receivedBefore'],
-          DateTime(
-            today.year,
-            today.month,
-            today.day + 1,
-          ).toUtc().toIso8601String(),
-        );
+        expect(request.queryParameters['receivedFrom'], isNull);
+        expect(request.queryParameters['receivedBefore'], isNull);
       }
       expect(
         requests.map((uri) => uri.path.split('/').last),
@@ -625,13 +615,9 @@ void main() {
       );
       await tester.tap(find.bySemanticsLabel('Beranda'));
       await tester.pumpAndSettle();
-      final pekerjaan = find.text('Pekerjaan');
-      expect(pekerjaan, findsNothing);
-      await tester.tap(find.bySemanticsLabel('Pengaturan'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(pekerjaan, 150);
+      expect(find.text('Pekerjaan'), findsNothing);
       rejectReview = true;
-      await tester.tap(pekerjaan);
+      await tester.tap(find.bySemanticsLabel('Kloter'));
       await tester.pumpAndSettle();
       expect(find.text('Sesi berakhir. Masuk kembali.'), findsOneWidget);
       expect(find.byType(BerandaPage), findsNothing);
@@ -875,7 +861,7 @@ void main() {
         expect(find.text(removed), findsNothing);
       }
       await tap(find.byTooltip('Kembali'));
-      final batchEntry = find.text('BATCH-UJI-1');
+      final batchEntry = find.text('Batch 1').first;
       await tester.scrollUntilVisible(batchEntry, 160);
       expect(find.text('1 tervalidasi · 1 dibatalkan'), findsNothing);
       expect(find.text('Semua tervalidasi'), findsNothing);
@@ -928,7 +914,7 @@ void main() {
       expect(find.text('Semua tervalidasi'), findsNothing);
       expect(find.text('Tambah batch'), findsNothing);
       expect(find.text('Stok gula kloter'), findsNothing);
-      expect(find.text('BATCH-UJI-1'), findsNothing);
+      expect(find.text('Batch 1'), findsNothing);
       expect(opened.toSet(), {'$root/lots/first', '$root/lots/second'});
       expect(caneLotIds, isEmpty);
       expect(removedReads, isEmpty);

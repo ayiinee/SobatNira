@@ -124,3 +124,50 @@ test('only fields that decide the record are asked', () => {
   assert.deepEqual(asked(page([[null, null, 82]])), ['pan_number', 'jam_turun']);
   assert.deepEqual(asked(page([[1, null, null, null]])), []);
 });
+
+test('the page date comes from the sticker TGL. PROD. when the TGL column is unclear', () => {
+  const { stickerProductionDate } = require('../dist/documents/sticker-match');
+  const note = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100], rows: [[1, '19:25', 257]] }], '2026-11-17');
+  note.header.production_date = cell('production_date', '17 u', 'AMBIGUOUS');
+  note.cane_blocks[0].section.production_date = cell('production_date', '17 u', 'AMBIGUOUS');
+  note.header.production_date.evidence = [{ asset_id: 'a', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [0.08, 0.2, 0.03, 0.02] }];
+  const kept = { code: 'OCR_VISION_DISAGREE', severity: 'WARNING', message: 'x', field_path: 'cane_blocks.0.batches.0.brix' };
+  const issues = stickerProductionDate(note, [kept, ...['header', 'cane_blocks.0.section'].map(root =>
+    ({ code: 'OCR_VISION_DISAGREE', severity: 'WARNING', message: 'x', field_path: `${root}.production_date` }))]);
+  for (const field of [note.header.production_date, note.cane_blocks[0].section.production_date]) {
+    assert.deepEqual([field.status, field.normalized_value, field.source, field.raw_value], ['READ', '2026-11-17', 'SYSTEM_DERIVED', '17 u']);
+  }
+  assert.deepEqual(note.header.production_date.evidence[0].bbox, [0.08, 0.2, 0.03, 0.02]);
+  assert.deepEqual(issues, [kept]);
+});
+
+test('a readable TGL column or disagreeing stickers keep the page date as read', () => {
+  const { stickerProductionDate } = require('../dist/documents/sticker-match');
+  const read = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100], rows: [[1, '19:25', 257]] }], '2026-11-18');
+  stickerProductionDate(read, []);
+  assert.equal(read.header.production_date.normalized_value, '2026-11-18');
+  const two = pageNote([{ sticker: ['2026-11-17', 'A', 9100], rows: [[1, '19:25', 257]] },
+    { sticker: ['2026-11-18', 'B', 9100], rows: [[2, '20:25', 257]] }], '2026-11-17');
+  two.header.production_date = cell('production_date', '17 u', 'AMBIGUOUS');
+  stickerProductionDate(two, []);
+  assert.equal(two.header.production_date.status, 'AMBIGUOUS');
+});
+
+test('OCR text in the kloter place of a stickered section is never kept', () => {
+  const { ignoreStickerLabelReading } = require('../dist/documents/sticker-match');
+  const note = pageNote([{ sticker: ['2026-11-17', 'P. Ari Fin', 9100], rows: [[1, '19:25', 257]] }, { sticker: ['2026-11-17', 'Rejo', 8000], rows: [[2, '20:25', 257]] }], '2026-11-17');
+  delete note.cane_blocks[1].sticker;
+  note.cane_blocks[1].cane_label = cell('cane_label', 'MKM-260926-1A');
+  note.cane_blocks[0].cane_label = cell('cane_label', 'TGL PROD. : 17-11-', 'AMBIGUOUS');
+  note.cane_blocks[0].cane_label.evidence = [{ asset_id: 'a', coordinate_space: 'ORIGINAL_IMAGE_NORMALIZED', bbox: [0.1, 0.1, 0.1, 0.1] }];
+  note.cane_blocks[0].cane_label.alternatives = [{ value: 'X', source: 'PADDLE_OCR', confidence: null }];
+  const handwritten = structuredClone(note.cane_blocks[1].cane_label);
+  const other = { code: 'OCR_VISION_DISAGREE', severity: 'WARNING', message: 'x', field_path: 'cane_blocks.1.cane_label' };
+  const issues = ignoreStickerLabelReading(note, [other,
+    { code: 'AMBIGUOUS_FIELD', severity: 'WARNING', message: 'x', field_path: 'cane_blocks.0.cane_label' }]);
+  const label = note.cane_blocks[0].cane_label;
+  assert.deepEqual([label.status, label.raw_value, label.normalized_value, label.evidence, label.alternatives],
+    ['NOT_PRESENT', null, null, [], undefined]);
+  assert.deepEqual(note.cane_blocks[1].cane_label, handwritten);
+  assert.deepEqual(issues, [other]);
+});

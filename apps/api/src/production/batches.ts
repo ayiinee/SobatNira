@@ -4,6 +4,7 @@ import { assertMasterReferences, parseMasterReferences } from './masters';
 import { ProductionRework, assertFinancialsAvailable, reworkAffectedLots } from './rework';
 import { SugarInventory } from './sugar-inventory';
 import { assertBatchSource, batchSourceRows, parseBatchSource } from './batch-sources';
+import { noteBatches, type NoteBatch } from './note-batches';
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, Param, Patch, Post, Query } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { CurrentFactory, FactoryRoles } from '../auth/auth.decorators';
@@ -28,6 +29,11 @@ function checkReportSize(items: ProductionReportLot[], maxLots?: number) {
     if (maxLots !== undefined && items.length > maxLots) {
         throw new BadRequestException('Persempit periode laporan atau gunakan ekspor asinkron agar semua kloter dapat dihitung.');
     }
+}
+function noteBatchDetail({ grade, ...batch }: NoteBatch) {
+    const grades = grade ? [{ code: grade.code, weightKg: batch.physical_weight_kg, pricePerKgRupiah: grade.price }] : [];
+    return { ...batch, correction: null, lotClosureId: null, costSaved: false, reservations: [],
+        remainingMl: batch.quantity_ml, ...batchGradeTotals(grades), financialStatus: 'available', lotClosed: false, canCorrect: false };
 }
 export function assertGradeWeight(physicalWeightKg: string, grades: Grade[]) {
     if (grades.length !== 1)
@@ -129,6 +135,9 @@ export class Batches {
         });
     }
     async approve(access: FactoryAccess, id: string) {
+        const official = await this.db.query('SELECT 1 FROM sobatnira.production_batches WHERE factory_id=$1 AND id=$2', [access.factoryId, id]);
+        if (!official.rows.length && (await noteBatches(this.db, access.factoryId)).some(b => b.id === id))
+            throw new ConflictException('Verifikasi penggilingan dulu. Batch dari nota menjadi batch resmi setelah penggilingan disahkan.');
         return this.juice.mutate(access, async (tx) => {
             const b = await this.lockBatch(tx, access, id);
             if (b.status === 'approved')
@@ -188,6 +197,10 @@ export class Batches {
                  AND r.is_synthetic=b.is_synthetic AND r.state<>'released') AS "remainingMl"
           FROM sobatnira.production_batches b JOIN authorized_scope s
             ON s."tenantId"=b.tenant_id AND s."factoryId"=b.factory_id WHERE b.id=$4`, [...scopeValues(access), id]);
+        if (!row) {
+            const note = (await noteBatches(this.db, access.factoryId)).find(b => b.id === id);
+            if (note) return noteBatchDetail(note);
+        }
         const batch = found(row);
         const financialStatus=(await reworkAffectedLots(this.db,access,batch.is_synthetic)).includes(batch.lot_id)?'REWORK_FINANCIALS_PENDING':'available';
         return { ...batch, ...batchGradeTotals(batch.grades ?? []), financialStatus,
@@ -314,7 +327,9 @@ export class Batches {
           WHERE ($6::uuid IS NULL OR b.lot_id=$6) AND ($7::boolean IS NULL OR b.is_synthetic=$7)
           ORDER BY b.occurred_at DESC,b.id LIMIT $4 OFFSET $5`,
           [...scopeValues(access), page.limit, page.offset, lotId, synthetic]);
-        return { items: rows.rows, ...page };
+        // Rows of a sent production note show as draft batches until the milling is approved.
+        const notes = lotId && synthetic !== 'true' && page.offset === 0 ? await noteBatches(this.db, access.factoryId, lotId) : [];
+        return { items: [...notes.map(({ grade, ...batch }) => batch), ...rows.rows], ...page };
     }
     async productionReport(access: FactoryAccess, query: unknown, maxLots = REPORT_MAX_LOTS, includeJuiceSources = false) {
         const q = object(query, ['from', 'before', 'synthetic', 'supplierId', 'lotId', 'batchId', 'grade', 'view', 'limit', 'offset']);

@@ -228,7 +228,8 @@ void main() {
   ) async {
     await openDemo(tester);
     expect(find.text('Tebu diterima (kg)'), findsOneWidget);
-    expect(find.byType(KloterCard), findsNothing);
+    // Beranda previews every kloter still waiting for review.
+    expect(find.byType(KloterCard), findsWidgets);
 
     await tap(tester, find.bySemanticsLabel('Kloter'));
     final next = find.byTooltip('Berikutnya');

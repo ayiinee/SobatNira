@@ -160,7 +160,7 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
             ),
           for (final batch in batches)
             KloterBatchTile(
-              title: batch['code'] as String,
+              title: batchTitle(batch),
               pending: needsReview(batch) || batch['status'] == 'cancelled',
               cancelled: batch['status'] == 'cancelled',
               juice:
@@ -189,6 +189,12 @@ class _OfficialLotBatchesState extends State<OfficialLotBatches> {
     },
   );
 }
+
+// The design names each batch after its wok; the unique code is the fallback.
+String batchTitle(Json batch) => switch (batch['wok_number']) {
+  final int wok => 'Batch $wok',
+  _ => batch['code'] as String,
+};
 
 class _OfficialBatchDetail extends StatefulWidget {
   const _OfficialBatchDetail({
@@ -549,6 +555,18 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     final juice =
         '${reportNumber(millilitersToLiters(batch['quantity_ml'] as String))} L';
     final grades = (batch['grades'] as List? ?? const []).cast<Json>();
+    // A batch belongs to the kloter whose note filled it. Juice reserved from
+    // other kloter lowers this kloter's share.
+    final reservations = (batch['reservations'] as List? ?? const [])
+        .cast<Json>();
+    final total = num.parse(batch['quantity_ml'] as String);
+    final own = reservations
+        .where((source) => source['lotId'] == _lot)
+        .fold<num>(
+          0,
+          (sum, source) => sum + num.parse('${source['quantityMl']}'),
+        );
+    final share = reservations.isEmpty || total <= 0 ? 100 : own * 100 / total;
     return (
       summary: [
         DemoField('Nira yang dimasak', juice),
@@ -559,6 +577,11 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               : formatQuantity(widget.kloter!.brix, '°Bx'),
         ),
         DemoField('Hasil timbang', _weight(batch['physical_weight_kg'])),
+        DemoField(
+          'Jam turun',
+          '${date.hour.toString().padLeft(2, '0')}.${date.minute.toString().padLeft(2, '0')}',
+        ),
+        DemoField('Bagian kloter', reportNumber(share), unit: '%'),
       ],
       cooking: [
         DemoField('Tanggal masak', formatDate(date)),
@@ -568,7 +591,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         ),
         DemoField(
           'Asal nira',
-          batch['status'] == 'approved' ? widget.kloter?.supplier ?? '—' : '—',
+          widget.kloter?.supplier ?? widget.kloter?.code ?? '—',
         ),
         DemoField(
           'Brix tebu acuan',
@@ -711,7 +734,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
               as String?;
       final revision = sourceRevision ?? widget.millingRevision;
       return BatchDetailPage.official(
-        officialTitle: widget.initial['code'] as String,
+        officialTitle: batchTitle(widget.initial),
         kloterCode: widget.kloterCode,
         officialReviewed: approved,
         officialNotice: _notice,

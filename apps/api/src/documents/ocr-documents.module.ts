@@ -102,6 +102,16 @@ class WhatsAppController {
     return this.intake.status(sender, requireUuid(id), requireUuid(revision));
   }
 
+  @Get('documents/:documentId/revisions/:revisionId/preview')
+  @Header('Cache-Control', 'private, no-store')
+  async preview(@Param('documentId') id: string, @Param('revisionId') revision: string, @Headers('x-operator-phone') sender: string,
+    @Query('view') view: string) {
+    if (view !== 'overview' && view !== 'question') throw new BadRequestException('Tampilan foto tidak dikenal');
+    const image = await this.intake.preview(sender, requireUuid(id), requireUuid(revision), view);
+    if (!image) throw new NotFoundException();
+    return new StreamableFile(image, { type: 'image/jpeg' });
+  }
+
   @Post('documents/:documentId/revisions/:revisionId/retry-notice')
   @HttpCode(200)
   retryNotice(@Param('documentId') id: string, @Param('revisionId') revision: string,

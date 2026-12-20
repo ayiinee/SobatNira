@@ -4,6 +4,7 @@ import { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { DocumentType, Field, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
 import { Database } from './database';
 import { MediaStorage } from './media';
+import { previewBoxes, PreviewView, renderPreview } from './notice-preview';
 import { correctField, initializeProductionBatchIds, joinSections } from './revisions';
 import { assignKloterCode, assignMissingCodes, findKloter } from './kloter-code';
 import { codeKey, kloterLinks } from './kloter-links';
@@ -318,6 +319,27 @@ export class Intake {
       booked_lots: review_status === 'VALIDATED' ? await this.bookedLots(documentId) : [] };
     if (!revision.issues.some(({ code }) => code === 'DOCUMENT_REFERENCE_REQUIRED')) return result;
     return { ...result, candidate_documents: await sameKloterDrafts(this.db, factory_id, documentId, extraction) };
+  }
+
+  // Marked photo for the WhatsApp summary; null when the revision has nothing to mark for this view.
+  async preview(phone: string, documentId: string, revisionId: string, view: PreviewView): Promise<Buffer | null> {
+    const revision = await this.status(phone, documentId, revisionId) as unknown as { id: string; submission_id: string;
+      parent_revision_id: string | null; extraction: Note | null; pending_question: { field_path?: string } | null };
+    // The text the bridge sends belongs to revisionId; a newer revision would point the zoom at another question.
+    if (revision.id !== revisionId || !revision.extraction) return null;
+    if (view === 'overview' && revision.parent_revision_id) {
+      // An answer to a question re-reads the same photo: the operator already saw the whole page.
+      const { rows: [shown] } = await this.db.query(`SELECT 1 AS shown FROM document_revisions
+        WHERE id=$1 AND submission_id=$2 AND extraction IS NOT NULL`, [revision.parent_revision_id, revision.submission_id]);
+      if (shown) return null;
+    }
+    const { rows: [asset] } = await this.db.query<{ id: string; object_key: string; mime_type: string; size_bytes: string; sha256: string }>(
+      `SELECT a.id,a.object_key,a.mime_type,a.size_bytes,a.sha256 FROM document_submissions s
+        JOIN media_assets a ON a.id=s.media_asset_id WHERE s.id=$1`, [revision.submission_id]);
+    if (!asset) return null;
+    const boxes = previewBoxes(revision.extraction, asset.id, view, revision.pending_question?.field_path);
+    if (!boxes.length) return null;
+    return renderPreview(await this.media.verifiedRead(asset.object_key, asset), boxes, view);
   }
 
   private async bookedLots(documentId: string) {
