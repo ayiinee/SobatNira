@@ -16,6 +16,7 @@ class ProductionCatalogPage extends StatefulWidget {
     required this.scope,
     required this.kind,
     this.selectSupplier = false,
+    this.onChanged,
     this.masterKind,
     this.onNavigate,
   });
@@ -23,6 +24,7 @@ class ProductionCatalogPage extends StatefulWidget {
   final FactoryScope scope;
   final ProductionCatalog kind;
   final bool selectSupplier;
+  final VoidCallback? onChanged;
   final String? masterKind;
   final ValueChanged<NiraTab>? onNavigate;
 
@@ -77,6 +79,7 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
   });
 
   Future<void> _edit([Json? item]) async {
+    var submitted = false;
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -85,10 +88,14 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
         scope: widget.scope,
         kind: widget.kind,
         item: item,
+        onSubmit: () => submitted = true,
         masterKind: widget.masterKind,
       ),
     );
-    if (mounted) _reload(reset: saved == true);
+    // A dismissed form after a timeout still needs a fresh read.
+    if (!mounted || !submitted) return;
+    widget.onChanged?.call();
+    _reload(reset: saved == true);
   }
 
   @override
@@ -356,6 +363,7 @@ class _ProductionCatalogPageState extends State<ProductionCatalogPage> {
 
 class _CatalogEditor extends StatefulWidget {
   const _CatalogEditor({
+    required this.onSubmit,
     required this.api,
     required this.scope,
     required this.kind,
@@ -365,6 +373,7 @@ class _CatalogEditor extends StatefulWidget {
   final ReviewApi api;
   final FactoryScope scope;
   final ProductionCatalog kind;
+  final VoidCallback onSubmit;
   final Json? item;
   final String? masterKind;
 
@@ -411,6 +420,7 @@ class _CatalogEditorState extends State<_CatalogEditor> {
       Navigator.pop(context);
       return;
     }
+    widget.onSubmit();
     setState(() {
       _saving = true;
       _error = null;
