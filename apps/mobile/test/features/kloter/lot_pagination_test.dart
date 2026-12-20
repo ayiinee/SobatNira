@@ -326,12 +326,44 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     page.complete(json({'items': [lot('ROW')], 'nextCursor': null}));
     await first;
-    expect(pager.error, isA<ReviewApiError>());
-    expect(pager.loading, isFalse);
-    failCounts = false;
-    await pager.refresh();
     expect(pager.error, isNull);
     expect(pager.items.single.code, 'ROW');
+    expect(pager.countsError, isA<ReviewApiError>());
+    expect(pager.loading, isFalse);
+    failCounts = false;
+    await pager.retryMetadata();
+    expect(pager.countsError, isNull);
+    expect(pager.counts?['open'], 1);
+    expect(pager.error, isNull);
+    expect(pager.items.single.code, 'ROW');
+  });
+
+  test('rows appear before metadata and a failed suggestion retries independently', () async {
+    final counts = Completer<http.Response>();
+    final paths = <String>[];
+    final api = ReviewApi('fixture', client: MockClient((request) async {
+      final path = request.url.pathSegments.last;
+      paths.add(path);
+      if (path == 'counts') return counts.future;
+      if (path == 'suggestions' && paths.length <= 3) return json({}, 503);
+      return json({'items': [lot('ABC')], 'nextCursor': null});
+    }));
+    final pager = ConnectedLotPager(api, scope);
+    addTearDown(pager.dispose);
+    addTearDown(api.close);
+    final loading = pager.setFilters(search: 'ABC', status: null, date: null);
+    await Future<void>.delayed(Duration.zero);
+    expect(pager.loading, isFalse);
+    expect(pager.items.single.code, 'ABC');
+    expect(pager.suggestionsError, isA<ReviewApiError>());
+    expect(pager.error, isNull);
+    counts.complete(json({'total': 1, 'open': 1, 'closed': 0}));
+    await loading;
+    await pager.retryMetadata();
+    expect(pager.suggestions.single.code, 'ABC');
+    expect(pager.suggestionsError, isNull);
+    expect(paths.where((path) => path == 'lots'), hasLength(1));
+    expect(paths.where((path) => path == 'counts'), hasLength(1));
   });
 
   testWidgets(

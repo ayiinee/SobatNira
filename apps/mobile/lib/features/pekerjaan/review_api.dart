@@ -1143,6 +1143,8 @@ class ReviewApi {
     return _json(_sendProduction(request));
   }
 
+  static const contextPageSize = 100;
+
   Future<List<Json>> list(
     String status,
     int page, {
@@ -1153,7 +1155,7 @@ class ReviewApi {
     DateTime? receivedBefore,
     bool lotContext = false,
   }) async {
-    const limit = 20;
+    final limit = lotContext ? contextPageSize : 20;
     Future<List<Json>> read(
       int number,
       int pageSize, {

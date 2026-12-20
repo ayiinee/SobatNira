@@ -16,6 +16,7 @@ import '../laporan/report_export_sheet.dart';
 import '../laporan/report_pdf.dart';
 import '../pekerjaan/review_api.dart';
 import 'cost_correction_inbox.dart';
+import 'expense_report.dart';
 import 'settings_widgets.dart';
 
 class ConnectedExpensesPage extends StatefulWidget {
@@ -46,17 +47,14 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
     synthetic: _synthetic,
     status: 'open',
   );
+  late ExpenseReport _source = _createSource();
   late Future<Json> _report = _load();
+  int _offset = 0;
+  bool _legacy = false;
   KloterDateFilter? _dateFilter;
   final _saved = <String, Json>{};
   bool get _canEnterCosts =>
       !widget.fromSettings && !_synthetic && _production.scope.role == 'admin';
-
-  @override
-  void initState() {
-    super.initState();
-    if (_canEnterCosts) _pager.refresh();
-  }
 
   @override
   void dispose() {
@@ -64,15 +62,10 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
     super.dispose();
   }
 
-  Future<Json> _load() async {
+  ExpenseReport _createSource() {
     final range = _dateFilter?.range;
-    if (widget.fromSettings) {
-      final factory = await _production.api.getProduction(
-        _production.scope.basePath,
-      );
-      if (factory['role'] != 'owner') throw const ReviewApiError(403);
-    }
-    final report = await _production.api.productionReport(
+    return ExpenseReport(
+      _production.api,
       _production.scope,
       synthetic: _synthetic,
       from: range?.start,
@@ -80,20 +73,31 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
           ? null
           : DateTime(range.end.year, range.end.month, range.end.day + 1),
     );
-    if (report['items'] case final List items
-        when items.every(
-          (item) =>
-              item is Json &&
-              item['lotId'] is String &&
-              item['code'] is String &&
-              item['supplier'] is String &&
-              (item['calculation'] == null || item['calculation'] is Json),
-        )) {
-      return report;
-    } else {
-      throw const FormatException('Rincian kloter tidak tersedia.');
-    }
   }
+
+  Future<Json> _load() async {
+    final source = _source;
+    final offset = _offset;
+    if (widget.fromSettings) {
+      final factory = await _production.api.getProduction(
+        _production.scope.basePath,
+      );
+      if (factory['role'] != 'owner') throw const ReviewApiError(403);
+    }
+    final report = await source.page(offset);
+    if (mounted && identical(source, _source) && offset == _offset) {
+      _legacy = report['view'] != 'page';
+      if (_legacy && _canEnterCosts) {
+        _pager.setFilters(search: '', status: 'open', date: _dateFilter);
+      }
+    }
+    return report;
+  }
+
+  void _page(int offset) => setState(() {
+    _offset = offset;
+    _report = _load();
+  });
 
   Future<void> _filter() async {
     final result = await showKloterDateFilter(
@@ -104,64 +108,66 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
     if (result == null || !mounted) return;
     setState(() {
       _dateFilter = result.selection;
+      _offset = 0;
+      _source = _createSource();
       _report = _load();
     });
-    if (_canEnterCosts) {
-      await _pager.setFilters(search: '', status: 'open', date: _dateFilter);
-    }
   }
 
-  Future<void> _export(Iterable<Json> lots, String total) {
+  Future<void> _export(Json report, String total) {
+    final source = _source;
     final period = _dateFilter?.label ?? 'Semua tanggal';
     final factory = _production.scope.factoryName;
-    final rows = lots
-        .map<LotReportPdfRow>((lot) {
-          final calculation = lot['calculation'] as Json;
-          final costs = calculation['costs'] as Json?;
-          final received = lot['receivedAt'];
-          final date = received is String
-              ? DateTime.tryParse(received)?.toLocal()
-              : null;
-          return (
-            supplier: lot['supplier'] as String,
-            code: lot['code'] as String,
-            date: date == null ? '—' : formatDate(date, short: true),
-            amounts: [
-              _costValue(costs?['operationalRupiah']),
-              _costValue(calculation['totalCostRupiah']),
-            ],
-          );
-        })
-        .toList(growable: false);
     return showReportExportSheet(
       context,
       title: 'Laporan biaya operasional',
       period: period,
       filename: 'sobatnira-biaya-operasional.pdf',
-      buildPdf: () => buildLotReportPdf(
-        title: 'Laporan biaya operasional',
-        factory: factory,
-        period: period,
-        synthetic: _synthetic,
-        totalLabel: 'Total biaya produksi',
-        totalDisplay: total,
-        amountLabels: const ['Biaya operasional', 'Total biaya'],
-        rows: rows,
-      ),
+      buildPdf: () async {
+        final lots = await source.exportRows(report);
+        final rows = lots
+            .map<LotReportPdfRow>((lot) {
+              final calculation = lot['calculation'] as Json;
+              final costs = calculation['costs'] as Json?;
+              final received = lot['receivedAt'];
+              final date = received is String
+                  ? DateTime.tryParse(received)?.toLocal()
+                  : null;
+              return (
+                supplier: lot['supplier'] as String,
+                code: lot['code'] as String,
+                date: date == null ? '—' : formatDate(date, short: true),
+                amounts: [
+                  _costValue(costs?['operationalRupiah']),
+                  _costValue(calculation['totalCostRupiah']),
+                ],
+              );
+            })
+            .toList(growable: false);
+        return buildLotReportPdf(
+          title: 'Laporan biaya operasional',
+          factory: factory,
+          period: period,
+          synthetic: _synthetic,
+          totalLabel: 'Total biaya produksi',
+          totalDisplay: total,
+          amountLabels: const ['Biaya operasional', 'Total biaya'],
+          rows: rows,
+        );
+      },
     );
   }
 
-  Future<void> _save(DemoKloter lot) async {
+  Future<void> _save(String id, String code) async {
     final result = await showLotCostsForm(
       context,
       _production.api,
       _production.scope,
-      lot.id!,
-      lot.code,
+      id,
+      code,
     );
     if (!mounted || result == null) return;
-    setState(() => _saved[lot.id!] = result);
-    _production.refresh();
+    setState(() => _saved[id] = result);
   }
 
   Future<void> _requestCorrection(Json lot) async {
@@ -197,7 +203,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
       );
     }
     return ListenableBuilder(
-      listenable: Listenable.merge([_production, _pager]),
+      listenable: _pager,
       builder: (context, _) => FutureBuilder<Json>(
         future: _report,
         builder: (context, snapshot) => _expenses(snapshot),
@@ -211,20 +217,32 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
         : null;
     final totals = report?['totals'];
     final total = _costValue(totals is Json ? totals['totalCostRupiah'] : null);
-    final lots = (snapshot.data?['items'] as List? ?? const []).cast<Json>();
+    final lots = (report?['items'] as List? ?? const []).cast<Json>();
     final approved = {
       for (final lot in lots)
         if (lot['calculation'] != null) lot['lotId'] as String: lot,
     };
-    final editable = [
-      if (_canEnterCosts)
+    final editable = <({String id, String code, String supplier})>[
+      if (_canEnterCosts && !_legacy)
+        for (final row in lots)
+          if (row['closed'] == false && row['calculation'] == null)
+            (
+              id: row['lotId'] as String,
+              code: row['code'] as String,
+              supplier: row['supplier'] as String,
+            ),
+      if (_canEnterCosts && _legacy)
         for (final lot in _pager.items)
           if (lot.id != null &&
               lot.intake.verified &&
               lot.status != KloterStatus.done &&
               !approved.containsKey(lot.id))
-            lot,
+            (id: lot.id!, code: lot.code, supplier: lot.supplier),
     ];
+    final count = report?['view'] == 'page' ? totals['lotCount'] as int : 0;
+    final next = report?['nextOffset'] as int?;
+    final paginated = !_legacy && (_offset > 0 || next != null);
+    final pageCount = (count / ExpenseReport.limit).ceil();
     return SettingsPageFrame(
       title: widget.fromSettings ? 'Harga & Biaya' : 'Biaya Operasional',
       keepTitleVisible: widget.fromSettings,
@@ -248,8 +266,12 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
           ),
           const SizedBox(height: NiraSpace.sm),
           ReportExportButton(
-            onPressed: report != null && approved.isNotEmpty
-                ? () => _export(approved.values, total)
+            onPressed:
+                report != null &&
+                    (approved.isNotEmpty ||
+                        (paginated &&
+                            (totals?['producedLotCount'] as int? ?? 0) > 0))
+                ? () => _export(report, total)
                 : null,
           ),
           const SizedBox(height: NiraSpace.lg),
@@ -275,7 +297,12 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
                   );
                   if (!mounted || changed != true) return;
                   setState(() => _report = _load());
-                  _production.refresh();
+                  final reports = _production.reports;
+                  if (reports.detailsRequested) {
+                    reports.refresh();
+                  } else {
+                    reports.refreshHome();
+                  }
                 },
                 icon: const Icon(Icons.receipt_long_outlined, size: 20),
                 label: const Text('Pengajuan koreksi biaya'),
@@ -303,11 +330,14 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
           ],
           if (editable.isEmpty &&
               approved.isEmpty &&
-              (widget.fromSettings ||
+              (!_legacy ||
+                  widget.fromSettings ||
                   (!_pager.loading && _pager.error == null && !_pager.hasMore)))
-            const SettingsMessage(
+            SettingsMessage(
               icon: Icons.inbox_outlined,
-              message: 'Belum ada biaya operasional tercatat.',
+              message: paginated
+                  ? 'Tidak ada rincian biaya di halaman ini.'
+                  : 'Belum ada biaya operasional tercatat.',
             ),
           if (editable.isNotEmpty) ...[
             const SettingsNote(
@@ -349,7 +379,7 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
                             ),
                           )
                         : TextButton(
-                            onPressed: () => _save(lot),
+                            onPressed: () => _save(lot.id, lot.code),
                             child: const Text('Isi biaya'),
                           ),
                   ),
@@ -369,7 +399,16 @@ class _ConnectedExpensesPageState extends State<ConnectedExpensesPage> {
                   child: _approvedCosts(lot),
                 ),
               ),
-          if (_canEnterCosts) ...[
+          if (paginated)
+            NiraPagination(
+              page: _offset ~/ ExpenseReport.limit + 1,
+              pageCount: _offset >= count ? null : pageCount,
+              onPrevious: _offset > 0
+                  ? () => _page(_offset - ExpenseReport.limit)
+                  : null,
+              onNext: next == null ? null : () => _page(next),
+            ),
+          if (_legacy && _canEnterCosts) ...[
             if (_pager.loading) const NiraLoading(label: 'Memuat kloter…'),
             if (_pager.error != null)
               TextButton(
