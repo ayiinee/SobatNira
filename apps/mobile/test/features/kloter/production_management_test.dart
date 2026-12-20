@@ -464,7 +464,7 @@ void main() {
   });
 
   testWidgets(
-    'connected home opens master data with the same factory and reloads lots',
+    'factory catalogs refresh home only after a write and leave hidden pages unloaded',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -473,6 +473,13 @@ void main() {
         'fixture',
         client: MockClient((request) async {
           paths.add(request.url.path);
+          if (request.method == 'POST') {
+            expect(
+              request.url.path,
+              '/tenants/tenant/factories/factory/cane-types',
+            );
+            return http.Response('{}', 201);
+          }
           if (request.url.path.endsWith('/sugar')) {
             return http.Response(
               jsonEncode({
@@ -553,13 +560,23 @@ void main() {
           paths.last,
           endsWith(label == 'Pemasok' ? '/suppliers' : '/cane-types'),
         );
+        if (label == 'Jenis tebu') {
+          await press(tester, 'Tambah jenis tebu');
+          await enter(tester, 'Kode jenis tebu', 'DEMO');
+          await enter(tester, 'Nama', 'Jenis Uji');
+          await press(tester, 'Simpan');
+          expect(find.byType(AlertDialog), findsNothing);
+        }
+        final beforeBack = paths.length;
         await tester.tap(find.byTooltip('Kembali'));
         await tester.pumpAndSettle();
         expect(
-          paths.sublist(paths.length - 2),
+          paths.skip(beforeBack),
           unorderedEquals([
-            '/tenants/tenant/factories/factory/lots',
-            '/tenants/tenant/factories/factory/lots/counts',
+            if (label == 'Jenis tebu') ...[
+              '/tenants/tenant/factories/factory/lots',
+              '/tenants/tenant/factories/factory/production/production-report',
+            ],
           ]),
         );
       }
