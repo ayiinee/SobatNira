@@ -50,21 +50,18 @@ test('review list exposes linked lots, provisional codes and unresolved notes se
     { id: 'linked', document_id: 'production', factory_id: 'factory', document_type: 'PRODUCTION_NOTE',
       extraction: { document_type: 'PRODUCTION_NOTE', header: { production_date: field('2026-11-16') },
         cane_blocks: [{ cane_label: field('K-123'), batches: [] }] } },
-    { id: 'draft', document_id: 'truck', factory_id: 'factory', document_type: 'TRUCK_ARRIVAL_NOTE',
+    { id: 'draft', document_id: 'truck', assigned_code: 'K-124', factory_id: 'factory', document_type: 'TRUCK_ARRIVAL_NOTE',
       extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: {} } },
     { id: 'unresolved', document_id: 'unknown', factory_id: 'factory', document_type: 'UNKNOWN', extraction: null },
   ];
   const review = new Review({
     query: async (sql, args) => {
       if (sql.includes('WITH page AS MATERIALIZED')) return { rows: tasks };
-      if (sql.includes('SELECT k.code')) {
-        return { rows: args[0] === 'truck' ? [{ code: 'K-124', arrived_at: new Date('2026-11-16T00:00:00Z') }] : [] };
-      }
       if (sql.includes('WITH codes AS')) {
-        return { rows: [{ kind: 'lot', code: 'K123',
+        return { rows: [{ owner_id: 'production', kind: 'lot', code: 'K123',
           item: { id: 'lot-123', code: 'K-123', received_at: '2026-11-16T00:00:00Z' } }] };
       }
-      if (sql.includes('SELECT l.id,i.ocr_document_id')) return { rows: [] };
+      if (sql.includes('WITH requests AS')) return { rows: [] };
       assert.fail('Unexpected query');
     },
   });
@@ -74,5 +71,41 @@ test('review list exposes linked lots, provisional codes and unresolved notes se
     { references: [{ code: 'K-124', lot_id: null }], unresolved: false },
     { references: [], unresolved: true },
   ]);
-  assert.ok(result.items.every(task => !('extraction' in task)));
+  assert.ok(result.items.every(task => !('extraction' in task) && !('assigned_code' in task)));
+});
+
+test('one review page batches candidates across factories without mixing identical codes', async () => {
+  const tasks = Array.from({ length: 100 }, (_, i) => ({
+    id: String(i), document_id: 'doc-' + i, factory_id: 'factory-' + (i % 2),
+    document_type: 'TRUCK_ARRIVAL_NOTE', assigned_code: 'K-100',
+    extraction: { document_type: 'TRUCK_ARRIVAL_NOTE', header: { kloter_code: field('K-100') } },
+  }));
+  const calls = [];
+  const review = new Review({ query: async (sql, args) => {
+    calls.push(args);
+    if (sql.includes('WITH page AS MATERIALIZED')) return { rows: tasks };
+    if (sql.includes('WITH codes AS')) {
+      assert.deepEqual(args[0], tasks.map(row => row.factory_id));
+      assert.equal(args[4], false);
+      return { rows: [
+        { owner_id: 'doc-0', kind: 'lot', code: 'K100', item: { id: 'own', intake_document_id: 'doc-0' } },
+        { owner_id: 'doc-1', kind: 'note', code: 'K100', item: { document_id: 'other' } },
+      ] };
+    }
+    assert.ok(sql.includes('WITH requests AS'));
+    assert.equal(args[0].length, 98);
+    return { rows: [
+      { document_id: 'doc-2', id: 'a' }, { document_id: 'doc-2', id: 'b' },
+      { document_id: 'doc-3', id: 'c', intake_document_id: 'other' },
+      { document_id: 'doc-4', id: 'new' },
+    ] };
+  } });
+  const result = await review.list('user', 'PENDING_VALIDATION', 1, 100, undefined, undefined, { lotContext: true });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(result.items.slice(0, 6).map(row => row.lot_context.unresolved), [false,true,true,true,false,false]);
+  assert.equal(result.items[4].lot_context.references[0].lot_id, 'new');
+  assert.equal(result.items[5].lot_context.references[0].lot_id, null);
+  const plain = await review.list('user', 'PENDING_VALIDATION', 1, 100);
+  assert.equal(calls.length, 4);
+  assert.ok(plain.items.every(row => !('lot_context' in row) && !('assigned_code' in row)));
 });

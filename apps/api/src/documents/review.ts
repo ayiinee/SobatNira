@@ -19,7 +19,7 @@ import { confirmHumanOutput, withOutputIssues } from './output-evidence';
 import { verifiedUser } from '../auth/factory-principal';
 import { assignKloterCode, findKloter } from './kloter-code';
 import { noteReported } from '../whatsapp/news';
-import { codeKey, kloterLinks } from './kloter-links';
+import { codeKey, kloterLinks, reviewLinks } from './kloter-links';
 
 @Injectable()
 export class Review {
@@ -151,19 +151,39 @@ export class Review {
       ORDER BY t.created_at DESC,t.id LIMIT $3 OFFSET $4
     ) SELECT t.id,t.document_id,t.status,t.document_type,r.id AS revision_id,r.version,
       m.received_at,o.display_name AS sender_name,jsonb_array_length(r.issues) AS issue_count,s.media_asset_id,
-      t.factory_id,CASE WHEN $10::boolean THEN r.extraction END AS extraction
+      t.factory_id,CASE WHEN $10::boolean THEN r.extraction END AS extraction,
+      k.code AS assigned_code
       FROM page t
+      LEFT JOIN kloter_codes k ON $10::boolean AND k.document_id=t.document_id AND k.factory_id=t.factory_id
       JOIN document_revisions r ON r.id=t.revision_id JOIN document_submissions s ON s.id=r.submission_id
       JOIN whatsapp_inbound_messages m ON m.id=s.inbound_message_id JOIN operator_contacts o ON o.id=m.operator_id
       ORDER BY t.created_at DESC,t.id`,
       [user, status, limit, (page - 1) * limit, factory === undefined ? null : requireUuid(factory),
         revision === undefined ? null : requireUuid(revision), documentType ?? null, from, before, filters.lotContext === true]);
-    const items = await Promise.all(rows.map(async ({ factory_id, extraction, ...task }) => {
+    const pageLinks = filters.lotContext ? await reviewLinks(this.db, rows.map(row => ({
+      factory_id: row.factory_id, document_id: row.document_id, extraction: row.extraction,
+    }))) : [];
+    const fallback = new Map<string, { id: string; intake_document_id: string | null }[]>();
+    const pending = rows.filter((row, index) => filters.lotContext && row.assigned_code && row.extraction
+      && row.document_type === 'TRUCK_ARRIVAL_NOTE' && !pageLinks[index].some(link => link.status !== 'UNMATCHED'));
+    if (pending.length) {
+      const result = await this.db.query<{ document_id: string; id: string; intake_document_id: string | null }>(`
+        WITH requests AS (
+          SELECT DISTINCT * FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS req(document_id,factory_id,code)
+        )
+        SELECT r.document_id,l.id,i.ocr_document_id AS intake_document_id FROM requests r
+        JOIN sobatnira.lots l ON l.factory_id=r.factory_id AND upper(regexp_replace(l.display_code,'[^[:alnum:]]','','g'))=r.code
+        LEFT JOIN sobatnira.intake_records i ON i.lot_id=l.id AND i.factory_id=l.factory_id AND NOT i.is_synthetic`,
+      [pending.map(row => row.document_id), pending.map(row => row.factory_id), pending.map(row => codeKey(row.assigned_code))]);
+      for (const row of result.rows) {
+        const group = fallback.get(row.document_id) ?? [];
+        group.push(row);
+        fallback.set(row.document_id, group);
+      }
+    }
+    const items = rows.map(({ factory_id, extraction, assigned_code, ...task }, index) => {
       if (!filters.lotContext) return task;
-      const [kloter, links] = await Promise.all([
-        findKloter(this.db, task.document_id),
-        kloterLinks(this.db, factory_id, task.document_id, extraction),
-      ]);
+      const links = pageLinks[index];
       const references = links.flatMap<{ code: string; lot_id: string | null }>(link => {
         if (link.status === 'MATCHED' && link.lot) {
           return [{ code: link.lot.code ?? link.code, lot_id: link.lot.id }];
@@ -175,24 +195,20 @@ export class Review {
       let unresolved = !references.length || links.some(link => !['MATCHED', 'PENDING'].includes(link.status))
         || blocks > links.length;
       // The confirmed truck receives an official kloter code before its lot is booked.
-      if (task.document_type === 'TRUCK_ARRIVAL_NOTE' && kloter && extraction &&
+      if (task.document_type === 'TRUCK_ARRIVAL_NOTE' && assigned_code && extraction &&
           !links.some(link => ['AMBIGUOUS', 'DUPLICATE'].includes(link.status))) {
         if (references.length) unresolved = false;
         else {
-          const { rows: candidates } = await this.db.query<{ id: string; intake_document_id: string | null }>(`
-            SELECT l.id,i.ocr_document_id AS intake_document_id FROM sobatnira.lots l
-            LEFT JOIN sobatnira.intake_records i ON i.lot_id=l.id AND i.factory_id=l.factory_id AND NOT i.is_synthetic
-            WHERE l.factory_id=$1 AND upper(regexp_replace(l.display_code,'[^[:alnum:]]','','g'))=$2
-            LIMIT 2`, [factory_id, codeKey(kloter.code)]);
+          const candidates = fallback.get(task.document_id) ?? [];
           if (candidates.length === 0 || (candidates.length === 1 &&
               (!candidates[0].intake_document_id || candidates[0].intake_document_id === task.document_id))) {
-            references.push({ code: kloter.code, lot_id: candidates[0]?.id ?? null });
+            references.push({ code: assigned_code, lot_id: candidates[0]?.id ?? null });
             unresolved = false;
           }
         }
       }
       return { ...task, lot_context: { references, unresolved } };
-    }));
+    });
     return { items, page, page_size: limit };
   }
 

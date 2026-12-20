@@ -46,47 +46,88 @@ function truckOf(document: string, header: Record<string, Field> | null): Truck 
  */
 export async function kloterLinks(db: Queryable, factoryId: string, documentId: string, note: Note | null) {
   if (!note) return [];
+  const rows = await candidates(db, [{ factory_id: factoryId, document_id: documentId, extraction: note }], true);
+  return resolveLinks(documentId, note, rows);
+}
+
+type Source = { factory_id: string; document_id: string; extraction: Note | null };
+type Candidate = { owner_id: string; kind: 'lot' | 'note' | 'row'; code: string; item: Record<string, unknown> };
+
+export async function reviewLinks(db: Queryable, tasks: Source[]) {
+  const byDocument = new Map<string, Candidate[]>();
+  for (const row of await candidates(db, tasks, false)) {
+    const group = byDocument.get(row.owner_id) ?? [];
+    group.push(row);
+    byDocument.set(row.owner_id, group);
+  }
+  return tasks.map(task => task.extraction
+    ? resolveLinks(task.document_id, task.extraction, byDocument.get(task.document_id) ?? [], true)
+    : []);
+}
+
+function writtenCodes(note: Note) {
   const header = note.header as Record<string, Field> | undefined;
   const blocks = note.document_type === 'PRODUCTION_NOTE' ? note.cane_blocks as Block[] : [];
   const probes = note.document_type === 'TRUCK_ARRIVAL_NOTE'
     ? [{ block: null, code: codeKey(read(header?.kloter_code)) }]
     : blocks.map((block, index) => ({ block: index as number | null, code: codeKey(read(block.cane_label)) }));
-  const codes = [...new Set(probes.map(({ code }) => code).filter(Boolean))];
-  if (!codes.length) return [];
-  const { rows } = await db.query<{ kind: 'lot' | 'note' | 'row'; code: string; item: Record<string, unknown> }>(`
-    WITH codes AS (SELECT unnest($2::text[]) AS code),
+  return { header, blocks, probes };
+}
+
+// The queue needs references only. Duplicate production rows and date warnings belong to a single detail.
+async function candidates(db: Queryable, tasks: Source[], detail: boolean) {
+  const inputs = tasks.flatMap(task => {
+    if (!task.extraction) return [];
+    const { probes } = writtenCodes(task.extraction);
+    return [...new Set(probes.map(probe => probe.code).filter(Boolean))]
+      .map(code => ({ factory: task.factory_id, code, document: task.document_id }));
+  });
+  if (!inputs.length) return [];
+  const { rows } = await db.query<Candidate>(`
+    WITH codes AS (
+      SELECT DISTINCT * FROM unnest($1::uuid[], $2::text[], $3::uuid[]) AS probe(factory_id,code,owner_id)
+    ),
     notes AS (
-      SELECT c.code, d.id AS document_id, r.extraction->'header' AS header, i.lot_id
-      FROM codes c JOIN source_documents d ON d.factory_id=$1 AND d.document_type='TRUCK_ARRIVAL_NOTE' AND d.id<>$3
+      SELECT c.factory_id,c.owner_id,c.code, d.id AS document_id, CASE WHEN $4 THEN r.extraction->'header' END AS header, i.lot_id
+      FROM codes c JOIN source_documents d ON d.factory_id=c.factory_id AND d.document_type='TRUCK_ARRIVAL_NOTE' AND d.id<>c.owner_id
       JOIN document_revisions r ON r.id=d.current_revision_id
       LEFT JOIN sobatnira.intake_records i ON i.factory_id=d.factory_id AND i.ocr_document_id=d.id
       LEFT JOIN kloter_codes k ON k.document_id=d.id
       WHERE ${sqlKey(`COALESCE(k.code,CASE WHEN r.extraction #>> '{header,kloter_code,status}'='READ'
         THEN r.extraction #>> '{header,kloter_code,normalized_value}' END)`)}=c.code
+    ), matches AS (
+      SELECT c.factory_id,c.owner_id,c.code,l.id FROM codes c
+      JOIN sobatnira.lots l ON l.factory_id=c.factory_id AND ${sqlKey('l.display_code')}=c.code
+      UNION SELECT factory_id,owner_id,code,lot_id FROM notes WHERE lot_id IS NOT NULL
     ), lots AS (
-      SELECT DISTINCT ON (c.code,l.id) c.code,l.id,l.display_code AS code_text,l.received_at,s.name AS supplier,l.supplier_id,
+      SELECT DISTINCT ON (c.owner_id,c.code,l.id) c.owner_id,c.code,l.id,l.display_code AS code_text,l.received_at,s.name AS supplier,l.supplier_id,
         i.net_weight_kg::text AS net_weight_kg,i.ocr_document_id AS intake_document_id,
-        EXISTS (SELECT 1 FROM sobatnira.milling_records m WHERE m.tenant_id=l.tenant_id AND m.factory_id=l.factory_id
-          AND m.lot_id=l.id AND m.ocr_document_id IS DISTINCT FROM $3) AS milled
-      FROM codes c JOIN sobatnira.lots l ON l.factory_id=$1
+        $4 AND EXISTS (SELECT 1 FROM sobatnira.milling_records m WHERE m.tenant_id=l.tenant_id AND m.factory_id=l.factory_id
+          AND m.lot_id=l.id AND m.ocr_document_id IS DISTINCT FROM c.owner_id) AS milled
+      FROM matches c JOIN sobatnira.lots l ON l.factory_id=c.factory_id AND l.id=c.id
       JOIN sobatnira.suppliers s ON s.tenant_id=l.tenant_id AND s.id=l.supplier_id
       LEFT JOIN sobatnira.intake_records i ON i.tenant_id=l.tenant_id AND i.factory_id=l.factory_id AND i.lot_id=l.id
-      WHERE ${sqlKey('l.display_code')}=c.code OR l.id IN (SELECT n.lot_id FROM notes n WHERE n.code=c.code)
     ), rows AS (
       SELECT DISTINCT ${sqlKey(`b #>> '{cane_label,normalized_value}'`)} AS code,
         x #>> '{pan_number,normalized_value}' AS pan, x #>> '{cooking,jam_turun,normalized_value}' AS finish
       FROM source_documents d JOIN document_revisions r ON r.id=d.current_revision_id,
         jsonb_array_elements(r.extraction->'cane_blocks') b, jsonb_array_elements(b->'batches') x
-      WHERE $4::boolean AND d.factory_id=$1 AND d.document_type='PRODUCTION_NOTE' AND d.id<>$3
+      WHERE $5::boolean AND d.factory_id=($1::uuid[])[1] AND d.document_type='PRODUCTION_NOTE' AND d.id<>($3::uuid[])[1]
         AND b #>> '{cane_label,status}'='READ' AND x #>> '{pan_number,status}'='READ'
         AND x #>> '{cooking,jam_turun,status}'='READ'
         AND ${sqlKey(`b #>> '{cane_label,normalized_value}'`)}=ANY($2::text[])
     )
-    SELECT 'lot' AS kind,code,jsonb_build_object('id',id,'code',code_text,'supplier',supplier,'supplier_id',supplier_id,'received_at',received_at,
+    SELECT owner_id,'lot' AS kind,code,jsonb_build_object('id',id,'code',code_text,'supplier',supplier,'supplier_id',supplier_id,'received_at',received_at,
       'net_weight_kg',net_weight_kg,'intake_document_id',intake_document_id,'milled',milled) AS item FROM lots
-    UNION ALL SELECT 'note',code,jsonb_build_object('document_id',document_id,'header',header,'lot_id',lot_id) FROM notes
-    UNION ALL SELECT 'row',code,jsonb_build_object('pan',pan,'finish',finish) FROM rows`,
-  [factoryId, codes, documentId, note.document_type === 'PRODUCTION_NOTE']);
+    UNION ALL SELECT owner_id,'note',code,jsonb_build_object('document_id',document_id,'header',header,'lot_id',lot_id) FROM notes
+    UNION ALL SELECT ($3::uuid[])[1],'row',code,jsonb_build_object('pan',pan,'finish',finish) FROM rows`,
+  [inputs.map(row => row.factory), inputs.map(row => row.code), inputs.map(row => row.document),
+    detail, detail && tasks[0].extraction?.document_type === 'PRODUCTION_NOTE']);
+  return rows;
+}
+
+function resolveLinks(documentId: string, note: Note, rows: Candidate[], referencesOnly = false) {
+  const { header, blocks, probes } = writtenCodes(note);
   const of = <T>(kind: string, code: string) => rows.filter(row => row.kind === kind && row.code === code).map(row => row.item as T);
 
   return probes.filter(({ code }) => code).map(({ block, code }): KloterLink => {
@@ -113,6 +154,7 @@ export async function kloterLinks(db: Queryable, factoryId: string, documentId: 
     } else if (lots.length > 1 || waiting.length > 1) link = { block, code: written, status: 'AMBIGUOUS' };
     else if (waiting.length === 1) link = { block, code: written, status: 'PENDING', truck: truckOf(waiting[0].document_id, waiting[0].header) };
     else link = { block, code: written, status: 'UNMATCHED' };
+    if (referencesOnly) return link;
     const arrived = link.lot ? jakartaDay(link.lot.received_at) : link.truck?.arrival_date;
     const { section } = blocks[block], produced = sectionDate(note, block);
     if (typeof produced === 'string' && arrived) {
