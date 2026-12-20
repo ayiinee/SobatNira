@@ -253,8 +253,9 @@ void main() {
               'items': [],
             });
           }
-          if (r.url.queryParameters['view'] == 'summary')
+          if (r.url.queryParameters['view'] == 'summary') {
             return response(summary());
+          }
           return response({'message': 'Persempit periode laporan.'}, 400);
         }),
       );
