@@ -144,6 +144,9 @@ class _NiraHomeState extends State<NiraHome> {
                 scope.factoryId == widget.scope!.factoryId &&
                 scope.role == 'admin',
           )) {
+        if (_tab.value == NiraTab.kloter && !_live!.reports.synthetic) {
+          unawaited(_live.reviewNotes.refresh());
+        }
         _navigate(NiraTab.kloter);
       }
     } catch (_) {
@@ -524,10 +527,10 @@ class _NiraHomeState extends State<NiraHome> {
     FocusManager.instance.primaryFocus?.unfocus();
     navigator.popUntil((route) => route.isFirst);
     if (tab == NiraTab.laporan) _live?.reports.ensureDetails();
+    if (_tab.value == tab) return;
     if (tab == NiraTab.kloter && _live?.reports.synthetic == false) {
       unawaited(_live!.reviewNotes.refresh());
     }
-    if (_tab.value == tab) return;
     _tab.value = tab;
   }
 

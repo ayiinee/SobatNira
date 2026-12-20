@@ -18,21 +18,14 @@ class KloterReviewNote {
   DateTime? get received =>
       DateTime.tryParse('${task['received_at']}')?.toLocal();
   String get sender => '${task['sender_name'] ?? 'Operator'}';
-  List<String> get draftCodes => references
+  late final List<String> draftCodes = references
       .where((reference) => reference['lot_id'] == null)
       .map((reference) => reference['code'] as String)
       .toSet()
       .toList();
 
-  String _normalize(String value) =>
+  static String _normalize(String value) =>
       value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-
-  bool matches(DemoKloter lot) => references.any(
-    (reference) =>
-        (reference['lot_id'] != null && reference['lot_id'] == lot.id) ||
-        (reference['lot_id'] == null &&
-            _normalize(reference['code'] as String) == _normalize(lot.code)),
-  );
 
   factory KloterReviewNote.fromTask(Json task) {
     final context = task['lot_context'] as Json?;
@@ -56,8 +49,31 @@ class KloterReviewNotes extends ChangeNotifier {
   bool _disposed = false;
   Future<void>? _pending;
 
-  List<KloterReviewNote> forLot(DemoKloter lot) =>
-      notes.where((note) => note.matches(lot)).toList();
+  final _byLot = <String, List<int>>{};
+  final _byDraft = <String, List<int>>{};
+
+  void _indexNotes() {
+    _byLot.clear();
+    _byDraft.clear();
+    for (final (index, note) in notes.indexed) {
+      for (final reference in note.references) {
+        if (reference['lot_id'] case final String id) {
+          (_byLot[id] ??= []).add(index);
+        } else if (reference['code'] case final String code) {
+          (_byDraft[KloterReviewNote._normalize(code)] ??= []).add(index);
+        }
+      }
+    }
+  }
+
+  List<KloterReviewNote> forLot(DemoKloter lot) {
+    // Indices preserve the newest-first ordering even if a note has both references.
+    final indices = <int>{
+      ...?_byLot[lot.id],
+      ...?_byDraft[KloterReviewNote._normalize(lot.code)],
+    }.toList()..sort();
+    return [for (final index in indices) notes[index]];
+  }
 
   List<KloterReviewNote> get unresolved =>
       notes.where((note) => note.unresolved).toList();
@@ -97,6 +113,7 @@ class KloterReviewNotes extends ChangeNotifier {
               a.received ?? DateTime(1970),
             ),
           );
+        _indexNotes();
       }
     } catch (failure) {
       if (!_disposed) error = failure;
@@ -118,7 +135,7 @@ class KloterReviewNotes extends ChangeNotifier {
         lotContext: true,
       );
       results.addAll(batch);
-      if (batch.length < 20) return results;
+      if (_disposed || batch.length < ReviewApi.contextPageSize) return results;
     }
   }
 
