@@ -310,22 +310,12 @@ void main() {
       expect(live.error, isNull);
       expect(live.reports.error, isNull);
       expect(live.lots.single.id, 'example');
-      final today = DateUtils.dateOnly(DateTime.now());
+      // Beranda's Tinjau keeps every open kloter, whatever day it came in.
       for (final request in requests.where(
         (uri) => uri.path.contains('/lots'),
       )) {
-        expect(
-          request.queryParameters['receivedFrom'],
-          today.toUtc().toIso8601String(),
-        );
-        expect(
-          request.queryParameters['receivedBefore'],
-          DateTime(
-            today.year,
-            today.month,
-            today.day + 1,
-          ).toUtc().toIso8601String(),
-        );
+        expect(request.queryParameters['receivedFrom'], isNull);
+        expect(request.queryParameters['receivedBefore'], isNull);
       }
       expect(
         requests.map((uri) => uri.path.split('/').last),
