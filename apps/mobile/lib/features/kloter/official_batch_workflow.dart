@@ -555,6 +555,18 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
     final juice =
         '${reportNumber(millilitersToLiters(batch['quantity_ml'] as String))} L';
     final grades = (batch['grades'] as List? ?? const []).cast<Json>();
+    // A batch belongs to the kloter whose note filled it. Juice reserved from
+    // other kloter lowers this kloter's share.
+    final reservations = (batch['reservations'] as List? ?? const [])
+        .cast<Json>();
+    final total = num.parse(batch['quantity_ml'] as String);
+    final own = reservations
+        .where((source) => source['lotId'] == _lot)
+        .fold<num>(
+          0,
+          (sum, source) => sum + num.parse('${source['quantityMl']}'),
+        );
+    final share = reservations.isEmpty || total <= 0 ? 100 : own * 100 / total;
     return (
       summary: [
         DemoField('Nira yang dimasak', juice),
@@ -569,6 +581,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
           'Jam turun',
           '${date.hour.toString().padLeft(2, '0')}.${date.minute.toString().padLeft(2, '0')}',
         ),
+        DemoField('Bagian kloter', reportNumber(share), unit: '%'),
       ],
       cooking: [
         DemoField('Tanggal masak', formatDate(date)),
@@ -578,7 +591,7 @@ class _OfficialBatchDetailState extends State<_OfficialBatchDetail> {
         ),
         DemoField(
           'Asal nira',
-          batch['status'] == 'approved' ? widget.kloter?.supplier ?? '—' : '—',
+          widget.kloter?.supplier ?? widget.kloter?.code ?? '—',
         ),
         DemoField(
           'Brix tebu acuan',

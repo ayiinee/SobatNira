@@ -602,7 +602,7 @@ void main() {
     }());
     expect(
       fields.singleWhere((field) => field.label == 'Bagian kloter').value,
-      '—',
+      '100',
     );
     expect(find.textContaining('Margin kumulatif kloter'), findsNothing);
     await tester.scrollUntilVisible(find.text('Rp540.000'), 100);
