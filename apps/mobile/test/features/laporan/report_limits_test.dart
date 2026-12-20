@@ -32,6 +32,35 @@ Json summary() => {
   },
 };
 void main() {
+  test('PDF downloads reject an empty file or an HTML response', () async {
+    final api = ReviewApi(
+      'fixture',
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/empty/files/pdf')) {
+          return http.Response(
+            '',
+            200,
+            headers: {'content-type': 'application/pdf'},
+          );
+        }
+        return http.Response(
+          'error',
+          200,
+          headers: {'content-type': 'text/html'},
+        );
+      }),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.reportExportPdf(scope, 'empty'),
+      throwsFormatException,
+    );
+    await expectLater(
+      api.reportExportPdf(scope, 'wrong'),
+      throwsFormatException,
+    );
+  });
+
   testWidgets('server export requires a period before creating the job', (
     tester,
   ) async {
@@ -80,7 +109,7 @@ void main() {
   });
 
   testWidgets(
-    'home keeps global totals after a large report fails and cached report navigation retries once',
+    'a known oversized report opens from summary without repeatedly requesting full detail',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -132,8 +161,11 @@ void main() {
       for (var n = 1; n <= 2; n++) {
         await tester.tap(find.bySemanticsLabel('Laporan'));
         await tester.pumpAndSettle();
-        expect(details, n);
-        expect(find.text('Persempit periode laporan.'), findsOneWidget);
+        expect(details, 0);
+        expect(
+          find.textContaining('101 kloter dalam periode ini'),
+          findsOneWidget,
+        );
         expect(find.text('Lihat rincian per halaman'), findsOneWidget);
         expect(find.text('Data tidak ditemukan'), findsNothing);
         await tester.tap(find.bySemanticsLabel('Beranda'));
@@ -155,13 +187,16 @@ void main() {
         client: MockClient((r) async {
           requests.add(r.url);
           if (r.url.path.endsWith('/counts')) {
-            return response({'total': 101, 'open': 101, 'closed': 0});
+            return response({'total': 100, 'open': 100, 'closed': 0});
           }
           if (r.url.path.endsWith('/lots')) {
             return response({'items': [], 'nextCursor': null});
           }
           if (r.url.queryParameters['view'] == 'summary') {
-            return response(summary());
+            return response({
+              ...summary(),
+              'totals': {...summary()['totals'] as Json, 'lotCount': 100},
+            });
           }
           return response({
             'message': 'Persempit periode atau gunakan ekspor asinkron.',
@@ -178,14 +213,18 @@ void main() {
             .queryParameters['view'],
         'summary',
       );
-      expect(live.reports.summary.totals['lotCount'], 101);
+      expect(live.reports.summary.totals['lotCount'], 100);
       expect(live.reports.summary.provisional, true);
       expect(live.reports.lots, isEmpty);
       await live.reports.ensureDetails();
+      expect(
+        requests.where((u) => u.queryParameters['view'] == 'summary'),
+        hasLength(1),
+      );
       expect(live.reports.error, isA<ReviewApiError>());
       expect(live.reports.data, isNull);
       expect(live.reports.lots, isEmpty);
-      expect(live.reports.summary.totals['lotCount'], 101);
+      expect(live.reports.summary.totals['lotCount'], 100);
       expect(live.reports.summary.error, isNull);
       await live.refresh();
       expect(
@@ -196,9 +235,49 @@ void main() {
         ),
         hasLength(1),
       );
-      expect(live.reports.summary.totals['lotCount'], 101);
+      expect(live.reports.summary.totals['lotCount'], 100);
     },
   );
+  test(
+    'an oversized selection keeps its summary separate from charts and printable rows',
+    () async {
+      final views = <String?>[];
+      final api = ReviewApi(
+        'token',
+        client: MockClient((r) async {
+          views.add(r.url.queryParameters['view']);
+          if (r.url.queryParameters['supplierId'] == 'small') {
+            return response({
+              'totals': {'lotCount': 0},
+              'grades': [],
+              'items': [],
+            });
+          }
+          if (r.url.queryParameters['view'] == 'summary')
+            return response(summary());
+          return response({'message': 'Persempit periode laporan.'}, 400);
+        }),
+      );
+      addTearDown(api.close);
+      final reports = ConnectedReports(api, scope);
+      addTearDown(reports.dispose);
+      await reports.refreshHome();
+      await reports.ensureDetails();
+      expect(reports.pagedOnly, isTrue);
+      expect(reports.data, isNull);
+      expect(reports.lots, isEmpty);
+      expect(views, ['summary']);
+      await reports.setDimensions({'supplierId': 'small'});
+      expect(reports.pagedOnly, isFalse);
+      expect(reports.totals['lotCount'], 0);
+      await reports.setDimensions({});
+      expect(reports.pagedOnly, isTrue);
+      expect(reports.error, isNull);
+      expect(reports.summary.totals['lotCount'], 101);
+      expect(views, ['summary', null, null, 'summary']);
+    },
+  );
+
   test(
     'refresh home cancels old detail and identical detail requests coalesce',
     () async {

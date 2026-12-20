@@ -66,14 +66,44 @@ class ConnectedReports extends ChangeNotifier {
   Object? error;
   Json? data;
   bool detailsRequested = false;
+  // Mirrors REPORT_MAX_LOTS in production/report-limits.ts. A page is never
+  // assigned to data: charts and local PDFs must only receive complete results.
+  static const _detailLimit = 100;
+  bool pagedOnly = false;
+  bool get _requiresPages =>
+      !narrow &&
+      _summaryState?.data?['view'] == 'summary' &&
+      switch (_summaryState?.totals['lotCount']) {
+        final int count => count > _detailLimit,
+        _ => false,
+      };
+
+  bool get _samePeriod {
+    final selected = filter;
+    return selected == null ||
+        selected.period == KloterPeriod.custom ||
+        selected.range ==
+            KloterDateFilter.preset(selected.period, today: filterToday).range;
+  }
+
   Future<void>? _detailRequest;
   Future<void> ensureDetails() {
     if (_summaryOnly) return _parent!.ensureDetails();
-    if (data != null && data?['view'] != 'summary') {
+    if (data != null && data?['view'] != 'summary' && _samePeriod) {
       detailsRequested = true;
       return Future.value();
     }
-    return _detailRequest ?? refresh();
+    if (_detailRequest case final pending?) return pending;
+    if (pagedOnly && _samePeriod) return Future.value();
+    if (_requiresPages && _samePeriod) {
+      detailsRequested = false;
+      pagedOnly = true;
+      loading = false;
+      error = null;
+      notifyListeners();
+      return Future.value();
+    }
+    return _startRefresh(summaryOnly: false, opening: true);
   }
 
   int _generation = 0;
@@ -112,9 +142,23 @@ class ConnectedReports extends ChangeNotifier {
       : '${reportNumber(totals[key])}$unit';
 
   Future<void> refresh({Future<Json>? unfiltered, bool? summaryOnly}) {
-    final summaries = summaryOnly ?? _summaryOnly;
-    final request = _refresh(unfiltered: unfiltered, summaryOnly: summaries);
-    if (!summaries) {
+    return _startRefresh(
+      unfiltered: unfiltered,
+      summaryOnly: summaryOnly ?? _summaryOnly,
+    );
+  }
+
+  Future<void> _startRefresh({
+    required bool summaryOnly,
+    Future<Json>? unfiltered,
+    bool opening = false,
+  }) {
+    final request = _refresh(
+      unfiltered: unfiltered,
+      summaryOnly: summaryOnly,
+      opening: opening,
+    );
+    if (!summaryOnly) {
       _detailRequest = request;
       request.whenComplete(() {
         if (identical(_detailRequest, request)) _detailRequest = null;
@@ -131,6 +175,7 @@ class ConnectedReports extends ChangeNotifier {
     error = null;
     loading = false;
     detailsRequested = false;
+    pagedOnly = false;
     notifyListeners();
     return summary.refresh();
   }
@@ -159,8 +204,12 @@ class ConnectedReports extends ChangeNotifier {
   Future<void> _refresh({
     Future<Json>? unfiltered,
     required bool summaryOnly,
+    required bool opening,
   }) async {
-    if (!_summaryOnly) _summaryState?._invalidateSummary();
+    // Opening detail for the current selection should not blank Beranda.
+    final keepSummary = opening && _samePeriod && _summaryState?.data != null;
+    if (!_summaryOnly && !keepSummary) _summaryState?._invalidateSummary();
+    pagedOnly = false;
     if (!summaryOnly) detailsRequested = true;
     final generation = ++_generation;
     loading = true;
@@ -219,7 +268,22 @@ class ConnectedReports extends ChangeNotifier {
       data = null;
       error = failure;
       // Detail limits do not make the independently available home totals fail.
-      if (!summaryOnly && _summaryState != null) await _summaryState!.refresh();
+      if (!summaryOnly && _summaryState != null) {
+        // Recheck authorization and conflicts even when a summary was visible.
+        if (!keepSummary ||
+            failure is ReviewApiError &&
+                const {401, 403, 404, 409}.contains(failure.status)) {
+          await _summaryState!.refresh();
+        }
+        if (generation != _generation) return;
+        if (failure is ReviewApiError &&
+            failure.status == 400 &&
+            _requiresPages) {
+          detailsRequested = false;
+          pagedOnly = true;
+          error = null;
+        }
+      }
     }
     if (generation != _generation) return;
     loading = false;
