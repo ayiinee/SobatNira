@@ -80,8 +80,9 @@ void main() {
         'fixture',
         client: MockClient((req) async {
           paths.add(req.url.pathSegments.last);
-          if (req.url.path.endsWith('/cost-corrections'))
+          if (req.url.path.endsWith('/cost-corrections')) {
             return http.Response('{"items":[]}', 200);
+          }
           expect(
             req.url.path,
             endsWith('/factories/A/production/production-report'),
@@ -139,8 +140,9 @@ void main() {
           final data = page(offset);
           if (offset == 100) {
             if (scenario == 'duplicate') data['items'][0]['lotId'] = 'lot-0';
-            if (scenario == 'changed')
+            if (scenario == 'changed') {
               data['totals']['totalCostRupiah'] = '90000';
+            }
             if (scenario == 'invalid cursor') data['nextOffset'] = 100;
           }
           return http.Response(jsonEncode(data), 200);
