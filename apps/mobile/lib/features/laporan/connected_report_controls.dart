@@ -192,21 +192,30 @@ class ConnectedReportStatus extends StatelessWidget {
     if (reports.loading) {
       return NiraLoading(label: 'Memuat laporan…', compact: compact);
     }
-    if (reports.error case final error?) {
+    final error = reports.error;
+    if (reports.pagedOnly || error != null) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            error is ReviewApiError
-                ? (error.status == 400 ? error.detail : null) ?? error.message
-                : 'Laporan gagal dimuat.',
-            textAlign: TextAlign.center,
-            style: niraText(NiraType.body, color: niraLeaf),
-          ),
-          TextButton(
-            onPressed: reports.refresh,
-            child: const Text('Coba lagi memuat laporan'),
-          ),
+          if (reports.pagedOnly)
+            Text(
+              "${reports.summary.totals['lotCount']} kloter dalam periode ini. Buka rincian per halaman atau pilih periode lebih pendek untuk melihat grafik.",
+              textAlign: TextAlign.center,
+              style: niraText(NiraType.body, color: niraLeaf),
+            )
+          else ...[
+            Text(
+              error is ReviewApiError
+                  ? (error.status == 400 ? error.detail : null) ?? error.message
+                  : 'Laporan gagal dimuat.',
+              textAlign: TextAlign.center,
+              style: niraText(NiraType.body, color: niraLeaf),
+            ),
+            TextButton(
+              onPressed: reports.refresh,
+              child: const Text('Coba lagi memuat laporan'),
+            ),
+          ],
           if (!compact) ...[
             NiraAvailableAction(
               available: reports.pagedReportsAvailable,

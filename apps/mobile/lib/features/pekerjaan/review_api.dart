@@ -546,23 +546,8 @@ class ReviewApi {
           },
         );
 
-  Future<Uint8List> reportExportPdf(FactoryScope scope, String id) async {
-    final response = await _client.get(
-      Uri.parse(baseUrl).replace(
-        pathSegments: [
-          '',
-          ...scope._base,
-          'report-exports',
-          id,
-          'files',
-          'pdf',
-        ],
-      ),
-      headers: _headers,
-    );
-    _requireStatus(response, 200);
-    return response.bodyBytes;
-  }
+  Future<Uint8List> reportExportPdf(FactoryScope scope, String id) =>
+      reportExportFile(scope, id, ReportFileFormat.pdf);
 
   Future<Json> factoryBatches(
     FactoryScope scope,

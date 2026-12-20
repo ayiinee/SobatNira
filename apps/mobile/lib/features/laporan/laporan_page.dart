@@ -58,17 +58,19 @@ class _LaporanPageState extends State<LaporanPage> {
     final selected =
         (_reports?.filter ?? widget.analytics.dateFilter)?.range.end;
     if (selected != null) return reportWeek(selected);
+    if (_reports?.pagedOnly == true) {
+      final latest = _reports?.summary.data?['latestReceivedAt'];
+      if (latest is String) return reportWeek(DateTime.parse(latest).toLocal());
+    }
     final dates =
-        _reports?.lots
-            .map((lot) => DateTime.parse(lot['receivedAt'] as String).toLocal())
-            .toList() ??
+        _reports?.lots.map(
+          (lot) => DateTime.parse(lot['receivedAt'] as String).toLocal(),
+        ) ??
         widget.analytics
             .rowsFor(ReportTab.production)
-            .map((row) => row.occurredDate)
-            .toList();
+            .map((row) => row.occurredDate);
     if (dates.isNotEmpty) {
-      dates.sort();
-      return reportWeek(dates.last);
+      return reportWeek(dates.reduce((a, b) => a.isAfter(b) ? a : b));
     }
     return reportWeek(_reports?.filterToday ?? DemoProduction.today);
   }
@@ -115,7 +117,9 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _reportBody() {
     final production = widget.analytics.tab == ReportTab.production;
     if (_reports case final reports?) {
-      if (reports.error != null || (!production && reports.narrow)) {
+      if (reports.pagedOnly ||
+          reports.error != null ||
+          (!production && reports.narrow)) {
         final inset = niraPageInset(context);
         return ListView(
           padding: EdgeInsets.fromLTRB(
@@ -127,7 +131,29 @@ class _LaporanPageState extends State<LaporanPage> {
           children: [
             _periodControl(),
             const SizedBox(height: NiraSpace.md),
-            if (reports.error != null)
+            if (reports.pagedOnly) ...[
+              if (production)
+                NiraSummaryPair(
+                  first: NiraSummaryCard(
+                    'Gula final',
+                    reports.summary.amount('finalSugarKg', unit: ' kg'),
+                  ),
+                  second: NiraSummaryCard(
+                    'Tebu diterima (kg)',
+                    reports.summary.amount('caneNetKg'),
+                    boxes: true,
+                  ),
+                )
+              else
+                NiraSummaryCard(
+                  'Margin Produksi',
+                  reports.summary.amount('productionMarginRupiah', money: true),
+                  cane: true,
+                  compactValue: true,
+                ),
+              const SizedBox(height: NiraSpace.md),
+              ConnectedReportStatus(reports: reports),
+            ] else if (reports.error != null)
               ConnectedReportStatus(reports: reports)
             else
               const Text(
@@ -241,26 +267,29 @@ class _LaporanPageState extends State<LaporanPage> {
     ],
   ];
 
-  Widget _chartCard({bool margin = false}) => margin
-      ? MarginChart(
-          rows: _rows
-              .where(
-                (row) =>
-                    row.value != '—' &&
-                    !DateUtils.dateOnly(
-                      row.occurredDate,
-                    ).isBefore(_week.start) &&
-                    !DateUtils.dateOnly(row.occurredDate).isAfter(_week.end),
-              )
-              .toList(),
-          onFilter: _dateFilter,
-        )
-      : ProductionChart(
-          analytics: widget.analytics,
-          reports: _reports,
-          onFilter: _dateFilter,
-          range: _week,
-        );
+  Widget _chartCard({bool margin = false}) {
+    final week = _week;
+    return margin
+        ? MarginChart(
+            rows: _rows
+                .where(
+                  (row) =>
+                      row.value != '—' &&
+                      !DateUtils.dateOnly(
+                        row.occurredDate,
+                      ).isBefore(week.start) &&
+                      !DateUtils.dateOnly(row.occurredDate).isAfter(week.end),
+                )
+                .toList(),
+            onFilter: _dateFilter,
+          )
+        : ProductionChart(
+            analytics: widget.analytics,
+            reports: _reports,
+            onFilter: _dateFilter,
+            range: week,
+          );
+  }
 
   Widget _rendemenTable(Widget header) => _tableSection(
     title: 'Rendemen',
