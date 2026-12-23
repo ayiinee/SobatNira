@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, HttpException, Injectable } fr
 import { PoolClient } from 'pg';
 import { Database } from '../documents/database';
 import { Intake } from '../documents/intake';
+import { enrollOpenOperator } from '../documents/open-operators';
 import { ACTIVE_OPERATOR_FACTORY_SQL } from '../documents/production-access';
 import { object } from '../production/production.dto';
 import { Answers, Choice, last30, mayAsk, periodName, Reply, replyText, starters } from './answers';
@@ -74,6 +75,8 @@ export class Conversation {
       return { target: 'chat', text: 'Sambungan diputus. Anda tidak menerima kabar lagi.\nUntuk menyambung, buka Pengaturan > WhatsApp saya di aplikasi.' };
     }
 
+    // Owners and admins linked to this number are never enrolled as operators.
+    if (!links.length) await enrollOpenOperator(this.db, phone);
     const { rows: [operator] } = await this.db.query<{ id: string }>(`SELECT o.id FROM operator_contacts o
       WHERE o.phone_e164=$1 AND o.active AND ${ACTIVE_OPERATOR_FACTORY_SQL}`, [phone]);
     if (operator && (media || !links.length)) return { target: 'operator' };

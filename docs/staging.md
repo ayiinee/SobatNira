@@ -21,6 +21,7 @@ Kata sandi akun disimpan di `.tmp/staging/demo-accounts.json`. File ini privat d
 3. Isi `SUPABASE_URL`, kunci publishable dan secret, serta `DATABASE_URL` pooler dari dashboard project staging.
 4. Isi R2. Bucket staging terpisah paling aman. Staging boleh memakai bucket showcase karena kunci objek berbasis hash atau ID tenant, tetapi jangan jalankan `reconcile-media.js` dengan mode cleanup dari staging: skrip itu menghapus foto yang tidak dikenal database staging, termasuk foto showcase.
 5. Isi `STAGING_OPERATOR_PHONE` dengan nomor WhatsApp operator demo.
+6. Untuk demo dengan nomor bebas, isi `OPEN_OPERATOR_FACTORY_ID` di API staging dengan ID pabrik demo. Nomor yang belum dikenal otomatis menjadi operator aktif pabrik itu saat pesan pertama. Nomor yang dinonaktifkan admin tetap diblokir. Jangan isi variabel ini di produksi.
 
 Setiap skrip staging memeriksa `SOBATNIRA_DEPLOYMENT=staging`. Skrip juga memastikan `SUPABASE_URL` dan `DATABASE_URL` menunjuk ref yang sama. Project showcase dan project lama selalu ditolak.
 

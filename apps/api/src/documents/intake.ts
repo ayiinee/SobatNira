@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { enrollOpenOperator } from './open-operators';
 import { createHash } from 'node:crypto';
 import { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { DocumentType, Field, fields, Inbound, Issue, Note, requireUuid, UUID } from './contracts';
@@ -118,6 +119,7 @@ export class Intake {
   constructor(private readonly db: Database, private readonly media: MediaStorage) {}
 
   private async operator(db: PoolClient, event: Inbound) {
+    await enrollOpenOperator(db, event.sender_phone_e164);
     const { rows: [operator] } = await db.query<Operator>(`SELECT o.id,o.factory_id FROM operator_contacts o
       JOIN sobatnira.factories f ON f.id=o.factory_id JOIN sobatnira.tenants t ON t.id=f.tenant_id
       WHERE o.phone_e164=$1 AND o.active AND f.is_active AND t.is_active FOR UPDATE OF o FOR SHARE OF f,t`,
